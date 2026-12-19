@@ -13,7 +13,8 @@
     "../../sys/sys_mqtt/errors"
   ],
   "deps": [
-    "vm_core"
+    "vm_core",
+    "random"
   ],
   "config": {
     "CONFIG_ERRORS_POOL_BLOCK_SIZE": "40"

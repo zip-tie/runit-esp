@@ -10,7 +10,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "esp_err.h"
 
 /** @brief Marks a function whose result must not be dropped (warn_unused_result). */
 #ifndef MUST_USE

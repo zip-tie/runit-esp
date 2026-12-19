@@ -5,16 +5,10 @@
  */
 
 #include "vm_obj_dyn.h"
+#include "board_mem.h"
 #include "kconfig/vm_core.h"
 #include "vm_errors.h"
-#include "esp_heap_caps.h"
 #include "vm_obj_build.h"
-
-/**
- * @brief Heap capability flags for dynamic objects: internal 8-bit DRAM only, matching the program pool so
- * per-pass accessor walks never hit PSRAM cache misses.
- */
-#define VM_DYN_HEAP_CAPS (MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL)
 
 /** @brief Live dynamic object registry indexed by slot (VM_OBJ_ID_DYN_BIT | slot). */
 vm_obj_h g_vm_dyn[CONFIG_VM_DYN_MAX];
@@ -62,7 +56,7 @@ static void dyn_free(vm_obj_h o, uint8_t depth) {
   }
   vm_obj_dyn_hdr_t* h = vm_obj_dyn_hdr(o);
   g_vm_dyn[h->slot] = NULL;
-  heap_caps_free(h);
+  board_mem_free(h);
 }
 
 err_h vm_obj_dyn_create(vm_obj_h* out, const vm_obj_head_t* head, const char* name) {
@@ -77,8 +71,8 @@ err_h vm_obj_dyn_create(vm_obj_h* out, const vm_obj_head_t* head, const char* na
   while (slot < CONFIG_VM_DYN_MAX && g_vm_dyn[slot] != NULL) slot++;
   if (slot == CONFIG_VM_DYN_MAX) return ERR_NEW(ERR_FULL, .max = CONFIG_VM_DYN_MAX);
 
-  // zeroed like arena objects: payload and name read as empty, cells as unwired
-  vm_obj_dyn_hdr_t* h = (vm_obj_dyn_hdr_t*)heap_caps_calloc(1, sizeof(*h) + total, VM_DYN_HEAP_CAPS);
+  // Zeroed internal DRAM (matching the program pool so per-pass walks never hit PSRAM cache misses).
+  vm_obj_dyn_hdr_t* h = (vm_obj_dyn_hdr_t*)board_mem_calloc((uint32_t)(sizeof(*h) + total), BOARD_MEM_INTERNAL);
   if (!h) return ERR_NEW(ERR_NO_MEM, .size = (uint32_t)(sizeof(*h) + total));
   h->slot = slot;
 
@@ -146,7 +140,7 @@ void vm_obj_dyn_reset(void) {
   /* Every live object is in the register exactly once, so freeing each entry frees the lot, without following any
      link: a tree never linked, or one a failed build left, cannot outlive a reload. */
   for (uint16_t i = 0; i < CONFIG_VM_DYN_MAX; i++) {
-    if (g_vm_dyn[i] != NULL) heap_caps_free(vm_obj_dyn_hdr(g_vm_dyn[i]));
+    if (g_vm_dyn[i] != NULL) board_mem_free(vm_obj_dyn_hdr(g_vm_dyn[i]));
     g_vm_dyn[i] = NULL;
   }
 }

@@ -11,6 +11,8 @@
 
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 uint64_t board_time_now_ms(void) {
   struct timeval tv;
@@ -42,6 +44,14 @@ uint64_t board_time_uptime_ms(void) {
 
 void board_time_delay_us(uint32_t us) {
   esp_rom_delay_us(us);
+}
+
+void board_time_delay_ms(uint32_t ms) {
+  if (ms == 0u) {
+    return;
+  }
+  const TickType_t ticks = (TickType_t)(((uint64_t)ms * configTICK_RATE_HZ + 999u) / 1000u);
+  vTaskDelay(ticks);
 }
 
 uint64_t board_time_at_uptime_ms(uint64_t uptime_ms) {

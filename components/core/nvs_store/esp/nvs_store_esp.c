@@ -4,6 +4,7 @@
  * one file that names it.
  */
 
+#include "errors_esp.h"
 #include "esp_log.h"
 #include "nvs.h"
 #include "nvs_flash.h"

@@ -1,6 +1,6 @@
 {
   "sources": ["sys_render.c", "router/sys_render_router.c"],
-  "includes": [".", "..", "errors", "internal", "router"],
+  "includes": [".", "..", "errors", "internal", "router", "../../core/mem"],
   "deps": ["sys_display_contract", "sys_device", "sys_event", "router"],
   "support": ["tdisp.c"]
 }

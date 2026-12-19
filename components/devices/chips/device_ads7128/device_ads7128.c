@@ -16,12 +16,12 @@
  */
 #include <string.h>
 
+#include "board_time.h"
 #include "sys_device_driver.h"
 #include "sys_device_event_contract.h"
 #include "sys_event.h"
 #include "sys_i2c_contract.h"
 #include "sys_io_driver.h"
-#include "utils.h"
 
 SYS_DEVICE_TYPE_DECLARE(ADS7128, 0x0047)
 
@@ -210,7 +210,7 @@ static err_h chip_reset(ads_t* c) {
     c->mode[ch] = SYS_IO_INTR_DISABLE;
   }
   ERR_TRY(chip_write(c, REG_GENERAL_CFG, GENERAL_RST));
-  vTaskDelay(MSEC(RESET_DELAY_MS));
+  board_time_delay_ms(RESET_DELAY_MS);
   return chip_restore(c);
 }
 

@@ -5,8 +5,6 @@
  * The whole device is this file: nothing includes it, the rest of the firmware reaches it by its ID and the IO
  * contract's ops.
  */
-#include <math.h>
-
 #include "board_time.h"
 #include "sys_device_driver.h"
 #include "sys_i2c_contract.h"
@@ -41,9 +39,9 @@ typedef struct __attribute__((packed)) {
 #define MODE1_AI    (1u << 5)
 #define LED_FULL    (1u << 4)  /**< Full-on / full-off bit of the LED_ON_H / LED_OFF_H registers */
 
-/** @brief Internal oscillator frequency and minimum prescaler register value. */
-#define OSC_HZ       25000000.0
-#define MIN_PRESCALE 0x03
+/** @brief Internal oscillator frequency (Hz) and minimum prescaler register value. */
+#define OSC_HZ       25000000u
+#define MIN_PRESCALE 0x03u
 
 /** @brief Driver context of one PCA9685: pins, optional active-low OE claim, I2C device and cached channel duties. */
 typedef struct {
@@ -96,12 +94,13 @@ static err_h chip_set_duty(pca_t* c, uint8_t ch, uint16_t duty) {
  */
 static err_h chip_set_frequency(pca_t* c, uint16_t hz) {
   // prescale = round(25 MHz / (4096 * f)) - 1; the range check keeps it inside 3..255
-  long pre = lround(OSC_HZ / (4096.0 * hz)) - 1;
+  const uint32_t step = 4096u * (uint32_t)hz;
+  uint32_t pre = (OSC_HZ + step / 2u) / step - 1u;
   if (pre < MIN_PRESCALE) {
     pre = MIN_PRESCALE;
   }
-  if (pre > 0xFF) {
-    pre = 0xFF;
+  if (pre > 0xFFu) {
+    pre = 0xFFu;
   }
   // The prescaler can only be written while the chip sleeps.
   ERR_TRY(chip_sleep(c, true));

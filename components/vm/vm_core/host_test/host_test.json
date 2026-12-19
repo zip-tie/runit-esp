@@ -44,7 +44,8 @@
     "data_matrix",
     "sys_device",
     "nvs_store",
-    "timer"
+    "timer",
+    "mem"
   ],
   "config": {
     "CONFIG_ERRORS_POOL_BLOCK_SIZE": "40"

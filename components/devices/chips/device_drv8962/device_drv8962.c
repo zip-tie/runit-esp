@@ -21,7 +21,6 @@
 #include "sys_hbridge_contract.h"
 #include "sys_io_driver.h"
 #include "sys_power_monitor_contract.h"
-#include "utils.h"
 
 SYS_DEVICE_TYPE_DECLARE(DRV8962, 0x0049)
 
@@ -639,7 +638,7 @@ static err_h create(uint8_t id, drv_t* c, const drv8962_cfg_t* cfg) {
   // nSLEEP high wakes the chip.
   ERR_TRY(sys_io_claim_output(id, &c->pin[PIN_NSLEEP], cfg->pin[PIN_NSLEEP], true));
   if (has_pin(c, PIN_NSLEEP)) {
-    vTaskDelay(MSEC(WAKE_DELAY_MS));
+    board_time_delay_ms(WAKE_DELAY_MS);
   }
   // VREF driven (a floating VREF sets an undefined threshold), the IPROPI windows at the limit.
   ERR_TRY(sys_io_claim(id, &c->pin[PIN_VREF], cfg->pin[PIN_VREF], SYS_IO_MODE_DAC, 0, 0));

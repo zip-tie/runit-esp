@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 
+#include "errors_esp.h"
 #include "errors_id.h"
 #include "esp_mac.h"
 #include "kconfig/sys_mqtt.h"

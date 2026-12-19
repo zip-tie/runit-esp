@@ -1,0 +1,4 @@
+{
+  "sources": ["esp/board_random_esp.c"],
+  "includes": ["."]
+}

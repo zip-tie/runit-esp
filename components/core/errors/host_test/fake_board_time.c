@@ -53,3 +53,11 @@ uint64_t board_time_at_uptime_ms(uint64_t uptime_ms) {
 void board_time_delay_us(uint32_t us) {
   (void)us;
 }
+
+void board_time_delay_ms(uint32_t ms) {
+  if (ms == 0u) {
+    return;
+  }
+  const TickType_t ticks = (TickType_t)(((uint64_t)ms * configTICK_RATE_HZ + 999u) / 1000u);
+  vTaskDelay(ticks);
+}

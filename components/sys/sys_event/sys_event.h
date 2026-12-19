@@ -32,7 +32,9 @@
 #include <stdint.h>
 
 #include "errors.h"
+#ifndef SYS_EVENT_DATA_MAX
 #include "kconfig/sys_event.h"
+#endif
 #include "sys_event_errors.h"
 #include "sys_event_modules.h"
 
@@ -95,7 +97,9 @@ _Static_assert(SYS_EVENT_LANE_COUNT <= 16, "a lane is 4 bits of the flags");
 #define SYS_EVENT_ANY_NOTIFY  0xFFFF0000u  //@alias Any notify @description Any event with SYS_EVENT_NOTIFY in its flags (module 0xFFFF, code 0)
 
 /** @brief The most bytes of a tag's payload (CONFIG_SYS_EVENT_DATA_MAX). */
+#ifndef SYS_EVENT_DATA_MAX
 #define SYS_EVENT_DATA_MAX CONFIG_SYS_EVENT_DATA_MAX
+#endif
 
 /** @brief What happened, who and where: an event's key. As a filter (a subscription, or code that matches events) each
  * field is exact or "any". */

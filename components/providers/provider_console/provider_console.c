@@ -13,7 +13,7 @@
 #include "cmd.h"
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
-#include "errors.h"
+#include "errors_esp.h"
 #include "kconfig/provider_console.h"
 #include "provider_console.h"
 #include "sdkconfig.h"

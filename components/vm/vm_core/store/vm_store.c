@@ -4,9 +4,9 @@
  */
 #include "vm_store.h"
 #include <string.h>
+#include "board_mem.h"
 #include "kconfig/vm_core.h"
 #include "vm_errors.h"
-#include "esp_heap_caps.h"
 #include "vm_obj_dyn.h"
 
 
@@ -15,10 +15,6 @@ static uint8_t* s_pool = NULL;
 
 /** @brief The store of the loaded program: arena and registries. Zeroed until vm_store_open. */
 vm_store_t g_vm_store = {0};
-
-// Internal DRAM only: no PSRAM on this board, and storage is touched every
-// scan cycle, so a cache-dependent access cost is not wanted anyway.
-#define VM_STORE_HEAP_CAPS (MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL)
 
 /**
  * @brief Points an arena at a buffer and empties it.
@@ -60,7 +56,7 @@ void vm_store_reset(void) {
   }
   arena_init(&g_vm_store.arena, NULL, 0);
 
-  heap_caps_free(s_pool);  // no-op on NULL
+  board_mem_free(s_pool);  // no-op on NULL
   s_pool = NULL;
 }
 
@@ -84,11 +80,12 @@ err_h vm_store_open(uint32_t total_size, const uint16_t counts[VM_REG_CNT]) {
     return ERR_NEW(ERR_VM_LOAD_TOO_BIG, .requested = registry_bytes, .available = total_size);
   }
 
-  uint8_t* pool = (uint8_t*)heap_caps_malloc(total_size, VM_STORE_HEAP_CAPS);
+  // Internal DRAM only: touched every scan cycle, so avoid PSRAM cache misses.
+  uint8_t* pool = (uint8_t*)board_mem_alloc(total_size, BOARD_MEM_INTERNAL);
   if (!pool) {
     // Largest *contiguous* block, not free total -- a fragmented heap can
     // have plenty free and still fail this.
-    return ERR_NEW(ERR_VM_LOAD_TOO_BIG, .requested = total_size, .available = (uint32_t)heap_caps_get_largest_free_block(VM_STORE_HEAP_CAPS));
+    return ERR_NEW(ERR_VM_LOAD_TOO_BIG, .requested = total_size, .available = board_mem_largest_free(BOARD_MEM_INTERNAL));
   }
 
   s_pool = pool;

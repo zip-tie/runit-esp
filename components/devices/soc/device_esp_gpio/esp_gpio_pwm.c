@@ -3,6 +3,7 @@
  * @brief PWM of the ESP's pins on LEDC: the channel and timer pools (esp_gpio.h, "PWM").
  */
 #include "driver/ledc.h"
+#include "errors_esp.h"
 #include "esp_gpio.h"
 #include "kconfig/device_esp_gpio.h"
 

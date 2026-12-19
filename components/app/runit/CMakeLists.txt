@@ -4,7 +4,7 @@ idf_component_register(
     SRCS "runit.c" "connectivity/data_matrix_setup.c"
     INCLUDE_DIRS "."
     PRIV_INCLUDE_DIRS "connectivity"
-    PRIV_REQUIRES errors time utils cmd router router_queue timer board_id nvs_store sys_actions sys_board sys_data_provider
+    PRIV_REQUIRES errors time mem utils cmd router router_queue timer board_id nvs_store sys_actions sys_board sys_data_provider
                   provider_console provider_uart sys_ble provider_ble sys_wifi sys_mqtt provider_mqtt sys_session sys_system sys_event sys_event_stream
                   data_matrix sys_log sys_watch sys_device_remote sys_device sys_device_event_contract sys_device_timer sys_device_router
                   sys_device_policy sys_io_contract sys_power_contract sys_hbridge_contract sys_power_manager sys_i2c_contract sys_spi_contract sys_display_contract sys_render sys_screen

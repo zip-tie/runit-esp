@@ -5,10 +5,10 @@
  * reaches it by its ID and the POWER_SUPPLY contract (SUPPLY). Break before make: the source that is on goes off, the
  * switch delay passes, then the new one goes on, so the two are never on together.
  */
+#include "board_time.h"
 #include "sys_device_driver.h"
 #include "sys_io_driver.h"
 #include "sys_power_supply_contract.h"
-#include "utils.h"
 
 SYS_DEVICE_TYPE_DECLARE(POWER_MUX, 0x004A)
 
@@ -65,7 +65,7 @@ static err_h mux_apply(mux_t* c, uint8_t target) {
     return NULL;
   }
   if (was_on) {
-    vTaskDelay(MSEC(c->switch_delay_ms));
+    board_time_delay_ms(c->switch_delay_ms);
   }
   err_h err = sys_io_claim_drive(&c->en[target == SYS_POWER_SUPPLY_A ? 0 : 1], c->active_high);
   if (err != NULL) {

@@ -11,6 +11,7 @@
 
 #include "board_time.h"
 #include "driver/gpio.h"
+#include "errors_esp.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_continuous.h"
 #include "esp_attr.h"

@@ -13,12 +13,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "board_mem.h"
+#include "board_timer.h"
 #include "esp_event.h"
-#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
-#include "board_timer.h"
 #include "kconfig/sys_wifi.h"
 #include "utils.h"
 
@@ -266,7 +266,7 @@ static err_h ensure_driver(void)
     if (s_driver) {
         return NULL;
     }
-    size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    uint32_t before = board_mem_free_size(BOARD_MEM_INTERNAL);
     ERR_TRY(check_esp(esp_netif_init())); // a second call does nothing
     esp_err_t rc = esp_event_loop_create_default();
     if (rc != ESP_ERR_INVALID_STATE) {
@@ -295,9 +295,9 @@ static err_h ensure_driver(void)
     }
     s_driver = true;
     ESP_LOGI(TAG, "driver started: internal heap %u -> %u B free (largest block %u B), PSRAM %u B free",
-             (unsigned)before, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+             (unsigned)before, (unsigned)board_mem_free_size(BOARD_MEM_INTERNAL),
+             (unsigned)board_mem_largest_free(BOARD_MEM_INTERNAL),
+             (unsigned)board_mem_free_size(BOARD_MEM_SPIRAM));
     return NULL;
 }
 

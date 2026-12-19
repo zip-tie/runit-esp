@@ -10,7 +10,7 @@
  *           |           | ->Y
  *           -------------
  *
- *  VM_BLK_RANDOM -- a new random Y on every enabled pass, from the hardware generator (esp_random):
+ *  VM_BLK_RANDOM -- a new random Y on every enabled pass, from the hardware generator (board_random_u32):
  *    a number: Y in [min, max), evenly spread (max itself only when min == max);
  *    whole numbers (`whole`): Y one of the whole numbers in [min, max], ends included, each as likely.
  *  The ends are constants of the state (floats). Not enabled: Y keeps its value, ENO off.
@@ -34,7 +34,7 @@ _Static_assert(offsetof(vm_block_random_data_t, whole) == 8, "whole must be at o
 
 #include <math.h>
 #include <string.h>
-#include "esp_random.h"
+#include "board_random.h"
 
 /** @brief Widest span of whole numbers such that every integer in the range is exact in a float. */
 #define VM_RANDOM_WHOLE_SPAN 16777215.0f
@@ -70,14 +70,14 @@ static float vm_random_value(const vm_block_random_data_t* d, uint32_t r) {
 }
 
 /**
- * @brief The RANDOM run function: draws from esp_random() and writes Y when enabled; leaves Y unchanged when disabled.
+ * @brief The RANDOM run function: draws from board_random_u32() and writes Y when enabled; leaves Y unchanged when disabled.
  * @param[in] b The block.
  */
 static void vm_blk_random(vm_block_h b) {
   IF_BLOCK_ENABLED(b) {
     vm_block_random_data_t d;
     memcpy(&d, vm_block_get_custom_data(b), sizeof(d));
-    const float y = vm_random_value(&d, esp_random());
+    const float y = vm_random_value(&d, board_random_u32());
     BLOCK_CALL(VM_OBJ_SET_SCALAR(y, vm_block_get_outputs(b)[VM_OUT_RANDOM_Y]), b);
     vm_block_set_eno(b, !vm_block_failed(b));
     return;

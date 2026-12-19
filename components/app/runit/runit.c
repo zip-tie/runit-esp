@@ -6,9 +6,9 @@
 
 #include "runit.h"
 
-#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include "board_id.h"
+#include "board_mem.h"
 #include "board_time.h"
 #include "err_log.h"
 #include "err_sink.h"
@@ -72,7 +72,7 @@ void runit_start(void) {
   err_report(sys_board_boot_project());  // the stored project: settings (USB-PD, log, power) and project devices/start commands
   // The RAM left once the board's modules are up; the boot records run after it (Wi-Fi and MQTT log what they take).
   ESP_LOGI(TAG, "started: internal heap %u B free (largest block %u B), PSRAM %u B free",
-           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-           (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+           (unsigned)board_mem_free_size(BOARD_MEM_INTERNAL),
+           (unsigned)board_mem_largest_free(BOARD_MEM_INTERNAL),
+           (unsigned)board_mem_free_size(BOARD_MEM_SPIRAM));
 }

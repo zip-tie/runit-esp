@@ -13,7 +13,6 @@
 #include "sys_i2c_contract.h"
 #include "sys_io_driver.h"
 #include "sys_power_vreg_contract.h"
-#include "utils.h"
 
 SYS_DEVICE_TYPE_DECLARE(TPS55289, 0x0043)
 
@@ -233,7 +232,7 @@ static err_h tps_set_en(tps_t* c, bool high) {
   }
   ERR_TRY(sys_io_claim_drive(&c->en, high));
   if (high) {
-    vTaskDelay(MSEC(EN_WAKEUP_MS));
+    board_time_delay_ms(EN_WAKEUP_MS);
   }
   return NULL;
 }

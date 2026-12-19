@@ -13,6 +13,7 @@
  * The output is the board's own supply, so reset, suspend and resume leave it as it is: switching it off in a fault
  * would cut the power of the ESP.
  */
+#include "board_time.h"
 #include "sys_device_driver.h"
 #include "sys_device_event_contract.h"
 #include "sys_i2c_contract.h"
@@ -20,7 +21,6 @@
 #include "sys_power_monitor_contract.h"
 #include "sys_power_usb_pd_contract.h"
 #include "sys_power_vreg_contract.h"
-#include "utils.h"
 
 SYS_DEVICE_TYPE_DECLARE(AP33772S, 0x0045)
 
@@ -486,7 +486,7 @@ static err_h create(uint8_t id, ap_t* c, const ap33772s_cfg_t* cfg) {
   ERR_TRY(sys_i2c_dev_attach(id, &c->i2c, cfg->i2c_bus, cfg->i2c_addr, I2C_SPEED_HZ));
   ERR_TRY(sys_io_claim_input(id, &c->intr, cfg->intr_pin, IO_EV_RISING, OWN_AP33772S_OP_INT,
                              SYS_IO_INTR_MODE_RISING_EDGE));
-  vTaskDelay(MSEC(PDO_WAIT_MS));
+  board_time_delay_ms(PDO_WAIT_MS);
   ERR_TRY(read_pdos(c));
   const uint8_t mask = INT_EVENTS;
   ERR_TRY(sys_i2c_reg_write(&c->i2c, CMD_MASK, &mask, 1));

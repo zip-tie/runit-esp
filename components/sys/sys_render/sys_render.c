@@ -14,7 +14,7 @@
 #include "kconfig/sys_render.h"
 #include "sys_render/internal/sys_render_internal.h"
 #include "sys_render/sys_render.h"
-#include "sys_render/sys_render_buff_interface.h"
+#include "board_mem.h"
 #include "sys_render/sys_render_interface.h"
 #include "utils.h"
 #ifdef ESP_PLATFORM

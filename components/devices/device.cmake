@@ -26,6 +26,9 @@ macro(runit_device)
         if(NOT _rd_tier STREQUAL "soc" AND _rd_req MATCHES "^(esp_driver_|esp_adc$|driver$|esp_rom$|soc$|hal$)")
             message(FATAL_ERROR "${COMPONENT_NAME}: '${_rd_req}' is only allowed under devices/soc/, not devices/${_rd_tier}/")
         endif()
+        if(NOT _rd_tier STREQUAL "soc" AND NOT COMPONENT_NAME STREQUAL "device_testdev" AND _rd_req MATCHES "^(esp_|freertos$|utils$|log$)")
+            message(FATAL_ERROR "${COMPONENT_NAME}: '${_rd_req}' is not allowed under devices/${_rd_tier}/ (use contracts and board_time)")
+        endif()
     endforeach()
 
     idf_component_register(

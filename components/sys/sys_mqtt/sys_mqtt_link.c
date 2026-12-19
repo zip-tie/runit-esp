@@ -11,7 +11,7 @@
 #include "board_id.h"
 #include "board_time.h"
 #include "cmd.h"
-#include "esp_heap_caps.h"
+#include "board_mem.h"
 #include "esp_log.h"
 #include "kconfig/sys_mqtt.h"
 #include "sys_tcp.h"
@@ -613,14 +613,14 @@ static err_h ensure_worker(void)
     if (s_mgr.worker_task != NULL) {
         return NULL;
     }
-    size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    uint32_t before = board_mem_free_size(BOARD_MEM_INTERNAL);
     if (xTaskCreate(mqtt_worker_task, "mqtt_worker", CONFIG_SYS_MQTT_WORKER_STACK_SIZE, NULL,
                     CONFIG_SYS_MQTT_WORKER_TASK_PRIO, &s_mgr.worker_task) != pdPASS) {
         s_mgr.worker_task = NULL;
         return ERR_NEW(ERR_MQTT_NO_MEM);
     }
     ESP_LOGI(TAG, "worker started: internal heap %u -> %u B free", (unsigned)before,
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+             (unsigned)board_mem_free_size(BOARD_MEM_INTERNAL));
     return NULL;
 }
 

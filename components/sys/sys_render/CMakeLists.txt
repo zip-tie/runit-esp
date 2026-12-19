@@ -4,11 +4,11 @@
 # WHOLE_ARCHIVE: error tags and router self-register via constructors.
 idf_component_register(
     SRCS "sys_render.c" "router/sys_render_router.c" "lvgl_impl/sys_render_lvgl.c"
-         "lvgl_impl/sys_render_test_screen.c" "esp_malloc_impl/board_mem_esp.c"
+         "lvgl_impl/sys_render_test_screen.c"
     INCLUDE_DIRS "." "errors" "router" ".."
     PRIV_INCLUDE_DIRS "internal" "lvgl_impl"
     REQUIRES errors cmd router sys_device sys_event sys_display_contract utils
-    PRIV_REQUIRES lvgl heap time freertos
+    PRIV_REQUIRES lvgl mem time freertos
     WHOLE_ARCHIVE
 )
 

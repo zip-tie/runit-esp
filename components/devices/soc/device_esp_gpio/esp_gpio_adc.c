@@ -4,6 +4,7 @@
  * the armed thresholds (esp_gpio.h, "ADC"). Portable across ESP32 (TYPE1, 8 ADC1 channels) and ESP32-S3 (TYPE2,
  * 10 ADC1 channels).
  */
+#include "errors_esp.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_continuous.h"
 #include "esp_gpio.h"

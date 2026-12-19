@@ -9,6 +9,7 @@
 #include "freertos/task.h"
 
 #include "driver/spi_master.h"
+#include "errors_esp.h"
 #include "esp_attr.h"
 #include "kconfig/device_esp_spi.h"
 #include "sdkconfig.h"

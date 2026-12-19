@@ -14,7 +14,7 @@
 #include "sys_render/internal/sys_render_internal.h"
 #include "sys_render/router/sys_render_router.h"
 #include "sys_render/sys_render.h"
-#include "sys_render/sys_render_buff_interface.h"
+#include "board_mem.h"
 #include "sys_render/sys_render_interface.h"
 
 #define DISP_TYPE 0x7F61u

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "board_id.h"
+#include "errors_esp.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_uuid.h"

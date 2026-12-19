@@ -7,12 +7,12 @@
  */
 #include <string.h>
 
+#include "board_time.h"
 #include "sys_device_driver.h"
 #include "sys_device_event_contract.h"
 #include "sys_event.h"
 #include "sys_i2c_contract.h"
 #include "sys_io_driver.h"
-#include "utils.h"
 
 SYS_DEVICE_TYPE_DECLARE(TCA6424A, 0x0042)
 
@@ -312,7 +312,7 @@ static err_h suspend(tca_t* c) {
 static err_h resume(tca_t* c) {
   if (c->rst.locked) {
     ERR_TRY(sys_io_claim_drive(&c->rst, true));
-    vTaskDelay(MSEC(RESET_PULSE_MS));
+    board_time_delay_ms(RESET_PULSE_MS);
   }
   ERR_TRY(chip_restore(c));
   ERR_TRY(int_line_arm(c, SYS_IO_INTR_MODE_FALLING_EDGE));
@@ -340,7 +340,7 @@ static err_h create(uint8_t id, tca_t* c, const tca6424a_cfg_t* cfg) {
    * low, and a chip in reset doesn't answer the probe. */
   ERR_TRY(sys_io_claim_output(id, &c->rst, cfg->rst_pin, true));
   if (c->rst.locked) {
-    vTaskDelay(MSEC(RESET_PULSE_MS));
+    board_time_delay_ms(RESET_PULSE_MS);
   }
   ERR_TRY(sys_i2c_dev_attach(id, &c->i2c, cfg->i2c_bus, cfg->i2c_addr, I2C_SPEED_HZ));
   // The chip keeps its registers across an ESP reset when there is no RST pin: write the start state.

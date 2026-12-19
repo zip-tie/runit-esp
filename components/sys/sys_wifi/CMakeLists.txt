@@ -4,6 +4,6 @@ idf_component_register(
     SRCS "sys_wifi.c" "router/sys_wifi_router.c"
     INCLUDE_DIRS "." "errors" "router"
     REQUIRES errors utils freertos cmd router
-    PRIV_REQUIRES esp_wifi esp_netif esp_event timer
+    PRIV_REQUIRES esp_wifi esp_netif esp_event timer mem
     WHOLE_ARCHIVE
 )

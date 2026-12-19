@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "driver/i2c_master.h"
+#include "errors_esp.h"
 #include "kconfig/device_esp_i2c.h"
 #include "soc/soc_caps.h"
 #include "sys_device_driver.h"

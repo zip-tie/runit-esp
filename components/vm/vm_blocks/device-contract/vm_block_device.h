@@ -4,7 +4,6 @@
  */
 #pragma once
 #include "sys_device.h"
-#include "utils.h"  // ARRAY_LEN, for the tables
 #include "vm_blocks.h"
 
 /*
@@ -166,8 +165,8 @@ bool vm_device_check(vm_block_h b, const vm_dev_contract_t* contract);
  * @param naddr_ Leading argument fields that address a thing (vm_dev_contract_t.naddr)
  * @usage VM_DEVICE_BLOCK_DEFINE(VM_BLK_SERVO, 39, k_ops, 0);
  */
-#define VM_DEVICE_BLOCK_DEFINE(ID, number, ops_, naddr_)                                                            \
-  static const vm_dev_contract_t s_vm_contract_##ID = {.ops = (ops_), .count = ARRAY_LEN(ops_), .naddr = (naddr_)}; \
+#define VM_DEVICE_BLOCK_DEFINE(ID, number, ops_, naddr_)                                                                              \
+  static const vm_dev_contract_t s_vm_contract_##ID = {.ops = (ops_), .count = sizeof(ops_) / sizeof((ops_)[0]), .naddr = (naddr_)}; \
   static bool vm_verify_##ID(vm_block_h b) {                                                                        \
     return vm_device_check(b, &s_vm_contract_##ID);                                                                 \
   }                                                                                                                 \

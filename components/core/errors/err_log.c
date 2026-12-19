@@ -11,6 +11,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include "err_internal.h"
+#include "esp_err.h"
 #include "esp_log.h"
 #include "kconfig/errors.h"
 

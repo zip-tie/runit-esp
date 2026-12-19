@@ -2,7 +2,7 @@
  * @file err_macros.h
  * @brief Every macro of the errors component: the tags (ERR_TAG, ERR_TAGS_DECLARE, every map's), the node size, the
  * registration of a module's map (ERR_MODULE_DEFINE), constructors (ERR_NEW, ERR_WRAP, ERR_DATA) and propagation
- * (ERR_TRY, ERR_CHECK*, ERR_KEEP_FIRST, ERR_ESP), and the types and functions only the macros use (err__*: never
+ * (ERR_TRY, ERR_CHECK*, ERR_KEEP_FIRST), and the types and functions only the macros use (err__*: never
  * called directly). Included by errors.h at its top - include errors.h, not this file. The macros only use the types
  * and functions of errors.h when they expand, so the order is free.
  */
@@ -327,20 +327,3 @@ static inline bool err__in_range_f(double v, double lo, double hi) {
       err_free(_err_keep_);       \
     }                             \
   } while (0)
-
-/**
- * @brief Converts an ESP-IDF call result: NULL on ESP_OK, otherwise a new
- * ERR_ESP_ERR node with the esp_err_t code.
- * @usage err_h e = ERR_ESP(gpio_set_level(pin, 1));
- */
-#define ERR_ESP(esp_call)                                                       \
-  ({                                                                            \
-    esp_err_t _err_esp_rc_ = esp_call;                                          \
-    _err_esp_rc_ == ESP_OK ? NULL : ERR_NEW(ERR_ESP_ERR, .code = _err_esp_rc_); \
-  })
-
-/**
- * @brief ERR_TRY for an ESP-IDF call.
- * @usage ERR_TRY_ESP(i2c_master_transmit(h, buf, len, MSEC(10)));
- */
-#define ERR_TRY_ESP(esp_call) ERR_TRY(ERR_ESP(esp_call))

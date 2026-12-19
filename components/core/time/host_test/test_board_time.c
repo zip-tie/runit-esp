@@ -153,3 +153,13 @@ void test_board_time_delay_is_the_roms_busy_wait_of_those_microseconds(void) {
   TEST_ASSERT_EQUAL_UINT32(1, fake_rom_delays(&last));
   TEST_ASSERT_EQUAL_UINT32(75, last);
 }
+
+void test_board_time_delay_ms_sleeps_the_task_and_zero_does_not_wait(void) {
+  const uint64_t t0 = board_time_uptime_ms();
+
+  board_time_delay_ms(0);
+  TEST_ASSERT_EQUAL_UINT64(t0, board_time_uptime_ms());
+
+  board_time_delay_ms(25);
+  TEST_ASSERT_EQUAL_UINT64(t0 + 25u, board_time_uptime_ms());
+}

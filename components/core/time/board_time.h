@@ -66,3 +66,10 @@ uint64_t board_time_at_uptime_ms(uint64_t uptime_ms);
  * @param[in] us Microseconds
  */
 void board_time_delay_us(uint32_t us);
+
+/**
+ * @brief Sleeps the calling task for at least `ms` milliseconds, yielding the CPU to other tasks meanwhile. A delay of
+ * 0 returns at once; any non-zero delay waits at least one tick (rounded up). Not for ISRs.
+ * @param[in] ms Milliseconds
+ */
+void board_time_delay_ms(uint32_t ms);

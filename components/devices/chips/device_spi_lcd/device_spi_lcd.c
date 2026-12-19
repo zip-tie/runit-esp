@@ -9,10 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-
-#include "kconfig/device_spi_lcd.h"
+#include "board_time.h"
 #include "sys_device_driver.h"
 #include "sys_display_contract/sys_display_contract.h"
 #include "sys_io_contract.h"
@@ -21,7 +18,8 @@
 
 SYS_DEVICE_TYPE_DECLARE(DEVICE_SPI_LCD, 0x0050)
 
-#define FLUSH_BATCH_DEPTH 6u /**< CASET(2) + RASET(2) + RAMWR(1) + pixels(1) */
+#define FLUSH_BATCH_DEPTH 6u     /**< CASET(2) + RASET(2) + RAMWR(1) + pixels(1) */
+#define LCD_FLUSH_MAX     12800u /**< Largest FLUSH (bytes): 20 lines of 320 px in RGB565 */
 
 /* MIPI DCS commands */
 #define CMD_SWRESET 0x01u
@@ -145,7 +143,7 @@ typedef struct {
     uint8_t orientation; /**< Current orientation (sys_display_orientation_e) */
     uint16_t brightness; /**< Brightness set by the user, 0 .. SYS_DISPLAY_BRIGHTNESS_MAX */
     uint8_t id;          /**< Device ID, used in error values */
-    bool busy;           /**< A FLUSH is in progress, until its done from the ISR; atomic access only */
+    uint32_t busy;       /**< A FLUSH is in progress (0/1), until its done from the ISR; 32-bit atomic access only */
     bool caset_valid;    /**< The last X window (CASET) is the one set in the panel register */
     bool raset_valid;    /**< The last Y window (RASET) is the one set in the panel register */
     uint16_t last_x1;    /**< Last CASET start, panel RAM */
@@ -166,15 +164,6 @@ typedef struct {
 static bool pin_none(sys_io_pin_t p)
 {
     return p.device == SYS_IO_PIN_NONE_DEVICE;
-}
-
-/**
- * @brief Blocks the calling task for ms milliseconds.
- * @param ms Delay in milliseconds
- */
-static void wait_ms(uint32_t ms)
-{
-    vTaskDelay(pdMS_TO_TICKS(ms));
 }
 
 /**
@@ -262,10 +251,10 @@ static err_h panel_reset(lcd_t *c)
         ERR_TRY(cmd(c, CMD_SWRESET, NULL, 0));
     } else {
         ERR_TRY(sys_io_claim_drive(&c->rst, false));
-        wait_ms(RESET_PULSE_MS);
+        board_time_delay_ms(RESET_PULSE_MS);
         ERR_TRY(sys_io_claim_drive(&c->rst, true));
     }
-    wait_ms(WAKE_MS);
+    board_time_delay_ms(WAKE_MS);
     return NULL;
 }
 
@@ -278,7 +267,7 @@ static err_h panel_init(lcd_t *c)
 {
     ERR_TRY(panel_reset(c));
     ERR_TRY(cmd(c, CMD_SLPOUT, NULL, 0));
-    wait_ms(WAKE_MS);
+    board_time_delay_ms(WAKE_MS);
     for (uint8_t i = 0; i < c->panel->init_len; i++) {
         const lcd_cmd_t *k = &c->panel->init[i];
         ERR_TRY(cmd(c, k->cmd, k->data, k->len));
@@ -302,7 +291,7 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET)
 {
     (void)args;
     (void)out;
-    __atomic_store_n(&c->busy, false, __ATOMIC_RELAXED);  // an ISR arriving after this does nothing
+    __atomic_store_n(&c->busy, 0u, __ATOMIC_RELAXED);  // an ISR arriving after this does nothing
     c->caset_valid = false;
     c->raset_valid = false;
     ERR_TRY(panel_init(c));
@@ -319,7 +308,7 @@ static err_h suspend(lcd_t *c)
     ERR_TRY(backlight(c, 0));
     ERR_TRY(cmd(c, CMD_DISPOFF, NULL, 0));
     ERR_TRY(cmd(c, CMD_SLPIN, NULL, 0));
-    wait_ms(WAKE_MS);
+    board_time_delay_ms(WAKE_MS);
     return NULL;
 }
 
@@ -334,7 +323,7 @@ static err_h resume(lcd_t *c)
     c->caset_valid = false;
     c->raset_valid = false;
     ERR_TRY(cmd(c, CMD_SLPOUT, NULL, 0));
-    wait_ms(WAKE_MS);
+    board_time_delay_ms(WAKE_MS);
     ERR_TRY(cmd(c, CMD_DISPON, NULL, 0));
     c->brightness = c->cfg.brightness_default;
     return backlight(c, c->brightness);
@@ -386,7 +375,7 @@ static err_h create(uint8_t id, lcd_t *c, const display_cfg_t *cfg)
     c->orientation = cfg->orientation;
     c->brightness = cfg->brightness_default;
     c->id = id;
-    __atomic_store_n(&c->busy, false, __ATOMIC_RELAXED);
+    __atomic_store_n(&c->busy, 0u, __ATOMIC_RELAXED);
     ERR_TRY(claim_pins(id, c, cfg));
     bool batch_fast = false;
     if (sys_io_claim_fast_drive(&c->dc, &c->dc_fast)) {
@@ -437,7 +426,7 @@ OP_DECLARE_READ(CONTRACT_DISPLAY, OP_GEOMETRY)
     size_now(c, &w, &h);
     return CMD_REPLY(CONTRACT_DISPLAY, OP_GEOMETRY, .width = w, .height = h,
                      .format = SYS_DISPLAY_FORMAT_RGB565_SWAPPED,
-                     .flush_max = CONFIG_DEVICE_SPI_LCD_FLUSH_MAX);
+                     .flush_max = LCD_FLUSH_MAX);
 }
 
 /**
@@ -564,7 +553,7 @@ static bool window_ok(const lcd_t *c, const display_flush_args_t *a)
         return false;
     }
     const uint32_t bytes = (uint32_t)(w->x2 - w->x1 + 1) * (uint32_t)(w->y2 - w->y1 + 1) * 2u;
-    return a->len == bytes && a->len <= CONFIG_DEVICE_SPI_LCD_FLUSH_MAX;
+    return a->len == bytes && a->len <= LCD_FLUSH_MAX;
 }
 
 /**
@@ -620,7 +609,7 @@ static void flush_done_isr(void *ctx)
     lcd_t *c = ctx;
     const display_flush_done_f done = c->flush_done;  // read before clearing busy: a new FLUSH can overwrite them
     void *done_ctx = c->flush_ctx;
-    if (!__atomic_exchange_n(&c->busy, false, __ATOMIC_ACQ_REL)) {
+    if (__atomic_exchange_n(&c->busy, 0u, __ATOMIC_ACQ_REL) == 0u) {
         return;
     }
     done(done_ctx);
@@ -689,10 +678,10 @@ OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_FLUSH)
 
         c->flush_done = args->done;
         c->flush_ctx = args->done_ctx;
-        __atomic_store_n(&c->busy, true, __ATOMIC_RELEASE);
+        __atomic_store_n(&c->busy, 1u, __ATOMIC_RELEASE);
         err_h e = sys_spi_queue_batch(&c->spi, batch, n);
         if (e != NULL) {
-            __atomic_store_n(&c->busy, false, __ATOMIC_RELAXED);
+            __atomic_store_n(&c->busy, 0u, __ATOMIC_RELAXED);
             c->caset_valid = false;
             c->raset_valid = false;
             return e;
@@ -725,12 +714,12 @@ OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_FLUSH)
     ERR_TRY(cmd(c, CMD_RAMWR, NULL, 0));
     c->flush_done = args->done;
     c->flush_ctx = args->done_ctx;
-    __atomic_store_n(&c->busy, true, __ATOMIC_RELEASE);  // after done and ctx: the ISR reads them
+    __atomic_store_n(&c->busy, 1u, __ATOMIC_RELEASE);  // after done and ctx: the ISR reads them
     const spi_xfer_t xfer = {
         .tx = args->pixels, .tx_len = args->len, .done = flush_done_isr, .ctx = c};
     err_h e = sys_spi_queue(&c->spi, &xfer);
     if (e != NULL) {
-        __atomic_store_n(&c->busy, false, __ATOMIC_RELAXED);
+        __atomic_store_n(&c->busy, 0u, __ATOMIC_RELAXED);
     }
     return e;
 }
