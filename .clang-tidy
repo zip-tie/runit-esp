@@ -1,0 +1,18 @@
+# Static analysis rules for runit-esp (run via `python tools/tidy.py [files...]`).
+# Focused on high-signal bug checks with zero noise on C23 macros, X-tables and ESP-IDF headers.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-branch-clone,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-macro-parentheses,
+  -bugprone-narrowing-conversions,
+  -bugprone-sizeof-expression,
+  -bugprone-suspicious-include,
+  clang-analyzer-*,
+  -clang-analyzer-optin.performance.Padding,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  misc-redundant-expression
+WarningsAsErrors: ''
+HeaderFilterRegex: 'components/(core|sys|devices|providers|vm|app)/.*\.h$'
+SystemHeaders: false

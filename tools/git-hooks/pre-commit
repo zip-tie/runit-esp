@@ -1,0 +1,14 @@
+#!/usr/bin/env sh
+set -eu
+
+ROOT="$(git rev-parse --show-toplevel)"
+if python3 -c "import sys" >/dev/null 2>&1; then
+  PY=python3
+elif python -c "import sys" >/dev/null 2>&1; then
+  PY=python
+else
+  echo "[pre-commit] ERROR: Python 3 not found on PATH." >&2
+  exit 1
+fi
+
+exec "$PY" "$ROOT/tools/git-hooks/check_commit.py"

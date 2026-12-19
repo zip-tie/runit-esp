@@ -20,6 +20,9 @@ The firmware of runIT on ESP-IDF v6.1 (ESP32-S3 and ESP32). These rules hold for
   and its own data-matrix ports. Wiring between modules that cannot know each other goes in `app/runit/connectivity/`.
 - ESP-IDF is named only behind a module's port or implementation folder (for example `esp/`, `lvgl_impl/`). The module's API
   and interface headers carry no ESP-IDF type.
+- Drivers in `devices/chips/` and `devices/virtual/` (except `device_testdev`) depend only on contracts and `core/` wrappers
+  (`board_time`, `board_mem`, `board_random`, `errors.h`), never on `freertos`, `utils`, `esp_*` or `Kconfig` (enforced by
+  `device.cmake`).
 - A component that self-registers keeps `WHOLE_ARCHIVE` in its `CMakeLists.txt`, because its error tags and table entries come
   from constructors and linker sets. A new `device_*` or `provider_*` goes into `PRIV_REQUIRES` of `app/runit`.
 
@@ -58,17 +61,33 @@ The firmware of runIT on ESP-IDF v6.1 (ESP32-S3 and ESP32). These rules hold for
 - A walk along an error chain is bounded by `ERR_CHAIN_MAX`.
 - Hot paths allocate nothing and never block: the VM pass, the block bodies, the data-matrix `in`, and the event and timer
   callbacks. Flash writes run on their own task.
-- Timers are board timers (`board_timer_t`), never `esp_timer` or a FreeRTOS timer directly. Time comes from `board_time`.
+- Timers are board timers (`board_timer_t`), never `esp_timer` or a FreeRTOS timer directly. Time and delays come from `board_time`,
+  capability-tagged heap from `board_mem`, RNG from `board_random`.
+- Boot-to-shutdown RTOS objects are statically allocated via `U_*_DEFINE` (`utils.h`), never created dynamically at runtime.
+  File-private zeroed state lives in `static struct { ... } s_<mod>;` with no initializer (`.bss`); large task-only tables off
+  hot paths use `U_PSRAM_BSS` (never for ISRs, atomics, spinlocks, RTOS objects or initialized structs).
+- Validate once at the boundary (public API, router, device ops, loader); internal `static` helpers trust validated input.
 - A context that can go away is passed as an ID with a generation, never as a pointer to a driver's state or slot.
 - Sizes and limits are Kconfig options (`Kconfig.runit`, `CONFIG_*`), never literals. A product that can overflow 32 bits (for
   example, power in mW) is computed in 64 bits.
 - Code builds for 4-byte pointers (the board) and 8-byte ones: use `sizeof(void*)`, never a literal 4.
 - Keep modules small: no state that only guards against a caller's mistake, no counter nobody reads, no second path to the same
   result.
+- No leftovers or double defs: when replacing an API, macro or constant, remove the old one and update all callers. No
+  compatibility aliases (`#define OLD NEW`) or commented-out dead code.
 
-## Style
+## Tests
 
-- C is formatted by hand: 120 columns, `#define` values aligned in a column, X-macro arguments and macro backslashes aligned.
-  `.clang-format` turns formatting off, because a formatter would break the `//#ref-*` and `//@alias` markers that the generators
-  read. Do not add `// clang-format` markers.
+- Unit tests (`host_test/`, `python tests/host/run.py`) are FIRST: never use `sleep`, `vTaskDelay` or threads; advance tasks
+  and time with `host_idle()` and `host_ms()`. Logic changes come with tests in the same commit.
+
+## Style and naming
+
+- `snake_case` for functions/variables, `UPPER_SNAKE` for macros/constants. No leading `_` on public identifiers.
+- Type suffixes: `_f` (function pointer/callback), `_t` (struct/typedef), `_h` (opaque handle), `_e` (enum).
+- Use fixed-width integers (`uint8_t`, `int32_t`, …) and `bool` for data, not bare `int`/`long`/`short`.
+- Units in real notation at the end of identifiers: `_mV`, `_mA`, `_mW`, `_Hz`, `_us`, `_ms` (measured outputs signed).
+- Commands are named for their value or action (`LEVEL`, `TIME`), never for a read/write side.
+- C formatting is configured in `.clang-format` (2-space indent, `PointerAlignment: Left`, aligned macros/comments, `ColumnLimit: 0`
+  and `ReflowComments: false` so `//#ref-*` / `//@alias` generator markers are never broken). Keep normal code lines within 120 columns.
 - Match the surrounding code.

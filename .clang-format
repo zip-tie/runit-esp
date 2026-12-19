@@ -1,4 +1,19 @@
-# Formatting is off: the code is formatted by hand (120 columns, Google-like, #define values aligned in a column).
-# A clang-format pass would rewrap code and comments and break the `//#ref-*` / `//@alias` markers the generators read.
-DisableFormat: true
+# Safe automatic C formatting for runit-esp (compatible with //#ref-* and //@alias descriptor markers).
+# ColumnLimit is 0 so long //#ref-* / //@alias enum/define lines and ERR_*_MAP rows are never wrapped
+# across lines (which would break tools/descriptors/generate_enums.py); keep normal code within 120 columns.
+BasedOnStyle: Google
+Language: Cpp
+IndentWidth: 2
+ColumnLimit: 0
+PointerAlignment: Left
+ReflowComments: false
 SortIncludes: Never
+CommentPragmas: '^(#ref-|@alias)'
+AlignConsecutiveMacros: AcrossEmptyLines
+AlignEscapedNewlines: Left
+AlignTrailingComments:
+  Kind: Always
+  OverEmptyLines: 0
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
