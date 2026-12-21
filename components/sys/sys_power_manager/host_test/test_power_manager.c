@@ -1,6 +1,6 @@
 /**
  * @file test_power_manager.c
- * @brief Host tests of sys_power_manager (sys_power_manager.c, router/sys_power_manager_router.c) with real
+ * @brief Host tests of sys_power_manager (sys_power_manager.c, pwrm_rails.c, pwrm_faults.c, router/sys_power_manager_router.c) with real
  *        sys_device, sys_system, sys_io_contract, sys_power_contract, sys_event and router.
  */
 #include <stdatomic.h>
@@ -457,6 +457,34 @@ void test_efficiency_rebalance_return_to_auto_and_settle_rollback(void) {
   TEST_ASSERT_EQUAL_HEX32(ERR_DEV_SUSPENDED, err_root_tag(e));
   err_free(e);
   TEST_ASSERT_EQUAL_UINT32(720, s_mock[DEV_RAIL2]->vreg_mA);
+}
+
+void test_a_refused_return_to_auto_changes_neither_the_rail_nor_the_others(void) {
+  create_mock(DEV_RAIL1);
+  create_mock(DEV_RAIL2);
+  const sys_power_layout_t lay = base_layout();  // 8 W for the rails
+  TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
+  const sys_power_rail_t r1 = {.vreg = DEV_RAIL1, .monitor_device = SYS_DEVICE_ID_NONE, .min_mA = 100};
+  const sys_power_rail_t r2 = {.vreg = DEV_RAIL2, .monitor_device = SYS_DEVICE_ID_NONE, .min_mA = 1000};
+  TEST_ASSERT_NULL(sys_power_manager_add_rail(&r1));
+  TEST_ASSERT_NULL(sys_power_manager_add_rail(&r2));
+  TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_VOLTAGE, .voltage_mV = 5000));
+  TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_CURRENT, .current_mA = 200));
+  TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_ENABLE, .enable = 1));
+  TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL2, CONTRACT_VREG, OP_VOLTAGE, .voltage_mV = 5000));
+  TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL2, CONTRACT_VREG, OP_ENABLE, .enable = 1));
+  TEST_ASSERT_EQUAL_UINT32(1400, s_mock[DEV_RAIL2]->vreg_mA);
+
+  /* Two equal shares are 800 mA: below the least of the second rail. */
+  err_h e = SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_CURRENT, .current_mA = 0);
+  TEST_ASSERT_EQUAL_HEX32(ERR_PWRM_BUDGET_EXCEEDED, err_root_tag(e));
+  err_free(e);
+
+  sys_power_status_t st;
+  TEST_ASSERT_NULL(sys_power_manager_get_status(&st));
+  TEST_ASSERT_EQUAL_UINT32(200, s_mock[DEV_RAIL1]->vreg_mA);
+  TEST_ASSERT_EQUAL_UINT32(1400, s_mock[DEV_RAIL2]->vreg_mA);
+  TEST_ASSERT_EQUAL_UINT32(10000, st.allocated_mW);
 }
 
 void test_reset_pd_offers_missed_pd_ovp_hysteresis_and_router(void) {

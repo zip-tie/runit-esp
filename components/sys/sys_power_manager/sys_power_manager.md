@@ -11,6 +11,8 @@ Optional runtime power manager. It watches the board input, the power source and
 - Source: read from the eFuse power-good pins when the board has them. The external input wins, and it counts as battery when a battery is configured. Without pins, the configured source is used. The source's current limit caps the budget: the PSU's entered limit, the USB-PD profile in use, or a conservative default while the source is unknown.
 - Budget: measured input voltage times source current, capped by the board limits. The input monitor's warning and critical alerts follow the limit.
 
+- The manager is split by what a part may touch. Two parts are arithmetic only, with no device, lock or event: the budget (what a write to a rail becomes, what each rail gets) and the source (the USB-PD offer to take, the source's current, the battery's charge). The others carry it out: the rails with their interceptor, the fault responses, and the lifecycle with the settings and the tick.
+
 ## Flow
 
 1. Tick (periodic, and right after any setting change):
@@ -24,6 +26,7 @@ Optional runtime power manager. It watches the board input, the power source and
    - Automatic rails share what is left equally.
    - A write that does not fit is clamped to what fits: a lower current, or else a lower voltage. A "limit reached" event is published. The write is refused only when even the minimum current does not fit.
    - When a rail grows, the other automatic rails are lowered first. A failed device op rolls the budget back.
+   - A write that is refused changes nothing, also a return to the automatic share that another rail has no room for.
 3. Device reset: listened to inline. The rail is forgotten, so it starts again as off and automatic, and its share is rebalanced. The input alerts are reprogrammed.
 4. Budget shrinks below the committed power: reported and published once, latched until it fits again.
 5. Battery: a per-cell LiPo curve, used only while the source is the battery. Low and critical are published once each, with hysteresis.
@@ -32,6 +35,7 @@ Optional runtime power manager. It watches the board input, the power source and
 
 ## Constraints
 
+- One recursive lock guards the whole state, and it is held across the manager's device calls: a decision and the writes that carry it out are one step, so two rails can never be given the same power. Its order is the manager's lock, then a device's. No device op may write a budgeted regulator.
 - The interceptor keeps tracking rails while limits are disabled, so turning the limits back on starts from the real state.
 - Values above the board's maximum are cut down to the maximum. The device checks its own range.
 - A matrix write is checked as a whole before anything changes. Rows are matched by target, and targets left out keep their rows.
