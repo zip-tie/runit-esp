@@ -6,6 +6,7 @@
 #pragma once
 
 #include "errors.h"
+#include "sys_board_errors.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -24,17 +25,26 @@ extern "C" {
 MUST_USE err_h sys_board_init(void);
 
 /**
+ * @brief Counts the crashes (a panic, a watchdog, a brownout) that follow each other, each within 30 s of its start, and
+ * holds back what may cause them (sys_board.md "Boot loop"). Boot, once, before sys_board_boot; a start that lasts
+ * clears the count.
+ * @return ERR_BOARD_BOOT_LOOP when records are held back at this start, else NULL
+ */
+MUST_USE err_h sys_board_boot_guard(void);
+
+/**
  * @brief Queues a RUN_ALL of the profile's record on the router: a failing frame is reported, the next ones run. No
- * record: nothing is queued. Boot, once the router runs and the board's own devices (its GPIO) exist.
- * @return NULL when queued or there is no record; the error of queueing it
+ * record, or one held back (sys_board_boot_guard): nothing is queued. Boot, once the router runs and the board's own
+ * devices (its GPIO) exist.
+ * @return NULL when queued or there is nothing to queue; the error of queueing it
  */
 MUST_USE err_h sys_board_boot(void);
 
 /**
  * @brief Queues a RUN_ALL of the stored project record (SYS_ACTIONS_ID_PROJECT) on the router so project settings
  * (such as USB-PD voltage) and project devices/start commands replay automatically at every boot, right after
- * sys_board_boot(). No record: nothing is queued.
- * @return NULL when queued or there is no record; the error of queueing it
+ * sys_board_boot(). No record, or one held back (sys_board_boot_guard): nothing is queued.
+ * @return NULL when queued or there is nothing to queue; the error of queueing it
  */
 MUST_USE err_h sys_board_boot_project(void);
 

@@ -20,7 +20,7 @@
  */
 void host_heap_limit(size_t bytes);
 
-/** @brief The next `count` allocations succeed, then every one fails; -1 lifts it. */
+/** @brief The next `count` allocations succeed, then every one fails, and so does xTaskCreate; -1 lifts it. */
 void host_heap_fail_after(int count);
 
 /** @brief The bytes in use in every pool that has `caps` (0: every pool). */

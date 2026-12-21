@@ -1,0 +1,188 @@
+/**
+ * @file test_ways.c
+ * @brief Host tests of the board's wiring (connectivity/data_matrix_setup.c) over fakes of the modules it starts: each
+ *        way starts whatever happens to the others, the console and BLE first, and only they make the board reachable.
+ */
+#include <string.h>
+
+#include "cmd.h"
+#include "data_matrix.h"
+#include "errors_id.h"
+#include "esp_mac.h"
+#include "runit_connectivity.h"
+#include "runit_ids.h"
+#include "sys_ble.h"
+#include "sys_data_provider.h"
+#include "sys_device_remote_id.h"
+#include "sys_event.h"
+#include "sys_log_id.h"
+#include "sys_mqtt_link.h"
+#include "sys_session.h"
+#include "sys_watch_id.h"
+#include "sys_wifi.h"
+#include "vm_id.h"
+
+#include "host_test.h"
+
+/* ---- fakes ------------------------------------------------------------------------------------------------------- */
+
+static uint32_t s_created;   /* a bit per provider created */
+static uint32_t s_attached;  /* a bit per provider with a session */
+static uint32_t s_no_create; /* a bit per provider whose CREATE fails */
+static uint32_t s_no_attach; /* a bit per provider whose session fails */
+static bool s_no_service, s_no_mac;
+static bool s_ble_started;
+static bool s_mqtt_before_ble; /* the MQTT link came before BLE's start */
+static err_h s_errors[RUNIT_WAY_COUNT];
+
+/* The data matrix is the real one, so a link to a port that is not there fails as on the board. */
+static data_matrix_port_t s_ports[64];
+static uint32_t s_port_count;
+
+static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
+                    uint32_t len) {
+  (void)self, (void)from, (void)flags, (void)data, (void)len;
+}
+
+static err_h add_port(data_matrix_port_id_t id) {
+  data_matrix_port_t* port = &s_ports[s_port_count];
+  *port = (data_matrix_port_t){.id = id, .in = port_in};
+  ERR_TRY(data_matrix_register(port));
+  s_port_count++;
+  return NULL;
+}
+
+#define BIT(id) (1u << (id))
+#define FAIL_IF(what) return (what) ? ERR_NEW(ERR_BAD_ARG) : NULL
+
+err_h sys_data_provider_create_system(uint8_t id, uint8_t type, const void* cfg, uint32_t len) {
+  (void)type, (void)cfg, (void)len;
+  ERR_CHECK(!(s_no_create & BIT(id)), ERR_BAD_ARG);
+  s_created |= BIT(id);
+  return add_port(DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, id));
+}
+
+err_h sys_session_attach(uint8_t provider, uint32_t ms, uint8_t flags, const uint8_t* modules, uint32_t n) {
+  (void)ms, (void)flags;
+  ERR_CHECK((s_created & BIT(provider)) && !(s_no_attach & BIT(provider)), ERR_BAD_ARG);
+  s_attached |= BIT(provider);
+  for (uint32_t i = 0; i < n; i++) {
+    ERR_TRY(add_port(SYS_SESSION_PORT(provider, modules[i])));
+  }
+  return NULL;
+}
+
+err_h sys_session_set_boards(const sys_session_sub_t* s, uint32_t sn, const sys_session_sub_t* m, uint32_t mn) {
+  (void)s, (void)sn, (void)m, (void)mn;
+  return NULL;
+}
+
+err_h sys_ble_service_create(uint16_t uuid, bool primary) {
+  (void)uuid, (void)primary;
+  FAIL_IF(s_no_service);
+}
+err_h sys_ble_service_lock(uint16_t uuid) {
+  (void)uuid;
+  return NULL;
+}
+err_h sys_ble_start(uint16_t service) {
+  (void)service;
+  s_ble_started = true;
+  return NULL;
+}
+void sys_ble_disconnect(void) {}
+
+err_h sys_wifi_configure(const char* ssid, const char* password) {
+  (void)ssid, (void)password;
+  return NULL;
+}
+err_h sys_wifi_connect(void) { return NULL; }
+
+err_h sys_mqtt_link_init(const char* host, uint16_t port) {
+  (void)host, (void)port;
+  s_mqtt_before_ble = !s_ble_started;
+  return NULL;
+}
+esp_err_t esp_read_mac(uint8_t* mac, esp_mac_type_t type) {
+  (void)type;
+  memset(mac, 0xA5, 6);
+  return s_no_mac ? ESP_FAIL : ESP_OK;
+}
+
+err_h sys_event_subscribe(sys_event_key_t filter, sys_event_handler_f cb, void* ctx, sys_event_run_e run, uint16_t* h) {
+  (void)filter, (void)cb, (void)ctx, (void)run, (void)h;
+  return NULL;
+}
+
+/* ---- tests ------------------------------------------------------------------------------------------------------- */
+
+void setUp(void) {
+  s_created = s_attached = s_no_create = s_no_attach = 0;
+  s_no_service = s_no_mac = s_ble_started = s_mqtt_before_ble = false;
+  static const uint8_t k_modules[] = {MODULE_ID_ERRORS, MODULE_ID_SYS_EVENT, MODULE_ID_WATCH, MODULE_ID_LOG,
+                                      MODULE_ID_REMOTE, MODULE_ID_VM};  // the router's port is its own
+  for (uint32_t i = 0; i < sizeof k_modules; i++) {
+    TEST_ASSERT_NULL(add_port(DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, k_modules[i])));
+  }
+}
+
+void tearDown(void) {
+  while (s_port_count > 0) {
+    TEST_ASSERT_NULL(data_matrix_unregister(&s_ports[--s_port_count]));
+  }
+  for (uint32_t i = 0; i < RUNIT_WAY_COUNT; i++) {
+    err_free(s_errors[i]);
+    s_errors[i] = NULL;
+  }
+}
+
+/** @brief Fails unless exactly the ways of `mask` have an error. */
+static void failed_ways(uint32_t mask) {
+  for (uint32_t i = 0; i < RUNIT_WAY_COUNT; i++) {
+    TEST_ASSERT_EQUAL_MESSAGE((mask & BIT(i)) != 0, s_errors[i] != NULL, "way");
+  }
+}
+
+#define SESSIONS (BIT(RUNIT_PROVIDER_CONSOLE) | BIT(RUNIT_PROVIDER_BLE) | BIT(RUNIT_PROVIDER_MQTT))
+
+void test_every_way_starts_the_console_and_ble_before_mqtt(void) {
+  TEST_ASSERT_TRUE(runit_data_matrix_setup(s_errors));
+  failed_ways(0);
+  TEST_ASSERT_EQUAL_HEX32(SESSIONS, s_attached);
+  TEST_ASSERT_TRUE(s_ble_started);
+  TEST_ASSERT_FALSE(s_mqtt_before_ble);
+}
+
+void test_mqtt_failing_leaves_the_console_and_ble(void) {
+  s_no_mac = true;
+  TEST_ASSERT_TRUE(runit_data_matrix_setup(s_errors));
+  failed_ways(BIT(RUNIT_WAY_MQTT));
+  TEST_ASSERT_EQUAL_HEX32(SESSIONS & ~BIT(RUNIT_PROVIDER_MQTT), s_attached);
+  TEST_ASSERT_TRUE(s_ble_started);
+}
+
+void test_the_console_failing_leaves_ble_and_mqtt(void) {
+  s_no_create = BIT(RUNIT_PROVIDER_CONSOLE);
+  TEST_ASSERT_TRUE(runit_data_matrix_setup(s_errors));
+  failed_ways(BIT(RUNIT_WAY_CONSOLE));
+  TEST_ASSERT_EQUAL_HEX32(SESSIONS & ~BIT(RUNIT_PROVIDER_CONSOLE), s_attached);
+}
+
+void test_a_raw_ble_output_failing_leaves_the_ble_session(void) {
+  s_no_create = BIT(RUNIT_PROVIDER_BLE_LOGS) | BIT(RUNIT_PROVIDER_CONSOLE);
+  TEST_ASSERT_TRUE(runit_data_matrix_setup(s_errors));
+  failed_ways(BIT(RUNIT_WAY_CONSOLE) | BIT(RUNIT_WAY_BLE));
+  TEST_ASSERT_TRUE(s_ble_started);
+  TEST_ASSERT_BITS_HIGH(BIT(RUNIT_PROVIDER_BLE_TELEMETRY), s_created);
+}
+
+void test_the_board_is_not_reachable_without_the_console_and_ble(void) {
+  s_no_create = BIT(RUNIT_PROVIDER_CONSOLE);
+  s_no_service = true;
+  TEST_ASSERT_FALSE(runit_data_matrix_setup(s_errors));
+  tearDown();
+
+  setUp();
+  s_no_attach = BIT(RUNIT_PROVIDER_CONSOLE) | BIT(RUNIT_PROVIDER_BLE);  // up, with no session to talk on
+  TEST_ASSERT_FALSE(runit_data_matrix_setup(s_errors));
+}

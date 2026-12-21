@@ -5,13 +5,26 @@
 
 #pragma once
 
+#include <stdbool.h>
+
 #include "errors.h"
 
+/** @brief The parts of the connectivity: each starts whatever happened to the others. */
+typedef enum {
+  RUNIT_WAY_CONSOLE,
+  RUNIT_WAY_BLE,
+  RUNIT_WAY_BOARDS, /**< What sessions with other boards carry */
+  RUNIT_WAY_WIFI,
+  RUNIT_WAY_MQTT,
+  RUNIT_WAY_COUNT,
+} runit_way_e;
+
 /**
- * @brief The board's data: the board's own providers (the console, the runIT BLE pair, the raw BLE logs and
- * telemetry, and MQTT), the sessions with their sub-ports and links, LOGS and WATCH to the raw outputs, then BLE
- * (the tables of data_matrix_setup.c). After the modules whose ports it links: sys_log_init (the other modules
- * register their ports before app_main).
- * @return NULL on success, or the first setup error.
+ * @brief The board's data (the tables of data_matrix_setup.c): the console and BLE first, the two ways a board is
+ * always reached by, then the rest. Each has its providers, its session with sub-ports and links, and LOGS and WATCH to
+ * its raw outputs. After the modules whose ports it links: sys_log_init (the other modules register theirs before
+ * app_main).
+ * @param[out] errors Each part's first error or NULL, the caller's to report and free
+ * @return Whether an app can reach the board: the console or BLE is up with its session
  */
-MUST_USE err_h runit_data_matrix_setup(void);
+MUST_USE bool runit_data_matrix_setup(err_h errors[RUNIT_WAY_COUNT]);

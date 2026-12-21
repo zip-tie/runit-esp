@@ -15,6 +15,7 @@
 #include "sys_board_router.h"
 
 #include "host_freertos.h"
+#include "host_platform.h"
 #include "host_test.h"
 
 #define BT_KEY 0x7Cu
@@ -59,6 +60,32 @@ static void store_mark(uint32_t id, uint8_t mark) {
   TEST_ASSERT_NULL(sys_actions_set(id, img, sizeof img));
 }
 
+/** @brief A start of the board after a reset for `reason`. @return Whether it holds records back */
+static bool start_after(esp_reset_reason_t reason) {
+  host_reset_reason_set(reason);
+  err_h e = sys_board_boot_guard();
+  const bool held = e != NULL;
+  if (held) {
+    TEST_ASSERT_EQUAL_HEX32(ERR_BOARD_BOOT_LOOP, err_tag(e));
+  }
+  err_free(e);
+  return held;
+}
+
+/** @brief Stores every boot record, runs the boot and gives how many of them ran. */
+static uint32_t boot_all(void) {
+  store_mark(SYS_ACTIONS_ID_BOARD, 0x10);
+  store_mark(SYS_ACTIONS_ID_WIFI, 0x21);
+  store_mark(SYS_ACTIONS_ID_MQTT, 0x22);
+  store_mark(SYS_ACTIONS_ID_LINKS, 0x23);
+  store_mark(SYS_ACTIONS_ID_PROJECT, 0x24);
+  s_mark_count = 0;
+  TEST_ASSERT_NULL(sys_board_boot());
+  TEST_ASSERT_NULL(sys_board_boot_project());
+  host_idle();
+  return s_mark_count;
+}
+
 void setUp(void) {
   fake_nvs_reset();
   TEST_ASSERT_NULL(nvs_store_init(CONFIG_SYS_ACTIONS_PARTITION));
@@ -67,7 +94,9 @@ void setUp(void) {
   s_mark_count = 0;
 }
 
-void tearDown(void) {}
+void tearDown(void) {
+  start_after(ESP_RST_POWERON);  // the count does not reach the next test
+}
 
 void test_boot_and_boot_project_skip_missing_and_replay_in_order(void) {
   /* Nothing stored -> both succeed without injecting anything. */
@@ -142,4 +171,42 @@ void test_router_json_append_info_read_and_erase(void) {
   memcpy(&info, s_ans, sizeof info);
   TEST_ASSERT_EQUAL_UINT32(0, info.bytes);
   TEST_ASSERT_EQUAL_UINT16(0, info.chunks);
+}
+
+/* ---- boot loop --------------------------------------------------------------------------------------------------- */
+
+void test_three_crashes_in_a_row_hold_the_project_back_and_leave_the_network(void) {
+  TEST_ASSERT_FALSE(start_after(ESP_RST_PANIC));
+  TEST_ASSERT_FALSE(start_after(ESP_RST_TASK_WDT));
+  TEST_ASSERT_EQUAL_UINT32(5, boot_all());
+
+  TEST_ASSERT_TRUE(start_after(ESP_RST_BROWNOUT));
+
+  TEST_ASSERT_EQUAL_UINT32(2, boot_all());
+  TEST_ASSERT_EQUAL_HEX8(0x21, s_marks[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x22, s_marks[1]);
+}
+
+void test_six_crashes_in_a_row_hold_everything_stored_back(void) {
+  for (uint32_t i = 0; i < 6; i++) {
+    (void)start_after(ESP_RST_PANIC);
+  }
+  TEST_ASSERT_EQUAL_UINT32(0, boot_all());
+}
+
+void test_a_restart_that_was_asked_for_starts_the_count_again(void) {
+  (void)start_after(ESP_RST_PANIC);
+  (void)start_after(ESP_RST_PANIC);
+  TEST_ASSERT_FALSE(start_after(ESP_RST_SW));
+  TEST_ASSERT_FALSE(start_after(ESP_RST_PANIC));
+  TEST_ASSERT_EQUAL_UINT32(5, boot_all());
+}
+
+void test_a_start_that_lasts_clears_the_count_but_not_what_it_held_back(void) {
+  for (uint32_t i = 0; i < 3; i++) {
+    (void)start_after(ESP_RST_PANIC);
+  }
+  host_ms(30000);
+  TEST_ASSERT_EQUAL_UINT32(2, boot_all());
+  TEST_ASSERT_FALSE(start_after(ESP_RST_PANIC));
 }

@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../../schemas/error-texts.schema.json",
+  "module": "MODULE_ID_BOARD",
+  "errors": {
+    "ERR_BOARD_BOOT_LOOP": {
+      "message": "The project was not started: the board crashed {resets} times in a row soon after its start",
+      "hint": "Correct the project or the board's profile and write it again, then restart the board. Check the supply too: a drop of the voltage under load counts as a crash."
+    }
+  }
+}

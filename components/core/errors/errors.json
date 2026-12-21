@@ -3204,6 +3204,33 @@
       ]
     },
     {
+      "id": 39,
+      "name": "BOARD",
+      "symbol": "MODULE_ID_BOARD",
+      "source_file": "components/sys/sys_board/errors/sys_board_errors.h",
+      "texts_file": "components/sys/sys_board/errors/errors_sys_board.json",
+      "tags": [
+        {
+          "code": 1,
+          "tag": 2555905,
+          "name": "ERR_BOARD_BOOT_LOOP",
+          "severity": 3,
+          "size": 1,
+          "fields": [
+            {
+              "name": "resets",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            }
+          ],
+          "description": "stored records held back: the board kept crashing",
+          "message": "The project was not started: the board crashed {resets} times in a row soon after its start",
+          "hint": "Correct the project or the board's profile and write it again, then restart the board. Check the supply too: a drop of the voltage under load counts as a crash."
+        }
+      ]
+    },
+    {
       "id": 40,
       "name": "ACTIONS",
       "symbol": "MODULE_ID_ACTIONS",

@@ -16,6 +16,7 @@
 #include "utils.h"
 
 #include "host_freertos.h"
+#include "host_platform.h"
 #include "host_test.h"
 
 static uint32_t s_fired;
@@ -265,4 +266,29 @@ void test_static_task_on_core_starts_once_with_its_name_priority_and_arg(void) {
   TEST_ASSERT_EQUAL_STRING("s_pinned", pcTaskGetName(s_pinned));
   TEST_ASSERT_EQUAL_UINT32(4, uxTaskPriorityGet(s_pinned));
   TEST_ASSERT_EQUAL_PTR(&arg, s_pinned_arg);
+}
+
+/* ---- a task with no memory for its stack: only where it is allocated, when the task starts (esp32) ----------------- */
+
+U_TASK_DEFINE(s_no_mem, 2048);
+
+void test_static_task_with_no_memory_ends_the_boot(void) {
+#if defined(CONFIG_IDF_TARGET_ESP32)
+  host_heap_fail_after(0);
+  HOST_EXPECT_FAIL("abort", U_TASK_START(s_no_mem, task_body, NULL, 5));
+  HOST_EXPECT_FAIL("abort", U_TASK_START_ON_CORE(s_no_mem, task_body, NULL, 5, 0));
+  host_heap_fail_after(-1);
+  TEST_ASSERT_NULL(s_no_mem);
+#endif
+}
+
+void test_static_tried_task_with_no_memory_leaves_its_handle_null(void) {
+  host_heap_fail_after(0);
+  U_TASK_TRY_START_ON_CORE(s_no_mem, task_body, NULL, 5, 0);
+  host_heap_fail_after(-1);
+#if defined(CONFIG_IDF_TARGET_ESP32)
+  TEST_ASSERT_NULL(s_no_mem);
+#else
+  TEST_ASSERT_NOT_NULL(s_no_mem);
+#endif
 }

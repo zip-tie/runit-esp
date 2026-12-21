@@ -1,5 +1,5 @@
 {
   "sources":  ["sys_board.c", "router/sys_board_router.c"],
-  "includes": [".", "router", "internal"],
-  "deps":     ["sys_actions"]
+  "includes": [".", "router", "errors", "internal"],
+  "deps":     ["sys_actions", "timer"]
 }
