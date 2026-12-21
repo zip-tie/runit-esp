@@ -1,5 +1,6 @@
 {
-  "sources":  ["sys_power_manager.c", "router/sys_power_manager_router.c"],
-  "includes": [".", "errors", "router"],
+  "sources":  ["sys_power_manager.c", "pwrm_rails.c", "pwrm_faults.c", "pwrm_budget.c", "pwrm_source.c",
+               "router/sys_power_manager_router.c"],
+  "includes": [".", "errors", "router", "internal"],
   "deps":     ["sys_system", "sys_io_contract", "sys_power_contract"]
 }
