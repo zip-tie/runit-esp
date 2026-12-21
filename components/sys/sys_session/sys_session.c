@@ -508,7 +508,7 @@ static void renamed_self(void) {
 
 /**
  * @brief The board timer's step: applies a saved board id, then runs the dead-man, the pings and the hellos of
- * every session. The silence is read off the clock, not counted in ticks: a late tick skips its periods. After a stall of
+ * every session, and ends the ones whose provider is down. The silence is read off the clock, not counted in ticks: a late tick skips its periods. After a stall of
  * the whole board (a flash write) the frames that waited meanwhile get one tick to be read before a silence ends anything.
  * @param[in] arg Unused
  */
@@ -529,11 +529,15 @@ static void on_tick(void* arg) {
     bool ping = false;
     bool hello = false;
     bool board = false;
+    // The provider's DOWN is an event, and a full queue drops it: its state says the same.
+    const bool down = (sys_data_provider_state(s->provider) & SYS_DATA_PROVIDER_STATE_UP) == 0;
+    bool silent = false;
     portENTER_CRITICAL(&s_lock);
     board = s->role != 0u;
     if (s->used && s->open) {
       const int32_t silent_ms = (int32_t)(now - s->rx_ms);  // below 0: a frame came since `now` was read
-      end = s->deadman_ms > 0 && silent_ms > (int32_t)s->deadman_ms && !s_state.grace;
+      silent = s->deadman_ms > 0 && silent_ms > (int32_t)s->deadman_ms && !s_state.grace;
+      end = silent || down;
       ping = s->deadman_ms > 0 && !end && now - s->ping_ms >= s->deadman_ms / 3u;
     } else if (s->used) {
       hello = now - s->ping_ms >= HELLO_RETRY_MS;  // the peer on it may have started after this board
@@ -543,7 +547,7 @@ static void on_tick(void* arg) {
     }
     portEXIT_CRITICAL(&s_lock);
     if (end) {
-      end_session(s, true, false);
+      end_session(s, silent, false);
     } else if (ping) {
       send_control(s, SYS_SESSION_PING, NULL, 0);
     } else if (hello && board) {

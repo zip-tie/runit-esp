@@ -145,6 +145,15 @@ void test_the_hello_s_second_counts_from_the_last_hello(void) {
 
 /* ---- the provider's events --------------------------------------------------------------------------------------- */
 
+void test_a_provider_down_whose_event_was_lost_ends_the_session(void) {
+  open_with_modules(3, PEER, 0, SYS_SESSION_SAFETY);  // no dead-man: nothing else would end it
+  tprov_seen[3].self->base.state &= (uint8_t)~SYS_DATA_PROVIDER_STATE_UP;
+  host_ms(20);
+  TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  assert_gone(0, PEER, 1, 3, 0);
+}
+
 void test_its_provider_down_ends_the_session_and_up_says_hello(void) {
   open_with_modules(3, PEER, 0, SYS_SESSION_SAFETY);
   sys_data_provider_set_up(&tprov_seen[3].self->base, false);
