@@ -25,4 +25,7 @@ void host_freertos_reset(void);
 void host_freertos_verify(bool report); /* report: fail the test, else only clear */
 void host_log_reset(void);
 void host_heap_reset(void);
+
+/** @brief Whether host_heap_fail_after makes an allocation fail now: a task made with xTaskCreate fails too. */
+bool host_heap_fails(void);
 void host_platform_reset(void);

@@ -163,6 +163,9 @@ static host_task_t* new_slot(TaskFunction_t fn, void* arg) {
 
 BaseType_t host_task_create(TaskFunction_t fn, const char* name, configSTACK_DEPTH_TYPE depth, void* arg,
                             UBaseType_t prio, TaskHandle_t* out) {
+  if (host_heap_fails()) {
+    return errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY;
+  }
   host_task_t* t = new_slot(fn, arg);
   if (t == NULL) {
     host_fail("more than %d tasks alive", HOST_TASKS_MAX);

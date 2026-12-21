@@ -63,13 +63,23 @@ void runit_start(void) {
   // The modules' ports before the links to them (the router's, the VM's and the others' are up before app_main).
   err_report(sys_log_init());
   err_report(vm_retain_init());
-  err_report(runit_data_matrix_setup());
+  err_h way_errs[RUNIT_WAY_COUNT];
+  const bool reachable = runit_data_matrix_setup(way_errs);
   err_set_sink(error_sink);
+  // The GPIO before any report: a critical one puts the board into the safe state, where nothing is created.
+  err_report(sys_device_create_system(RUNIT_DEV_GPIO, RUNIT_DEV_TYPE_GPIO, NULL, 0u));
   err_report(nvs_err);
   err_report(project_err);
-  err_report(sys_device_create_system(RUNIT_DEV_GPIO, RUNIT_DEV_TYPE_GPIO, NULL, 0u));
-  err_report(sys_board_boot());          // the profile's devices, after the board's own: its frames name the GPIO's pins
-  err_report(sys_board_boot_project());  // the stored project: settings (USB-PD, log, power) and project devices/start commands
+  for (uint32_t i = 0; i < RUNIT_WAY_COUNT; i++) {
+    err_report(way_errs[i]);
+  }
+  err_report(sys_board_boot_guard());
+  if (reachable) {
+    err_report(sys_board_boot());          // the profile's devices, after the board's own: its frames name the GPIO's pins
+    err_report(sys_board_boot_project());  // the stored project: settings (USB-PD, log, power) and project devices/start commands
+  } else {
+    ESP_LOGE(TAG, "neither the console nor BLE is up: the profile and the project are not started");
+  }
   // The RAM left once the board's modules are up; the boot records run after it (Wi-Fi and MQTT log what they take).
   ESP_LOGI(TAG, "started: internal heap %u B free (largest block %u B), PSRAM %u B free",
            (unsigned)board_mem_free_size(BOARD_MEM_INTERNAL),

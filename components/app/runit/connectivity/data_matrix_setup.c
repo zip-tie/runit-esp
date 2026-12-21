@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 
+#include "err_log.h"
 #include "errors_esp.h"
 #include "errors_id.h"
 #include "esp_mac.h"
@@ -58,25 +59,28 @@ static provider_mqtt_cfg_t k_mqtt_logs = {.flags = 0u, .rx_flags = 0u};
 /** @brief MQTT raw telemetry provider config; publish topic filled at boot by mqtt_topics(). */
 static provider_mqtt_cfg_t k_mqtt_telemetry = {.flags = 0u, .rx_flags = 0u};
 
-/** @brief A provider of the board's own: its id, its type and the driver's CREATE config. */
+/** @brief A provider of the board's own: its id, the driver's CREATE config and the module it carries raw, if any. */
 typedef struct {
   uint8_t id;        /**< RUNIT_PROVIDER_* */
-  uint8_t type;      /**< sys_data_provider_type_e */
   const void* cfg;   /**< Driver CREATE config */
   uint8_t cfg_len;   /**< Size of cfg in bytes */
+  uint8_t raw;       /**< MODULE_ID_* whose stream leaves by it as it is, with no session; 0: none */
 } provider_row_t;
 
-/** @brief Table of the board's built-in system providers created at boot. */
-static const provider_row_t k_providers[] = {
-    {RUNIT_PROVIDER_CONSOLE, SYS_DATA_PROVIDER_TYPE_CONSOLE, &k_console, sizeof(k_console)},
-    {RUNIT_PROVIDER_BLE, SYS_DATA_PROVIDER_TYPE_BLE, &k_ble, sizeof(k_ble)},
-    {RUNIT_PROVIDER_BLE_LOGS, SYS_DATA_PROVIDER_TYPE_BLE, &k_ble_logs, sizeof(k_ble_logs)},
-    {RUNIT_PROVIDER_BLE_TELEMETRY, SYS_DATA_PROVIDER_TYPE_BLE, &k_ble_telemetry, sizeof(k_ble_telemetry)},
-    {RUNIT_PROVIDER_BLE_BRIDGE, SYS_DATA_PROVIDER_TYPE_BLE, &k_ble_bridge, sizeof(k_ble_bridge)},
-    {RUNIT_PROVIDER_MQTT, SYS_DATA_PROVIDER_TYPE_MQTT, &k_mqtt, sizeof(k_mqtt)},
-    {RUNIT_PROVIDER_MQTT_LOGS, SYS_DATA_PROVIDER_TYPE_MQTT, &k_mqtt_logs, sizeof(k_mqtt_logs)},
-    {RUNIT_PROVIDER_MQTT_TELEMETRY, SYS_DATA_PROVIDER_TYPE_MQTT, &k_mqtt_telemetry, sizeof(k_mqtt_telemetry)},
-    {RUNIT_PROVIDER_MQTT_BRIDGE, SYS_DATA_PROVIDER_TYPE_MQTT, &k_mqtt_bridge, sizeof(k_mqtt_bridge)},
+/** @brief The BLE providers, each a characteristic of the runIT service. */
+static const provider_row_t k_ble_providers[] = {
+    {RUNIT_PROVIDER_BLE, &k_ble, sizeof(k_ble), 0},
+    {RUNIT_PROVIDER_BLE_LOGS, &k_ble_logs, sizeof(k_ble_logs), MODULE_ID_LOG},
+    {RUNIT_PROVIDER_BLE_TELEMETRY, &k_ble_telemetry, sizeof(k_ble_telemetry), MODULE_ID_WATCH},
+    {RUNIT_PROVIDER_BLE_BRIDGE, &k_ble_bridge, sizeof(k_ble_bridge), 0},
+};
+
+/** @brief The MQTT providers. */
+static const provider_row_t k_mqtt_providers[] = {
+    {RUNIT_PROVIDER_MQTT, &k_mqtt, sizeof(k_mqtt), 0},
+    {RUNIT_PROVIDER_MQTT_LOGS, &k_mqtt_logs, sizeof(k_mqtt_logs), MODULE_ID_LOG},
+    {RUNIT_PROVIDER_MQTT_TELEMETRY, &k_mqtt_telemetry, sizeof(k_mqtt_telemetry), MODULE_ID_WATCH},
+    {RUNIT_PROVIDER_MQTT_BRIDGE, &k_mqtt_bridge, sizeof(k_mqtt_bridge), 0},
 };
 
 /** @brief Sub-port link direction bits: IN connects sub-port to module; OUT connects module to sub-port. */
@@ -137,12 +141,13 @@ typedef struct {
 #define DEADMAN_FLAGS  (DEADMAN_MS > 0 ? SYS_SESSION_SAFETY : 0u)
 #define BLE_DEADMAN_MS (DEADMAN_MS > 0 ? DEADMAN_MS : BLE_SILENCE_MS)
 
-/** @brief Built-in sessions attached at boot. */
-static const session_row_t k_sessions[] = {
-    {RUNIT_PROVIDER_CONSOLE, k_console_subs, ARRAY_LEN(k_console_subs), DEADMAN_MS,     DEADMAN_FLAGS},
-    {RUNIT_PROVIDER_BLE,     k_ble_subs,     ARRAY_LEN(k_ble_subs),     BLE_DEADMAN_MS, DEADMAN_FLAGS},
-    {RUNIT_PROVIDER_MQTT,    k_ble_subs,     ARRAY_LEN(k_ble_subs),     BLE_DEADMAN_MS, DEADMAN_FLAGS},
-};
+/** @brief The board's own sessions. */
+static const session_row_t k_console_session = {RUNIT_PROVIDER_CONSOLE, k_console_subs, ARRAY_LEN(k_console_subs),
+                                                DEADMAN_MS, DEADMAN_FLAGS};
+static const session_row_t k_ble_session = {RUNIT_PROVIDER_BLE, k_ble_subs, ARRAY_LEN(k_ble_subs), BLE_DEADMAN_MS,
+                                            DEADMAN_FLAGS};
+static const session_row_t k_mqtt_session = {RUNIT_PROVIDER_MQTT, k_ble_subs, ARRAY_LEN(k_ble_subs), BLE_DEADMAN_MS,
+                                             DEADMAN_FLAGS};
 
 /** @brief Data-matrix port ID for a module. */
 #define MODULE_PORT(module) DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, (module))
@@ -218,35 +223,91 @@ static err_h mqtt_topics(void) {
   return NULL;
 }
 
-// The board's data (RUNIT.MD "The board's data"): the providers, the sessions and their links, then BLE, once its
-// characteristics are in the table. The modules' ports are registered by their modules before (runit.c).
-err_h runit_data_matrix_setup(void) {
-  ERR_TRY(sys_session_set_boards(k_slave_subs, ARRAY_LEN(k_slave_subs), k_master_subs, ARRAY_LEN(k_master_subs)));
-  if (CONFIG_SYS_WIFI_DEFAULT_SSID[0] != '\0') {  // a built-in network, joined at boot
-    ERR_TRY(sys_wifi_configure(CONFIG_SYS_WIFI_DEFAULT_SSID, CONFIG_SYS_WIFI_DEFAULT_PASSWORD));
-    ERR_TRY(sys_wifi_connect());
+/**
+ * @brief Keeps the first error of a way whose other parts still start; a later one is logged and freed.
+ * @param[in,out] first The way's error
+ * @param[in]     err   The next part's, or NULL
+ */
+static void keep(err_h* first, err_h err) {
+  if (*first == NULL) {
+    *first = err;
+  } else if (err != NULL) {
+    err_log(err);
+    err_free(err);
   }
+}
+
+/**
+ * @brief Creates a way's providers and links the raw ones. One that fails does not hold up the others.
+ * @param[in] type  sys_data_provider_type_e
+ * @param[in] rows  The providers, the session's first
+ * @param[in] count Their number
+ * @return The first error
+ */
+static err_h create_providers(uint8_t type, const provider_row_t* rows, uint32_t count) {
+  err_h first = NULL;
+  for (uint32_t i = 0; i < count; i++) {
+    err_h err = sys_data_provider_create_system(rows[i].id, type, rows[i].cfg, rows[i].cfg_len);
+    if (err == NULL && rows[i].raw != 0) {
+      err = connect(MODULE_PORT(rows[i].raw), DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, rows[i].id));
+    }
+    keep(&first, err);
+  }
+  return first;
+}
+
+/** @brief The console and its session. */
+static err_h console_start(void) {
+  ERR_TRY(sys_data_provider_create_system(RUNIT_PROVIDER_CONSOLE, SYS_DATA_PROVIDER_TYPE_CONSOLE, &k_console,
+                                          sizeof(k_console)));
+  return attach(&k_console_session);
+}
+
+/** @brief The runIT service with its characteristics, the app's session, then BLE itself. */
+static err_h ble_start(bool* up) {
+  ERR_TRY(sys_ble_service_create(RUNIT_BLE_SERVICE, true));  // the providers' characteristics join it
+  err_h first = create_providers(SYS_DATA_PROVIDER_TYPE_BLE, k_ble_providers, ARRAY_LEN(k_ble_providers));
+  err_h session = attach(&k_ble_session);
+  const bool attached = session == NULL;
+  keep(&first, session);
+  uint16_t handle;
+  keep(&first, sys_event_subscribe(SESSION_LEFT_FILTER, on_app_gone, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle));
+  keep(&first, sys_event_subscribe(SESSION_GONE_FILTER, on_app_gone, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle));
+  // Nothing is added to the service or removed after its characteristics.
+  err_h start = sys_ble_service_lock(RUNIT_BLE_SERVICE);
+  if (start == NULL) {
+    start = sys_ble_start(RUNIT_BLE_SERVICE);
+  }
+  *up = attached && start == NULL;
+  keep(&first, start);
+  return first;
+}
+
+/** @brief The built-in network, when there is one: joined at boot. */
+static err_h wifi_start(void) {
+  if (CONFIG_SYS_WIFI_DEFAULT_SSID[0] == '\0') {
+    return NULL;
+  }
+  ERR_TRY(sys_wifi_configure(CONFIG_SYS_WIFI_DEFAULT_SSID, CONFIG_SYS_WIFI_DEFAULT_PASSWORD));
+  return sys_wifi_connect();
+}
+
+/** @brief The MQTT link, its providers and the app's session. */
+static err_h mqtt_start(void) {
   ERR_TRY(mqtt_topics());
   ERR_TRY(sys_mqtt_link_init(CONFIG_SYS_MQTT_DEFAULT_BROKER_HOST, CONFIG_SYS_MQTT_DEFAULT_BROKER_PORT));
-  ERR_TRY(sys_ble_service_create(RUNIT_BLE_SERVICE, true));  // the providers' characteristics join it
-  for (uint32_t i = 0; i < ARRAY_LEN(k_providers); i++) {
-    ERR_TRY(sys_data_provider_create_system(k_providers[i].id, k_providers[i].type, k_providers[i].cfg,
-                                            k_providers[i].cfg_len));
-  }
-  for (uint32_t i = 0; i < ARRAY_LEN(k_sessions); i++) {
-    ERR_TRY(attach(&k_sessions[i]));
-  }
-  uint16_t handle;
-  ERR_TRY(sys_event_subscribe(SESSION_LEFT_FILTER, on_app_gone, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle));
-  ERR_TRY(sys_event_subscribe(SESSION_GONE_FILTER, on_app_gone, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle));
-  // The raw characteristics and raw MQTT topics, with no session: log lines as text, watches' entries as they are.
-  ERR_TRY(connect(MODULE_PORT(MODULE_ID_LOG), DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, RUNIT_PROVIDER_BLE_LOGS)));
-  ERR_TRY(connect(MODULE_PORT(MODULE_ID_WATCH),
-                  DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, RUNIT_PROVIDER_BLE_TELEMETRY)));
-  ERR_TRY(connect(MODULE_PORT(MODULE_ID_LOG), DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, RUNIT_PROVIDER_MQTT_LOGS)));
-  ERR_TRY(connect(MODULE_PORT(MODULE_ID_WATCH),
-                  DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, RUNIT_PROVIDER_MQTT_TELEMETRY)));
-  // The board's own service: nothing is added or removed after its characteristics.
-  ERR_TRY(sys_ble_service_lock(RUNIT_BLE_SERVICE));
-  return sys_ble_start(RUNIT_BLE_SERVICE);
+  err_h first = create_providers(SYS_DATA_PROVIDER_TYPE_MQTT, k_mqtt_providers, ARRAY_LEN(k_mqtt_providers));
+  keep(&first, attach(&k_mqtt_session));
+  return first;
+}
+
+bool runit_data_matrix_setup(err_h errors[RUNIT_WAY_COUNT]) {
+  errors[RUNIT_WAY_CONSOLE] = console_start();
+  bool ble_up = false;
+  errors[RUNIT_WAY_BLE] = ble_start(&ble_up);
+  errors[RUNIT_WAY_BOARDS] =
+      sys_session_set_boards(k_slave_subs, ARRAY_LEN(k_slave_subs), k_master_subs, ARRAY_LEN(k_master_subs));
+  errors[RUNIT_WAY_WIFI] = wifi_start();
+  errors[RUNIT_WAY_MQTT] = mqtt_start();
+  return errors[RUNIT_WAY_CONSOLE] == NULL || ble_up;
 }

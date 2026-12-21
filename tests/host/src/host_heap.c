@@ -247,6 +247,10 @@ void host_heap_fail_after(int count) {
   s_fail_after = count;
 }
 
+bool host_heap_fails(void) {
+  return s_fail_after == 0;
+}
+
 size_t host_heap_in_use(uint32_t caps) {
   size_t sum = 0;
   for (size_t i = 0; i < POOLS; i++) {

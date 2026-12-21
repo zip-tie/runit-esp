@@ -15,6 +15,14 @@ The board's profile, kept on the board: a record of frames that create its buses
 2. Project boot comes next: Wi-Fi, MQTT, links, then the project. Each one runs as RUN_ALL, so a failing frame is reported and the following frames still run.
 3. With no profile, the board has only its GPIO, the console and BLE.
 
+## Boot loop
+
+- A project or a profile that crashes the board does so again at every start, and nobody could reach the board to correct it. So the board counts the crashes (a panic, a watchdog, a brownout) that follow each other soon after a start.
+- After a few of them the profile, the links and the project are held back. Wi-Fi and MQTT still start, for a board that is reached only through them. If it goes on crashing, they are held back too, and the console and BLE remain.
+- What was held back is reported as an error, so the app shows it. Nothing stored is erased.
+- A start that lasts, a restart someone asked for and a power-on clear the count: the next start tries everything again.
+- The count is kept in memory that a reset leaves alone, not in flash, so a loop does not wear the flash.
+
 ## Constraints
 
 - A profile stored by another firmware version does not run. It must be written again.

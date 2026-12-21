@@ -278,20 +278,35 @@ static inline void u__rmutex_release(SemaphoreHandle_t* mtx) {
   TaskHandle_t name = NULL
 
 /**
- * @brief Starts a task defined with U_TASK_DEFINE.
+ * @brief U_TASK_START_ON_CORE for a task started while the board already works: `name` stays NULL when there is no
+ * memory for the task, and the caller returns an error.
  */
-#define U_TASK_START(name, task_func, param, priority)                                        \
-  do {                                                                                        \
-    (void)xTaskCreate((task_func), #name, _##name##_stack_len, (param), (priority), &(name)); \
-  } while (0)
-
-/**
- * @brief Starts a task defined with U_TASK_DEFINE, pinned to `core_id`.
- */
-#define U_TASK_START_ON_CORE(name, task_func, param, priority, core_id)                                              \
+#define U_TASK_TRY_START_ON_CORE(name, task_func, param, priority, core_id)                                          \
   do {                                                                                                               \
     (void)xTaskCreatePinnedToCore((task_func), #name, _##name##_stack_len, (param), (priority), &(name), (core_id)); \
   } while (0)
+
+/** @brief Ends the start of a board that has no memory for one of its own tasks: names the task, then restarts. */
+#define _U_TASK_CREATED(name, created)                                                                   \
+  do {                                                                                                   \
+    if ((created) != pdPASS) {                                                                           \
+      printf("task %s: no memory for its stack (%u B)\n", #name, (unsigned)_##name##_stack_len);         \
+      abort();                                                                                           \
+    }                                                                                                    \
+  } while (0)
+
+/**
+ * @brief Starts a task defined with U_TASK_DEFINE. Aborts, with the task's name, when there is no memory for it.
+ */
+#define U_TASK_START(name, task_func, param, priority) \
+  _U_TASK_CREATED(name, xTaskCreate((task_func), #name, _##name##_stack_len, (param), (priority), &(name)))
+
+/**
+ * @brief Starts a task defined with U_TASK_DEFINE, pinned to `core_id`. Aborts as U_TASK_START.
+ */
+#define U_TASK_START_ON_CORE(name, task_func, param, priority, core_id)                                        \
+  _U_TASK_CREATED(name, xTaskCreatePinnedToCore((task_func), #name, _##name##_stack_len, (param), (priority), \
+                                                &(name), (core_id)))
 #else
 /** @brief Declares a task's handle `name` with its static stack and TCB. */
 #define U_TASK_DEFINE(name, stack_words)             \
@@ -314,6 +329,9 @@ static inline void u__rmutex_release(SemaphoreHandle_t* mtx) {
   do {                                                                                                                                                                          \
     name = xTaskCreateStaticPinnedToCore((task_func), #name, (sizeof(_##name##_stack) / sizeof(StackType_t)), (param), (priority), _##name##_stack, &_##name##_tcb, (core_id)); \
   } while (0)
+
+/** @brief As U_TASK_START_ON_CORE: a static stack is always there. */
+#define U_TASK_TRY_START_ON_CORE U_TASK_START_ON_CORE
 #endif
 
 /* ----------------------------------------------------------------------------
