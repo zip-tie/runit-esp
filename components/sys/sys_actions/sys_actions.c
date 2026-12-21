@@ -253,12 +253,22 @@ err_h sys_actions_init(void) {
  * @param[in]  count      Frame count.
  * @param[out] scratch    Reply scratch buffer of CMD_DATA_MAX bytes.
  * @param[in]  keep_going false: stop at the first failure; true: run all frames, report later ones, return first.
+ *
+ * A replay the board's safe state comes into ends there, also with `keep_going`: a STOP during the start of a project
+ * must not let the rest of it run. One started in the safe state runs (an action of the device policy): what it may not
+ * do there, the registry refuses.
  * @return NULL when all frames succeed, or the first failing frame wrapped in ERR_ACTION_STEP.
  */
 static err_h replay(uint32_t id, const uint8_t* img, uint16_t count, uint8_t* scratch, bool keep_going) {
   err_h first = NULL;
   uint32_t pos = 0;
+  const bool was_safe = sys_device_safe();
   for (uint16_t step = 0; step < count; step++) {
+    if (!was_safe && sys_device_safe()) {
+      const err_h stop = ERR_NEW(ERR_DEV_SAFE_STATE, .id = SYS_DEVICE_ID_NONE);
+      ERR_KEEP_FIRST(first, ERR_WRAP(stop, ERR_ACTION_STEP, .id = id, .step = step));
+      return first;
+    }
     uint16_t flen;
     memcpy(&flen, img + pos, LEN_BYTES);
     cmd_out_t out = {.data = scratch, .cap = CMD_DATA_MAX};

@@ -28,7 +28,7 @@ Optional runtime power manager. It watches the board input, the power source and
 4. Budget shrinks below the committed power: reported and published once, latched until it fits again.
 5. Battery: a per-cell LiPo curve, used only while the source is the battery. Low and critical are published once each, with hysteresis.
 6. USB-PD (off until set): pick an offer (max voltage, or a given voltage through PPS/AVS, else the highest fixed profile at or below it) and send it when it changes. If the measured input has not reached the request after a settle time, send it again. A new charger drops the last request. A lower fixed profile than asked is published as information.
-7. Faults: regulator and monitor events and the manager's own events are mapped to a fault kind. A rail's events use that rail's row of the matrix and act on that rail. Input, sink and manager events use the board row and act on every rail. The possible responses are notify, suspend, reset, or the board safe state. Each fault is also reported as an error that names the response taken.
+7. Faults: regulator and monitor events and the manager's own events are mapped to a fault kind. A rail's events use that rail's row of the matrix and act on that rail. Input, sink and manager events use the board row and act on every rail. The possible responses are notify, suspend, reset, or the board safe state, which is only requested: the router's urgent task suspends the devices, never the manager under its lock. Each fault is also reported as an error that names the response taken.
 
 ## Constraints
 

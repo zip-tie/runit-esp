@@ -5,6 +5,6 @@ idf_component_register(
     INCLUDE_DIRS "." "errors" "router"
     PRIV_INCLUDE_DIRS "internal"
     REQUIRES cmd data_matrix errors utils router router_queue sys_data_provider sys_event
-    PRIV_REQUIRES board_id timer
+    PRIV_REQUIRES board_id time timer
     WHOLE_ARCHIVE
 )

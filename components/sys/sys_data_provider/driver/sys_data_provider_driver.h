@@ -5,15 +5,15 @@
  * registry's slot (at most CONFIG_SYS_DATA_PROVIDER_SIZE bytes, never freed: a send in flight still finds its port):
  * the registry zeroes it, names the port and registers it in the data matrix after create(), unregisters it first at
  * REMOVE. The registry never looks into a packet: the port's input hands it to the type's `in` as
- * it is. Calls into a driver (its `in`, its own ops, its remove) come one at a time, so a driver keeps no lock of its
- * own for them. What comes in on the line the driver sends out of its port itself (data_matrix_send(&p->port, ...),
+ * it is. Calls of `in` run side by side, on the senders' tasks and beside the own ops: a sender that waits for room holds
+ * up no other. The driver's queue takes them so (a ring buffer does). Create, remove and the own ops come one at a time,
+ * and remove only once no `in` runs. What comes in on the line the driver sends out of its port itself (data_matrix_send(&p->port, ...),
  * from its task, never from an ISR), the line's state with sys_data_provider_set_up. A driver type registers itself
  * with SYS_DATA_PROVIDER_TYPE_DEFINE.
  *
  * The driver's side of the contract:
- * - `in` and the own ops never CREATE or REMOVE a provider (they run under the registry's locks: it would deadlock).
- * - `in` waits for room on its line a bounded time only (its CONFIG_PROVIDER_*_SEND_WAIT_MS): REMOVE and the own ops
- *   of the provider wait for it.
+ * - `in` and the own ops never CREATE or REMOVE a provider (REMOVE waits for them: it would deadlock).
+ * - `in` waits for room on its line a bounded time only (its CONFIG_PROVIDER_*_SEND_WAIT_MS): REMOVE waits for it.
  * - Its RX side (data_matrix_send on its port, set_up) runs at the same time as `in`: what RX and TX share, the
  *   driver guards itself.
  * - When remove returns, no RX callback of the driver runs any more (it unhooks them synchronously). What the driver

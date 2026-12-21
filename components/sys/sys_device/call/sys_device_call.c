@@ -44,27 +44,49 @@ bool sys_device_self_suspended(void) {
   return s_frame != NULL && s_frame->id < SYS_DEVICE_COUNT && sys_device_slot_is_suspended(s_frame->id);
 }
 
-/* The safe-state gate: the SUSPEND sweeps running now, on any task. While it is not 0 a write that comes from no
- * device and a CREATE are refused on every device, so nothing starts an output the sweep has not reached yet. A
- * device's own calls pass: a suspend() hook reaches the devices it uses, which are suspended after it. */
-/** @brief Number of SUSPEND sweeps running now (the safe-state gate); atomics only. */
-static uint32_t s_safe_gate;
+/** @brief The safe state's latch (sys_device_safe_set); atomics only. */
+static bool s_safe;
+
+void sys_device_safe_set(bool on) {
+  __atomic_store_n(&s_safe, on, __ATOMIC_SEQ_CST);
+}
+
+bool sys_device_safe(void) {
+  return __atomic_load_n(&s_safe, __ATOMIC_SEQ_CST);
+}
+
+/* The gate of a SUSPEND sweep: the sweeps running now, on any task. While it is not 0, or the safe state is latched, a
+ * write that comes from no device and a CREATE are refused on every device, so nothing starts an output the sweep has
+ * not reached yet. A device's own calls pass: a suspend() hook reaches the devices it uses, suspended after it. */
+/** @brief Number of SUSPEND sweeps running now; atomics only. */
+static uint32_t s_sweep_gate;
 
 /**
- * @brief Counts a SUSPEND sweep into or out of the safe-state gate.
+ * @brief Counts a SUSPEND sweep into or out of the gate.
  * @param[in] enter true when the sweep starts, false when it ends
  */
-static void safe_gate(bool enter) {
-  (void)__atomic_add_fetch(&s_safe_gate, enter ? 1u : (uint32_t)-1, __ATOMIC_ACQ_REL);
+static void sweep_gate(bool enter) {
+  (void)__atomic_add_fetch(&s_sweep_gate, enter ? 1u : (uint32_t)-1, __ATOMIC_ACQ_REL);
 }
 
 /**
- * @brief Whether the safe-state gate refuses the call this task makes now: a SUSPEND sweep runs and the call comes
- * from no device.
- * @return true when the call is refused by the gate
+ * @brief Whether the gate refuses the call this task makes now: the safe state is latched or a SUSPEND sweep runs, and
+ * the call comes from no device.
+ * @return true when the call is refused
  */
 static bool gated(void) {
-  return __atomic_load_n(&s_safe_gate, __ATOMIC_ACQUIRE) != 0 && sys_device_caller() == SYS_DEVICE_ID_NONE;
+  return (sys_device_safe() || __atomic_load_n(&s_sweep_gate, __ATOMIC_ACQUIRE) != 0) &&
+         sys_device_caller() == SYS_DEVICE_ID_NONE;
+}
+
+/**
+ * @brief The refusal of a call the gate or the device's own suspension stops: the safe state when it is latched (only
+ * leaving it helps), else the device's.
+ * @param[in] id Device ID
+ * @return ERR_DEV_SAFE_STATE or ERR_DEV_SUSPENDED
+ */
+static err_h refusal(uint8_t id) {
+  return sys_device_safe() ? ERR_NEW(ERR_DEV_SAFE_STATE, .id = id) : ERR_NEW(ERR_DEV_SUSPENDED, .id = id);
 }
 
 /* ----------------------------------------------------------------------------
@@ -119,6 +141,7 @@ static const interceptor_t* find_interceptor(uint16_t op) {
 typedef struct {
   bool routed;  /**< A command: a LOCAL op is refused on every device */
   bool step;    /**< A step: try-lock only and skip when suspended or gated */
+  bool try;     /**< Skipped when the device's lock is not free (sys_device_safe_finish) */
   bool sweep;   /**< From sys_device_sweep(): no SUSPENDED / RESUMED / RESET per device (the sweep tells of those once) */
   uint8_t gen;  /**< Generation check (step or deliver): 0 for any other call */
 } how_t;
@@ -136,11 +159,28 @@ typedef struct {
 } unlocked_t;
 
 /**
+ * @brief Suspends a device just made or resumed when the safe state latched meanwhile: its sweep may have passed this
+ * slot by. The lock of the slot is held. The fence pairs with the latch: either the sweep sees the device, or the
+ * device sees the latch.
+ * @param[in]  id  Device ID
+ * @param[out] out The op's answer (not used)
+ * @return The suspend's error; NULL also when the safe state is not latched
+ */
+static err_h suspend_if_safe(uint8_t id, cmd_out_t* out) {
+  __atomic_thread_fence(__ATOMIC_SEQ_CST);
+  if (!sys_device_safe()) {
+    return NULL;
+  }
+  return sys_device_registry_op(CONTRACT_SYS_DEVICE_OP_SUSPEND)->write((void*)(uintptr_t)id, (cmd_in_t){0}, out);
+}
+
+/**
  * @brief The device's stage of a call, with the lock of its slot held. CREATE / CREATE_REMOTE make the slot a device; a
  * registry op runs on the device's ID (any state); a type's op on the driver's struct, a write only while not suspended
  * (ALWAYS aside) and not refused by the safe-state gate. A LOCAL op (its args carry a pointer) is refused to a command
  * (`routed`) and to a remote device. A remote device's type op is checked here and not run: `*remote` gets where it
- * goes, the caller sends it. A NOLOCK op is checked here, counted in flight and not run: `*later` gets it, the caller
+ * goes, the caller sends it. RESUME is refused while the safe state is latched, and a device that was being made or
+ * resumed when it latched is suspended before its lock is let go. A NOLOCK op is checked here, counted in flight and not run: `*later` gets it, the caller
  * runs it without the lock.
  * @param[in]  id     Device ID
  * @param[in]  dir    cmd_dir_e: the read or the write side
@@ -156,8 +196,11 @@ static err_h run_locked(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_o
                         remote_call_t* remote, unlocked_t* later) {
   if (op == CONTRACT_SYS_DEVICE_OP_CREATE || op == CONTRACT_SYS_DEVICE_OP_CREATE_REMOTE) {
     ERR_CHECK(dir == CMD_DIR_WRITE, ERR_DEV_UNKNOWN_OP, .op = op);
-    ERR_CHECK(!gated(), ERR_DEV_SUSPENDED, .id = id);  // no new device while every device goes into the safe state
-    return op == CONTRACT_SYS_DEVICE_OP_CREATE ? sys_device_registry_create(id, in) : sys_device_remote_create(id, in);
+    if (gated()) {
+      return refusal(id);  // no new device in the safe state, or while every device goes into it
+    }
+    ERR_TRY(op == CONTRACT_SYS_DEVICE_OP_CREATE ? sys_device_registry_create(id, in) : sys_device_remote_create(id, in));
+    return suspend_if_safe(id, out);
   }
   ERR_CHECK(sys_device_slot_is_installed(id), ERR_DEV_NOT_FOUND, .id = id);
   const sys_device_op_t* own = sys_device_registry_op(op);
@@ -165,10 +208,18 @@ static err_h run_locked(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_o
   const cmd_f fn = sys_device_op_side(row, dir);
   ERR_CHECK(fn != NULL, ERR_DEV_UNKNOWN_OP, .op = op);
   if (own != NULL) {
-    return fn((void*)(uintptr_t)id, in, out);
+    if (op != CONTRACT_SYS_DEVICE_OP_RESUME) {
+      return fn((void*)(uintptr_t)id, in, out);
+    }
+    ERR_CHECK(!sys_device_safe(), ERR_DEV_SAFE_STATE, .id = id);
+    ERR_TRY(fn((void*)(uintptr_t)id, in, out));
+    ERR_TRY(suspend_if_safe(id, out));
+    ERR_CHECK(!sys_device_slot_is_suspended(id), ERR_DEV_SAFE_STATE, .id = id);  // latched while it resumed
+    return NULL;
   }
-  const bool refused = sys_device_slot_is_suspended(id) || gated();
-  ERR_CHECK(dir == CMD_DIR_READ || (row->flags & SYS_DEVICE_OP_ALWAYS) || !refused, ERR_DEV_SUSPENDED, .id = id);
+  if (dir != CMD_DIR_READ && (row->flags & SYS_DEVICE_OP_ALWAYS) == 0u && (sys_device_slot_is_suspended(id) || gated())) {
+    return refusal(id);
+  }
   const bool is_remote = sys_device_slot_is_remote(id);
   ERR_CHECK(!((routed || is_remote) && (row->flags & SYS_DEVICE_OP_LOCAL)), ERR_DEV_LOCAL_OP, .op = op);
   if (is_remote) {
@@ -255,9 +306,9 @@ static void publish_change(uint8_t source, uint32_t change, uint8_t gen) {
 static err_h call_device(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out, const how_t* how) {
   remote_call_t remote = {0};
   unlocked_t later = {0};
-  if (how->step) {
+  if (how->step || how->try) {
     if (!sys_device_slot_try_lock(id, op)) {
-      return NULL;  // busy: the next step comes in its own time
+      return NULL;  // busy: the next step, or try, comes in its own time
     }
   } else {
     ERR_TRY(sys_device_slot_lock(id, op));
@@ -493,6 +544,7 @@ static uint32_t sweep_event(uint16_t op) {
 /* The sweep holds its events on this frame (unless the task is in an op already, whose outermost call holds them) and
  * sends them out after the last device, the sweep's own event last. */
 err_h sys_device_sweep(uint16_t op) {
+  ERR_CHECK(op != CONTRACT_SYS_DEVICE_OP_RESUME || !sys_device_safe(), ERR_DEV_SAFE_STATE, .id = SYS_DEVICE_ID_NONE);
   ERR_CHECK(op == CONTRACT_SYS_DEVICE_OP_SUSPEND || op == CONTRACT_SYS_DEVICE_OP_RESUME || op == CONTRACT_SYS_DEVICE_OP_RESET ||
                 op == CONTRACT_SYS_DEVICE_OP_REMOVE,
             ERR_DEV_UNKNOWN_OP, .op = op);
@@ -500,15 +552,19 @@ err_h sys_device_sweep(uint16_t op) {
   uint32_t room[CONFIG_SYS_DEVICE_EVENT_HOLD_BYTES / 4];
   sys_event_hold_t hold;
   sys_event_hold(&hold, room, sizeof(room));
-  const bool safe_state = op == CONTRACT_SYS_DEVICE_OP_SUSPEND;
-  if (safe_state) {
-    safe_gate(true);  // before the first device: no write from outside starts an output the sweep has not reached
+  const bool suspend = op == CONTRACT_SYS_DEVICE_OP_SUSPEND;
+  if (suspend) {
+    sweep_gate(true);  // before the first device: no write from outside starts an output the sweep has not reached
   }
 
   const how_t how = {.sweep = true};
   const uint32_t count = sweep_order(order);
   err_h first = NULL;
   for (uint32_t i = 0; i < count; i++) {
+    if (op == CONTRACT_SYS_DEVICE_OP_RESUME && sys_device_safe()) {  // latched meanwhile: its own sweep waits for this one
+      ERR_KEEP_FIRST(first, ERR_NEW(ERR_DEV_SAFE_STATE, .id = SYS_DEVICE_ID_NONE));
+      break;
+    }
     const uint8_t id = op == CONTRACT_SYS_DEVICE_OP_RESUME ? order[count - 1u - i] : order[i];  // RESUME: the used ones first
     if (sweep_skips(id, op)) {
       continue;
@@ -521,10 +577,31 @@ err_h sys_device_sweep(uint16_t op) {
     }
   }
 
-  if (safe_state) {
-    safe_gate(false);
+  if (suspend) {
+    sweep_gate(false);
   }
   publish_change(SYS_DEVICE_ID_NONE, sweep_event(op), 0);
   sys_event_release(&hold);
   return first;
+}
+
+bool sys_device_all_suspended(void) {
+  bool all = true;
+  for (uint64_t m = sys_device_slot_installed(); m != 0 && all; m &= m - 1) {
+    all = sys_device_slot_is_suspended((uint8_t)__builtin_ctzll(m));
+  }
+  return all;
+}
+
+void sys_device_safe_finish(void) {
+  uint8_t order[SYS_DEVICE_COUNT];
+  const how_t how = {.try = true};
+  const uint32_t count = sweep_order(order);
+  for (uint32_t i = 0; i < count && sys_device_safe(); i++) {
+    if (!sys_device_slot_is_suspended(order[i])) {
+      err_h err = call_dispatch(order[i], CMD_DIR_WRITE, CONTRACT_SYS_DEVICE_OP_SUSPEND, (cmd_in_t){0}, NULL, &how);
+      (void)err_drop(&err, ERR_DEV_NOT_FOUND);  // removed since the snapshot
+      err_report(err);
+    }
+  }
 }

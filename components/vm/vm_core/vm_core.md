@@ -36,7 +36,7 @@ The program runtime. It runs a program that the app compiles off the device and 
    - run the blocks in order (a span owner such as FOR runs its range)
    - run the sample hooks
    - hand over the retained values
-5. Safe state: the VM listens inline to the board's SAFE. It asks for a retain save and a stop, and never waits. A fault latch records the device until it is acknowledged.
+5. Safe state: the VM listens inline to the board's SAFE. It asks for a retain save and a stop, and never waits. A fault latch records the device until it is acknowledged. While the board is in the safe state, a start or a resume is refused.
 6. Actions requested by the program are queued to a router task, never run inside a pass.
 
 ## Constraints

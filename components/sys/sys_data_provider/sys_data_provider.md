@@ -19,7 +19,7 @@ Registry of providers: the ways bytes leave and enter the board (UART ports, BLE
 
 ## Constraints
 
-- For one provider, the input, its own ops and remove run one at a time, so a driver needs no lock for them. Create, remove and own ops of all providers are serialized together.
+- The input runs on the senders' tasks, several at once, with no lock held over it: a no-wait packet never waits behind a sender that waits for room. The driver's queue must take that. Create, remove and own ops of all providers are serialized together, and remove waits until no input runs.
 - The input and own ops must never create or remove a provider, because that deadlocks.
 - RX runs alongside TX and takes no registry lock, so two providers linked both ways never wait for each other. Whatever RX and TX share, the driver guards itself.
 - Events are published deferred, so a listener may create or remove providers.

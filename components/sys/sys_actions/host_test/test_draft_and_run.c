@@ -16,6 +16,7 @@
 #include "router_queue.h"
 #include "router_table.h"
 #include "sys_actions.h"
+#include "sys_device.h"
 #include "sys_actions_errors.h"
 #include "sys_actions_router.h"
 
@@ -41,7 +42,13 @@ static void on_report(err_h chain, const cmd_req_t* cmd) {
   s_reported++;
 }
 
+/** @brief The LOG value whose handler latches the safe state (a STOP on the urgent task meanwhile). */
+#define LOG_LATCHES 0xEEu
+
 ROUTER_WRITE(AT, OP_LOG) {
+  if (*args == LOG_LATCHES) {
+    sys_device_safe_set(true);
+  }
   (void)c, (void)out;
   if (s_step_count < sizeof s_steps) {
     s_steps[s_step_count] = *args;
@@ -289,4 +296,26 @@ void test_run_run_all_depth_limit_and_request(void) {
   TEST_ASSERT_EQUAL_UINT32(2, s_step_count);
   TEST_ASSERT_EQUAL_UINT8(0x55, s_steps[0]);
   TEST_ASSERT_EQUAL_UINT8(0x55, s_steps[1]);
+}
+
+void test_a_replay_ends_when_the_safe_state_comes_and_one_started_in_it_runs(void) {
+  const uint8_t rec[] = {
+      4, 0, AT_KEY, CMD_DIR_WRITE, AT_OP_LOG, 1,
+      4, 0, AT_KEY, CMD_DIR_WRITE, AT_OP_LOG, LOG_LATCHES,
+      4, 0, AT_KEY, CMD_DIR_WRITE, AT_OP_LOG, 3,
+  };
+  TEST_ASSERT_NULL(sys_actions_set(REC(20), rec, sizeof rec));
+  const sys_actions_id_args_t id = {.id = REC(20)};
+
+  s_step_count = 0;
+  const uint8_t ended = queue_act(APP_A, CMD_DIR_WRITE, ACTIONS_OP_RUN_ALL, &id, sizeof id);
+  const uint32_t ran = s_step_count;
+  s_step_count = 0;
+  const uint8_t in_it = queue_act(APP_A, CMD_DIR_WRITE, ACTIONS_OP_RUN_ALL, &id, sizeof id);
+  sys_device_safe_set(false);
+
+  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, ended);
+  TEST_ASSERT_EQUAL_UINT32(2, ran);
+  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_OK, in_it);
+  TEST_ASSERT_EQUAL_UINT32(3, s_step_count);
 }

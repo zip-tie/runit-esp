@@ -183,7 +183,7 @@ _Static_assert(sizeof(sys_device_remote_t) == 3, "remote record");
  * @param[in]     op  Op number, SYS_DEVICE_OP(contract, n)
  * @param[in]     in  The op's payload (`data` may be NULL when `len` is 0)
  * @param[in,out] out The answer: a buffer (`data`, `cap`) the op fills, `len` is its size; may be NULL for no answer
- * @return ERR_DEV_NOT_FOUND, ERR_DEV_UNKNOWN_OP, ERR_DEV_SUSPENDED, ERR_DEV_BUSY (the device's lock was not free
+ * @return ERR_DEV_NOT_FOUND, ERR_DEV_UNKNOWN_OP, ERR_DEV_SUSPENDED, ERR_DEV_SAFE_STATE, ERR_DEV_BUSY (the device's lock was not free
  * within CONFIG_SYS_DEVICE_LOCK_TIMEOUT_MS), ERR_DEV_REENTRY (the calling task is inside an op of this device), or
  * the op's error, wrapped in ERR_DEV_ID and ERR_DEV_OP
  * @usage cmd_out_t out = {.data = buf, .cap = sizeof(buf)};
@@ -272,16 +272,49 @@ MUST_USE err_h sys_device_read(uint8_t id, uint16_t op, const void* args, uint32
  * devices (SYS_DEVICE_CREATE_SYSTEM); RESET skips a device whose type has none. Best effort: all are tried, the first
  * error is returned (wrapped in ERR_DEV_ID), the others go to err_report(); a device whose lock is not free in time
  * fails with ERR_DEV_BUSY and the sweep goes on.
- * SUSPEND of every device is the fault safe state. While it runs, a write that comes from no device (a command, the
- * VM, a module) and a CREATE are refused on every device (ERR_DEV_SUSPENDED), also on the ones the sweep has not
- * reached yet; a device's own calls still go through, so a suspend() hook reaches the devices it uses.
+ * While SUSPEND runs, a write that comes from no device (a command, the VM, a module) and a CREATE are refused on every
+ * device (ERR_DEV_SUSPENDED), also on the ones the sweep has not reached yet; a device's own calls still go through, so
+ * a suspend() hook reaches the devices it uses. RESUME is refused while the safe state is latched (sys_device_safe_set).
  * One event tells of the sweep (SUSPENDED / RESUMED / RESET with source SYS_DEVICE_ID_NONE), published with every
  * event of the sweep after its last device; REMOVE publishes each device's REMOVED.
  * @param[in] op CONTRACT_SYS_DEVICE_OP_SUSPEND, _RESUME, _RESET or _REMOVE
- * @return ERR_DEV_UNKNOWN_OP for another op, else the first error of the sweep
+ * @return ERR_DEV_UNKNOWN_OP for another op, ERR_DEV_SAFE_STATE for RESUME in the safe state, else the first error of
+ * the sweep
  * @usage err_report(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_SUSPEND));
  */
 MUST_USE err_h sys_device_sweep(uint16_t op);
+
+/* ----------------------------------------------------------------------------
+ * The safe state's latch: one switch for the whole board, with no exception for a single device. sys_system owns it
+ * (sys_system_enter_safe_state, sys_system_leave_safe_state); nobody else sets it.
+ * ------------------------------------------------------------------------- */
+
+/**
+ * @brief Latches the safe state, or lets it go. While it is latched every write that comes from no device (ALWAYS ops
+ * aside), every CREATE and every RESUME, also of one device, is refused with ERR_DEV_SAFE_STATE, and steps are skipped.
+ * It only shuts the way in: the devices are suspended by a SUSPEND sweep after it. One atomic store: any task, inside a
+ * device's op too.
+ * @param[in] on true: latched
+ */
+void sys_device_safe_set(bool on);
+
+/**
+ * @brief Whether the safe state is latched. Any task, never waits.
+ * @return true while it is
+ */
+bool sys_device_safe(void);
+
+/**
+ * @brief Whether every device is suspended: a snapshot, no lock.
+ * @return true when none is left at work
+ */
+bool sys_device_all_suspended(void);
+
+/**
+ * @brief Suspends the devices the safe state's sweep left at work (a busy one). Never waits for a device: one that is
+ * still busy is left for the next call. Its errors go to err_report(). Nothing once the latch is let go.
+ */
+void sys_device_safe_finish(void);
 
 #ifdef __cplusplus
 }

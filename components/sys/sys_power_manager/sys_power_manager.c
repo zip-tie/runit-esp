@@ -281,7 +281,7 @@ static uint8_t response_of(uint8_t kind, int target) {
 }
 
 /**
- * @brief Applies a fault's response to its target. SAFE_STATE enters the safe state (the rail's regulator, or the
+ * @brief Applies a fault's response to its target. SAFE_STATE requests the safe state (the rail's regulator, or the
  * board); DISABLE suspends and RESET resets the target's rails (every rail for the board). NOTIFY does nothing here.
  * @param[in] kind   sys_power_kind_e
  * @param[in] target BOARD_TARGET, or the index of a rail
@@ -290,7 +290,7 @@ static void apply_response(uint8_t kind, int target) {
   const uint8_t resp = response_of(kind, target);
   if (resp == SYS_POWER_RESPONSE_SAFE_STATE) {
     const uint8_t device = target == BOARD_TARGET ? SYS_DEVICE_ID_NONE : s_pm.rails[target].cfg.vreg;
-    err_report(sys_system_enter_safe_state(SYS_SAFE_POWER, device));
+    sys_system_request_safe_state(SYS_SAFE_POWER, device);  // s_pm is locked here: the sweep is the urgent task's
     return;
   }
   if (resp != SYS_POWER_RESPONSE_DISABLE && resp != SYS_POWER_RESPONSE_RESET) return;
@@ -484,7 +484,7 @@ static err_h rebalance(void) {
     if (cap_mA != r->applied_mA) {
       err_h e = vreg_direct(s_pm.rails[i].cfg.vreg, CONTRACT_VREG_OP_CURRENT, cap_mA);
       const uint32_t root = err_root_tag(e);
-      if (root == ERR_DEV_SUSPENDED || root == ERR_DEV_NOT_FOUND) err_free(e);
+      if (root == ERR_DEV_SUSPENDED || root == ERR_DEV_SAFE_STATE || root == ERR_DEV_NOT_FOUND) err_free(e);
       else if (e != NULL) ERR_KEEP_FIRST(err, e);
       else r->applied_mA = cap_mA;
     }

@@ -146,6 +146,9 @@ static err_h create(uint8_t id, tdev_t* c, const tdev_cfg_t* cfg) {
   }
   c->id = id;
   tspy_log('C', id);
+  if (tspy_create_latches) {
+    sys_device_safe_set(true);
+  }
   tspy_seen[id].zeroed = zeroed;
   see(c, 0, 0);
   for (uint8_t k = 0; k < cfg->res && k < 3u; k++) {
@@ -179,6 +182,9 @@ static err_h suspend(tdev_t* c) {
 
 static err_h resume(tdev_t* c) {
   tspy_log('R', c->id);
+  if (tspy_resume_latches) {
+    sys_device_safe_set(true);
+  }
   see(c, 0, 0);
   return fail_if(c->id, FAIL_RESUME);
 }

@@ -4603,6 +4603,25 @@
           "description": "device `id` uses a remote device `dep`: allowed, its calls go over the way (latency, a WIRED wait under the lock of `id`)",
           "message": "{id} uses {dep}, a device of another board: its calls go over the connection",
           "hint": "Slower, and a wired call waits under the lock of {id}. Use a device of this board where timing matters."
+        },
+        {
+          "code": 23,
+          "tag": 3080215,
+          "name": "ERR_DEV_SAFE_STATE",
+          "severity": 2,
+          "size": 1,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1,
+              "id_kind": "device"
+            }
+          ],
+          "description": "a write, CREATE or RESUME while the board is in its safe state: nothing works until it is left (SYS_DEVICE_ID_NONE: every device)",
+          "message": "Refused: the board is in its safe state",
+          "hint": "Every device stays off until you leave the safe state (Resume on the safe-state notice)."
         }
       ]
     },

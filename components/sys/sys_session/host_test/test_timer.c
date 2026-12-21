@@ -7,6 +7,8 @@
  */
 #include "sesstest.h"
 
+#include "board_timer.h"
+
 void setUp(void) {
   sess_setup();
 }
@@ -267,4 +269,25 @@ void test_a_new_board_id_is_taken_a_tick_after_it_is_saved(void) {
   TEST_ASSERT_EQUAL_UINT8(1, info_of(4).open);
   host_ms(100);
   TEST_ASSERT_EQUAL_UINT32(3, s_sev_count);  // taken once
+}
+
+/* ---- other timers cannot stretch the dead-man -------------------------------------------------------------------- */
+
+static board_timer_t s_slow;
+
+/** @brief An ordinary timer whose callback takes 90 of every 100 ms (a driver on a slow bus). */
+static void slow_cb(void* ctx) {
+  (void)ctx;
+  vTaskDelay(pdMS_TO_TICKS(90));  // first-ok: the slow callback, in the simulated time
+}
+
+void test_a_slow_timer_callback_does_not_stretch_the_dead_man(void) {
+  board_timer_init(&s_slow, slow_cb, NULL);
+  board_timer_start(&s_slow, 100);
+  open_with_modules(3, PEER, 150, SYS_SESSION_SAFETY);
+  host_ms(160);
+  const uint8_t open = info_of(3).open;
+  board_timer_stop(&s_slow);
+  host_ms(100);
+  TEST_ASSERT_EQUAL_UINT8(0, open);
 }

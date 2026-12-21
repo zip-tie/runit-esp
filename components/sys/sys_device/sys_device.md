@@ -26,7 +26,7 @@ The device registry. A device is an instance of a type (a driver) under an ID, a
    - Checks: the device exists, the op and side exist, a write is refused while suspended, and a local op is refused when it comes from outside.
    - The handler runs.
    - The lock is released, then the events are published.
-2. Step (a timer expiry): the same call, but it only tries the lock. It is skipped without an error when the device is busy, suspended, gone, replaced, or held by the safe-state sweep.
+2. Step (a timer expiry): the same call, but it only tries the lock. It is skipped without an error when the device is busy, suspended, gone, replaced, or the safe state is on.
 3. Event delivery: waits for the lock, runs on a suspended device only for always ops, and is skipped quietly if the device is gone or replaced.
 4. CREATE: new generation, a zeroed struct, then the driver's create. On failure, the resources and uses are rolled back.
 5. REMOVE:
@@ -41,7 +41,8 @@ The device registry. A device is an instance of a type (a driver) under an ID, a
 
 - One non-recursive lock per device. A nested call takes locks in use order, which has no cycles, so tasks never deadlock. Re-entering the same device fails. A lock timeout fails the caller instead of blocking it forever.
 - Events published inside an op are held until the outermost call releases its last lock. Inline listeners may then lock any device.
-- Suspending every device is the fault safe state. While that sweep runs, every write and CREATE that does not come from a device is refused, and steps are skipped.
+- While a suspend sweep runs, every write and CREATE that does not come from a device is refused, and steps are skipped.
+- The safe state is a latch in the registry, set and let go by the system module only. While it is set, the same calls are refused, and RESUME too, for one device or all. Ops marked always still run. A device that was being created or resumed when the latch came is suspended before its lock is released, so none slips past the sweep.
 - A failed create does not run suspend. Hardware that needs undoing is registered as a resource first.
 - Suspend must leave the device fully safe, because REMOVE runs nothing else of the driver.
 - A driver never asks for another device's type. It checks whether that device has the op it needs.

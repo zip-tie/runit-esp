@@ -18,6 +18,7 @@
 #include "vm_stats.h"
 #include "vm_sub.h"
 #include "vm_wire.h"
+#include "sys_device.h"
 #include "sys_system.h"
 #include "sys_system_events.h"
 
@@ -200,8 +201,11 @@ ROUTER_WRITE(VM, OP_EXEC) {
   if (cmd == VM_EXEC_RETAIN_CLEAR) {
     return vm_retain_clear();
   }
+  // In the safe state no program starts: it would drive the devices the moment they resume.
+  const bool starts = cmd == VM_EXEC_NORMAL_MODE || cmd == VM_EXEC_SCAN_MODE || cmd == VM_EXEC_BLOCK_MODE;
+  ERR_CHECK(!(starts || cmd == VM_EXEC_RESUME) || !sys_device_safe(), ERR_DEV_SAFE_STATE, .id = SYS_DEVICE_ID_NONE);
   // A program starts only when every slot OPEN declared was uploaded; otherwise it is discarded.
-  if (cmd == VM_EXEC_NORMAL_MODE || cmd == VM_EXEC_SCAN_MODE || cmd == VM_EXEC_BLOCK_MODE) {
+  if (starts) {
     err_h incomplete = vm_loader_verify_complete();
     if (incomplete) return vm_loader_abort(incomplete, VM_OP_EXEC);
   }

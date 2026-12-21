@@ -10,6 +10,7 @@ void setUp(void) {
 }
 
 void tearDown(void) {
+  sys_device_safe_set(false);
   dev_teardown();
 }
 
@@ -248,6 +249,68 @@ void test_a_devices_suspend_may_still_write_the_devices_it_uses(void) {
 
   TEST_ASSERT_NULL(tspy_suspend_call_err[3]); /* the gate lets a device's own call through */
   TEST_ASSERT_EQUAL_UINT16(1, level_of(6, 0));
+}
+
+/* ---- the safe state's latch -------------------------------------------------------------------------------------- */
+
+void test_latched_every_way_to_start_a_device_is_refused_until_let_go(void) {
+  mk(3);
+  TEST_ASSERT_NULL(op_write(3, CONTRACT_SYS_DEVICE_OP_SUSPEND));
+  mk(6);
+  sys_device_safe_set(true);
+
+  assert_call_err(ERR_DEV_SAFE_STATE, level_w(6, 0, 12), 6, TC_OP_LEVEL, CMD_DIR_WRITE);
+  assert_call_err(ERR_DEV_SAFE_STATE, level_w(3, 0, 12), 3, TC_OP_LEVEL, CMD_DIR_WRITE);
+  assert_call_err(ERR_DEV_SAFE_STATE, create_tdev(9, TDEV_CFG()), 9, CONTRACT_SYS_DEVICE_OP_CREATE, CMD_DIR_WRITE);
+  assert_call_err(ERR_DEV_SAFE_STATE, op_write(3, CONTRACT_SYS_DEVICE_OP_RESUME), 3, CONTRACT_SYS_DEVICE_OP_RESUME,
+                  CMD_DIR_WRITE); /* no exception for one device */
+  err_h e = sys_device_sweep(CONTRACT_SYS_DEVICE_OP_RESUME);
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_SAFE_STATE, err_tag(e));
+  err_free(e);
+  TEST_ASSERT_EQUAL_UINT8(1, info_of(3).suspended);
+  const tc_byte_t b = {.v = 1};
+  TEST_ASSERT_NULL(SYS_DEVICE_WRITE(6, TC, OP_ALWAYS, &b));
+  TEST_ASSERT_EQUAL_UINT16(0, level_of(6, 0));
+
+  sys_device_safe_set(false);
+  TEST_ASSERT_NULL(op_write(3, CONTRACT_SYS_DEVICE_OP_RESUME));
+  TEST_ASSERT_NULL(level_w(3, 0, 12));
+}
+
+void test_a_device_resuming_when_the_latch_comes_goes_back_to_suspended(void) {
+  mk(3);
+  TEST_ASSERT_NULL(op_write(3, CONTRACT_SYS_DEVICE_OP_SUSPEND));
+  tspy_resume_latches = true;
+
+  assert_call_err(ERR_DEV_SAFE_STATE, op_write(3, CONTRACT_SYS_DEVICE_OP_RESUME), 3, CONTRACT_SYS_DEVICE_OP_RESUME,
+                  CMD_DIR_WRITE);
+
+  TEST_ASSERT_EQUAL_UINT8(1, info_of(3).suspended);
+}
+
+void test_a_device_being_made_when_the_latch_comes_is_made_suspended(void) {
+  tspy_create_latches = true;
+  TEST_ASSERT_NULL(create_tdev(3, TDEV_CFG()));
+
+  TEST_ASSERT_EQUAL_UINT8(1, info_of(3).suspended);
+}
+
+void test_finish_suspends_what_is_left_and_never_waits_for_a_busy_device(void) {
+  mk(3);
+  mk(4);
+  job_t hold = {.id = 3, .op = TC_OP_HOLD, .ms = 50};
+  start_job(&hold);
+  sys_device_safe_set(true);
+  const TickType_t start = xTaskGetTickCount();
+
+  sys_device_safe_finish();
+  TEST_ASSERT_EQUAL_UINT32(0, xTaskGetTickCount() - start);
+  TEST_ASSERT_EQUAL_UINT8(1, info_of(4).suspended);
+  TEST_ASSERT_FALSE(sys_device_all_suspended());
+
+  host_ms(60);
+  sys_device_safe_finish();
+  TEST_ASSERT_TRUE(sys_device_all_suspended());
 }
 
 /* ---- the board's own devices: kept for the rest of the file, so last --------------------------------------------- */

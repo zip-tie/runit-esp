@@ -172,6 +172,96 @@ void test_leave_safe_state_keeps_note_on_resume_error_and_publishes_left_once(vo
   TEST_ASSERT_NULL(sys_event_unsubscribe(h));
 }
 
+/* ---- one switch for the whole board ------------------------------------------------------------------------------ */
+
+static uint8_t reason_now(void) {
+  uint8_t reason = 0;
+  uint32_t for_ms = 0;
+  sys_system_safe_state_get(&reason, &for_ms);
+  return reason;
+}
+
+void test_after_a_stop_nothing_works_until_safe_leave(void) {
+  mk_dev(1);
+  TEST_ASSERT_NULL(route(CMD_DIR_WRITE, SYS_OP_STOP, NULL, 0));
+
+  assert_call_err(ERR_DEV_SAFE_STATE, create_tdev(2, TDEV_CFG()), 2, CONTRACT_SYS_DEVICE_OP_CREATE, CMD_DIR_WRITE);
+  assert_call_err(ERR_DEV_SAFE_STATE, op_write(1, CONTRACT_SYS_DEVICE_OP_RESUME), 1, CONTRACT_SYS_DEVICE_OP_RESUME,
+                  CMD_DIR_WRITE);
+
+  TEST_ASSERT_NULL(route(CMD_DIR_WRITE, SYS_OP_SAFE_LEAVE, NULL, 0));
+  TEST_ASSERT_NULL(level_w(1, 0, 5));
+  TEST_ASSERT_NULL(create_tdev(2, TDEV_CFG()));
+}
+
+void test_a_request_latches_at_once_and_the_urgent_task_suspends(void) {
+  mk_dev(1);
+  tspy_reset();
+
+  sys_system_request_safe_state(SYS_SAFE_FAULT, 1);
+  TEST_ASSERT_TRUE(sys_device_safe());
+  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_FAULT, reason_now());
+
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("S1 ", tspy_trace);
+}
+
+void test_a_request_in_the_safe_state_sweeps_no_more(void) {
+  mk_dev(1);
+  tspy_reset();
+  sys_system_request_safe_state(SYS_SAFE_DEADMAN, SYS_DEVICE_ID_NONE);
+  host_idle();
+  sys_system_request_safe_state(SYS_SAFE_FAULT, 1);
+  host_idle();
+
+  TEST_ASSERT_EQUAL_STRING("S1 ", tspy_trace);
+  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_FAULT, reason_now());
+}
+
+void test_a_busy_device_is_suspended_as_soon_as_it_is_free(void) {
+  mk_dev(1);
+  mk_dev(2);
+  job_t hold = {.id = 1, .op = TC_OP_HOLD, .ms = CONFIG_SYS_DEVICE_LOCK_TIMEOUT_MS + 200};
+  start_job(&hold);
+
+  err_h e = sys_system_enter_safe_state(SYS_SAFE_STOP, SYS_DEVICE_ID_NONE);
+  TEST_ASSERT_NOT_NULL(e);
+  err_free(e);
+  TEST_ASSERT_EQUAL_UINT8(0, info_of(1).suspended);
+
+  host_ms(300);
+  TEST_ASSERT_EQUAL_UINT8(1, info_of(1).suspended);
+  TEST_ASSERT_EQUAL_UINT8(1, info_of(2).suspended);
+}
+
+void test_the_safe_state_cannot_be_left_before_its_sweep(void) {
+  mk_dev(1);
+  sys_system_request_safe_state(SYS_SAFE_DEADMAN, SYS_DEVICE_ID_NONE);
+
+  err_h e = sys_system_leave_safe_state();
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_SAFE_STATE, err_tag(e));
+  err_free(e);
+
+  host_idle();
+  TEST_ASSERT_TRUE(sys_device_safe());
+  TEST_ASSERT_EQUAL_UINT8(1, info_of(1).suspended);
+}
+
+void test_a_failed_leave_suspends_the_devices_that_resumed(void) {
+  mk_dev(1);
+  mk_dev(2);
+  TEST_ASSERT_NULL(sys_system_enter_safe_state(SYS_SAFE_STOP, SYS_DEVICE_ID_NONE));
+  tspy_fail[1] = FAIL_RESUME; /* 2 resumes first */
+
+  err_h e = sys_system_leave_safe_state();
+  TEST_ASSERT_NOT_NULL(e);
+  err_free(e);
+
+  TEST_ASSERT_TRUE(sys_device_safe());
+  TEST_ASSERT_TRUE(sys_device_all_suspended());
+  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_STOP, reason_now());
+}
+
 /* ---- PING, RESTART, TASKS ---------------------------------------------------------------------------------------- */
 
 void test_ping_returns_uptime_ms(void) {

@@ -406,3 +406,27 @@ void test_timer_task_is_started_once_whatever_the_starts(void) {
   TEST_ASSERT_EQUAL_UINT32(tasks, uxTaskGetNumberOfTasks());
   TEST_ASSERT_EQUAL_UINT32(1, b.calls);
 }
+
+/* ---- safety timers ----------------------------------------------------------------------------------------------- */
+
+static void block_40(probe_t* p) {
+  (void)p;
+  vTaskDelay(pdMS_TO_TICKS(40));  // first-ok: the callback under test blocks, in the simulated time
+}
+
+void test_a_safety_timer_runs_on_time_while_an_ordinary_callback_blocks(void) {
+  a.then = block_40;
+  board_timer_init_safety(&b.t, count, &b);
+  board_timer_once(&a.t, 5);
+  board_timer_start(&b.t, 10);
+
+  host_ms(40);
+
+  TEST_ASSERT_EQUAL_UINT32(1, a.calls);
+  TEST_ASSERT_EQUAL_UINT32(4, b.calls);
+  TEST_ASSERT_EQUAL_UINT32(10, b.at[0]);
+  TEST_ASSERT_EQUAL_UINT32(40, b.at[3]);
+  board_timer_stop(&b.t);
+  host_ms(20);
+  TEST_ASSERT_EQUAL_UINT32(4, b.calls);
+}

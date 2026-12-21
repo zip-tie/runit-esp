@@ -6,7 +6,9 @@
  *
  * The callbacks run in the timers' task (CONFIG_BOARD_TIMER_TASK_PRIO / _STACK), one after another: never in an ISR
  * nor on the esp_timer task, so a slow callback (I2C) holds up only the other board timers, and it may block on I/O,
- * never sleep or wait long for a lock. Of the timers due, the one that has waited longest runs first: a callback slower
+ * never sleep or wait long for a lock. What must be on time whatever the others do (the sessions' dead-man) is a safety
+ * timer (board_timer_init_safety): these have a task of their own, above the others, and never wait at all. Of the
+ * timers due, the one that has waited longest runs first: a callback slower
  * than its period does not starve the others. The time is the RTOS tick (1 ms).
  *
  * A timer is a board_timer_t in its owner's struct: no table to fill, no error. After board_timer_stop() no new call
@@ -40,6 +42,7 @@ typedef struct board_timer_s {
   uint32_t period;             /**< Ticks between runs; 0: once */
   uint32_t due;               /**< The tick when it runs next */
   bool running;                /**< In the running list */
+  bool safety;                 /**< A safety timer: runs in the safety timers' task */
 } board_timer_t;
 
 /** @brief A stopped timer as a static initializer, the same as board_timer_init: `static board_timer_t t = BOARD_TIMER(fn, NULL);` */
@@ -52,6 +55,16 @@ typedef struct board_timer_s {
  * @param[in]  ctx Passed to fn; an ID when what it names can go away
  */
 void board_timer_init(board_timer_t* t, board_timer_f fn, void* ctx);
+
+/**
+ * @brief board_timer_init for a safety timer: its callback runs in the safety timers' task
+ * (CONFIG_BOARD_TIMER_SAFETY_TASK_PRIO), which no ordinary callback holds up. The callback calls no device, does no I/O
+ * and waits for nothing.
+ * @param[out] t   The timer
+ * @param[in]  fn  Its callback
+ * @param[in]  ctx Passed to fn
+ */
+void board_timer_init_safety(board_timer_t* t, board_timer_f fn, void* ctx);
 
 /**
  * @brief Runs the callback every `period_ms`, the first time `period_ms` from now. A running timer with the same

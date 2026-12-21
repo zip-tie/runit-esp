@@ -17,8 +17,9 @@ extern "C" {
 
 /**
  * @brief The board's system commands (MODULE_ID_SYS) and the two things they control: the safe state and the
- * dead-man (sys_system.md). The safe state is the event SAFE (sys_system_events.h: the VM stops), then every device
- * suspended (sys_device_sweep); leaving it every device resumed.
+ * dead-man (sys_system.md). The safe state is one switch for the whole board: latched (sys_device_safe_set: nothing can
+ * start an output), then the event SAFE (sys_system_events.h: the VM stops), then every device suspended. Only
+ * sys_system_leave_safe_state lets it go.
  */
 
 /** @brief Reason why the board entered the safe state. */
@@ -31,10 +32,11 @@ typedef enum {
 } sys_safe_reason_e;
 
 /**
- * @brief Enters the safe state for `reason`, the one way into it: the reason and the time noted (SYS SAFE) until
- * sys_system_leave_safe_state, the event SAFE published inline (its listeners stop what writes to the devices), then
- * every device suspended (sys_device_sweep SUSPEND; a device's failure does not stop the others'). Not in a device's op
- * (a sweep takes every device's lock): a router task, the urgent task, the device policy's task, the power manager's.
+ * @brief Enters the safe state for `reason` and waits until it is done: latched, the reason and the time noted (SYS
+ * SAFE) until sys_system_leave_safe_state, the event SAFE published inline (its listeners stop what writes to the
+ * devices), then every device suspended (sys_device_sweep SUSPEND; a device's failure does not stop the others', a busy
+ * one is tried again until it is suspended). On a router task, outside a device's op and with no lock held: a sweep
+ * takes every device's lock. Anyone else: sys_system_request_safe_state.
  * @param[in] reason Why the board enters the safe state
  * @param[in] device The device whose error caused it (SAFE's source), SYS_DEVICE_ID_NONE when none
  * @return The sweep's error (the devices it reached are suspended all the same), or the publish's
@@ -42,10 +44,20 @@ typedef enum {
 MUST_USE err_h sys_system_enter_safe_state(sys_safe_reason_e reason, uint8_t device);
 
 /**
- * @brief Every device resumed (sys_device_sweep RESUME), then the note cleared and SAFE_LEFT published (channel the
- * reason it was in; nothing when the board was not in it); the note stays and nothing is published when a device's
- * resume fails.
- * @return The first device's error, or the publish's
+ * @brief Latches the safe state now and has the router's urgent task do the rest of sys_system_enter_safe_state. Never
+ * waits and never gets lost: any task, inside a device's op or with a lock held. While the board is in the safe state it
+ * notes the new reason and publishes SAFE, with no new sweep.
+ * @param[in] reason Why the board enters the safe state
+ * @param[in] device The device whose error caused it (SAFE's source), SYS_DEVICE_ID_NONE when none
+ */
+void sys_system_request_safe_state(sys_safe_reason_e reason, uint8_t device);
+
+/**
+ * @brief The latch let go, every device resumed (sys_device_sweep RESUME), then the note cleared and SAFE_LEFT published
+ * (channel the reason it was in; nothing when the board was not in it). All or nothing: when a device's resume fails, or
+ * the safe state is entered again meanwhile, the board stays in it with every device suspended. On a router task, like
+ * sys_system_enter_safe_state.
+ * @return The first device's error, ERR_DEV_SAFE_STATE when an entry is under way, or the publish's
  */
 MUST_USE err_h sys_system_leave_safe_state(void);
 

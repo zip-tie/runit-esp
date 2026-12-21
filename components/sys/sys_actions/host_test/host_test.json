@@ -2,5 +2,5 @@
   "sources":  ["sys_actions.c", "router/sys_actions_router.c"],
   "includes": [".", "errors", "router", "../sys_device", "../sys_device/errors", "../sys_system",
                "../sys_system/router"],
-  "deps":     ["router_queue", "nvs_store", "crc"]
+  "deps":     ["sys_device", "router_queue", "nvs_store", "crc"]
 }

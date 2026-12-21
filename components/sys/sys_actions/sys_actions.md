@@ -15,6 +15,7 @@ The store of everything the board keeps as commands. A record is a list of route
 1. Write: BEGIN opens a draft in RAM. WRITE appends at the expected offset. COMMIT checks the length, the CRC and the framing, then stores the whole record in a single write. ABORT drops the draft.
 2. Read: the client reads by offset up to the length from INFO and checks the image against the CRC from INFO.
 3. Run: frames are routed in order and their answers are dropped. A failure is wrapped with the record ID and the step number. RUN stops at the first failure. RUN_ALL runs every frame, reports each failure and returns the first one.
+   Both end when the board enters the safe state during the run, so a STOP while a project starts also stops the start. A record started in the safe state does run (an action of the device policy); the registry refuses what is not allowed there.
 4. Firmware code can store a whole record without a draft. It writes nothing if the image is unchanged, which avoids flash wear.
 
 ## Constraints

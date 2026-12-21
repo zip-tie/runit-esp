@@ -37,6 +37,7 @@
   X(M, ERR_DEV_BUSY,           19, ERR_SEV_MEDIUM,   { uint8_t id; uint16_t op; }) /* the lock of a device was not free in time: `op` is the op that holds it */                                                                               \
   X(M, ERR_DEV_CYCLE,          20, ERR_SEV_HIGH,     { uint8_t id; uint8_t dep; }) /* device `id` would use `dep`, which uses `id` already (itself or through others) */                                                                       \
   X(M, ERR_DEV_PIN_NOT_OWNED,  21, ERR_SEV_HIGH,     { uint8_t id; uint8_t pin; uint8_t owner; }) /* UNLOCK by a caller that did not lock the pin: `owner` did (SYS_DEVICE_ID_NONE: no device) */                                              \
-  X(M, ERR_DEV_REMOTE_DEP,     22, ERR_SEV_LOW,      { uint8_t id; uint8_t dep; }) /* device `id` uses a remote device `dep`: allowed, its calls go over the way (latency, a WIRED wait under the lock of `id`) */
+  X(M, ERR_DEV_REMOTE_DEP,     22, ERR_SEV_LOW,      { uint8_t id; uint8_t dep; }) /* device `id` uses a remote device `dep`: allowed, its calls go over the way (latency, a WIRED wait under the lock of `id`) */                               \
+  X(M, ERR_DEV_SAFE_STATE,     23, ERR_SEV_MEDIUM,   { uint8_t id; }) /* a write, CREATE or RESUME while the board is in its safe state: nothing works until it is left (SYS_DEVICE_ID_NONE: every device) */
 
 ERR_TAGS_DECLARE(MODULE_ID_SYS_DEVICE, ERR_SYS_DEVICE_MAP)

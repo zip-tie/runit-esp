@@ -312,3 +312,28 @@ void test_walk_stops_dedup_missing_device_and_importance_critical(void) {
   host_idle();
   TEST_ASSERT_TRUE(is_suspended(7));
 }
+
+void test_a_critical_error_reaches_the_safe_state_with_the_queue_full(void) {
+  mk(8);
+  const uint32_t act = SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_USER, 0x55);
+  store_act(act, 0x33);
+  const sys_device_error_policy_t p = {.importance = SYS_DEVICE_IMPORTANCE_CRITICAL, .actions = {act, 0, 0, 0}};
+  TEST_ASSERT_NULL(sys_device_policy_set(8, &p));
+  bool full = false;
+  for (uint32_t i = 0; i < 200 && !full; i++) { /* the policy's task does not run meanwhile */
+    err_h low = make_dev_err(8, ERR_NEW(ERR_POLT_LOW));
+    err_h e = sys_device_policy_handle(low);
+    full = e != NULL;
+    err_free(e);
+    err_free(low);
+  }
+  TEST_ASSERT_TRUE(full);
+
+  err_h crit = make_dev_err(8, ERR_NEW(ERR_POLT_CRIT));
+  err_free(sys_device_policy_handle(crit));
+  err_free(crit);
+
+  TEST_ASSERT_TRUE(sys_device_safe());
+  host_idle();
+  TEST_ASSERT_TRUE(is_suspended(8));
+}

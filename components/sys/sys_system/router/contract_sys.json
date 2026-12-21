@@ -39,7 +39,7 @@
       "symbol": "SYS_OP_STOP",
       "urgent": true,
       "label": "Stop the system",
-      "description": "Puts the board in its safe state: switches off the device outputs and stops the VM.",
+      "description": "Puts the board in its safe state: stops the VM and switches off every device output. Nothing can be created, written, resumed or started until SAFE_LEAVE.",
       "write": {}
     },
     {
@@ -195,7 +195,7 @@
       "op": 8,
       "symbol": "SYS_OP_SAFE_LEAVE",
       "label": "Leave the safe state",
-      "description": "Resumes every device (oldest first) and clears the safe state. The program stays stopped: start it with VM EXEC. Motors move again when the devices resume.",
+      "description": "The only way out of the safe state: resumes every device, the ones others use first. When one fails to resume, the board stays in the safe state with every device off. The program stays stopped: start it with VM EXEC. Motors move again when the devices resume.",
       "write": {}
     },
     {

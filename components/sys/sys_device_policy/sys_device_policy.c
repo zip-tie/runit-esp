@@ -7,7 +7,6 @@
 #include "sys_device_policy.h"
 
 #include "err_record.h"
-#include "esp_log.h"
 #include "kconfig/sys_device_policy.h"
 #include "sys_device.h"
 #include "sys_device_driver.h"
@@ -16,9 +15,6 @@
 #include "sys_system.h"
 #include "router_queue_errors.h"
 #include "utils.h"
-
-/** @brief Log tag for policy task messages. */
-#define TAG __FILE_NAME__
 
 /** @brief Action class prefix reserved for built-in policy responses rather than stored records. */
 #define RESPONSE_CLASS 0xFFu
@@ -138,21 +134,6 @@ static bool admitted(uint8_t importance, uint8_t sev) {
 }
 
 /**
- * @brief Enters the board's safe state on a critical fault (SAFE stops the VM, then every device is suspended).
- * @param[in] id Failing device ID, or SYS_DEVICE_ID_NONE.
- * @return NULL on success, or error wrapped in ERR_DEV_FAULT_RESPONSE.
- */
-static err_h system_fault(uint8_t id) {
-  ESP_LOGE(TAG, "critical error (device %u): the safe state", (unsigned)id);
-  err_h err = sys_system_enter_safe_state(SYS_SAFE_FAULT, id);
-  if (err != NULL) {
-    err = ERR_WRAP(err, ERR_DEV_FAULT_RESPONSE, .id = id, .sev = ERR_SEV_CRITICAL,
-                   .stage = SYS_DEVICE_FAULT_STAGE_SAFE, .action = 0u);
-  }
-  return err;
-}
-
-/**
  * @brief Runs a built-in policy response (SUSPEND or RESET) directly on the failing device.
  * @param[in] id     Device ID.
  * @param[in] action SYS_DEVICE_RESPONSE_*.
@@ -213,15 +194,16 @@ static bool is_response_failure(err_h chain) {
 }
 
 /**
- * @brief Evaluates (and optionally executes) the fault policy along an error chain from outermost node inward.
+ * @brief Runs one half of the fault policy along an error chain from outermost node inward: the safe state (on the
+ * reporting task, which only requests it) or the devices' actions (on the policy task).
  *
  * Each device (ERR_DEV_ID) is visited once at its first mention with severity from there down; importance NONE or
- * ERR_REMOTE stops the walk. A critical node enters safe state at most once per chain.
+ * ERR_REMOTE stops the walk. A critical node requests the safe state at most once per chain.
  *
  * @param[in]  chain  Error chain to inspect.
- * @param[in]  act    true to execute responses on the policy task; false to dry-run and set `*needed`.
- * @param[out] needed Set to true when at least one response applies.
- * @return First response failure when `act` is true, else NULL.
+ * @param[in]  act    true: run the actions; false: request the safe state and set `*needed`.
+ * @param[out] needed Set to true when at least one device has an action to run.
+ * @return First action failure when `act` is true, else NULL.
  */
 static err_h walk(err_h chain, bool act, bool* needed) {
   err_h first = NULL;
@@ -230,7 +212,7 @@ static err_h walk(err_h chain, bool act, bool* needed) {
   bool system_done = false;
   uint32_t left = ERR_CHAIN_MAX;
   *needed = false;
-  for (err_h n = chain; n != NULL && left-- > 0 && (act || !*needed); n = err_cause(n)) {
+  for (err_h n = chain; n != NULL && left-- > 0; n = err_cause(n)) {
     if (err_tag(n) == ERR_REMOTE) {
       break;  // below it the chain is another board's: its device IDs are not this board's
     }
@@ -238,9 +220,8 @@ static err_h walk(err_h chain, bool act, bool* needed) {
       // A critical failure above every device: nobody to attribute it to.
       if (!any_device && !system_done && err_sev(n) == ERR_SEV_CRITICAL) {
         system_done = true;
-        *needed = true;
-        if (act) {
-          ERR_KEEP_FIRST(first, system_fault(SYS_DEVICE_ID_NONE));
+        if (!act) {
+          sys_system_request_safe_state(SYS_SAFE_FAULT, SYS_DEVICE_ID_NONE);
         }
       }
       continue;
@@ -266,18 +247,15 @@ static err_h walk(err_h chain, bool act, bool* needed) {
       continue;
     }
     const uint32_t action = found ? p.actions[sev - ERR_SEV_LOW] : 0u;
-    const bool do_sys = sev == ERR_SEV_CRITICAL && !system_done;
-    const bool do_act = action != 0;
-    if (!do_sys && !do_act) {
-      continue;
-    }
-    *needed = true;
-    if (act) {
-      if (do_sys) {
-        system_done = true;
-        ERR_KEEP_FIRST(first, system_fault(id));
+    if (sev == ERR_SEV_CRITICAL && !system_done) {
+      system_done = true;
+      if (!act) {
+        sys_system_request_safe_state(SYS_SAFE_FAULT, id);
       }
-      if (do_act) {
+    }
+    if (action != 0) {
+      *needed = true;
+      if (act) {
         ERR_KEEP_FIRST(first, device_fault(id, sev, action, chain));
       }
     }
@@ -285,8 +263,9 @@ static err_h walk(err_h chain, bool act, bool* needed) {
   return first;
 }
 
-/* The reporting task's side: no response runs here. The task may be inside a device op (it holds that device's lock),
- * so the chain goes to the policy's task as a record. A chain that needs no response is not queued. */
+/* The reporting task's side. The task may be inside a device op (it holds that device's lock), so no action runs here:
+ * the chain goes to the policy's task as a record, when a device has one. The safe state is requested right here: it
+ * never waits, and neither a full queue nor a record cut short can lose it. */
 err_h sys_device_policy_handle(err_h chain) {
   if (chain == NULL || is_response_failure(chain) || xTaskGetCurrentTaskHandle() == sys_device_policy_task_h) {
     return NULL;  // a response's own failure, or an error reported while a response runs: no loops

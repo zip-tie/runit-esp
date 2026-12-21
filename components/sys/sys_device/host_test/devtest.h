@@ -159,6 +159,9 @@ extern uint8_t tspy_fail[SYS_DEVICE_COUNT];
 extern tspy_seen_t tspy_seen[SYS_DEVICE_COUNT];
 /** @brief How long every tdev's suspend() waits (to let another task run in a sweep). */
 extern uint16_t tspy_suspend_ms;
+/** @brief A tdev's create() / resume() latches the safe state: it comes while the hook runs. */
+extern bool tspy_create_latches;
+extern bool tspy_resume_latches;
 /** @brief The device whose LEVEL a tdev's suspend() writes (SYS_DEVICE_ID_NONE: none), and what that write gave. */
 extern uint8_t tspy_suspend_calls[SYS_DEVICE_COUNT];
 extern err_h tspy_suspend_call_err[SYS_DEVICE_COUNT];

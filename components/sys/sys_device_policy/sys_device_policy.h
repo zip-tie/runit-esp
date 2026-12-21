@@ -18,9 +18,8 @@ extern "C" {
 /**
  * @brief The device error policy, beside the registry: per device, how much its errors matter (importance) and an
  * action per severity. The policy finds the devices of a reported chain, filters them and responds: CRITICAL enters the
- * board's safe state (sys_system_enter_safe_state, reason FAULT: the event SAFE stops the VM, then every device is
- * suspended), then the device's action for that severity runs (a built-in response, or a stored action queued with
- * sys_actions_request; never the action whose own step failed in the chain). The responses run in the policy's own task, never in the task that reported
+ * board's safe state (sys_system_request_safe_state, reason FAULT), latched on the reporting task at once; the device's action for that severity runs (a built-in response, or a stored action queued with
+ * sys_actions_request; never the action whose own step failed in the chain). The actions run in the policy's own task, never in the task that reported
  * the error: that one may be inside a device op, holding the lock the response needs. A device gets its policy when it
  * is created and loses it when it is removed (the registry's events CREATED / REMOVED); the registry knows nothing of
  * it. Commands: root key MODULE_ID_POLICY (sys_device_policy_router.h).
@@ -59,26 +58,25 @@ typedef struct __attribute__((packed)) {
 /** @brief Stage of a response, in ERR_DEV_FAULT_RESPONSE. */
 //#ref-enum @alias Fault Response Stage
 typedef enum {
-  SYS_DEVICE_FAULT_STAGE_SAFE = 0,    //@alias Safe state @description Enter the safe state (the VM stopped, every device suspended)
   SYS_DEVICE_FAULT_STAGE_ACTION = 1,  //@alias Action @description Run configured action
   SYS_DEVICE_FAULT_STAGE_QUEUE = 2,   //@alias Queue @description Hand the error to the policy's task
 } sys_device_fault_stage_e;
 
 /**
- * @brief Hands a reported chain to the policy (the app's error sink calls it, on the task that reported). Nothing
- * runs here: a chain that needs a response is copied as a record (ERR_RECORD_MAX, err_record.h) into the queue
- * of the policy's task, which runs the policy on it and reports a response's failure itself.
+ * @brief Hands a reported chain to the policy (the app's error sink calls it, on the task that reported). The safe state
+ * is requested here (it never waits); no action runs here: a chain with one is copied as a record (ERR_RECORD_MAX, err_record.h) into the queue
+ * of the policy's task, which runs the actions and reports a failure itself.
  * The policy walks from the outermost node: each device (ERR_DEV_ID) once, at its first mention, with the severity
  * from there down; a device at importance NONE ends the walk (it and every deeper cause are ignored). Admitted:
- * CRITICAL at any importance but NONE, else when severity + importance > CRITICAL. An admitted error: CRITICAL enters
+ * CRITICAL at any importance but NONE, else when severity + importance > CRITICAL. An admitted error: CRITICAL requests
  * the safe state (reason FAULT, source the device), then the device's action for that severity runs (a device with no
  * policy, a failed CREATE, gets the safe state only, for a critical error). A critical node before any device enters
- * the safe state too (source SYS_DEVICE_ID_NONE).
+ * the safe state too (source SYS_DEVICE_ID_NONE), requested once per chain.
  * A chain holding ERR_DEV_FAULT_RESPONSE, or one reported by the policy's task (while a response runs), is not handled
  * (no loops).
  * @param[in] chain The reported error chain, not freed here and not kept
  * @return NULL when the chain was queued or needs no response; ERR_DEV_FAULT_RESPONSE{stage QUEUE} (owned) when the
- *         queue had no room: the response does not run
+ *         queue had no room: the actions do not run, the safe state still comes
  */
 MUST_USE err_h sys_device_policy_handle(err_h chain);
 

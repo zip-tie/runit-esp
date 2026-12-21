@@ -112,7 +112,7 @@ void test_own_op_refuses_a_provider_that_is_not_there(void) {
   assert_prov_err(ERR_PROV_NOT_FOUND, 5, own_write(5, OP_SET, 1));
 }
 
-/* ---- one call into a driver at a time ---------------------------------------------------------------------------- */
+/* ---- a packet waiting on its line holds up nobody else ---------------------------------------------------------------------------- */
 
 static const uint8_t k_pkt[] = {1, 2, 3};
 
@@ -138,10 +138,30 @@ void test_remove_waits_for_the_in_in_flight(void) {
   TEST_ASSERT_EQUAL_STRING("I5 i5 X5 ", tprov_trace);
 }
 
-void test_an_own_op_waits_for_the_in_in_flight(void) {
+void test_an_own_op_does_not_wait_for_the_in_in_flight(void) {
   start_slow_send();
   TEST_ASSERT_NULL(own_write(5, OP_SET, 1));
-  TEST_ASSERT_EQUAL_STRING("I5 i5 O5 ", tprov_trace);
+  TEST_ASSERT_EQUAL_STRING("I5 O5 ", tprov_trace);
+}
+
+void test_a_nowait_packet_does_not_wait_for_a_sender_that_waits_for_room(void) {
+  start_slow_send();
+  tprov_seen[5].hold_ms = 0;
+  const TickType_t start = xTaskGetTickCount();
+  TEST_ASSERT_TRUE(send(5, CMD_SEND_NOWAIT, k_pkt, 1));
+  TEST_ASSERT_EQUAL_UINT32(0, xTaskGetTickCount() - start);
+  TEST_ASSERT_EQUAL_STRING("I5 I5 i5 ", tprov_trace);
+}
+
+void test_remove_waits_for_every_in_in_flight(void) {
+  start_slow_send();
+  host_ms(10);
+  tprov_seen[5].hold_ms = 40;
+  TaskHandle_t h = NULL;
+  TEST_ASSERT_EQUAL(pdPASS, xTaskCreate(send_task, "send2", 4096, NULL, 5, &h));
+  host_idle();
+  TEST_ASSERT_NULL(sys_data_provider_remove(5));
+  TEST_ASSERT_EQUAL_STRING("I5 I5 i5 i5 X5 ", tprov_trace);
 }
 
 void test_another_provider_s_in_does_not_wait(void) {

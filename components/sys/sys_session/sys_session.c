@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "board_id.h"
+#include "board_time.h"
 #include "board_timer.h"
 #include "kconfig/sys_session.h"
 #include "router_queue.h"
@@ -23,7 +24,7 @@ ERR_MODULE_DEFINE(MODULE_ID_SESSION, ERR_SYS_SESSION_MAP)
 #define HELLO_RETRY_MS 1000u  // a session not open says hello again this often
 #define PROVIDER_MAX   0x7Fu  // a provider's id in a session's port name (DATA_MATRIX_PORT_SESSION | provider)
 
-_Static_assert(SYS_SESSION_DEADMAN_MAX_MS + BOARD_TIMER_STEP_MS <= UINT16_MAX, "a session's silence and ping in 16 bits");
+_Static_assert(SYS_SESSION_DEADMAN_MAX_MS <= UINT16_MAX, "a session's dead-man in 16 bits");
 
 /** @brief One session: its provider, its peer once the hello came, its dead-man and its ports. */
 typedef struct {
@@ -37,8 +38,8 @@ typedef struct {
   uint16_t deadman_ms;       // the silence that ends it, 0: never; a third of it the keepalive
   uint16_t attach_ms;        // the attach's dead-man and safety: each new session starts with them
   bool attach_safety;
-  uint16_t silent_ms;        // since its last frame
-  uint16_t ping_ms;          // since this board's last ping (not open: its last hello)
+  uint32_t rx_ms;            // when its last frame came (uptime_ms)
+  uint32_t ping_ms;          // when this board's last ping went (not open: its last hello)
   uint16_t push_seq[2];      // the next PUSH seq to its peer: [normal, urgent]
   sys_session_hello_t hello; // the peer's
   data_matrix_port_t line;   // linked both ways with its provider
@@ -54,8 +55,15 @@ static struct {
   board_timer_t timer;
   const sys_session_sub_t* subs[2];  // the rows of a slave's session, of a master's
   uint8_t sub_count[2];
-  bool id_due;  // a new board id was saved: the next tick takes it
+  bool id_due;       // a new board id was saved: the next tick takes it
+  uint32_t tick_ms;  // when on_tick last ran
+  bool grace;        // the last tick was late and ended no session
 } s_state U_PSRAM_BSS;
+
+/** @brief The board's uptime in ms, 32 bits: differences are right across its wrap */
+static uint32_t uptime_ms(void) {
+  return (uint32_t)board_time_uptime_ms();
+}
 
 /** @brief Loops `s` over every session slot */
 #define FOR_EACH_SESSION(s) for (session_t* s = s_state.sessions; s < s_state.sessions + CONFIG_SYS_SESSION_MAX; s++)
@@ -260,7 +268,6 @@ static void end_session(session_t* s, bool silent, bool renamed) {
   const uint8_t safety = s->safety && !renamed ? 1u : 0u;
   const uint8_t provider = s->provider;
   s->open = false;
-  s->silent_ms = 0;
   portEXIT_CRITICAL(&s_lock);
   if (was_open) {
     router_request_fail_to(SYS_SESSION_PORT(provider, MODULE_ID_ROUTER));
@@ -315,7 +322,7 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
   s->open = true;
   s->peer = src;
   s->hello = hello;
-  s->silent_ms = 0;
+  s->rx_ms = uptime_ms();
   if (!was_open) {  // a new peer: the dead-man a peer before it set (DEADMAN, BYE) was that peer's
     s->deadman_ms = s->attach_ms;
     s->safety = s->attach_safety;
@@ -372,7 +379,7 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
   // dead-man hears it (a board wired below another one, its console's session; one with a dead-man pings by itself
   // and answers none: no ping-pong).
   const bool answer_ping = op == SYS_SESSION_PING && s->deadman_ms == 0u;
-  s->silent_ms = open ? 0u : s->silent_ms;  // every frame of the peer is its sign of life
+  s->rx_ms = uptime_ms();  // every frame of the peer is its sign of life
   data_matrix_port_t* port = sub_port(s, kind == CMD_PUSH ? hdr.key : MODULE_ID_ROUTER);
   portEXIT_CRITICAL(&s_lock);
   if (!used) {
@@ -501,11 +508,15 @@ static void renamed_self(void) {
 
 /**
  * @brief The board timer's step: applies a saved board id, then runs the dead-man, the pings and the hellos of
- * every session.
+ * every session. The silence is read off the clock, not counted in ticks: a late tick skips its periods. After a stall of
+ * the whole board (a flash write) the frames that waited meanwhile get one tick to be read before a silence ends anything.
  * @param[in] arg Unused
  */
 static void on_tick(void* arg) {
   (void)arg;
+  const uint32_t now = uptime_ms();
+  s_state.grace = now - s_state.tick_ms > 2u * BOARD_TIMER_STEP_MS && !s_state.grace;
+  s_state.tick_ms = now;
   // A saved id is taken a tick after it is seen, so the answer to the command that saved it leaves under the old one.
   if (s_state.id_due) {
     board_id_apply();
@@ -521,16 +532,14 @@ static void on_tick(void* arg) {
     portENTER_CRITICAL(&s_lock);
     board = s->role != 0u;
     if (s->used && s->open) {
-      s->silent_ms = (uint16_t)(s->silent_ms + BOARD_TIMER_STEP_MS);
-      s->ping_ms = (uint16_t)(s->ping_ms + BOARD_TIMER_STEP_MS);
-      end = s->deadman_ms > 0 && s->silent_ms > s->deadman_ms;
-      ping = s->deadman_ms > 0 && !end && s->ping_ms >= s->deadman_ms / 3u;
+      const int32_t silent_ms = (int32_t)(now - s->rx_ms);  // below 0: a frame came since `now` was read
+      end = s->deadman_ms > 0 && silent_ms > (int32_t)s->deadman_ms && !s_state.grace;
+      ping = s->deadman_ms > 0 && !end && now - s->ping_ms >= s->deadman_ms / 3u;
     } else if (s->used) {
-      s->ping_ms = (uint16_t)(s->ping_ms + BOARD_TIMER_STEP_MS);
-      hello = s->ping_ms >= HELLO_RETRY_MS;  // the peer on it may have started after this board
+      hello = now - s->ping_ms >= HELLO_RETRY_MS;  // the peer on it may have started after this board
     }
     if (ping || hello) {
-      s->ping_ms = 0;
+      s->ping_ms = now;
     }
     portEXIT_CRITICAL(&s_lock);
     if (end) {
@@ -562,7 +571,7 @@ __attribute__((constructor)) static void session_start(void) {
         .tag = k_tags[i], .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL};
     err_boot(sys_event_subscribe(filter, on_provider_event, NULL, SYS_EVENT_RUN_INLINE, &handle));
   }
-  board_timer_init(&s_state.timer, on_tick, NULL);
+  board_timer_init_safety(&s_state.timer, on_tick, NULL);
   board_timer_start(&s_state.timer, BOARD_TIMER_STEP_MS);
 }
 
@@ -703,8 +712,7 @@ err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, uint8_t flags, c
     at->safety = at->attach_safety = safety;
     at->role = role;
     at->deadman_ms = at->attach_ms = (uint16_t)deadman_ms;
-    at->silent_ms = 0;
-    at->ping_ms = 0;
+    at->rx_ms = at->ping_ms = uptime_ms();
     at->push_seq[0] = at->push_seq[1] = 0;
     at->port_count = (uint8_t)n;
     at->line = (data_matrix_port_t){.id = SYS_SESSION_PORT(provider, 0), .in = line_in};
@@ -750,7 +758,7 @@ err_h sys_session_deadman_set(uint8_t peer, uint32_t ms, bool safety) {
   if (s != NULL) {
     s->safety = safety && ms > 0;
     s->deadman_ms = (uint16_t)ms;
-    s->silent_ms = 0;
+    s->rx_ms = uptime_ms();
   }
   portEXIT_CRITICAL(&s_lock);
   ERR_CHECK(s != NULL, ERR_SESSION_NO_ROUTE, .dst = peer);

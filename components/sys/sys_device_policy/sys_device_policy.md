@@ -10,16 +10,17 @@ Decides how the board reacts to errors on devices. It runs responses on a task o
 
 ## Flow
 
-1. Reporting: the app's error sink hands every chain to the policy on the reporting task. A quick dry walk checks whether anything in the chain is admitted. If something is, the chain is serialized as a record and queued without blocking.
-2. The policy task parses the record and walks it from the outermost node:
-   - A critical error that belongs to no device puts the board into the safe state (the VM stops and every device is suspended), at most once per chain.
-   - Each device's first node counts. Its severity is the severity of the chain from that node down. An admitted critical node enters the safe state with that device, then the device's action runs.
+1. The app's error sink hands every chain to the policy on the reporting task, which walks it from the outermost node:
+   - A critical error requests the safe state right there, at most once per chain, naming the device it belongs to, if any. The request never waits and does not go through the queue.
+   - If a device in the chain has an action to run, the chain is serialized as a record and queued without blocking.
+2. The policy task parses the record, walks it the same way and runs the actions.
+   - Each device's first node counts. Its severity is the severity of the chain from that node down.
    - The walk stops at the boundary of a remote board's error, because device IDs below it belong to another board.
 3. A response that fails is reported as a fault-response error.
 
 ## Constraints
 
 - No loops. Chains that contain a fault-response error, and errors reported by the policy task itself, are ignored. A stored action is not run again for a failure of its own step.
-- When the queue is full, the response is dropped and a fault-response error is reported.
-- A record that is too small loses its innermost nodes, which can change the severity.
+- When the queue is full, the actions are dropped (never the safe state) and a fault-response error is reported.
+- A record that is too small loses its innermost nodes, which can change which action runs.
 - The policy task runs above the event and router work tasks.

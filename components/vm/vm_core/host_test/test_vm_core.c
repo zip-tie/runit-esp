@@ -3,6 +3,7 @@
  * @brief Host tests of vm_core: router, fail-closed loader, run modes, enables and ENO, episode error reporting,
  *        program clock, objects/accessors, change windows, hooks, telemetry, retained values, safe state and fault.
  */
+#include "sys_device.h"
 #include "kconfig/vm_core.h"
 #include "nvs_store.h"
 #include "sys_actions.h"
@@ -698,4 +699,22 @@ void test_the_safe_state_stops_and_a_device_fault_latches_until_acknowledged(voi
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_NORMAL_MODE));
   host_ms(VMH_NOTICE_MS);
   TEST_ASSERT_EQUAL_INT(VM_RUN_RUNNING, vm_exec_mode());
+}
+
+void test_no_program_starts_in_the_safe_state(void) {
+  vmh_prog_t p;
+  uint16_t a, b;
+  prog_copy(&p, &a, &b);
+  TEST_ASSERT_NULL(vmh_load(&p));
+  sys_device_safe_set(true);
+  const uint32_t normal = vmh_tag(vmh_exec(VM_EXEC_NORMAL_MODE));
+  const uint32_t scan = vmh_tag(vmh_exec(VM_EXEC_SCAN_MODE));
+  const uint32_t resume = vmh_tag(vmh_exec(VM_EXEC_RESUME));
+  sys_device_safe_set(false);
+
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_SAFE_STATE, normal);
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_SAFE_STATE, scan);
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_SAFE_STATE, resume);
+  TEST_ASSERT_EQUAL_UINT8(1, vmh_status().ready); /* the program stays loaded */
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));
 }

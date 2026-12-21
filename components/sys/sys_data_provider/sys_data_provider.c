@@ -1,7 +1,7 @@
 /**
  * @file sys_data_provider.c
  * @brief The provider registry (sys_data_provider.md): the driver types, the providers' slots, their lifecycle (CREATE,
- * REMOVE, the port in the data matrix, their events) and one call into a driver at a time. The events are deferred:
+ * REMOVE, the port in the data matrix, their events) and the calls into a driver. The events are deferred:
  * they are published under the registry's locks or a driver's. The wire format is the router's
  * (router/sys_data_provider_router.c, over sys_data_provider_internal.h).
  */
@@ -30,8 +30,7 @@ typedef struct {
     _Alignas(max_align_t) uint8_t mem[CONFIG_SYS_DATA_PROVIDER_SIZE];  /**< Raw backing storage for driver state */
   };
   const sys_data_provider_type_t* type;  /**< NULL: a free slot */
-  SemaphoreHandle_t line;                /**< One call into the driver at a time: its `in`, its own ops; REMOVE ends them */
-  StaticSemaphore_t line_buf;            /**< Static storage for the `line` mutex */
+  uint32_t in_flight;                    /**< Calls of the driver's `in` running now, under s_lock: REMOVE waits for them */
 } prov_slot_t;
 
 /** @brief Registered provider driver types. */
@@ -41,17 +40,10 @@ static uint32_t s_type_count;
 
 /** @brief Serialises CREATE, REMOVE and own ops across callers. */
 U_MUTEX_DEFINE(s_ctrl);
-/** @brief Spinlock guarding slot `type` pointers for lock-free list and state reads. */
+/** @brief Spinlock guarding the slots' `type` and `in_flight`; held for a few instructions. */
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 /** @brief Fixed pool of provider slots. */
 static prov_slot_t s_slots[CONFIG_SYS_DATA_PROVIDER_MAX];
-
-/** @brief Constructor: initialises each slot's per-line mutex before app_main. */
-__attribute__((constructor)) static void slots_init(void) {
-  for (uint32_t i = 0; i < CONFIG_SYS_DATA_PROVIDER_MAX; i++) {
-    s_slots[i].line = xSemaphoreCreateMutexStatic(&s_slots[i].line_buf);
-  }
-}
 
 /**
  * @brief Finds the slot of provider `id` (caller holds s_ctrl: a slot's type and id change under it only).
@@ -79,8 +71,9 @@ void sys_data_provider_type_register(const sys_data_provider_type_t* type) {
 }
 
 /**
- * @brief Data-matrix port input for every provider: forwards packets to the driver's `in` one call at a time;
- * drops packets arriving for an already-removed provider.
+ * @brief Data-matrix port input for every provider: forwards packets to the driver's `in`, counted in flight; drops
+ * packets arriving for an already-removed provider. No lock is held over the call: a NOWAIT packet never waits behind a
+ * sender that waits for room.
  * @param[in] self  Provider's data-matrix port.
  * @param[in] from  Source port ID.
  * @param[in] flags Frame flags.
@@ -90,10 +83,33 @@ void sys_data_provider_type_register(const sys_data_provider_type_t* type) {
 static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
                     uint32_t len) {
   prov_slot_t* s = DATA_MATRIX_OWNER(self, prov_slot_t, p.port);
-  U_MUTEX_GUARD(s->line);
+  portENTER_CRITICAL(&s_lock);
   const sys_data_provider_type_t* type = s->type;
+  s->in_flight += type != NULL ? 1u : 0u;
+  portEXIT_CRITICAL(&s_lock);
   if (type != NULL) {
     type->in(self, from, flags, data, len);
+    portENTER_CRITICAL(&s_lock);
+    s->in_flight--;
+    portEXIT_CRITICAL(&s_lock);
+  }
+}
+
+/**
+ * @brief Takes the driver away from a slot and waits for the calls of its `in` in flight; a packet after it finds no
+ * type. Each of them bounds its own time (the driver's send wait).
+ * @param[in] s The slot
+ */
+static void close_line(prov_slot_t* s) {
+  portENTER_CRITICAL(&s_lock);
+  s->type = NULL;
+  uint32_t left = s->in_flight;
+  portEXIT_CRITICAL(&s_lock);
+  while (left != 0u) {
+    vTaskDelay(1);
+    portENTER_CRITICAL(&s_lock);
+    left = s->in_flight;
+    portEXIT_CRITICAL(&s_lock);
   }
 }
 
@@ -129,9 +145,7 @@ err_h sys_data_provider_create(uint8_t id, uint8_t type_id, bool system, const v
   portEXIT_CRITICAL(&s_lock);
   err_h err = data_matrix_register(&p->port);  // no room in the data matrix: it can't be linked, it is not made
   if (err != NULL) {
-    portENTER_CRITICAL(&s_lock);
-    slot->type = NULL;
-    portEXIT_CRITICAL(&s_lock);
+    close_line(slot);
     type->remove(p);
     return err;
   }
@@ -147,14 +161,7 @@ err_h sys_data_provider_remove(uint8_t id) {
 
   err_report(data_matrix_unregister(&s->p.port));  // out of the data matrix first: its links go before its driver
   const sys_data_provider_type_t* type = s->type;
-  {
-    U_MUTEX_GUARD(s->line);  // after the call into the driver in flight; a packet after it finds no type
-    portENTER_CRITICAL(&s_lock);
-    s->type = NULL;
-    portEXIT_CRITICAL(&s_lock);
-  }
-  // Outside the line's mutex: the driver's remove may wait for its RX callbacks, and one of them may be sending to
-  // this provider's port (its targets copied before the unregister) and wait for that mutex.
+  close_line(s);
   type->remove(&s->p);
   err_report(SYS_EVENT_PUBLISH_DEFER(SYS_DATA_PROVIDER_EV_REMOVED, id, 0, .type = type->type));
   return NULL;
@@ -184,7 +191,6 @@ err_h sys_data_provider_own_op(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in
     fn = row->op != op ? NULL : dir == CMD_DIR_READ ? row->read : dir == CMD_DIR_WRITE ? row->write : NULL;
   }
   ERR_CHECK(fn != NULL, ERR_PROV_UNKNOWN_OP, .op = op);
-  U_MUTEX_GUARD(s->line);
   return fn(&s->p, in, out);
 }
 

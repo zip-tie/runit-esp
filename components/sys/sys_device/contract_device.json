@@ -75,7 +75,7 @@
       "op": 3,
       "symbol": "CONTRACT_SYS_DEVICE_OP_RESUME",
       "label": "Resume device",
-      "description": "Restores the device after suspension and resumes normal operation.",
+      "description": "Restores the device after suspension and resumes normal operation. Refused while the board is in its safe state: SYS SAFE_LEAVE resumes every device.",
       "write": {}
     },
     {
