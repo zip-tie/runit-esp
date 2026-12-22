@@ -124,7 +124,7 @@ static int scan_gap_event(struct ble_gap_event* event, void* arg) {
     if (ble_hs_adv_parse_fields(&fields, event->disc.data, event->disc.length_data) != 0) {
       return 0;
     }
-    lock();
+    U_MUTEX_GUARD(g_ble_lock);
     const uint16_t want = s_cl.adv_service;
     int idx = -1;
     for (uint8_t i = 0; i < s_cl.scan_count; i++) {
@@ -148,7 +148,6 @@ static int scan_gap_event(struct ble_gap_event* event, void* arg) {
         s_cl.scan_peers[idx].name[n] = '\0';
       }
     }
-    unlock();
     return 0;
   }
   if (event->type == BLE_GAP_EVENT_DISC_COMPLETE) {
@@ -250,22 +249,23 @@ static void central_fail(uint16_t conn) {
  * @param[in] conn The connection handle
  */
 static void mark_ready(uint16_t conn) {
-  xSemaphoreTake(g_ble_calls, portMAX_DELAY);
-  lock();
-  sys_ble_rx_f cb = NULL;
-  void* ctx = NULL;
-  if (s_cl.wanted && s_cl.connected && s_cl.conn == conn && !s_cl.ready && s_cl.cb != NULL) {
-    s_cl.ready = true;
-    s_cl.up = true;
-    cb = s_cl.cb;
-    ctx = s_cl.ctx;
+  {
+    U_MUTEX_GUARD(g_ble_calls);
+    lock();
+    sys_ble_rx_f cb = NULL;
+    void* ctx = NULL;
+    if (s_cl.wanted && s_cl.connected && s_cl.conn == conn && !s_cl.ready && s_cl.cb != NULL) {
+      s_cl.ready = true;
+      s_cl.up = true;
+      cb = s_cl.cb;
+      ctx = s_cl.ctx;
+    }
+    unlock();
+    if (cb != NULL) {
+      ESP_LOGI(TAG, "central ready (conn %u, MTU %u)", conn, s_cl.mtu);
+      cb(ctx, NULL, 1u);
+    }
   }
-  unlock();
-  if (cb != NULL) {
-    ESP_LOGI(TAG, "central ready (conn %u, MTU %u)", conn, s_cl.mtu);
-    cb(ctx, NULL, 1u);
-  }
-  xSemaphoreGive(g_ble_calls);
   sys_ble_wake();
 }
 
@@ -351,11 +351,10 @@ static int on_disc_telem_dsc(uint16_t conn, const struct ble_gatt_error* error, 
   (void)arg;
   if (error->status == 0 && dsc != NULL) {
     if (ble_uuid_u16(&dsc->uuid.u) == UUID_CCCD) {
-      lock();
+      U_MUTEX_GUARD(g_ble_lock);
       if (s_cl.connected && s_cl.conn == conn) {
         s_cl.telem_cccd = dsc->handle;
       }
-      unlock();
     }
     return 0;
   }
@@ -379,11 +378,10 @@ static int on_disc_session_dsc(uint16_t conn, const struct ble_gatt_error* error
   (void)arg;
   if (error->status == 0 && dsc != NULL) {
     if (ble_uuid_u16(&dsc->uuid.u) == UUID_CCCD) {
-      lock();
+      U_MUTEX_GUARD(g_ble_lock);
       if (s_cl.connected && s_cl.conn == conn) {
         s_cl.session_cccd = dsc->handle;
       }
-      unlock();
     }
     return 0;
   }
@@ -420,7 +418,7 @@ static int on_disc_chr(uint16_t conn, const struct ble_gatt_error* error, const 
   (void)arg;
   if (error->status == 0 && chr != NULL) {
     const uint16_t u16 = ble_uuid_u16(&chr->uuid.u);
-    lock();
+    U_MUTEX_GUARD(g_ble_lock);
     if (s_cl.connected && s_cl.conn == conn) {
       if (s_cl.disc_prev_kind == 1u && chr->def_handle > 0) {
         s_cl.session_end = (uint16_t)(chr->def_handle - 1u);
@@ -439,7 +437,6 @@ static int on_disc_chr(uint16_t conn, const struct ble_gatt_error* error, const 
         s_cl.disc_prev_kind = 0u;
       }
     }
-    unlock();
     return 0;
   }
   if (error->status != BLE_HS_EDONE) {
@@ -468,12 +465,11 @@ static int on_disc_chr(uint16_t conn, const struct ble_gatt_error* error, const 
 static int on_disc_svc(uint16_t conn, const struct ble_gatt_error* error, const struct ble_gatt_svc* svc, void* arg) {
   (void)arg;
   if (error->status == 0 && svc != NULL) {
-    lock();
+    U_MUTEX_GUARD(g_ble_lock);
     if (s_cl.connected && s_cl.conn == conn) {
       s_cl.svc_start = svc->start_handle;
       s_cl.svc_end = svc->end_handle;
     }
-    unlock();
     return 0;
   }
   if (error->status != BLE_HS_EDONE) {
@@ -581,30 +577,31 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
 
     case BLE_GAP_EVENT_DISCONNECT: {
       ESP_LOGI(TAG, "central disconnected (reason 0x%x)", event->disconnect.reason);
-      xSemaphoreTake(g_ble_calls, portMAX_DELAY);
-      lock();
-      const bool was_up = s_cl.up;
-      const sys_ble_rx_f cb = s_cl.cb;
-      void* ctx = s_cl.ctx;
-      s_cl.connected = false;
-      s_cl.connecting = false;
-      s_cl.ready = false;
-      s_cl.up = false;
-      s_cl.conn = 0;
-      s_cl.mtu = BLE_ATT_MTU_DFLT;
-      s_cl.rx.active = false;
-      if (s_cl.tx != NULL) {
-        link_txq_clear(s_cl.tx);
+      {
+        U_MUTEX_GUARD(g_ble_calls);
+        lock();
+        const bool was_up = s_cl.up;
+        const sys_ble_rx_f cb = s_cl.cb;
+        void* ctx = s_cl.ctx;
+        s_cl.connected = false;
+        s_cl.connecting = false;
+        s_cl.ready = false;
+        s_cl.up = false;
+        s_cl.conn = 0;
+        s_cl.mtu = BLE_ATT_MTU_DFLT;
+        s_cl.rx.active = false;
+        if (s_cl.tx != NULL) {
+          link_txq_clear(s_cl.tx);
+        }
+        if (s_cl.wanted && !s_cl.scanning) {
+          s_cl.reconnect_pending = true;
+          s_cl.reconnect_at = xTaskGetTickCount() + MSEC(CENTRAL_RECONNECT_MS);
+        }
+        unlock();
+        if (was_up && cb != NULL) {
+          cb(ctx, NULL, 0u);
+        }
       }
-      if (s_cl.wanted && !s_cl.scanning) {
-        s_cl.reconnect_pending = true;
-        s_cl.reconnect_at = xTaskGetTickCount() + MSEC(CENTRAL_RECONNECT_MS);
-      }
-      unlock();
-      if (was_up && cb != NULL) {
-        cb(ctx, NULL, 0u);
-      }
-      xSemaphoreGive(g_ble_calls);
       sys_ble_wake();
       return 0;
     }
@@ -617,7 +614,7 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
       }
       os_mbuf_copydata(event->notify_rx.om, 0, (int)len, buf);
 
-      xSemaphoreTake(g_ble_calls, portMAX_DELAY);
+      U_MUTEX_GUARD(g_ble_calls);
       lock();
       const bool active = s_cl.connected && s_cl.conn == event->notify_rx.conn_handle && s_cl.ready && s_cl.cb != NULL;
       const bool is_session = active && event->notify_rx.attr_handle == s_cl.session_val;
@@ -634,17 +631,16 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
       } else if (is_telem) {
         cb(ctx, buf, len);
       }
-      xSemaphoreGive(g_ble_calls);
       return 0;
     }
 
-    case BLE_GAP_EVENT_MTU:
-      lock();
+    case BLE_GAP_EVENT_MTU: {
+      U_MUTEX_GUARD(g_ble_lock);
       if (s_cl.connected && s_cl.conn == event->mtu.conn_handle && event->mtu.value >= BLE_ATT_MTU_DFLT) {
         s_cl.mtu = event->mtu.value;
       }
-      unlock();
       return 0;
+    }
 
     case BLE_GAP_EVENT_CONN_UPDATE_REQ:
       // Keep central interval >= CONN_ITVL_MIN so slave does not starve the concurrent peripheral (app) link.
@@ -752,11 +748,10 @@ err_h sys_ble_central_send(cmd_in_t data, uint8_t flags, uint32_t wait_ms) {
 }
 
 TickType_t sys_ble_central_wait(void) {
-  lock();
-  const TickType_t w = until(s_cl.reconnect_pending && s_cl.wanted && s_cl.synced && !s_cl.connected && !s_cl.connecting && !s_cl.scanning,
-                             s_cl.reconnect_at);
-  unlock();
-  return w;
+  U_MUTEX_GUARD(g_ble_lock);
+  return until(s_cl.reconnect_pending && s_cl.wanted && s_cl.synced && !s_cl.connected && !s_cl.connecting &&
+                   !s_cl.scanning,
+               s_cl.reconnect_at);
 }
 
 /** @brief The central link: a packet is a write without a response (ble_link_t). */
@@ -815,13 +810,12 @@ void sys_ble_central_step(void) {
     const int rc = ble_gap_connect(own_addr_type, &target, CENTRAL_CONN_TIMEOUT_MS, &params, central_gap_event, NULL);
     if (rc != 0) {
       ESP_LOGW(TAG, "ble_gap_connect rc=%d", rc);
-      lock();
+      U_MUTEX_GUARD(g_ble_lock);
       s_cl.connecting = false;
       if (s_cl.wanted && !s_cl.scanning) {
         s_cl.reconnect_pending = true;
         s_cl.reconnect_at = xTaskGetTickCount() + MSEC(CENTRAL_RECONNECT_MS);
       }
-      unlock();
     }
   }
 }

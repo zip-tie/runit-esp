@@ -193,13 +193,14 @@ static MUST_USE err_h apply(const uint8_t* buf, uint32_t len) {
 static void vm_retain_task(void* arg) {
   (void)arg;
   while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) > 0) {
-    xSemaphoreTake(vm_retain_mutex, portMAX_DELAY);
     err_h err = NULL;
-    if (s_retain.dirty) {
-      err = nvs_store_set(s_retain.ns, VM_RETAIN_KEY, s_retain.rec, s_retain.len);
-      if (!err) s_retain.dirty = false;  // on failure it stays dirty and goes out with the next change
+    {
+      U_MUTEX_GUARD(vm_retain_mutex);
+      if (s_retain.dirty) {
+        err = nvs_store_set(s_retain.ns, VM_RETAIN_KEY, s_retain.rec, s_retain.len);
+        if (!err) s_retain.dirty = false;  // on failure it stays dirty and goes out with the next change
+      }
     }
-    xSemaphoreGive(vm_retain_mutex);
     err_report(err);
   }
 }
@@ -248,12 +249,15 @@ err_h vm_retain_restore(void) {
   /* The kept values go in, then the record becomes this program's: stored only if that changed it (another set of
      retentive objects), so a reload of the same program writes nothing. Saving starts even if the restore failed, so
      the program's values are kept from here on. */
-  xSemaphoreTake(vm_retain_mutex, portMAX_DELAY);
-  err_h err = apply(s_retain.rec, s_retain.len);
-  s_retain.active = true;
-  const bool changed = capture();
-  s_retain.dirty |= changed;
-  xSemaphoreGive(vm_retain_mutex);
+  err_h err;
+  bool changed;
+  {
+    U_MUTEX_GUARD(vm_retain_mutex);
+    err = apply(s_retain.rec, s_retain.len);
+    s_retain.active = true;
+    changed = capture();
+    s_retain.dirty |= changed;
+  }
   if (changed) xTaskNotifyGive(vm_retain_task_h);
   s_retain.next_ms = 0;
   s_retain.retry = false;
@@ -273,12 +277,14 @@ void vm_retain_save_stopped(void) {
 }
 
 err_h vm_retain_clear(void) {
-  xSemaphoreTake(vm_retain_mutex, portMAX_DELAY);
-  s_retain.active = false;  // until the next start: the next start begins from uploaded values
-  s_retain.dirty = false;
-  s_retain.len = 0;
-  err_h err = nvs_store_erase(s_retain.ns, VM_RETAIN_KEY);
-  xSemaphoreGive(vm_retain_mutex);
+  err_h err;
+  {
+    U_MUTEX_GUARD(vm_retain_mutex);
+    s_retain.active = false;  // until the next start: the next start begins from uploaded values
+    s_retain.dirty = false;
+    s_retain.len = 0;
+    err = nvs_store_erase(s_retain.ns, VM_RETAIN_KEY);
+  }
   if (err_find(err, ERR_NVS_NOT_FOUND)) {  // nothing was kept
     err_free(err);
     return NULL;
