@@ -238,6 +238,29 @@ void test_raw_item_goes_as_packets_of_the_mtu_without_a_header(void) {
   TEST_ASSERT_EQUAL_MEMORY(bytes + 20, g_fble.notify_pkts[1], 10);
 }
 
+void test_longest_frame_at_the_largest_mtu_goes_in_packets_a_peer_takes(void) {
+  sys_ble_on_mtu(527); /* room for 524 bytes; a value has at most 512 */
+  TEST_ASSERT_NULL(send(FRAMED, 'L', 512, 0, 0));
+
+  subscribe(FRAMED);
+
+  TEST_ASSERT_EQUAL_INT(2, g_fble.notify_calls);
+  TEST_ASSERT_EQUAL_UINT32(512, g_fble.notify_lens[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x40, g_fble.notify_pkts[0][0]); /* first, packet 0 */
+  TEST_ASSERT_EQUAL_UINT32(2, g_fble.notify_lens[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x81, g_fble.notify_pkts[1][0]); /* last, packet 1 */
+}
+
+void test_longest_raw_item_at_the_largest_mtu_goes_whole(void) {
+  sys_ble_on_mtu(527);
+  TEST_ASSERT_NULL(send(RAW, 'L', 512, 0, 0));
+
+  subscribe(RAW);
+
+  TEST_ASSERT_EQUAL_INT(1, g_fble.notify_calls);
+  TEST_ASSERT_EQUAL_UINT32(512, g_fble.notify_lens[0]);
+}
+
 void test_nimbles_refusal_is_reported_once_until_a_packet_goes(void) {
   subscribe(FRAMED);
   g_fble.notify_rc = 3;

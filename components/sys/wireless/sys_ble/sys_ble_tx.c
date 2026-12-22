@@ -16,7 +16,7 @@
 /** @brief The item the BLE task is sending (BLE task only). */
 static uint8_t s_item[CMD_FRAME_MAX];
 /** @brief One packet of s_item (BLE task only). */
-static uint8_t s_pkt[BLE_ATT_MTU_MAX];
+static uint8_t s_pkt[BLE_ATT_ATTR_MAX_LEN];
 
 link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed) {
   return link_txq_create(bytes, framed ? LINK_TXQ_BYTES(2, CMD_FRAME_MAX) : 0);
@@ -96,7 +96,9 @@ static bool send_packet(ble_link_t* link, const ble_out_t* o, uint32_t len) {
 
 void sys_ble_tx_packets(ble_link_t* link, const ble_out_t* o, uint32_t len) {
   const uint32_t hdr = o->framed ? 1u : 0u;
-  const uint32_t chunk = o->room - hdr;
+  // The largest MTU has room for more than a value may have; the peer refuses such a packet.
+  const uint32_t room = o->room < BLE_ATT_ATTR_MAX_LEN ? o->room : BLE_ATT_ATTR_MAX_LEN;
+  const uint32_t chunk = room - hdr;
   uint8_t count = 0;
   for (uint32_t off = 0; off < len; count++) {
     const uint32_t n = len - off < chunk ? len - off : chunk;

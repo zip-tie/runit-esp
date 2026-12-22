@@ -395,7 +395,34 @@ void test_packet_without_a_buffer_is_given_up_when_the_link_goes(void) {
   TEST_ASSERT_EQUAL_INT(refused, g_peer.write_nomem);
 }
 
+void test_longest_frame_at_the_largest_mtu_goes_in_packets_a_board_takes(void) {
+  g_peer.mtu = 527; /* what two boards agree on: room for 524 bytes; a value has at most 512 */
+  link_up();
+
+  TEST_ASSERT_NULL(send('L', 512, 0, 0));
+  host_idle();
+
+  TEST_ASSERT_EQUAL_INT(2, g_peer.write_calls);
+  TEST_ASSERT_EQUAL_UINT32(512, g_peer.lens[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x40, g_peer.pkts[0][0]); /* first, packet 0 */
+  TEST_ASSERT_EQUAL_UINT32(2, g_peer.lens[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x81, g_peer.pkts[1][0]); /* last, packet 1 */
+}
+
 /* ---- in --------------------------------------------------------------------------------------------------------- */
+
+void test_longest_frame_of_another_board_is_joined(void) {
+  link_up();
+  uint8_t p0[512] = {SYS_BLE_FRAG_FIRST, 'L'};
+  const uint8_t p1[] = {SYS_BLE_FRAG_LAST | 1u, 'E'};
+
+  fake_peer_notifies(CONN, PEER_SESSION_VAL, p0, sizeof p0);
+  fake_peer_notifies(CONN, PEER_SESSION_VAL, p1, sizeof p1);
+
+  TEST_ASSERT_EQUAL_INT(1, s_heard.rx);
+  TEST_ASSERT_EQUAL_UINT32(512, s_heard.len);
+  TEST_ASSERT_EQUAL_UINT8('L', s_heard.data[0]);
+}
 
 void test_session_notifications_are_joined_and_telemetry_passes_as_it_is(void) {
   link_up();
