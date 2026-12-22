@@ -12,20 +12,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def find_sync_python() -> str:
-    venv_win = ROOT / ".venv" / "Scripts" / "python.exe"
-    venv_nix = ROOT / ".venv" / "bin" / "python"
-    if venv_win.is_file():
-        return str(venv_win)
-    if venv_nix.is_file():
-        return str(venv_nix)
-    return sys.executable
-
-
 def main() -> int:
     print("[pre-push] Checking descriptors...")
     res = subprocess.run(
-        [find_sync_python(), str(ROOT / "tools" / "descriptors" / "sync.py"), "--check"],
+        [sys.executable, str(ROOT / "tools" / "descriptors" / "sync.py"), "--check"],
         cwd=ROOT,
     )
     if res.returncode != 0:
