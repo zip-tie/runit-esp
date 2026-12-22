@@ -101,19 +101,17 @@ static void request_stop_locked(void) {
  */
 static bool caller_owns_active_pass(void) {
   TaskHandle_t caller = xTaskGetCurrentTaskHandle();
-  portENTER_CRITICAL(&s_program_mux);
-  bool owns = s_exec.pass_active && s_exec.pass_task == caller;
-  portEXIT_CRITICAL(&s_program_mux);
-  return owns;
+  U_CRITICAL_GUARD(&s_program_mux);
+  return s_exec.pass_active && s_exec.pass_task == caller;
 }
 
 /** @brief Spins/sleeps until no pass is active and no task is waiting in block_gate(). */
 static void wait_for_quiescence(void) {
   for (;;) {
-    portENTER_CRITICAL(&s_program_mux);
-    bool quiescent = !s_exec.pass_active && !s_exec.waiting;
-    portEXIT_CRITICAL(&s_program_mux);
-    if (quiescent) return;
+    {
+      U_CRITICAL_GUARD(&s_program_mux);
+      if (!s_exec.pass_active && !s_exec.waiting) return;
+    }
     vTaskDelay(1);
   }
 }
@@ -128,22 +126,21 @@ err_h vm_exec_program_lock(vm_run_mode_e* out_previous) {
   }
 
   for (;;) {
-    portENTER_CRITICAL(&s_program_mux);
-    if (!s_exec.program_locked) {
-      s_exec.program_locked = true;
-      *out_previous = s_exec.mode;
-      s_exec.cancel = true;
-      portEXIT_CRITICAL(&s_program_mux);
-      break;
+    {
+      U_CRITICAL_GUARD(&s_program_mux);
+      if (!s_exec.program_locked) {
+        s_exec.program_locked = true;
+        *out_previous = s_exec.mode;
+        s_exec.cancel = true;
+        break;
+      }
     }
-    portEXIT_CRITICAL(&s_program_mux);
     vTaskDelay(1);
   }
 
   wait_for_quiescence();
-  portENTER_CRITICAL(&s_program_mux);
+  U_CRITICAL_GUARD(&s_program_mux);
   s_exec.mode = VM_RUN_STOPPED;
-  portEXIT_CRITICAL(&s_program_mux);
   return NULL;
 }
 
@@ -153,15 +150,16 @@ static void wake_supervisor(void) {
 }
 
 void vm_exec_program_unlock(vm_run_mode_e mode) {
-  portENTER_CRITICAL(&s_program_mux);
-  if (s_exec.stop_requested || s_exec.fault.latched) {
-    enter_stopped_locked();
-  } else {
-    s_exec.mode = mode;
-    s_exec.cancel = false;
+  {
+    U_CRITICAL_GUARD(&s_program_mux);
+    if (s_exec.stop_requested || s_exec.fault.latched) {
+      enter_stopped_locked();
+    } else {
+      s_exec.mode = mode;
+      s_exec.cancel = false;
+    }
+    s_exec.program_locked = false;
   }
-  s_exec.program_locked = false;
-  portEXIT_CRITICAL(&s_program_mux);
   wake_supervisor();
 }
 
@@ -411,21 +409,21 @@ void vm_exec_run_range(uint16_t start, uint16_t end) {
 
 void vm_exec_pass(void) {
   TaskHandle_t pass_task = xTaskGetCurrentTaskHandle();
-  portENTER_CRITICAL(&s_program_mux);
-  /* STOPPED parks the supervisor, but vm_exec_pass() is also the explicit
-     synchronous/manual execution entry point used by bring-up and tests.
-     A pending stop closes that exception until a new mode is selected. */
-  bool stopped_holds_caller =
-      s_exec.mode == VM_RUN_STOPPED &&
-      (s_exec.stop_requested || s_exec.fault.latched || (vm_exec_task_h && pass_task == vm_exec_task_h));
-  if (s_exec.fault.latched || s_exec.program_locked || s_exec.pass_active || stopped_holds_caller ||
-      mode_waits(s_exec.mode)) {
-    portEXIT_CRITICAL(&s_program_mux);
-    return;
+  {
+    U_CRITICAL_GUARD(&s_program_mux);
+    /* STOPPED parks the supervisor, but vm_exec_pass() is also the explicit
+       synchronous/manual execution entry point used by bring-up and tests.
+       A pending stop closes that exception until a new mode is selected. */
+    bool stopped_holds_caller =
+        s_exec.mode == VM_RUN_STOPPED &&
+        (s_exec.stop_requested || s_exec.fault.latched || (vm_exec_task_h && pass_task == vm_exec_task_h));
+    if (s_exec.fault.latched || s_exec.program_locked || s_exec.pass_active || stopped_holds_caller ||
+        mode_waits(s_exec.mode)) {
+      return;
+    }
+    s_exec.pass_active = true;
+    s_exec.pass_task = pass_task;
   }
-  s_exec.pass_active = true;
-  s_exec.pass_task = pass_task;
-  portEXIT_CRITICAL(&s_program_mux);
   const uint64_t t0 = vm_clock_us();
   vm_clock_pass_start(t0, s_exec_preset.selected != VM_RUN_RUNNING);
   vm_stats_pass_begin(t0);
@@ -449,21 +447,22 @@ void vm_exec_pass(void) {
   vm_stats_phase_end(VM_PH_RETAIN);
   const uint64_t t_end = vm_clock_us();
 
-  portENTER_CRITICAL(&s_program_mux);
-  if (!s_exec.program_locked && s_exec.mode == VM_RUN_STEP) {
-    s_exec.mode = VM_RUN_FROZEN;
-    s_exec.resume = VM_RUN_SCAN;
+  {
+    U_CRITICAL_GUARD(&s_program_mux);
+    if (!s_exec.program_locked && s_exec.mode == VM_RUN_STEP) {
+      s_exec.mode = VM_RUN_FROZEN;
+      s_exec.resume = VM_RUN_SCAN;
+    }
+    if (completed && s_exec.mode == VM_RUN_FROZEN && s_exec.resume == VM_RUN_STEP) s_exec.resume = VM_RUN_SCAN;
+    if (completed && s_exec.mode == VM_RUN_FROZEN && s_exec.resume == VM_RUN_BLOCK_STEP) s_exec.resume = VM_RUN_BLOCK;
+    // Empty programs also consume one NEXT. No dispatch means no gate did it.
+    if (s_exec.mode == VM_RUN_BLOCK_STEP) s_exec.mode = VM_RUN_BLOCK;
+    s_exec.pass_task = NULL;
+    s_exec.pass_active = false;
+    /* Publish STOPPED only after the pass no longer owns VM handles. Readers of
+       the lock-free mode accessor can therefore treat STOPPED as quiescent. */
+    if (!s_exec.program_locked && s_exec.stop_requested) enter_stopped_locked();
   }
-  if (completed && s_exec.mode == VM_RUN_FROZEN && s_exec.resume == VM_RUN_STEP) s_exec.resume = VM_RUN_SCAN;
-  if (completed && s_exec.mode == VM_RUN_FROZEN && s_exec.resume == VM_RUN_BLOCK_STEP) s_exec.resume = VM_RUN_BLOCK;
-  // Empty programs also consume one NEXT. No dispatch means no gate did it.
-  if (s_exec.mode == VM_RUN_BLOCK_STEP) s_exec.mode = VM_RUN_BLOCK;
-  s_exec.pass_task = NULL;
-  s_exec.pass_active = false;
-  /* Publish STOPPED only after the pass no longer owns VM handles. Readers of
-     the lock-free mode accessor can therefore treat STOPPED as quiescent. */
-  if (!s_exec.program_locked && s_exec.stop_requested) enter_stopped_locked();
-  portEXIT_CRITICAL(&s_program_mux);
 
   vm_stats_pass_end(completed, (uint32_t)(t_end - t0));  // also the periodic log line
 }
@@ -547,9 +546,10 @@ err_h vm_exec_start(void) {
 }
 
 void vm_exec_request_stop(void) {
-  portENTER_CRITICAL(&s_program_mux);
-  request_stop_locked();
-  portEXIT_CRITICAL(&s_program_mux);
+  {
+    U_CRITICAL_GUARD(&s_program_mux);
+    request_stop_locked();
+  }
   wake_supervisor();
 }
 
@@ -563,7 +563,7 @@ void vm_exec_note_cause(vm_event_cause_e cause) {
 
 bool vm_exec_fault_latch(uint16_t device_id, uint32_t root_tag) {
   s_exec.cause = VM_EVENT_CAUSE_FAULT;
-  portENTER_CRITICAL(&s_program_mux);
+  U_CRITICAL_GUARD(&s_program_mux);
   bool first = !s_exec.fault.latched;
   if (first) {
     s_exec.fault.latched = true;
@@ -574,23 +574,23 @@ bool vm_exec_fault_latch(uint16_t device_id, uint32_t root_tag) {
     s_exec.fault.occurrences++;
   }
   request_stop_locked();
-  portEXIT_CRITICAL(&s_program_mux);
   return first;
 }
 
 vm_exec_fault_status_t vm_exec_fault_status(void) {
-  portENTER_CRITICAL(&s_program_mux);
-  vm_exec_fault_status_t status = s_exec.fault;
-  portEXIT_CRITICAL(&s_program_mux);
-  return status;
+  U_CRITICAL_GUARD(&s_program_mux);
+  return s_exec.fault;
 }
 
 err_h vm_exec_fault_acknowledge(void) {
-  portENTER_CRITICAL(&s_program_mux);
-  bool valid = s_exec.mode == VM_RUN_STOPPED && !s_exec.pass_active && !s_exec.waiting && !s_exec.program_locked;
-  if (valid) s_exec.fault = (vm_exec_fault_status_t){0};
-  uint8_t mode = (uint8_t)s_exec.mode;
-  portEXIT_CRITICAL(&s_program_mux);
+  bool valid = false;
+  uint8_t mode = 0;
+  {
+    U_CRITICAL_GUARD(&s_program_mux);
+    valid = s_exec.mode == VM_RUN_STOPPED && !s_exec.pass_active && !s_exec.waiting && !s_exec.program_locked;
+    if (valid) s_exec.fault = (vm_exec_fault_status_t){0};
+    mode = (uint8_t)s_exec.mode;
+  }
   if (!valid) return ERR_NEW(ERR_VM_EXEC_CONTROL, .command = VM_EXEC_ACK_FAULT, .mode = mode);
   return NULL;
 }
@@ -600,19 +600,16 @@ vm_run_mode_e vm_exec_mode(void) {
 }
 
 vm_exec_status_t vm_exec_status(void) {
-  portENTER_CRITICAL(&s_program_mux);
-  vm_exec_status_t status = {s_exec.mode, s_exec_preset.next_block, s_exec.pass_active, s_exec.waiting, s_exec.stop_requested};
-  portEXIT_CRITICAL(&s_program_mux);
-  return status;
+  U_CRITICAL_GUARD(&s_program_mux);
+  return (vm_exec_status_t){s_exec.mode, s_exec_preset.next_block, s_exec.pass_active, s_exec.waiting,
+                            s_exec.stop_requested};
 }
 
 err_h vm_exec_control(vm_exec_command_e command) {
   if (command == VM_EXEC_ACK_FAULT) return vm_exec_fault_acknowledge();
   s_exec.cause = VM_EVENT_CAUSE_COMMAND;
 
-  portENTER_CRITICAL(&s_program_mux);
-  vm_exec_fault_status_t fault = s_exec.fault;
-  portEXIT_CRITICAL(&s_program_mux);
+  const vm_exec_fault_status_t fault = vm_exec_fault_status();
   if (fault.latched) {
     return ERR_NEW(ERR_VM_EXEC_FAULT_LATCHED, .device_id = fault.device_id, .root_tag = fault.root_tag);
   }
@@ -631,38 +628,42 @@ err_h vm_exec_control(vm_exec_command_e command) {
     s_wd.rearm = true;
   }
 
-  portENTER_CRITICAL(&s_program_mux);
-  bool valid = !s_exec.program_locked && !(s_exec.stop_requested && s_exec.pass_active);
-  if (valid) switch (command) {
-    case VM_EXEC_SCAN_MODE:
-      select_mode_locked(VM_RUN_SCAN);
-      break;
-    case VM_EXEC_BLOCK_MODE:
-      select_mode_locked(VM_RUN_BLOCK);
-      break;
-    case VM_EXEC_NORMAL_MODE:
-      select_mode_locked(VM_RUN_RUNNING);
-      break;
-    case VM_EXEC_ONCE:
-      valid = s_exec_preset.selected == VM_RUN_SCAN && (s_exec.mode == VM_RUN_SCAN || s_exec.mode == VM_RUN_FROZEN);
-      if (valid) s_exec.mode = VM_RUN_STEP;
-      break;
-    case VM_EXEC_NEXT:
-      valid = s_exec_preset.selected == VM_RUN_BLOCK && s_exec.mode == VM_RUN_BLOCK && (!s_exec.pass_active || s_exec.waiting);
-      if (valid) s_exec.mode = VM_RUN_BLOCK_STEP;
-      break;
-    case VM_EXEC_PAUSE:
-      if (s_exec.mode != VM_RUN_FROZEN) { s_exec.resume = s_exec.mode; s_exec.mode = VM_RUN_FROZEN; }
-      break;
-    case VM_EXEC_RESUME:
-      if (s_exec.mode == VM_RUN_FROZEN) s_exec.mode = s_exec.resume;
-      break;
-    default:
-      valid = false;
-      break;
+  bool valid = false;
+  uint8_t mode = 0;
+  {
+    U_CRITICAL_GUARD(&s_program_mux);
+    valid = !s_exec.program_locked && !(s_exec.stop_requested && s_exec.pass_active);
+    if (valid) switch (command) {
+      case VM_EXEC_SCAN_MODE:
+        select_mode_locked(VM_RUN_SCAN);
+        break;
+      case VM_EXEC_BLOCK_MODE:
+        select_mode_locked(VM_RUN_BLOCK);
+        break;
+      case VM_EXEC_NORMAL_MODE:
+        select_mode_locked(VM_RUN_RUNNING);
+        break;
+      case VM_EXEC_ONCE:
+        valid = s_exec_preset.selected == VM_RUN_SCAN && (s_exec.mode == VM_RUN_SCAN || s_exec.mode == VM_RUN_FROZEN);
+        if (valid) s_exec.mode = VM_RUN_STEP;
+        break;
+      case VM_EXEC_NEXT:
+        valid = s_exec_preset.selected == VM_RUN_BLOCK && s_exec.mode == VM_RUN_BLOCK &&
+                (!s_exec.pass_active || s_exec.waiting);
+        if (valid) s_exec.mode = VM_RUN_BLOCK_STEP;
+        break;
+      case VM_EXEC_PAUSE:
+        if (s_exec.mode != VM_RUN_FROZEN) { s_exec.resume = s_exec.mode; s_exec.mode = VM_RUN_FROZEN; }
+        break;
+      case VM_EXEC_RESUME:
+        if (s_exec.mode == VM_RUN_FROZEN) s_exec.mode = s_exec.resume;
+        break;
+      default:
+        valid = false;
+        break;
+    }
+    mode = (uint8_t)s_exec.mode;
   }
-  uint8_t mode = (uint8_t)s_exec.mode;
-  portEXIT_CRITICAL(&s_program_mux);
   if (!valid) return ERR_NEW(ERR_VM_EXEC_CONTROL, .command = (uint8_t)command, .mode = mode);
   wake_supervisor();
   return NULL;
@@ -674,14 +675,15 @@ void vm_exec_reset(void) {
   s_exec.span_depth = 0;
   s_exec.current_block = NULL;
   s_exec.child_bounds = (vm_span_t){0, 0};
-  portENTER_CRITICAL(&s_program_mux);
-  s_exec.waiting = false;
-  s_exec_preset.next_block = UINT16_MAX;
-  s_exec_preset.selected = VM_RUN_RUNNING;
-  s_exec.resume = VM_RUN_STOPPED;
-  s_exec.stop_requested = false;
-  s_exec.pass_task = NULL;
-  portEXIT_CRITICAL(&s_program_mux);
+  {
+    U_CRITICAL_GUARD(&s_program_mux);
+    s_exec.waiting = false;
+    s_exec_preset.next_block = UINT16_MAX;
+    s_exec_preset.selected = VM_RUN_RUNNING;
+    s_exec.resume = VM_RUN_STOPPED;
+    s_exec.stop_requested = false;
+    s_exec.pass_task = NULL;
+  }
   wd_leave();  // sampler history stays owned by the timer task
   s_exec_preset.wd_quiet = VM_ID_NONE;  // an index of the old program
   vm_clock_reset();

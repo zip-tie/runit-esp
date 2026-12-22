@@ -2,7 +2,7 @@
  * @file utils.h
  * @brief The firmware's shared helpers: the C library and FreeRTOS includes every source uses, the static object
  * definitions (U_*_DEFINE: each allocates its object statically and creates it in a constructor, before app_main), the
- * time and mutex macros, and the singly linked list macros (LL_*).
+ * time, mutex and critical-section macros, and the singly linked list macros (LL_*).
  */
 
 #pragma once
@@ -201,6 +201,34 @@ static inline void u__rmutex_release(SemaphoreHandle_t* mtx) {
 #define U_RMUTEX_GUARD(mtx)                                                                                         \
   SemaphoreHandle_t U__CONCAT(_u_rmtx_guard_, __COUNTER__) __attribute__((cleanup(u__rmutex_release), unused)) = \
       u__rmutex_take(mtx)
+
+/**
+ * @brief Enters a critical section (U_CRITICAL_GUARD). Always inline, so a caller placed in IRAM stays there.
+ * @param mux The section's spinlock.
+ * @return The spinlock, to be held by the guard.
+ */
+static inline __attribute__((always_inline)) portMUX_TYPE* u__critical_enter(portMUX_TYPE* mux) {
+  portENTER_CRITICAL(mux);
+  return mux;
+}
+
+/**
+ * @brief Leaves a critical section when its guard goes out of scope (U_CRITICAL_GUARD).
+ * @param[in] mux The guard's spinlock variable.
+ */
+static inline __attribute__((always_inline)) void u__critical_exit(portMUX_TYPE** mux) {
+  portEXIT_CRITICAL(*mux);
+}
+
+/**
+ * @brief Enters a spinlock's critical section for the rest of the enclosing block and leaves it on any exit.
+ *
+ * Nothing after it in the block may call out: give a section that ends earlier a block of its own.
+ * @usage U_CRITICAL_GUARD(&s_lock);
+ */
+#define U_CRITICAL_GUARD(mux)                                                                               \
+  portMUX_TYPE* U__CONCAT(_u_crit_guard_, __COUNTER__) __attribute__((cleanup(u__critical_exit), unused)) = \
+      u__critical_enter(mux)
 
 /**
  * @brief Static binary semaphore (created empty).

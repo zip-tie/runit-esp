@@ -4,5 +4,5 @@ idf_component_register(
     INCLUDE_DIRS "."
     PRIV_INCLUDE_DIRS "internal"
     REQUIRES errors
-    PRIV_REQUIRES cmd nvs_store esp_app_format esp_hw_support
+    PRIV_REQUIRES cmd nvs_store utils esp_app_format esp_hw_support
 )

@@ -83,15 +83,16 @@ void sys_data_provider_type_register(const sys_data_provider_type_t* type) {
 static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
                     uint32_t len) {
   prov_slot_t* s = DATA_MATRIX_OWNER(self, prov_slot_t, p.port);
-  portENTER_CRITICAL(&s_lock);
-  const sys_data_provider_type_t* type = s->type;
-  s->in_flight += type != NULL ? 1u : 0u;
-  portEXIT_CRITICAL(&s_lock);
+  const sys_data_provider_type_t* type = NULL;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    type = s->type;
+    s->in_flight += type != NULL ? 1u : 0u;
+  }
   if (type != NULL) {
     type->in(self, from, flags, data, len);
-    portENTER_CRITICAL(&s_lock);
+    U_CRITICAL_GUARD(&s_lock);
     s->in_flight--;
-    portEXIT_CRITICAL(&s_lock);
   }
 }
 
@@ -101,15 +102,16 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
  * @param[in] s The slot
  */
 static void close_line(prov_slot_t* s) {
-  portENTER_CRITICAL(&s_lock);
-  s->type = NULL;
-  uint32_t left = s->in_flight;
-  portEXIT_CRITICAL(&s_lock);
+  uint32_t left = 0u;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    s->type = NULL;
+    left = s->in_flight;
+  }
   while (left != 0u) {
     vTaskDelay(1);
-    portENTER_CRITICAL(&s_lock);
+    U_CRITICAL_GUARD(&s_lock);
     left = s->in_flight;
-    portEXIT_CRITICAL(&s_lock);
   }
 }
 
@@ -140,9 +142,10 @@ err_h sys_data_provider_create(uint8_t id, uint8_t type_id, bool system, const v
     return ERR_WRAP(cerr, ERR_PROV_ID, .provider = id);
   }
 
-  portENTER_CRITICAL(&s_lock);
-  slot->type = type;
-  portEXIT_CRITICAL(&s_lock);
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    slot->type = type;
+  }
   err_h err = data_matrix_register(&p->port);  // no room in the data matrix: it can't be linked, it is not made
   if (err != NULL) {
     close_line(slot);
@@ -169,7 +172,7 @@ err_h sys_data_provider_remove(uint8_t id) {
 
 uint32_t sys_data_provider_list(sys_data_provider_row_t* rows) {
   uint32_t n = 0;
-  portENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   for (uint32_t i = 0; i < CONFIG_SYS_DATA_PROVIDER_MAX; i++) {
     const prov_slot_t* s = &s_slots[i];
     if (s->type != NULL) {
@@ -177,7 +180,6 @@ uint32_t sys_data_provider_list(sys_data_provider_row_t* rows) {
                                            .state = __atomic_load_n(&s->p.state, __ATOMIC_RELAXED)};
     }
   }
-  portEXIT_CRITICAL(&s_lock);
   return n;
 }
 
@@ -196,13 +198,12 @@ err_h sys_data_provider_own_op(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in
 
 uint8_t sys_data_provider_state(uint8_t id) {
   uint8_t state = 0;
-  portENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   for (uint32_t i = 0; i < CONFIG_SYS_DATA_PROVIDER_MAX; i++) {
     if (s_slots[i].type != NULL && (uint8_t)s_slots[i].p.port.id == id) {
       state = __atomic_load_n(&s_slots[i].p.state, __ATOMIC_RELAXED);
     }
   }
-  portEXIT_CRITICAL(&s_lock);
   return state;
 }
 

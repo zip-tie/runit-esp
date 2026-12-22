@@ -19,6 +19,7 @@
 #include "sys_session_events.h"
 #include "sys_system_events.h"
 #include "sys_system_router.h"
+#include "utils.h"
 
 /** @brief Log tag for system state changes. */
 #define TAG __FILE_NAME__
@@ -67,7 +68,7 @@ static void on_urgent(void);
  * @param[in] request true: on_urgent does the rest; false: the caller does
  */
 static void note(sys_safe_reason_e reason, uint8_t device, bool request) {
-  portENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   s_sys.sweep_due = s_sys.sweep_due || !request || !sys_device_safe();
   s_sys.safe_since = xTaskGetTickCount();
   s_sys.safe_reason = (uint8_t)reason;
@@ -76,7 +77,6 @@ static void note(sys_safe_reason_e reason, uint8_t device, bool request) {
     s_sys.pending_device[reason] = device;
   }
   sys_device_safe_set(true);
-  portEXIT_CRITICAL(&s_lock);
 }
 
 /** @brief Tries the devices still at work again in FINISH_MS, when there are any. */
@@ -92,9 +92,10 @@ static void finish_later(void) {
  */
 static err_h suspend_all(void) {
   U_MUTEX_GUARD(sys_safe_mutex);
-  portENTER_CRITICAL(&s_lock);
-  s_sys.sweep_due = false;
-  portEXIT_CRITICAL(&s_lock);
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    s_sys.sweep_due = false;
+  }
   const err_h err = sys_device_sweep(CONTRACT_SYS_DEVICE_OP_SUSPEND);
   finish_later();
   return err;
@@ -126,22 +127,27 @@ void sys_system_request_safe_state(sys_safe_reason_e reason, uint8_t device) {
 /** @brief Urgent-task callback: does what the requests and the finish timer left to do. */
 static void on_urgent(void) {
   uint8_t device[REASONS];
-  portENTER_CRITICAL(&s_lock);
-  const uint32_t pending = s_sys.pending;
-  memcpy(device, s_sys.pending_device, sizeof(device));
-  const bool finish = s_sys.finish_due;
-  s_sys.finish_due = false;
-  portEXIT_CRITICAL(&s_lock);
+  uint32_t pending = 0u;
+  bool finish = false;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    pending = s_sys.pending;
+    memcpy(device, s_sys.pending_device, sizeof(device));
+    finish = s_sys.finish_due;
+    s_sys.finish_due = false;
+  }
 
   for (uint32_t reason = SYS_SAFE_STOP; reason < REASONS; reason++) {
     if (pending & (1u << reason)) {
       err_report(publish_safe((sys_safe_reason_e)reason, device[reason]));
     }
   }
-  portENTER_CRITICAL(&s_lock);
-  s_sys.pending &= ~pending;  // only now: until its listeners were told, an entry can't be left
-  const bool sweep = s_sys.sweep_due;
-  portEXIT_CRITICAL(&s_lock);
+  bool sweep = false;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    s_sys.pending &= ~pending;  // only now: until its listeners were told, an entry can't be left
+    sweep = s_sys.sweep_due;
+  }
   if (sweep) {
     err_report(suspend_all());
   } else if (finish) {
@@ -160,9 +166,10 @@ static void on_finish(void* arg) {
   if (!sys_device_safe()) {
     return;
   }
-  portENTER_CRITICAL(&s_lock);
-  s_sys.finish_due = true;
-  portEXIT_CRITICAL(&s_lock);
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    s_sys.finish_due = true;
+  }
   err_report(router_run_urgent(on_urgent));
 }
 
@@ -173,24 +180,28 @@ static void on_finish(void* arg) {
  */
 static err_h resume_all(uint8_t* reason) {
   U_MUTEX_GUARD(sys_safe_mutex);
-  portENTER_CRITICAL(&s_lock);
-  const bool entering = s_sys.sweep_due || s_sys.pending != 0u;
-  if (!entering) {
-    sys_device_safe_set(false);
+  bool entering = false;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    entering = s_sys.sweep_due || s_sys.pending != 0u;
+    if (!entering) {
+      sys_device_safe_set(false);
+    }
+    *reason = s_sys.safe_reason;
   }
-  *reason = s_sys.safe_reason;
-  portEXIT_CRITICAL(&s_lock);
   ERR_CHECK(!entering, ERR_DEV_SAFE_STATE, .id = SYS_DEVICE_ID_NONE);
 
   err_h err = sys_device_sweep(CONTRACT_SYS_DEVICE_OP_RESUME);
-  portENTER_CRITICAL(&s_lock);
-  const bool again = sys_device_safe();  // an entry came while the devices resumed: its sweep waits for the mutex
-  if (!again && err == NULL) {
-    s_sys.safe_reason = 0;
-  } else if (!again && *reason != 0) {
-    sys_device_safe_set(true);
+  bool again = false;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    again = sys_device_safe();  // an entry came while the devices resumed: its sweep waits for the mutex
+    if (!again && err == NULL) {
+      s_sys.safe_reason = 0;
+    } else if (!again && *reason != 0) {
+      sys_device_safe_set(true);
+    }
   }
-  portEXIT_CRITICAL(&s_lock);
   if (err != NULL && !again && *reason != 0) {  // all or nothing: the ones that resumed go back
     sys_device_safe_finish();
     finish_later();
@@ -208,10 +219,12 @@ err_h sys_system_leave_safe_state(void) {
 }
 
 void sys_system_safe_state_get(uint8_t* reason, uint32_t* for_ms) {
-  portENTER_CRITICAL(&s_lock);
-  const TickType_t since = s_sys.safe_since;
-  *reason = s_sys.safe_reason;
-  portEXIT_CRITICAL(&s_lock);
+  TickType_t since = 0;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    since = s_sys.safe_since;
+    *reason = s_sys.safe_reason;
+  }
   *for_ms = *reason == 0 ? 0u : (uint32_t)pdTICKS_TO_MS(xTaskGetTickCount() - since);
 }
 
