@@ -70,7 +70,7 @@ static void mk_remote(uint8_t id, uint8_t remote_id) {
 /* ---- CREATE_REMOTE ---------------------------------------------------------------------------------------------- */
 
 void test_create_remote_makes_a_device_of_the_type_and_runs_no_create(void) {
-  s_evs = 0;
+  host_events_clear(&s_dev_events);
 
   mk_remote(3, 7);
 
@@ -83,7 +83,7 @@ void test_create_remote_makes_a_device_of_the_type_and_runs_no_create(void) {
   TEST_ASSERT_EQUAL_UINT8(7, where.remote_id);
   TEST_ASSERT_EQUAL_UINT8(SYS_DEVICE_REMOTE_WIRED, where.flags);
   TEST_ASSERT_EQUAL_UINT32(1, evs_of(SYS_DEVICE_EV_CREATED, 3));
-  TEST_ASSERT_EQUAL_UINT8(sys_device_gen(3), s_ev[0].gen);
+  TEST_ASSERT_EQUAL_UINT8(sys_device_gen(3), ev_gen(0));
   TEST_ASSERT_EQUAL_UINT32(1 + s_kept, listed());
   TEST_ASSERT_EQUAL_UINT32(0, s_hook.calls);
 }
@@ -351,7 +351,7 @@ void test_remove_of_a_remote_device_runs_no_hook_and_forgets_where_it_was(void) 
   sys_device_remote_t where;
   TEST_ASSERT_FALSE(sys_device_remote_of(3, &where));
   TEST_ASSERT_EQUAL_UINT32(1, evs_of(SYS_DEVICE_EV_REMOVED, 3));
-  TEST_ASSERT_EQUAL_UINT8(gen, s_ev[s_evs - 1].gen);
+  TEST_ASSERT_EQUAL_UINT8(gen, ev_gen(s_dev_events.count - 1));
   mk(3); /* the ID takes a local device again */
   TEST_ASSERT_EQUAL_UINT8(gen + 1u, sys_device_gen(3));
 }

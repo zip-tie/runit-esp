@@ -44,15 +44,15 @@ static void write_back(const sys_event_t* e) {
 
 void test_an_ops_event_reaches_an_inline_listener_once_the_call_is_over_and_the_lock_free(void) {
   mk(3);
-  s_on_event = write_back;
-  s_evs = 0;
+  s_dev_events.then = write_back;
+  host_events_clear(&s_dev_events);
 
   TEST_ASSERT_NULL(publish(3, 1));
 
-  TEST_ASSERT_EQUAL_UINT32(1, s_evs); /* before the call returned */
-  TEST_ASSERT_EQUAL_HEX32(TEV_EV_HIT, s_ev[0].tag);
-  TEST_ASSERT_EQUAL_UINT16(3, s_ev[0].source);
-  TEST_ASSERT_EQUAL_PTR(xTaskGetCurrentTaskHandle(), s_ev[0].task);
+  TEST_ASSERT_EQUAL_UINT32(1, s_dev_events.count); /* before the call returned */
+  TEST_ASSERT_EQUAL_HEX32(TEV_EV_HIT, host_event(&s_dev_events, 0)->key.tag);
+  TEST_ASSERT_EQUAL_UINT16(3, host_event(&s_dev_events, 0)->key.source);
+  TEST_ASSERT_EQUAL_PTR(xTaskGetCurrentTaskHandle(), host_event(&s_dev_events, 0)->task);
   TEST_ASSERT_EQUAL_UINT32(1, s_listener_calls);
   TEST_ASSERT_NULL(s_listener_err); /* not REENTRY: the lock of 3 was let go */
   TEST_ASSERT_EQUAL_UINT16(77, level_of(3, 0));
@@ -61,11 +61,11 @@ void test_an_ops_event_reaches_an_inline_listener_once_the_call_is_over_and_the_
 void test_the_events_of_a_nested_op_wait_until_the_outermost_call_is_over(void) {
   mk(3);
   mk(4);
-  s_on_event = write_back;
+  s_dev_events.then = write_back;
   const tc_byte_t one = {.v = 1};
   tc_call_t args = {.target = 4, .dir = CMD_DIR_WRITE, .op = OWN_TDEV_OP_PUBLISH, .len = sizeof one};
   memcpy(args.data, &one, sizeof one);
-  s_evs = 0;
+  host_events_clear(&s_dev_events);
 
   TEST_ASSERT_NULL(SYS_DEVICE_WRITE(3, TC, OP_CALL, &args));
 
@@ -77,7 +77,7 @@ void test_the_events_of_a_nested_op_wait_until_the_outermost_call_is_over(void) 
 void test_the_events_of_an_op_that_failed_are_delivered_too(void) {
   mk(3);
   tspy_fail[3] = FAIL_LEVEL;
-  s_evs = 0;
+  host_events_clear(&s_dev_events);
 
   assert_call_err(ERR_T_LOW, publish(3, 2), 3, OWN_TDEV_OP_PUBLISH, CMD_DIR_WRITE);
 
@@ -98,7 +98,7 @@ static void info_on_created(const sys_event_t* e) {
 }
 
 void test_the_registrys_own_events_are_held_until_the_call_is_over_too(void) {
-  s_on_event = info_on_created;
+  s_dev_events.then = info_on_created;
   s_info_at_created = (sys_device_info_t){0};
 
   mk(3);
@@ -106,7 +106,7 @@ void test_the_registrys_own_events_are_held_until_the_call_is_over_too(void) {
   TEST_ASSERT_EQUAL_UINT32(1, s_listener_calls);
   TEST_ASSERT_NULL(s_listener_err);
   TEST_ASSERT_EQUAL_HEX16(TDEV_TYPE_ID, s_info_at_created.type_id);
-  TEST_ASSERT_EQUAL_PTR(xTaskGetCurrentTaskHandle(), s_ev[0].task);
+  TEST_ASSERT_EQUAL_PTR(xTaskGetCurrentTaskHandle(), host_event(&s_dev_events, 0)->task);
 }
 
 /** @brief How many events of HELD_BYTES a call's hold keeps. */
@@ -114,16 +114,17 @@ void test_the_registrys_own_events_are_held_until_the_call_is_over_too(void) {
 
 void test_the_events_a_hold_has_no_room_for_come_from_the_event_task(void) {
   mk(3);
-  s_evs = 0;
+  host_events_clear(&s_dev_events);
 
   TEST_ASSERT_NULL(publish(3, ROOM + 1u));
 
-  TEST_ASSERT_EQUAL_UINT32(ROOM, s_evs); /* the hold's, in this task */
+  TEST_ASSERT_EQUAL_UINT32(ROOM, s_dev_events.count); /* the hold's, in this task */
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(ROOM + 1u, s_evs); /* none lost */
+  TEST_ASSERT_EQUAL_UINT32(ROOM + 1u, s_dev_events.count); /* none lost */
   for (uint32_t i = 0; i < ROOM + 1u; i++) {
-    TEST_ASSERT_EQUAL_HEX32(TEV_EV_HIT, s_ev[i].tag);
-    TEST_ASSERT_EQUAL_PTR(i < ROOM ? xTaskGetCurrentTaskHandle() : sys_event_task_DEVICE, s_ev[i].task);
+    TEST_ASSERT_EQUAL_HEX32(TEV_EV_HIT, host_event(&s_dev_events, i)->key.tag);
+    TEST_ASSERT_EQUAL_PTR(i < ROOM ? xTaskGetCurrentTaskHandle() : sys_event_task_DEVICE,
+                          host_event(&s_dev_events, i)->task);
   }
 }
 
@@ -131,13 +132,13 @@ void test_a_sweep_holds_as_many_events_as_a_call(void) {
   for (uint8_t id = 3; id < 3u + ROOM + 1u; id++) {
     mk(id);
   }
-  s_evs = 0;
+  host_events_clear(&s_dev_events);
 
   TEST_ASSERT_NULL(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_REMOVE));
 
-  TEST_ASSERT_EQUAL_UINT32(ROOM, s_evs);
+  TEST_ASSERT_EQUAL_UINT32(ROOM, s_dev_events.count);
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(ROOM + 1u, s_evs);
+  TEST_ASSERT_EQUAL_UINT32(ROOM + 1u, s_dev_events.count);
 }
 
 static int32_t s_left_at_first_removed;
@@ -154,7 +155,7 @@ void test_a_sweeps_events_are_held_until_its_last_device_is_done(void) {
   mk(3);
   mk(4);
   s_left_at_first_removed = -1;
-  s_on_event = count_left;
+  s_dev_events.then = count_left;
 
   TEST_ASSERT_NULL(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_REMOVE));
 

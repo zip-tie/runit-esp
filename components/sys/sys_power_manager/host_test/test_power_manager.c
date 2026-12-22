@@ -22,6 +22,7 @@
 
 #include "host_freertos.h"
 #include "host_err.h"
+#include "host_events.h"
 #include "host_test.h"
 
 #define DEV_BUS   1u
@@ -148,25 +149,12 @@ static const sys_device_op_t k_pmmock_ops[] = {
 
 SYS_DEVICE_TYPE_DEFINE(PMMOCK, pmmock_cfg_t, pmmock_create, pmmock_suspend, pmmock_resume, k_pmmock_ops)
 
-static atomic_int s_ev_limit;
-static atomic_int s_ev_bat_low;
-static atomic_int s_ev_bat_crit;
-static atomic_int s_ev_pd_fixed;
-static atomic_int s_ev_src_changed;
-static atomic_int s_ev_input_ovp;
-static atomic_int s_ev_budget_exc;
-static uint16_t s_ev_sub;
+/** @brief The manager's events since setUp. */
+static host_events_t s_events;
 
-static err_h on_pwrm_ev(const sys_event_t* ev, void* ctx) {
-  (void)ctx;
-  if (ev->key.tag == PWRM_EV_LIMIT_REACHED) atomic_fetch_add(&s_ev_limit, 1);
-  else if (ev->key.tag == PWRM_EV_BATTERY_LOW) atomic_fetch_add(&s_ev_bat_low, 1);
-  else if (ev->key.tag == PWRM_EV_BATTERY_CRITICAL) atomic_fetch_add(&s_ev_bat_crit, 1);
-  else if (ev->key.tag == PWRM_EV_PD_FIXED) atomic_fetch_add(&s_ev_pd_fixed, 1);
-  else if (ev->key.tag == PWRM_EV_SOURCE_CHANGED) atomic_fetch_add(&s_ev_src_changed, 1);
-  else if (ev->key.tag == PWRM_EV_INPUT_OVP) atomic_fetch_add(&s_ev_input_ovp, 1);
-  else if (ev->key.tag == PWRM_EV_BUDGET_EXCEEDED) atomic_fetch_add(&s_ev_budget_exc, 1);
-  return NULL;
+/** @brief How many events of `tag` came. */
+static uint32_t events_of(uint32_t tag) {
+  return host_events_of(&s_events, SYS_EVENT_FILTER(tag));
 }
 
 static void create_mock(uint8_t id) {
@@ -198,19 +186,7 @@ static sys_power_layout_t base_layout(void) {
 }
 
 void setUp(void) {
-  if (s_ev_sub == 0) {
-    TEST_ASSERT_NULL(sys_event_subscribe((sys_event_key_t){.tag = EVT_TAG(MODULE_ID_PWRM, SYS_EVENT_ANY_CODE),
-                                                           .source = SYS_EVENT_ANY_SOURCE,
-                                                           .channel = SYS_EVENT_ANY_CHANNEL},
-                                         on_pwrm_ev, NULL, SYS_EVENT_RUN_QUEUED_SYS, &s_ev_sub));
-  }
-  atomic_store(&s_ev_limit, 0);
-  atomic_store(&s_ev_bat_low, 0);
-  atomic_store(&s_ev_bat_crit, 0);
-  atomic_store(&s_ev_pd_fixed, 0);
-  atomic_store(&s_ev_src_changed, 0);
-  atomic_store(&s_ev_input_ovp, 0);
-  atomic_store(&s_ev_budget_exc, 0);
+  host_events_listen(&s_events, SYS_EVENT_FILTER(EVT_TAG(MODULE_ID_PWRM, SYS_EVENT_ANY_CODE)));
   memset(s_mock, 0, sizeof s_mock);
   err_free(sys_system_leave_safe_state());
 }
@@ -220,6 +196,7 @@ void tearDown(void) {
   err_free(sys_system_leave_safe_state());
   err_free(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_REMOVE));
   host_idle();
+  host_events_stop(&s_events);
 }
 
 void test_stopped_until_layout_auto_start_and_stop(void) {
@@ -300,7 +277,7 @@ void test_three_budget_modes_and_interceptor_clamping(void) {
   TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_CURRENT, .current_mA = 3000));
   TEST_ASSERT_EQUAL_UINT32(1600, s_mock[DEV_RAIL1]->vreg_mA);
   host_ms(20);
-  TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_limit));
+  TEST_ASSERT_EQUAL_UINT32(1, events_of(PWRM_EV_LIMIT_REACHED));
 
   const sys_power_manager_cfg_t cfg_m = {.mode = SYS_POWER_BUDGET_MARGIN, .soft_margin_pct = 25};
   TEST_ASSERT_NULL(sys_power_manager_set_config(&cfg_m));
@@ -371,7 +348,7 @@ void test_source_detection_pd_and_lipo_curve(void) {
   TEST_ASSERT_NULL(sys_power_manager_set_pd(&pd12));
   host_ms(40);
   TEST_ASSERT_EQUAL_UINT32(9000, s_mock[DEV_BUS]->pd.voltage_mV);
-  TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_pd_fixed));
+  TEST_ASSERT_EQUAL_UINT32(1, events_of(PWRM_EV_PD_FIXED));
 
   const sys_power_battery_t bat = {.chemistry = SYS_POWER_BATTERY_LIPO, .cells = 3, .low_pct = 25, .critical_pct = 12};
   TEST_ASSERT_NULL(sys_power_manager_set_battery(&bat));
@@ -384,8 +361,8 @@ void test_source_detection_pd_and_lipo_curve(void) {
 
   s_mock[DEV_BUS]->ch_mV[0] = 3 * 3690;
   host_ms(CONFIG_SYS_POWER_MANAGER_PERIOD_MS + 20u);
-  TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_bat_low));
-  TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_bat_crit));
+  TEST_ASSERT_EQUAL_UINT32(1, events_of(PWRM_EV_BATTERY_LOW));
+  TEST_ASSERT_EQUAL_UINT32(1, events_of(PWRM_EV_BATTERY_CRITICAL));
 }
 
 void test_unified_fault_event_codes_and_response_matrix(void) {
@@ -532,10 +509,10 @@ void test_reset_pd_offers_missed_pd_ovp_hysteresis_and_router(void) {
   /* INPUT_OVP above max_mV + 500 mV. */
   s_mock[DEV_BUS]->ch_mV[0] = 15500;
   host_ms(CONFIG_SYS_POWER_MANAGER_PERIOD_MS + 20u);
-  TEST_ASSERT_EQUAL_INT(0, atomic_load(&s_ev_input_ovp));
+  TEST_ASSERT_EQUAL_UINT32(0, events_of(PWRM_EV_INPUT_OVP));
   s_mock[DEV_BUS]->ch_mV[0] = 15600;
   host_ms(CONFIG_SYS_POWER_MANAGER_PERIOD_MS + 20u);
-  TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_input_ovp));
+  TEST_ASSERT_EQUAL_UINT32(1, events_of(PWRM_EV_INPUT_OVP));
 
   /* Router STOP stops manager. */
   const uint8_t stop_req[] = {MODULE_ID_PWRM, CMD_DIR_WRITE, PWRM_OP_STOP};

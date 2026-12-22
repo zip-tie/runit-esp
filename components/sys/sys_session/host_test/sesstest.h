@@ -114,49 +114,24 @@ static inline uint32_t outs_on(uint8_t prov) {
 
 /* ---- the sessions' events ---------------------------------------------------------------------------------------- */
 
-typedef struct {
-  uint32_t tag;
-  uint16_t source;
-  uint16_t channel;
-  uint16_t len;
-  uint8_t d[3];
-} sev_t;
-
-#define SEVS_MAX 32
-
-static __attribute__((unused)) sev_t s_sevs[SEVS_MAX];
-static __attribute__((unused)) uint32_t s_sev_count;
-static __attribute__((unused)) uint16_t s_sev_listener;
-
-static inline err_h sev_listener(const sys_event_t* e, void* ctx) {
-  (void)ctx;
-  if (s_sev_count < SEVS_MAX) {
-    sev_t* v = &s_sevs[s_sev_count];
-    v->tag = e->key.tag;
-    v->source = e->key.source;
-    v->channel = e->key.channel;
-    v->len = e->len;
-    memset(v->d, 0, sizeof v->d);
-    memcpy(v->d, e->data, e->len < sizeof v->d ? e->len : sizeof v->d);
-  }
-  s_sev_count++;
-  return NULL;
-}
+/** @brief The sessions' events since sess_setup. */
+static __attribute__((unused)) host_events_t s_sess_events;
 
 /** @brief Asserts event `i`: its tag and its source (the peer). */
 static inline void assert_sev(uint32_t i, uint32_t tag, uint8_t source) {
-  TEST_ASSERT_TRUE_MESSAGE(i < s_sev_count, "no such session event");
-  TEST_ASSERT_EQUAL_HEX32(tag, s_sevs[i].tag);
-  TEST_ASSERT_EQUAL_UINT16(source, s_sevs[i].source);
-  TEST_ASSERT_EQUAL_UINT16(0, s_sevs[i].channel);
+  const host_event_t* e = host_event(&s_sess_events, i);
+  TEST_ASSERT_EQUAL_HEX32(tag, e->key.tag);
+  TEST_ASSERT_EQUAL_UINT16(source, e->key.source);
+  TEST_ASSERT_EQUAL_UINT16(0, e->key.channel);
 }
 
 /** @brief Asserts event `i` is GONE of `peer` with its safety, provider and silent. */
 static inline void assert_gone(uint32_t i, uint8_t peer, uint8_t safety, uint8_t prov, uint8_t silent) {
   assert_sev(i, SESSION_EV_GONE, peer);
-  TEST_ASSERT_EQUAL_UINT8_MESSAGE(safety, s_sevs[i].d[0], "safety");
-  TEST_ASSERT_EQUAL_UINT8_MESSAGE(prov, s_sevs[i].d[1], "provider");
-  TEST_ASSERT_EQUAL_UINT8_MESSAGE(silent, s_sevs[i].d[2], "silent");
+  const evt_data_SESSION_EV_GONE_t* gone = SYS_EVENT_DATA(host_event(&s_sess_events, i), SESSION_EV_GONE);
+  TEST_ASSERT_EQUAL_UINT8_MESSAGE(safety, gone->safety, "safety");
+  TEST_ASSERT_EQUAL_UINT8_MESSAGE(prov, gone->provider, "provider");
+  TEST_ASSERT_EQUAL_UINT8_MESSAGE(silent, gone->silent, "silent");
 }
 
 /* ---- module probe ports ------------------------------------------------------------------------------------------ */
@@ -252,7 +227,7 @@ static inline void open_with_modules(uint8_t prov, uint8_t peer, uint32_t deadma
   hello_from(prov, peer, 0xB0070000u + peer, 0xB111D000u + peer);
   TEST_ASSERT_TRUE(info_of(prov).open);
   tprov_logged = 0;
-  s_sev_count = 0;
+  host_events_clear(&s_sess_events);
 }
 
 static inline void open_session(uint8_t prov, uint8_t peer) {
@@ -264,16 +239,13 @@ static inline void open_session(uint8_t prov, uint8_t peer) {
 static inline void sess_setup(void) {
   prov_setup();
   memset(s_mods, 0, sizeof s_mods);
-  s_sev_count = 0;
   fake_nvs_reset();
   TEST_ASSERT_NULL(nvs_store_init("nvs"));
   TEST_ASSERT_NULL(board_id_init());
   TEST_ASSERT_NULL(board_id_save(ME, "tester"));
   board_id_apply();
   TEST_ASSERT_NULL(sys_session_set_boards(NULL, 0, NULL, 0));
-  const sys_event_key_t mine = {.tag = EVT_TAG(MODULE_ID_SESSION, SYS_EVENT_ANY_CODE),
-                                .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL};
-  TEST_ASSERT_NULL(sys_event_subscribe(mine, sev_listener, NULL, SYS_EVENT_RUN_INLINE, &s_sev_listener));
+  host_events_listen(&s_sess_events, SYS_EVENT_FILTER(EVT_TAG(MODULE_ID_SESSION, SYS_EVENT_ANY_CODE)));
 }
 
 /** @brief Detaches every session, takes the probes out and leaves the rest to prov_teardown. */
@@ -288,7 +260,7 @@ static inline void sess_teardown(void) {
       err_free(data_matrix_unregister(&s_mods[i].port));
     }
   }
-  err_free(sys_event_unsubscribe(s_sev_listener));
+  host_events_stop(&s_sess_events);
   TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, sessions(all), "a session was left");
   prov_teardown();
 }

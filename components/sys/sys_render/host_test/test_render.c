@@ -166,24 +166,8 @@ const sys_render_driver_t sys_render_driver = {
 
 /* ---- helpers --------------------------------------------------------------------------------------------------- */
 
-static uint32_t s_ev_reset;
-static uint32_t s_ev_state;
-static uint8_t s_ev_last_state;
-static uint32_t s_ev_rot;
-static uint16_t s_ev_sub_h[3];
-
-static err_h on_render_ev(const sys_event_t* ev, void* ctx) {
-  (void)ctx;
-  if (ev->key.tag == RENDER_EV_RESET) {
-    s_ev_reset++;
-  } else if (ev->key.tag == RENDER_EV_STATE_CHANGED) {
-    s_ev_state++;
-    s_ev_last_state = ev->data[0];
-  } else if (ev->key.tag == RENDER_EV_ROTATION_CHANGED) {
-    s_ev_rot++;
-  }
-  return NULL;
-}
+/** @brief The adapter's events since setUp. */
+static host_events_t s_render_events;
 
 static sys_render_install_t valid_install(uint8_t disp_id) {
   return (sys_render_install_t){
@@ -221,24 +205,16 @@ void setUp(void) {
   s_drv_init_fail = s_drv_disp_fail = false;
   s_drv_pool_biggest = 65536u;
   s_drv_trigger_flush = s_drv_trigger_wait = false;
-  s_ev_reset = s_ev_state = s_ev_rot = 0;
-  s_ev_last_state = 0xFF;
 
-  const uint32_t tags[3] = {RENDER_EV_RESET, RENDER_EV_STATE_CHANGED, RENDER_EV_ROTATION_CHANGED};
-  for (int i = 0; i < 3; i++) {
-    const sys_event_key_t k = {.tag = tags[i], .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL};
-    TEST_ASSERT_NULL(sys_event_subscribe(k, on_render_ev, NULL, SYS_EVENT_RUN_INLINE, &s_ev_sub_h[i]));
-  }
+  host_events_listen(&s_render_events, SYS_EVENT_FILTER(EVT_TAG(MODULE_ID_RENDER, SYS_EVENT_ANY_CODE)));
 }
 
 void tearDown(void) {
   TEST_ASSERT_NULL(sys_render_reset());
   host_idle();
-  for (int i = 0; i < 3; i++) {
-    err_free(sys_event_unsubscribe(s_ev_sub_h[i]));
-  }
+  host_events_stop(&s_render_events);
   TEST_ASSERT_EQUAL_INT(0, s_mem_alloc_live);
-  s_reported = 0;
+  host_reports_clear();
   dev_teardown();
 }
 
@@ -318,7 +294,7 @@ void test_native_geometry_unswap_rotation_and_lifecycle_events(void) {
   host_idle();
   TEST_ASSERT_EQUAL_UINT8(SYS_DISPLAY_ORIENTATION_180, tdisp_orient);
   TEST_ASSERT_EQUAL_UINT8(SYS_DISPLAY_ORIENTATION_180, s_drv_rotation);
-  TEST_ASSERT_EQUAL_UINT32(1, s_ev_rot);
+  TEST_ASSERT_EQUAL_UINT32(1, host_events_of(&s_render_events, SYS_EVENT_FILTER(RENDER_EV_ROTATION_CHANGED)));
 
   TEST_ASSERT_NULL(sys_render_start());
   host_idle();
@@ -343,7 +319,7 @@ void test_native_geometry_unswap_rotation_and_lifecycle_events(void) {
   host_idle();
   TEST_ASSERT_NULL(sys_render_get_state(&state));
   TEST_ASSERT_EQUAL_UINT8(SYS_RENDER_STATE_EMPTY, state);
-  TEST_ASSERT_EQUAL_UINT32(1, s_ev_reset);
+  TEST_ASSERT_EQUAL_UINT32(1, host_events_of(&s_render_events, SYS_EVENT_FILTER(RENDER_EV_RESET)));
 }
 
 void test_flush_refusal_timeout_pool_check_and_router_ops(void) {
@@ -382,14 +358,14 @@ void test_flush_refusal_timeout_pool_check_and_router_ops(void) {
   TEST_ASSERT_EQUAL_INT(1, s_drv_flush_ready);
 
   /* Refused flush reports once and schedules redraw. */
-  s_reported = 0;
+  host_reports_clear();
   tdisp_flush_fail = true;
   s_drv_trigger_flush = true;
   TEST_ASSERT_EQUAL_UINT32(0u, sys_render_task_step());  // redraw forces next_ms = 0
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
   s_drv_trigger_flush = true;
   (void)sys_render_task_step();
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);  // deduplicated until one succeeds
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());  // deduplicated until one succeeds
   tdisp_flush_fail = false;
 
   const uint8_t stop_cmd[] = {MODULE_ID_RENDER, CMD_DIR_WRITE, RENDER_OP_STOP};

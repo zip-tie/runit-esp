@@ -28,15 +28,15 @@ static void attached(uint8_t prov, uint32_t ms, uint8_t flags) {
 
 /** @brief Asserts that one ERR_SESSION_ID_TAKEN was reported, and forgets it. */
 static void assert_id_taken(void) {
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_SESSION_ID_TAKEN, s_report_tags[0]);
-  s_reported = 0;
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_SESSION_ID_TAKEN, err_tag(host_report(0)));
+  host_reports_clear();
 }
 
 void test_a_board_s_hello_opens_the_session_and_is_answered(void) {
   attached(3, 0, 0);
   hello_from(3, PEER, 0x1234, 0xABCD);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
   assert_sev(0, SESSION_EV_REACHED, PEER);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   assert_hello_out(0, 3);
@@ -63,7 +63,7 @@ void test_a_board_is_answered_its_first_hello_only(void) {
   hello_from(3, PEER, 1, 2);
   hello_from(3, PEER, 1, 2);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
 }
 
 void test_a_client_is_answered_every_hello(void) {
@@ -73,7 +73,7 @@ void test_a_client_is_answered_every_hello(void) {
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
   assert_hello_out(0, 3);
   assert_hello_out(1, 3);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);  // one REACHED
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);  // one REACHED
   hello_from(3, CMD_SRC_CLIENT_LAST, 1, 0);  // the last client id: the same start renamed
   TEST_ASSERT_EQUAL_HEX8(CMD_SRC_CLIENT_LAST, info_of(3).peer_id);
 }
@@ -84,7 +84,7 @@ void test_a_short_hello_is_ignored(void) {
   peer_send(3, frame(CMD_TYPE(CMD_CONTROL), PEER, MODULE_ID_SESSION, 0, body, sizeof body));
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);
 }
 
 void test_a_hello_with_this_board_s_id_or_nobody_s_is_refused(void) {
@@ -99,7 +99,7 @@ void test_a_hello_with_this_board_s_id_or_nobody_s_is_refused(void) {
   assert_id_taken();
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);
   hello_from(3, CMD_SRC_BOARD_LAST, 1, 2);  // the last board id is a board's
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
 }
@@ -112,7 +112,7 @@ void test_an_id_another_open_session_holds_is_refused(void) {
   assert_id_taken();
   TEST_ASSERT_EQUAL_UINT8(0, info_of(4).open);
   hello_from(3, PEER, 1, 2);  // its own session's again: no error
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_no_id_may_be_on_two_sessions(void) {
@@ -122,16 +122,16 @@ void test_no_id_may_be_on_two_sessions(void) {
   hello_from(4, CMD_SRC_NONE, 3, 4);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(4).open);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_a_new_boot_id_ends_the_session_first(void) {
   attached(3, 0, SYS_SESSION_SAFETY);
   hello_from(3, PEER, 1, 2);
-  s_sev_count = 0;
+  host_events_clear(&s_sess_events);
   tprov_logged = 0;
   hello_from(3, PEER, 9, 2);  // the peer restarted
-  TEST_ASSERT_EQUAL_UINT32(2, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(2, s_sess_events.count);
   assert_gone(0, PEER, 1, 3, 0);
   assert_sev(1, SESSION_EV_REACHED, PEER);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);  // a new session: answered
@@ -141,9 +141,9 @@ void test_a_new_boot_id_ends_the_session_first(void) {
 void test_a_new_id_with_the_same_boot_ends_it_without_safety(void) {
   attached(3, 0, SYS_SESSION_SAFETY);
   hello_from(3, PEER, 1, 2);
-  s_sev_count = 0;
+  host_events_clear(&s_sess_events);
   hello_from(3, PEER2, 1, 2);  // renamed
-  TEST_ASSERT_EQUAL_UINT32(2, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(2, s_sess_events.count);
   assert_gone(0, PEER, 0, 3, 0);
   assert_sev(1, SESSION_EV_REACHED, PEER2);
   data_matrix_port_id_t port = 0;
@@ -177,16 +177,16 @@ void test_a_frame_shorter_than_a_header_is_dropped(void) {
 void test_no_session_ends_an_open_session_and_says_hello(void) {
   attached(3, 0, SYS_SESSION_SAFETY);
   hello_from(3, PEER, 1, 2);
-  s_sev_count = 0;
+  host_events_clear(&s_sess_events);
   tprov_logged = 0;
   ctrl_from(3, PEER, SYS_SESSION_NO_SESSION);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
   assert_gone(0, PEER, 1, 3, 0);
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   assert_hello_out(0, 3);
   ctrl_from(3, PEER, SYS_SESSION_NO_SESSION);  // not open: only the hello
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
   hello_from(3, PEER, 1, 2);  // the same boot opens it again
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);

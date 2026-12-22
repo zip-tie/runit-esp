@@ -167,7 +167,7 @@ void test_a_line_that_cannot_be_linked_undoes_the_attach(void) {
 void test_detach_ends_the_session_and_takes_its_ports_out(void) {
   open_with_modules(3, PEER, 0, SYS_SESSION_SAFETY);
   TEST_ASSERT_NULL(sys_session_detach(3));
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
   assert_gone(0, PEER, 1, 3, 0);
   TEST_ASSERT_FALSE(registered(SYS_SESSION_PORT(3, 0)));
   TEST_ASSERT_FALSE(registered(SYS_SESSION_PORT(3, MODULE_ID_ROUTER)));
@@ -177,14 +177,14 @@ void test_detach_ends_the_session_and_takes_its_ports_out(void) {
   TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_port(PEER, MODULE_ID_ROUTER, &port));
   TEST_ASSERT_NULL(sys_session_detach(3));  // none: nothing
   TEST_ASSERT_NULL(sys_session_detach(9));
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
 }
 
 void test_detach_of_a_session_not_open_publishes_nothing(void) {
   mk_line(3, SYS_DATA_PROVIDER_STATE_FRAMED);
   TEST_ASSERT_NULL(attach(3, 0, 0));
   TEST_ASSERT_NULL(sys_session_detach(3));
-  TEST_ASSERT_EQUAL_UINT32(0, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);
   TEST_ASSERT_NULL(attach(3, 0, 0));  // attached again from scratch
 }
 

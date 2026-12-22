@@ -79,10 +79,10 @@ void test_leave_turns_the_dead_man_off_and_publishes_left(void) {
   err_free(e);
   open_with_modules(3, PEER, 300, SYS_SESSION_SAFETY);
   TEST_ASSERT_NULL(sys_session_leave(PEER));
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
   assert_sev(0, SESSION_EV_LEFT, PEER);
-  TEST_ASSERT_EQUAL_UINT16(1, s_sevs[0].len);
-  TEST_ASSERT_EQUAL_UINT8(3, s_sevs[0].d[0]);
+  TEST_ASSERT_EQUAL_UINT16(1, host_event(&s_sess_events, 0)->len);
+  TEST_ASSERT_EQUAL_UINT8(3, host_event(&s_sess_events, 0)->data[0]);
   TEST_ASSERT_EQUAL_UINT32(0, sys_session_deadman_get(PEER));
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).safety);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);  // it stays open

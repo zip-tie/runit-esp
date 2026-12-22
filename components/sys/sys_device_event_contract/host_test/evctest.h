@@ -13,7 +13,6 @@
 #include <string.h>
 
 #include "board_time.h"
-#include "err_sink.h"
 #include "errtest.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -23,6 +22,7 @@
 #include "sys_event.h"
 
 #include "host_freertos.h"
+#include "host_reports.h"
 #include "host_test.h"
 
 /* ---- the listener driver (tlisten.c) ----------------------------------------------------------------------------- */
@@ -85,50 +85,20 @@ static inline void hit(uint16_t source, uint16_t channel, uint8_t a, uint8_t b, 
 
 /* ---- error reports --------------------------------------------------------------------------------------------- */
 
-/** @brief An error report the sink got: the tags down its chain and the delivery's context. */
-typedef struct {
-  uint32_t tag[4];   /**< The chain's tags from the outside in, 0 past its end */
-  uint16_t source;   /**< ERR_EVENT_DELIVERY's */
-  uint32_t event;    /**< ERR_EVENT_DELIVERY's */
-  uint8_t id;        /**< The first ERR_DEV_ID's */
-} report_t;
-
-#define REPORTS_MAX 8
-
-static __attribute__((unused)) report_t s_reports[REPORTS_MAX];
-static __attribute__((unused)) uint32_t s_reported;
-
-static inline void sink(err_h chain, const cmd_req_t* cmd) {
-  (void)cmd;
-  if (s_reported >= REPORTS_MAX) {
-    return;
-  }
-  report_t* r = &s_reports[s_reported++];
-  memset(r, 0, sizeof *r);
-  uint32_t n = 0;
-  for (err_h e = chain; e != NULL && n < 4u; e = err_cause(e)) {
-    r->tag[n++] = err_tag(e);
-    if (err_tag(e) == ERR_EVENT_DELIVERY) {
-      r->source = ERR_DATA(e, ERR_EVENT_DELIVERY)->source;
-      r->event = ERR_DATA(e, ERR_EVENT_DELIVERY)->event;
-    } else if (err_tag(e) == ERR_DEV_ID && r->id == 0u) {
-      r->id = ERR_DATA(e, ERR_DEV_ID)->id;
-    }
-  }
-}
-
 /** @brief Asserts the one report is a failed delivery of TEV HIT from `source` to device `id`, failing with `cause`
  *         under the call's wrapping. */
 static inline void assert_delivery_failed(uint16_t source, uint8_t id, uint32_t cause) {
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  const report_t* r = &s_reports[0];
-  TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_DELIVERY, r->tag[0]);
-  TEST_ASSERT_EQUAL_HEX32(TEV_EV_HIT, r->event);
-  TEST_ASSERT_EQUAL_UINT16(source, r->source);
-  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_ID, r->tag[1]);
-  TEST_ASSERT_EQUAL_UINT8(id, r->id);
-  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_OP, r->tag[2]);
-  TEST_ASSERT_EQUAL_HEX32(cause, r->tag[3]);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  const err_h delivery = host_report(0);
+  TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_DELIVERY, err_tag(delivery));
+  TEST_ASSERT_EQUAL_HEX32(TEV_EV_HIT, ERR_DATA(delivery, ERR_EVENT_DELIVERY)->event);
+  TEST_ASSERT_EQUAL_UINT16(source, ERR_DATA(delivery, ERR_EVENT_DELIVERY)->source);
+  const err_h dev = err_cause(delivery);
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_ID, err_tag(dev));
+  TEST_ASSERT_EQUAL_UINT8(id, ERR_DATA(dev, ERR_DEV_ID)->id);
+  const err_h op = err_cause(dev);
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_OP, err_tag(op));
+  TEST_ASSERT_EQUAL_HEX32(cause, err_tag(err_cause(op)));
 }
 
 /* ---- devices and subscriptions --------------------------------------------------------------------------------- */
@@ -194,9 +164,8 @@ static inline void unsub(uint16_t handle) {
 static inline void evc_setup(void) {
   memset(tl_seen, 0, sizeof tl_seen);
   memset(tl_create_handle, 0, sizeof tl_create_handle);
-  s_reported = 0;
   s_nsubs = 0;
-  err_set_sink(sink);
+  host_reports_start();
   TEST_ASSERT_TRUE(board_time_set(2000000000000ull));
 }
 
@@ -217,7 +186,7 @@ static inline void evc_teardown(void) {
   }
   const err_h swept = sys_device_sweep(CONTRACT_SYS_DEVICE_OP_REMOVE);
   host_idle();
-  err_set_sink(NULL);
+  host_reports_stop();
   TEST_ASSERT_NULL(swept);
   for (uint8_t id = 0; id < SYS_DEVICE_COUNT; id++) {
     TEST_ASSERT_FALSE_MESSAGE(exists(id), "a device was left");

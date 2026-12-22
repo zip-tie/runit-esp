@@ -189,6 +189,22 @@ fails on `NULL` and frees the error it accepts.
 | `TEST_ASSERT_ERR_ROOT(tag, e)` | the root cause has `tag` |
 | `TEST_ASSERT_ERR_HAS(tag, e)` | a node of the chain has `tag` |
 
+## Recorders
+
+What the code under test sends away is kept, so a test asserts on it afterwards. A recorder is started in `setUp` and
+stopped in `tearDown`. It counts everything, keeps the first items, and reading one that did not come fails the test.
+
+| Header | Keeps | Read with |
+|---|---|---|
+| `host_reports.h`, for the suites that build `errors` | each error that ends in `err_report` or `err_report_ex`: a copy of its chain, its command, the task | `host_reports_count`, `host_reports_with(tag)`, `host_report(i)`, `HOST_REPORT_DATA(i, tag)` |
+| `host_events.h`, for the suites that build `sys_event` | each event that passes the recorder's filters: key, payload, the task | `count`, `host_events_of(r, filter)`, `host_event(r, i)`, `SYS_EVENT_DATA` |
+
+There is one error sink, so there is one recorder of reports. Event recorders are statics of the test file, as many as
+it needs; `then` is called after each event, for a test that acts or looks at the moment it comes.
+
+A sink or a listener of its own is for a suite that tests the sink or the event bus itself, or that reacts to what it
+gets.
+
 ## Adding a stand-in
 
 - Use ESP-IDF's header name, names, types and values; read the ESP-IDF source it stands for.

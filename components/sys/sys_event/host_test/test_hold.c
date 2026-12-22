@@ -264,7 +264,7 @@ void test_hold_release_queues_only_for_a_matching_queued_listener(void) {
   sys_event_release(&hold);
   host_idle();
 
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported); /* nothing queued, so nothing too much for the lane */
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count()); /* nothing queued, so nothing too much for the lane */
   TEST_ASSERT_EQUAL_UINT32(0, s_logged);
 }
 
@@ -280,11 +280,12 @@ void test_hold_release_into_a_full_lane_reports_queue_full(void) {
 
   sys_event_release(&hold);
 
-  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(2, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_QUEUE_FULL, s_reports[0].tag);
-  TEST_ASSERT_EQUAL_UINT16(5, s_reports[0].source);
-  TEST_ASSERT_EQUAL_HEX32(TA_EV_COUNT, s_reports[0].event);
-  TEST_ASSERT_EQUAL_UINT32(1, s_reports[0].dropped);
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(2, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_QUEUE_FULL, err_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_UINT16(5, HOST_REPORT_DATA(0, ERR_EVENT_QUEUE_FULL)->source);
+  TEST_ASSERT_EQUAL_HEX32(TA_EV_COUNT, HOST_REPORT_DATA(0, ERR_EVENT_QUEUE_FULL)->event);
+  TEST_ASSERT_EQUAL_UINT32(1, HOST_REPORT_DATA(0, ERR_EVENT_QUEUE_FULL)->dropped);
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(held, deliveries_of('A') + s_reported); /* each one delivered or reported, none lost */
+  /* Each one delivered or reported, none lost. */
+  TEST_ASSERT_EQUAL_UINT32(held, deliveries_of('A') + host_reports_count());
 }

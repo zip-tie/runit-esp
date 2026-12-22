@@ -1,8 +1,9 @@
 /**
  * @file rqtest.h
  * @brief What the router queue suite's files share: a test module at the root (key 0xF0) whose ops note where and how
- *        they ran, probe ports of the data matrix that keep the frames they got, a done callback and an error sink that
- *        keep what they got. A test file calls rq_setup and rq_teardown from its own setUp and tearDown.
+ *        they ran, probe ports of the data matrix that keep the frames they got, a done callback that keeps what it
+ *        got, and the reports (host_reports.h). A test file calls rq_setup and rq_teardown from its own setUp and
+ *        tearDown.
  */
 #pragma once
 
@@ -11,7 +12,6 @@
 
 #include "board_timer.h"
 #include "err_record.h"
-#include "err_sink.h"
 #include "errtest.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -22,6 +22,7 @@
 
 #include "host_freertos.h"
 #include "host_log.h"
+#include "host_reports.h"
 #include "host_test.h"
 
 extern TaskHandle_t router_work_task_h;
@@ -186,30 +187,6 @@ static err_h done(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t
   return back;
 }
 
-/* ---- the error sink --------------------------------------------------------------------------------------------- */
-
-/** @brief What the error sink got: the reports. */
-static struct {
-  uint32_t calls;
-  uint32_t tag;            /**< of the last chain's outermost node */
-  uint32_t root;           /**< of the last chain's innermost node */
-  bool had_cmd;
-  cmd_req_t cmd;           /**< req points into req */
-  uint8_t req[CMD_FRAME_MAX];
-} s_sink;
-
-static void sink(err_h chain, const cmd_req_t* cmd) {
-  s_sink.calls++;
-  s_sink.tag = err_tag(chain);
-  s_sink.root = err_root_tag(chain);
-  s_sink.had_cmd = cmd != NULL;
-  if (cmd != NULL) {
-    s_sink.cmd = *cmd;
-    memcpy(s_sink.req, cmd->req, cmd->req_len < sizeof s_sink.req ? cmd->req_len : sizeof s_sink.req);
-    s_sink.cmd.req = s_sink.req;
-  }
-}
-
 /* ---- records ---------------------------------------------------------------------------------------------------- */
 
 /**
@@ -262,7 +239,6 @@ static inline void rq_setup(void) {
   memset(s_order, 0, sizeof s_order);
   s_order_len = 0;
   memset(&s_done, 0, sizeof s_done);
-  memset(&s_sink, 0, sizeof s_sink);
   memset(&s_a, 0, sizeof s_a);
   memset(&s_b, 0, sizeof s_b);
   memset(&s_c, 0, sizeof s_c);
@@ -274,7 +250,7 @@ static inline void rq_setup(void) {
   TEST_ASSERT_NULL(data_matrix_register(&s_c.port));
   const data_matrix_link_t to_c = {.from = ROUTER_PORT, .to = 0x8301};
   TEST_ASSERT_NULL(data_matrix_connect(&to_c));
-  err_set_sink(sink);
+  host_reports_start();
   host_idle();
 }
 
@@ -287,6 +263,6 @@ static inline void rq_teardown(void) {
   TEST_ASSERT_NULL(data_matrix_unregister(&s_a.port));
   TEST_ASSERT_NULL(data_matrix_unregister(&s_b.port));
   TEST_ASSERT_NULL(data_matrix_unregister(&s_c.port));
-  err_set_sink(NULL);
+  host_reports_stop();
   TEST_ASSERT_EQUAL_UINT32_MESSAGE(CONFIG_ERRORS_POOL_BLOCKS, errtest_free_nodes(), "an error was not freed");
 }

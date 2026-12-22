@@ -20,6 +20,7 @@
 
 #include "host_freertos.h"
 #include "host_err.h"
+#include "host_events.h"
 #include "host_test.h"
 
 /* A test module with non-notify (EDGE, DATA) and notify (FAULT) events. */
@@ -260,19 +261,10 @@ void test_session_gone_drops_only_that_owner_s_keys(void) {
 
 /* ---- incoming relay ---------------------------------------------------------------------------------------------- */
 
-static uint32_t s_local_seen;
-
-static err_h local_listener(const sys_event_t* ev, void* ctx) {
-  (void)ev, (void)ctx;
-  s_local_seen++;
-  return NULL;
-}
+static host_events_t s_local;
 
 void test_incoming_event_relays_to_other_ports_without_local_publish(void) {
-  uint16_t h = 0;
-  s_local_seen = 0;
-  const sys_event_key_t all = key(SYS_EVENT_ANY_TAG, SYS_EVENT_ANY_SOURCE, SYS_EVENT_ANY_CHANNEL);
-  TEST_ASSERT_NULL(sys_event_subscribe(all, local_listener, NULL, SYS_EVENT_RUN_INLINE, &h));
+  host_events_listen(&s_local, SYS_EVENT_FILTER(SYS_EVENT_ANY_TAG));
 
   uint8_t pkt[CMD_HEAD + sizeof(sys_event_t) + 3];
   memset(pkt, 0, sizeof pkt);
@@ -291,7 +283,7 @@ void test_incoming_event_relays_to_other_ports_without_local_publish(void) {
   TEST_ASSERT_EQUAL_HEX8(CMD_SEND_URGENT, s_b.flags);
   TEST_ASSERT_EQUAL_UINT32(sizeof pkt, s_b.len);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(pkt, s_b.data, sizeof pkt);
-  TEST_ASSERT_EQUAL_UINT32(0, s_local_seen);  // never published locally
+  TEST_ASSERT_EQUAL_UINT32(0, s_local.count);  // never published locally
 
   /* Zero-length payload event also relays cleanly. */
   const sys_event_t empty = {.key = key(EVSTEST_EV_FAULT, 9, 4), .len = 0};
@@ -300,7 +292,7 @@ void test_incoming_event_relays_to_other_ports_without_local_publish(void) {
   TEST_ASSERT_EQUAL_UINT32(2, s_b.calls);
   TEST_ASSERT_EQUAL_UINT32(CMD_HEAD + sizeof empty, s_b.len);
 
-  TEST_ASSERT_NULL(sys_event_unsubscribe(h));
+  host_events_stop(&s_local);
 }
 
 void test_incoming_malformed_lengths_are_dropped(void) {

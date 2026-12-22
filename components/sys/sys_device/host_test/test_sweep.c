@@ -21,7 +21,7 @@ static void make_chain(void) {
   TEST_ASSERT_NULL(create_tdev(4, tcfg(0, 5, NONE, NONE)));
   TEST_ASSERT_NULL(create_tdev(3, tcfg(0, 4, NONE, NONE)));
   tspy_trace[0] = '\0';
-  s_evs = 0;
+  host_events_clear(&s_dev_events);
 }
 
 void test_suspend_sweeps_a_device_before_the_ones_it_uses_and_resume_the_other_way(void) {
@@ -52,14 +52,14 @@ void test_a_sweep_tells_of_itself_once_after_every_device(void) {
 
   TEST_ASSERT_NULL(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_SUSPEND));
 
-  TEST_ASSERT_EQUAL_UINT32(1, s_evs);
-  TEST_ASSERT_EQUAL_HEX32(SYS_DEVICE_EV_SUSPENDED, s_ev[0].tag);
-  TEST_ASSERT_EQUAL_UINT16(NONE, s_ev[0].source);
+  TEST_ASSERT_EQUAL_UINT32(1, s_dev_events.count);
+  TEST_ASSERT_EQUAL_HEX32(SYS_DEVICE_EV_SUSPENDED, host_event(&s_dev_events, 0)->key.tag);
+  TEST_ASSERT_EQUAL_UINT16(NONE, host_event(&s_dev_events, 0)->key.source);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(5).suspended);
   TEST_ASSERT_NULL(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_RESUME));
-  TEST_ASSERT_EQUAL_UINT32(2, s_evs);
-  TEST_ASSERT_EQUAL_HEX32(SYS_DEVICE_EV_RESUMED, s_ev[1].tag);
-  TEST_ASSERT_EQUAL_UINT16(NONE, s_ev[1].source);
+  TEST_ASSERT_EQUAL_UINT32(2, s_dev_events.count);
+  TEST_ASSERT_EQUAL_HEX32(SYS_DEVICE_EV_RESUMED, host_event(&s_dev_events, 1)->key.tag);
+  TEST_ASSERT_EQUAL_UINT16(NONE, host_event(&s_dev_events, 1)->key.source);
 }
 
 void test_a_sweep_of_no_device_still_tells_of_itself(void) {
@@ -83,7 +83,7 @@ static void count_suspended(const sys_event_t* e) {
 void test_the_sweeps_event_comes_once_the_last_device_is_done(void) {
   make_chain();
   s_suspended_at_event = 0;
-  s_on_event = count_suspended;
+  s_dev_events.then = count_suspended;
 
   TEST_ASSERT_NULL(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_SUSPEND));
 
@@ -97,7 +97,7 @@ void test_the_remove_sweep_takes_the_users_first_and_tells_each_removed(void) {
   host_idle(); /* the events the sweep's hold had no room for come from the event task */
 
   TEST_ASSERT_EQUAL_STRING("S3 S6 S4 S5 ", tspy_trace);
-  TEST_ASSERT_EQUAL_UINT32(4, s_evs);
+  TEST_ASSERT_EQUAL_UINT32(4, s_dev_events.count);
   for (uint8_t id = 3; id <= 6; id++) {
     TEST_ASSERT_EQUAL_UINT32(1, evs_of(SYS_DEVICE_EV_REMOVED, id));
     TEST_ASSERT_FALSE(exists(id));
@@ -114,7 +114,7 @@ void test_the_reset_sweep_skips_a_type_without_reset(void) {
   TEST_ASSERT_NULL(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_RESET));
 
   TEST_ASSERT_EQUAL_STRING("X3 X5 ", tspy_trace);
-  TEST_ASSERT_EQUAL_UINT32(1, s_evs - 3); /* after the three CREATED */
+  TEST_ASSERT_EQUAL_UINT32(1, s_dev_events.count - 3); /* after the three CREATED */
   TEST_ASSERT_EQUAL_UINT32(1, evs_of(SYS_DEVICE_EV_RESET, NONE));
   TEST_ASSERT_EQUAL_UINT32(0, evs_of(SYS_DEVICE_EV_RESET, 3));
 }
@@ -129,10 +129,10 @@ void test_a_sweep_tries_every_device_returns_the_first_error_and_reports_the_res
   TEST_ASSERT_EQUAL_STRING("S3 S6 S4 S5 ", tspy_trace);
   TEST_ASSERT_EQUAL_UINT8(6, ERR_DATA(unwrap(e, 6, CONTRACT_SYS_DEVICE_OP_SUSPEND, CMD_DIR_WRITE), ERR_T_LOW)->a);
   err_free(e);
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_ID, s_reports[0].tag);
-  TEST_ASSERT_EQUAL_UINT8(5, s_reports[0].id);
-  TEST_ASSERT_EQUAL_HEX32(ERR_T_LOW, s_reports[0].root);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_ID, err_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_UINT8(5, HOST_REPORT_DATA(0, ERR_DEV_ID)->id);
+  TEST_ASSERT_EQUAL_HEX32(ERR_T_LOW, err_root_tag(host_report(0)));
   for (uint8_t id = 3; id <= 6; id++) {
     TEST_ASSERT_EQUAL_UINT8(1, info_of(id).suspended);
   }
@@ -146,7 +146,7 @@ void test_a_sweep_whose_first_device_fails_returns_that_error(void) {
 
   TEST_ASSERT_EQUAL_UINT8(3, ERR_DATA(unwrap(e, 3, CONTRACT_SYS_DEVICE_OP_SUSPEND, CMD_DIR_WRITE), ERR_T_LOW)->a);
   err_free(e);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_a_sweep_goes_past_a_device_whose_lock_is_not_free_in_time(void) {
@@ -173,7 +173,7 @@ void test_a_sweep_of_another_op_is_an_unknown_op(void) {
     TEST_ASSERT_EQUAL_HEX16(ops[i], ERR_DATA(e, ERR_DEV_UNKNOWN_OP)->op);
     err_free(e);
   }
-  TEST_ASSERT_EQUAL_UINT32(1, s_evs); /* 3's CREATED */
+  TEST_ASSERT_EQUAL_UINT32(1, s_dev_events.count); /* 3's CREATED */
 }
 
 /* ---- the safe-state gate ---------------------------------------------------------------------------------------- */

@@ -32,7 +32,7 @@ void test_init_refuses_an_op_not_the_device_s_own(void) {
   TEST_ASSERT_EQUAL_INT8(0, ttim_seen[5].running_at_release);
   host_ms(30);
   TEST_ASSERT_EQUAL_UINT32(0, ttim_seen[5].ticks);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_init_needs_the_owner_s_lock(void) {
@@ -55,7 +55,7 @@ void test_expiry_is_a_step_of_the_owner(void) {
   TEST_ASSERT_NOT_NULL(s->task);
   TEST_ASSERT_NOT_EQUAL(xTaskGetCurrentTaskHandle(), s->task);
   TEST_ASSERT_EQUAL_UINT32(0, s->others);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_steps_the_op_it_was_given(void) {
@@ -100,12 +100,12 @@ void test_a_failed_step_is_reported(void) {
   TEST_ASSERT_NULL(create_ttim(9, OWN_TTIM_OP_TICK, 10, 0));
   host_ms(25);
   TEST_ASSERT_EQUAL_UINT32(2, ttim_seen[9].ticks);
-  TEST_ASSERT_EQUAL_UINT32(2, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(2, host_reports_count());
   for (uint32_t i = 0; i < 2; i++) {
-    TEST_ASSERT_EQUAL_HEX32(ERR_DEV_ID, s_reports[i].tag);
-    TEST_ASSERT_EQUAL_UINT8(9, s_reports[i].id);
-    TEST_ASSERT_EQUAL_HEX32(ERR_DEV_OP, s_reports[i].cause);
-    TEST_ASSERT_EQUAL_HEX32(ERR_T_LOW, s_reports[i].root);
+    TEST_ASSERT_EQUAL_HEX32(ERR_DEV_ID, err_tag(host_report(i)));
+    TEST_ASSERT_EQUAL_UINT8(9, HOST_REPORT_DATA(i, ERR_DEV_ID)->id);
+    TEST_ASSERT_EQUAL_HEX32(ERR_DEV_OP, err_tag(err_cause(host_report(i))));
+    TEST_ASSERT_EQUAL_HEX32(ERR_T_LOW, err_root_tag(host_report(i)));
   }
 }
 
@@ -123,7 +123,7 @@ void test_a_busy_device_skips_steps(void) {
   TEST_ASSERT_LESS_OR_EQUAL_UINT32(1, after_hold);
   host_ms(20);
   TEST_ASSERT_EQUAL_UINT32(after_hold + 2u, ttim_seen[9].ticks);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_a_suspended_device_skips_steps(void) {
@@ -134,7 +134,7 @@ void test_a_suspended_device_skips_steps(void) {
   TEST_ASSERT_NULL(op_write(9, CONTRACT_SYS_DEVICE_OP_RESUME));
   host_ms(20);
   TEST_ASSERT_EQUAL_UINT32(2, ttim_seen[9].ticks);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_removal_stops_the_timer(void) {
@@ -144,7 +144,7 @@ void test_removal_stops_the_timer(void) {
   TEST_ASSERT_EQUAL_INT8(0, ttim_seen[9].running_at_release);
   host_ms(50);
   TEST_ASSERT_EQUAL_UINT32(1, ttim_seen[9].ticks);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_a_failed_create_stops_the_timer(void) {
@@ -152,7 +152,7 @@ void test_a_failed_create_stops_the_timer(void) {
   TEST_ASSERT_EQUAL_INT8(0, ttim_seen[9].running_at_release);
   host_ms(30);
   TEST_ASSERT_EQUAL_UINT32(0, ttim_seen[9].ticks);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_a_new_device_under_the_id_has_only_its_own_timer(void) {

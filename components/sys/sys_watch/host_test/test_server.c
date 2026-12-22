@@ -89,7 +89,7 @@ void setUp(void) {
 void tearDown(void) {
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_GONE, CMD_SRC_ALL, 0));
   host_idle();
-  s_reported = 0;
+  host_reports_clear();
   sess_teardown();
 }
 
@@ -164,7 +164,7 @@ void test_periodic_watch_fires_every_period(void) {
   TEST_ASSERT_EQUAL_UINT32(1, s_watch_sink->calls);
   host_ms(SYS_WATCH_TICK_MS);
   TEST_ASSERT_EQUAL_UINT32(2, s_watch_sink->calls);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_on_change_watch_sends_on_change_max_silence_and_single_error(void) {
@@ -219,7 +219,7 @@ void test_oversized_answer_removes_watch_and_reports_out_full(void) {
   TEST_ASSERT_NULL(sys_watch_add(&hmax, (cmd_in_t){k_read_max, sizeof k_read_max}, CLIENT));
   host_ms(SYS_WATCH_TICK_MS);
   TEST_ASSERT_EQUAL_UINT32(1, s_watch_sink->calls);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
   TEST_ASSERT_NULL(sys_watch_remove(CLIENT, 6));
   s_watch_sink->calls = 0;
 
@@ -228,9 +228,9 @@ void test_oversized_answer_removes_watch_and_reports_out_full(void) {
 
   host_ms(SYS_WATCH_TICK_MS);
   TEST_ASSERT_EQUAL_UINT32(0, s_watch_sink->calls);
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_CMD_OUT_FULL, s_report_tags[0]);
-  s_reported = 0;
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_CMD_OUT_FULL, err_tag(host_report(0)));
+  host_reports_clear();
 
   sys_watch_info_t list[CONFIG_SYS_WATCH_MAX];
   TEST_ASSERT_EQUAL_UINT8(0, sys_watch_list(list));
