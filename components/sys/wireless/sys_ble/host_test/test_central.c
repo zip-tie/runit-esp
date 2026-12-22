@@ -300,7 +300,7 @@ void test_refused_scan_is_returned_and_one_that_waited_is_reported(void) {
 
 /* ---- out -------------------------------------------------------------------------------------------------------- */
 
-void test_frame_goes_as_writes_with_the_fragment_header(void) {
+void test_frame_goes_as_writes_with_the_packet_header(void) {
   uint8_t bytes[30];
   for (uint32_t i = 0; i < sizeof bytes; i++) {
     bytes[i] = (uint8_t)i;
@@ -413,8 +413,8 @@ void test_longest_frame_at_the_largest_mtu_goes_in_packets_a_board_takes(void) {
 
 void test_longest_frame_of_another_board_is_joined(void) {
   link_up();
-  uint8_t p0[512] = {SYS_BLE_FRAG_FIRST, 'L'};
-  const uint8_t p1[] = {SYS_BLE_FRAG_LAST | 1u, 'E'};
+  uint8_t p0[512] = {LINK_PACKET_FIRST, 'L'};
+  const uint8_t p1[] = {LINK_PACKET_LAST | 1u, 'E'};
 
   fake_peer_notifies(CONN, PEER_SESSION_VAL, p0, sizeof p0);
   fake_peer_notifies(CONN, PEER_SESSION_VAL, p1, sizeof p1);
@@ -426,8 +426,8 @@ void test_longest_frame_of_another_board_is_joined(void) {
 
 void test_session_notifications_are_joined_and_telemetry_passes_as_it_is(void) {
   link_up();
-  const uint8_t p0[] = {SYS_BLE_FRAG_FIRST, 'A', 'B'};
-  const uint8_t p1[] = {SYS_BLE_FRAG_LAST | 1u, 'C'};
+  const uint8_t p0[] = {LINK_PACKET_FIRST, 'A', 'B'};
+  const uint8_t p1[] = {LINK_PACKET_LAST | 1u, 'C'};
   const uint8_t raw[] = {'T', 'U'};
 
   fake_peer_notifies(CONN, PEER_SESSION_VAL, p0, sizeof p0);

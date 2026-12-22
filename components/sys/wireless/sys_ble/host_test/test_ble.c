@@ -1,7 +1,7 @@
 /**
  * @file test_ble.c
- * @brief Host tests of sys_ble (sys_ble.c, router/sys_ble_router.c): staged GATT table and locking, fragment
- *        reassembly, hooks and peer writes, TX framing/fragmentation and ENOMEM retry, mute-client timeout,
+ * @brief Host tests of sys_ble (sys_ble.c, router/sys_ble_router.c): staged GATT table and locking, frames
+ *        dropped on the way in, hooks and peer writes, TX framing/fragmentation and ENOMEM retry, mute-client timeout,
  *        and MODULE_ID_BLE router ops.
  */
 #include <string.h>
@@ -16,6 +16,7 @@
 #include "sys_ble_router.h"
 
 #include "host_err.h"
+#include "host_reports.h"
 #include "host_test.h"
 
 static bool s_started;
@@ -114,30 +115,54 @@ void test_gatt_registry_locking_apply_and_router_list(void) {
   TEST_ASSERT_EQUAL_INT(1, g_fble.delete_calls);
 }
 
-void test_frag_rx_reassembles_single_multi_and_recovers_from_errors(void) {
-  ble_frag_t rx = {0};
+void test_frame_dropped_on_the_way_in_is_reported_with_its_characteristic(void) {
+  static ble_rx_t rx;
+  sys_ble_rx_init(&rx);
+  host_reports_start();
 
-  /* Single-packet frame (FIRST | LAST | 0). */
-  const uint8_t one[] = {SYS_BLE_FRAG_FIRST | SYS_BLE_FRAG_LAST, 'H', 'i'};
-  TEST_ASSERT_EQUAL_UINT32(2, sys_ble_frag_rx(&rx, 0x2A00, one, sizeof one));
-  TEST_ASSERT_EQUAL_MEMORY("Hi", rx.buf, 2);
+  const uint8_t first[] = {LINK_PACKET_FIRST, 'A', 'B'};
+  const uint8_t third[] = {LINK_PACKET_LAST | 2u, 'E'};
+  TEST_ASSERT_EQUAL_UINT32(0, sys_ble_rx_packet(&rx, 0x2A00, first, sizeof first));
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
+  TEST_ASSERT_EQUAL_UINT32(0, sys_ble_rx_packet(&rx, 0x2A00, third, sizeof third));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX16(0x2A00, HOST_REPORT_DATA(0, ERR_BLE_FRAG)->uuid);
+  TEST_ASSERT_EQUAL_HEX8(third[0], HOST_REPORT_DATA(0, ERR_BLE_FRAG)->hdr);
+  TEST_ASSERT_EQUAL_UINT8(1, HOST_REPORT_DATA(0, ERR_BLE_FRAG)->want);
 
-  /* Multi-packet frame across 3 packets. */
-  const uint8_t p0[] = {SYS_BLE_FRAG_FIRST | 0u, 'A', 'B'};
-  const uint8_t p1[] = {1u, 'C', 'D'};
-  const uint8_t p2[] = {SYS_BLE_FRAG_LAST | 2u, 'E'};
-  TEST_ASSERT_EQUAL_UINT32(0, sys_ble_frag_rx(&rx, 0x2A00, p0, sizeof p0));
-  TEST_ASSERT_EQUAL_UINT32(0, sys_ble_frag_rx(&rx, 0x2A00, p1, sizeof p1));
-  TEST_ASSERT_EQUAL_UINT32(5, sys_ble_frag_rx(&rx, 0x2A00, p2, sizeof p2));
-  TEST_ASSERT_EQUAL_MEMORY("ABCDE", rx.buf, 5);
+  uint8_t full[1 + CMD_FRAME_MAX] = {LINK_PACKET_FIRST};
+  const uint8_t more[] = {LINK_PACKET_LAST | 1u, 'Z'};
+  TEST_ASSERT_EQUAL_UINT32(0, sys_ble_rx_packet(&rx, 0x2A01, full, sizeof full));
+  TEST_ASSERT_EQUAL_UINT32(0, sys_ble_rx_packet(&rx, 0x2A01, more, sizeof more));
+  TEST_ASSERT_EQUAL_UINT32(2, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX16(0x2A01, HOST_REPORT_DATA(1, ERR_BLE_TOO_LONG)->uuid);
+  TEST_ASSERT_EQUAL_UINT16(CMD_FRAME_MAX + 1u, HOST_REPORT_DATA(1, ERR_BLE_TOO_LONG)->len);
+  TEST_ASSERT_EQUAL_UINT16(CMD_FRAME_MAX, HOST_REPORT_DATA(1, ERR_BLE_TOO_LONG)->max);
 
-  /* Continuation without FIRST is ignored; bad counter aborts; next FIRST recovers. */
-  TEST_ASSERT_EQUAL_UINT32(0, sys_ble_frag_rx(&rx, 0x2A00, p1, sizeof p1));
-  TEST_ASSERT_EQUAL_UINT32(0, sys_ble_frag_rx(&rx, 0x2A00, p0, sizeof p0));
-  const uint8_t bad_seq[] = {SYS_BLE_FRAG_LAST | 5u, 'Z'};
-  TEST_ASSERT_EQUAL_UINT32(0, sys_ble_frag_rx(&rx, 0x2A00, bad_seq, sizeof bad_seq));
-  TEST_ASSERT_EQUAL_UINT32(2, sys_ble_frag_rx(&rx, 0x2A00, one, sizeof one));
-  TEST_ASSERT_EQUAL_MEMORY("Hi", rx.buf, 2);
+  full[0] = LINK_PACKET_FIRST | LINK_PACKET_LAST;
+  TEST_ASSERT_EQUAL_UINT32(CMD_FRAME_MAX, sys_ble_rx_packet(&rx, 0x2A00, full, sizeof full));
+  TEST_ASSERT_EQUAL_UINT32(2, host_reports_count());
+  host_reports_stop();
+}
+
+void test_disconnect_drops_a_half_joined_frame(void) {
+  hook_spy_t spy = {0};
+  TEST_ASSERT_NULL(sys_ble_hook(0x2A00, on_rx, &spy, NULL));
+  const uint8_t first[] = {LINK_PACKET_FIRST, 'A'};
+  const uint8_t last[] = {LINK_PACKET_LAST | 1u, 'B'};
+  sys_ble_on_connect(1, 23);
+  TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(0x2A00, first, sizeof first));
+
+  sys_ble_on_disconnect();
+  sys_ble_on_connect(1, 23);
+  TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(0x2A00, last, sizeof last));
+  TEST_ASSERT_EQUAL_INT(0, spy.rx_calls);
+
+  TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(0x2A00, first, sizeof first));
+  TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(0x2A00, last, sizeof last));
+  TEST_ASSERT_EQUAL_INT(1, spy.rx_calls);
+  TEST_ASSERT_EQUAL_MEMORY("AB", spy.last_data, 2);
+  TEST_ASSERT_NULL(sys_ble_hook(0x2A00, NULL, &spy, NULL));
 }
 
 void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
@@ -168,7 +193,7 @@ void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
   /* Peer writes a framed packet -> delivered to hook and clears mute window. */
   ble_char_t* ch = find_live_char(0x2A00);
   TEST_ASSERT_NOT_NULL(ch);
-  const uint8_t pkt[] = {SYS_BLE_FRAG_FIRST | SYS_BLE_FRAG_LAST, 0xDE, 0xAD};
+  const uint8_t pkt[] = {LINK_PACKET_FIRST | LINK_PACKET_LAST, 0xDE, 0xAD};
   TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(0x2A00, pkt, sizeof pkt));
   TEST_ASSERT_EQUAL_INT(1, spy.rx_calls);
   TEST_ASSERT_EQUAL_UINT32(2, spy.last_len);
@@ -184,8 +209,8 @@ void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
   TEST_ASSERT_NULL(sys_ble_send(0x2A00, (cmd_in_t){payload, sizeof payload}, 0, 100));
   host_ms(20u);
   TEST_ASSERT_EQUAL_INT(2, g_fble.notify_calls);
-  TEST_ASSERT_EQUAL_HEX8(SYS_BLE_FRAG_FIRST | 0u, g_fble.notify_pkts[0][0]);
-  TEST_ASSERT_EQUAL_HEX8(SYS_BLE_FRAG_LAST | 1u, g_fble.notify_pkts[1][0]);
+  TEST_ASSERT_EQUAL_HEX8(LINK_PACKET_FIRST | 0u, g_fble.notify_pkts[0][0]);
+  TEST_ASSERT_EQUAL_HEX8(LINK_PACKET_LAST | 1u, g_fble.notify_pkts[1][0]);
 
   /* Router SCAN starts NimBLE's scan; SCAN_RESULTS: it runs, no board found yet. */
   sys_ble_central_on_sync(0, 0x1800);

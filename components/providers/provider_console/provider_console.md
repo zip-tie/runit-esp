@@ -4,7 +4,7 @@ The board's console (UART0 plus USB-Serial-JTAG) as a single wired, framed syste
 
 ## Logic
 
-- The console uses the framed UART line format (COBS plus CRC). Anything that does not decode (boot ROM text, panics, logs) is dropped silently, so host tools can still print it as text.
+- The console carries frames on a stream (`link_frame`), as a framed UART port does. Anything that is no frame (boot ROM text, panics, logs) is dropped silently, so host tools can still print it as text.
 - The line (drivers, TX queue, tasks) is created on the first create and kept. Only one console provider can exist at a time.
 - TX is written to both outputs. UART0 skips frames that do not fit in its buffer, so a slow UART never stalls USB.
 

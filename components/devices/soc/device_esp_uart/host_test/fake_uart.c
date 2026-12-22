@@ -35,6 +35,11 @@ void fake_uart_hears(uart_port_t port, const uint8_t* data, uint32_t len) {
   }
 }
 
+void fake_uart_overflows(uart_port_t port) {
+  const uart_event_t e = {.type = UART_FIFO_OVF};
+  (void)xQueueSend(g_uart[port].events, &e, 0);
+}
+
 /** @brief Puts bytes on the line. */
 static void put(fake_uart_t* u, const void* data, uint32_t len) {
   if (u->line_len + len > sizeof u->line) {

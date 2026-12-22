@@ -1,25 +1,24 @@
 /**
  * @file provider_console.c
  * @brief The console provider (SYS_DATA_PROVIDER_TYPE_CONSOLE, provider_console.md): the board's console UART, and its
- * USB-Serial-JTAG when that is built in, as a framed provider. Each 0x00-delimited candidate that decodes with a good
- * CRC goes out of the provider's port; the bytes that are not frames (the console's text) are not sent.
+ * USB-Serial-JTAG when that is built in, as a framed provider. Each frame that comes in (link_frame.h) goes out of the
+ * provider's port; the bytes that are not frames (the console's text) are not sent.
  */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <string.h>
 
 #include "cmd.h"
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
 #include "errors_esp.h"
 #include "kconfig/provider_console.h"
+#include "link_frame.h"
 #include "link_txq.h"
 #include "provider_console.h"
 #include "sdkconfig.h"
 #include "sys_data_provider_driver.h"
-#include "sys_uart_codec.h"
 #include "utils.h"
 
 #if (defined(CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG) && CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG) || \
@@ -42,11 +41,10 @@ U_TASK_DEFINE(console_tx_task_h, CONFIG_PROVIDER_CONSOLE_TX_TASK_STACK);
 /** @brief Guards the provider slot: a frame goes out of the provider's port under it, and remove takes it to forget the provider. */
 U_MUTEX_DEFINE(s_rx_lock);
 
-/** @brief A line being read: its bytes up to the next 0x00. */
+/** @brief A line being read: the frame being joined from its bytes. */
 typedef struct {
-  uint8_t buf[SYS_UART_WIRE_MAX];  /**< The bytes so far */
-  uint32_t len;                    /**< Their count */
-  bool overflow;                   /**< Longer than any frame: dropped at its 0x00 */
+  link_frame_rx_t frame;
+  uint8_t buf[LINK_FRAME_CODE_MAX];
 } line_rx_t;
 
 /** @brief The provider: in the registry's slot. The console's line is static (s_console), made once. */
@@ -60,7 +58,7 @@ typedef struct {
   provider_console_t* provider;  /**< The provider now, under s_rx_lock; NULL: none */
   uart_port_t uart;              /**< The console's UART */
   link_txq_h txq;                /**< Made once: the console is never removed for good */
-  uint8_t line[SYS_UART_LINE_MAX];  /**< The frame the TX task is writing */
+  uint8_t line[LINK_FRAME_LINE_MAX];  /**< The frame the TX task is writing */
   line_rx_t uart_rx;             /**< The UART's RX line */
 #if USB_JTAG
   line_rx_t usb_rx;              /**< The USB-Serial-JTAG's RX line */
@@ -120,7 +118,8 @@ static void tx_task(void* arg) {
   while (true) {
     link_txq_item_t item;
     if (link_txq_take(p->txq, &item, LINK_TXQ_FOREVER)) {
-      const uint32_t len = sys_uart_frame((cmd_in_t){.data = item.data, .len = item.len}, p->line);
+      link_frame_tx_t tx = {.frame = {.data = item.data, .len = item.len}, .kind = LINK_FRAME_STREAM};
+      const uint32_t len = link_frame_next(&tx, p->line, sizeof(p->line));
       link_txq_done(p->txq, &item);  // framed into `line`: its room is free while the line is still busy with it
       write_out(p, p->line, len);
     }
@@ -145,46 +144,29 @@ static void console_in(data_matrix_port_t* self, data_matrix_port_id_t from, uin
 }
 
 /* ----------------------------------------------------------------------------
- * RX: bytes -> the bytes up to each 0x00 -> COBS, CRC16 -> one frame to the provider's user
+ * RX: bytes -> one frame to the provider's user
  * ------------------------------------------------------------------------- */
 
-/**
- * @brief One candidate line: decoded and CRC-checked, a frame goes out of the provider's port whole. Anything else (the
- * ROM's text, a panic, typing, a line hit by noise) fails and is dropped without a word: the host's tool shows those
- * bytes as text.
- * @param p   The console's line
- * @param buf The candidate's bytes, decoded in place
- * @param len Their count
- */
-static void rx_candidate(console_port_t* p, uint8_t* buf, uint32_t len) {
-  const uint32_t n = sys_uart_unframe(buf, len);
-  U_MUTEX_GUARD(s_rx_lock);
-  provider_console_t* prov = p->provider;
-  if (n > 0 && prov != NULL) {
-    data_matrix_send(&prov->base.port, prov->rx_flags, buf, n);
-  }
+/** @brief Starts a line: no byte of it has come in yet. */
+static void rx_init(line_rx_t* rx) {
+  link_frame_rx_init(&rx->frame, LINK_FRAME_STREAM, rx->buf, sizeof(rx->buf));
 }
 
 /**
- * @brief Feeds bytes to a line: a 0x00 ends the line, and a line that holds bytes and did not overflow is a candidate.
- * Other bytes are kept up to the buffer's size; past it the line overflows.
+ * @brief Feeds bytes to a line: each frame in them goes out of the provider's port whole. Anything else (the ROM's text,
+ * a panic, typing, a line hit by noise) is dropped without a word: the host's tool shows those bytes as text.
  * @param p     The console's line
  * @param rx    The line the bytes belong to (UART or USB-Serial-JTAG)
  * @param data  The bytes
  * @param count Their count
  */
-static void rx_bytes(console_port_t* p, line_rx_t* rx, const uint8_t* data, int count) {
-  for (int i = 0; i < count; i++) {
-    if (data[i] == 0) {
-      if (rx->len > 0 && !rx->overflow) {
-        rx_candidate(p, rx->buf, rx->len);
-      }
-      rx->len = 0;
-      rx->overflow = false;
-    } else if (rx->len < sizeof(rx->buf)) {
-      rx->buf[rx->len++] = data[i];
-    } else {
-      rx->overflow = true;
+static void rx_bytes(console_port_t* p, line_rx_t* rx, const uint8_t* data, uint32_t count) {
+  cmd_in_t in = {.data = data, .len = count};
+  while (link_frame_rx(&rx->frame, &in) == LINK_FRAME_READY) {
+    U_MUTEX_GUARD(s_rx_lock);
+    provider_console_t* prov = p->provider;
+    if (prov != NULL) {
+      data_matrix_send(&prov->base.port, prov->rx_flags, rx->buf, rx->frame.len);
     }
   }
 }
@@ -201,7 +183,7 @@ static void rx_task(void* arg) {
     // frames are never held back by a multi-byte read timeout.
     int n = uart_read_bytes(p->uart, chunk, 1u, MSEC(READ_WAIT_MS));
     if (n > 0) {
-      rx_bytes(p, &p->uart_rx, chunk, n);
+      rx_bytes(p, &p->uart_rx, chunk, (uint32_t)n);
       size_t avail = 0;
       while (uart_get_buffered_data_len(p->uart, &avail) == ESP_OK && avail > 0) {
         const size_t want = avail < sizeof(chunk) ? avail : sizeof(chunk);
@@ -209,13 +191,13 @@ static void rx_task(void* arg) {
         if (n <= 0) {
           break;
         }
-        rx_bytes(p, &p->uart_rx, chunk, n);
+        rx_bytes(p, &p->uart_rx, chunk, (uint32_t)n);
       }
     }
 #if USB_JTAG
     if (usb_serial_jtag_is_connected()) {
       while ((n = usb_serial_jtag_read_bytes(chunk, sizeof(chunk), 0)) > 0) {
-        rx_bytes(p, &p->usb_rx, chunk, n);
+        rx_bytes(p, &p->usb_rx, chunk, (uint32_t)n);
       }
     }
 #endif
@@ -261,6 +243,10 @@ static err_h console_create(sys_data_provider_t* p, const void* cfg_in) {
     s_console.provider = me;
   }
   if (console_rx_task_h == NULL) {
+    rx_init(&s_console.uart_rx);
+#if USB_JTAG
+    rx_init(&s_console.usb_rx);
+#endif
     U_TASK_START(console_rx_task_h, rx_task, &s_console, CONFIG_PROVIDER_CONSOLE_RX_TASK_PRIO);
   }
   return NULL;

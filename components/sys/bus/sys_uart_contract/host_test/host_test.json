@@ -1,5 +1,5 @@
 {
-  "sources":  ["sys_uart_contract.c", "sys_uart_codec.c"],
+  "sources":  ["sys_uart_contract.c"],
   "includes": [".", "errors"],
   "deps":     ["sys_device"],
   "support":  ["tuart.c"]
