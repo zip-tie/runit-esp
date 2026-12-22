@@ -2,6 +2,7 @@
  * @file vm_block_dc_motor.c
  * @brief The DC motor device block (VM_BLK_DC_MOTOR): the operations of the DC motor device itself, on the shared engine.
  */
+#include "device_dc_motor_ops.h"
 #include "vm_block_device.h"
 
 /*
@@ -12,7 +13,8 @@
  *
  *  VM_BLK_DC_MOTOR -- the DC motor device's own operations (device_dc_motor). The motor's behaviour (ramps, dead zone,
  *  start and top speed, trim, reversing through stop, stall) is the device's: the block only tells it what to do. The
- *  same engine as the contract blocks (vm_block_device.h), the table of the motor's ops; `device_id` is the motor.
+ *  same engine as the contract blocks (vm_block_device.h), the table of the motor's ops (device_dc_motor_ops.h);
+ *  `device_id` is the motor.
  *
  *  Operation (op)   Input / output                         Kind
  *  SPEED            speed in % (float, -100..100)          CHANGE  (tenths on the wire; past +-100 is held to it)
@@ -26,17 +28,10 @@
  *  Idle: `idle_op` STOP, BRAKE or COAST (0 = keep running), sent once when the block is not enabled.
  */
 
-/* The DC motor's own ops: its driver is one source nothing includes, so the numbers are its table's
- * (OWN_DC_MOTOR_OPERATIONS, device_dc_motor.c), checked against it by the app's tests. SPEED's value is one i16 in
- * tenths of a percent, at most DC_MOTOR_SPEED_MAX either way (the driver's). */
-#define OWN_DC_MOTOR_OP_SPEED   SYS_DEVICE_OWN_OP(0x00)
-#define OWN_DC_MOTOR_OP_OUTPUT  SYS_DEVICE_OWN_OP(0x01)
-#define OWN_DC_MOTOR_OP_STOP    SYS_DEVICE_OWN_OP(0x02)
-#define OWN_DC_MOTOR_OP_BRAKE   SYS_DEVICE_OWN_OP(0x03)
-#define OWN_DC_MOTOR_OP_COAST   SYS_DEVICE_OWN_OP(0x04)
-#define OWN_DC_MOTOR_OP_CURRENT SYS_DEVICE_OWN_OP(0x06)
-#define OWN_DC_MOTOR_OP_STALLED SYS_DEVICE_OWN_OP(0x07)
-#define DC_MOTOR_SPEED_MAX      1000  // 100 % in tenths
+_Static_assert(sizeof(OWN_DC_MOTOR_value_OP_SPEED_t) == sizeof(int16_t), "the DC motor block's speed field is an i16");
+_Static_assert(sizeof(OWN_DC_MOTOR_value_OP_OUTPUT_t) == sizeof(int32_t), "the DC motor block's OUTPUT is an i32");
+_Static_assert(sizeof(OWN_DC_MOTOR_value_OP_CURRENT_t) == sizeof(int32_t), "the DC motor block's CURRENT is an i32");
+_Static_assert(sizeof(OWN_DC_MOTOR_value_OP_STALLED_t) == sizeof(uint8_t), "the DC motor block's STALLED is a u8");
 
 /** @brief The DC motor operations the block runs: SPEED (CHANGE), STOP, BRAKE and COAST (EDGE), OUTPUT, CURRENT and STALLED (READ). */
 static const vm_dev_op_t k_ops[] = {

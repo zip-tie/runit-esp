@@ -3,42 +3,16 @@
  * @brief Servo: a hobby servo on a PWM pin of any device with the IO contract (an ESP GPIO, a PCA9685 channel),
  * at 50 Hz, type 0x0048.
  *
- * The whole device is this file: nothing includes it, the rest of the firmware reaches it by its ID and its own ops.
+ * The whole device is this file: the rest of the firmware reaches it by its ID and its own ops (device_servo_ops.h).
  * An angle servo moves to an angle between its limits; a continuous one runs at a speed, -100..100 %, stopped in the
  * middle of the pulse range. Positions are tenths of the unit on the wire (905 = 90.5 degrees); in byte mode 0..255
  * (x10) spreads over the whole range.
  */
+#include "device_servo_ops.h"
 #include "sys_device_driver.h"
 #include "sys_io_driver.h"
 
 SYS_DEVICE_TYPE_DECLARE(SERVO, 0x0048)
-
-/** @brief TRIM's value: added to every target, degrees for an angle servo, us for a continuous one. */
-typedef struct __attribute__((packed)) {
-  int16_t trim;  /**< Trim added to target (degrees or microseconds) */
-} servo_trim_t;
-
-/** @brief TARGET's value: a position in tenths (905 = 90.5 degrees, -250 = -25 percent; byte mode: byte x 10). */
-typedef struct __attribute__((packed)) {
-  int16_t value_x10;  /**< Target position in tenths of unit */
-} servo_set_t;
-
-/**
- * @brief OWN_SERVO operations table:
- * - OP_HOME: move to default_pos (+ trim)
- * - OP_TRIM: set trim, applied on the next move
- * - OP_TARGET: move to a target position
- * - OP_PULSE: read last pulse width in us (0 = not driven)
- * - OP_RELEASE: stop driving pulses so the servo goes limp until the next move
- */
-#define OWN_SERVO_OPERATIONS(X, P)                         \
-  X(P, OP_HOME,    0x00, cmd_none_t, cmd_none_t,   0)      \
-  X(P, OP_TRIM,    0x01, cmd_none_t, servo_trim_t, 0)      \
-  X(P, OP_TARGET,  0x02, cmd_none_t, servo_set_t,  0)      \
-  X(P, OP_PULSE,   0x03, cmd_none_t, uint16_t,     0)      \
-  X(P, OP_RELEASE, 0x04, cmd_none_t, cmd_none_t,   0)
-
-SYS_DEVICE_OWN_DECLARE(OWN_SERVO)
 
 /** @brief Mechanical type of the servo. */
 //#ref-enum @alias Servo Type

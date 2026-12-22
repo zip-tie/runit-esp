@@ -2,6 +2,7 @@
  * @file vm_block_tps55289.c
  * @brief The TPS55289 device block (VM_BLK_TPS55289): the regulator's own protection settings, on the shared engine.
  */
+#include "device_tps55289_ops.h"
 #include "vm_block_device.h"
 
 /*
@@ -16,7 +17,7 @@
  *  VM_BLK_TPS55289 -- the TPS55289 regulator's own operations (device_tps55289.md): how the chip protects itself.
  *  Voltage, current limit and enable are the POWER_VREG block; this one is what only this chip has. Same engine as the
  *  contract blocks (vm_block_device.h), the table of its ops. The operation is in the state (`op`,
- *  OWN_TPS55289_OP_*); `device_id` is the regulator.
+ *  OWN_TPS55289_OP_*, device_tps55289_ops.h); `device_id` is the regulator.
  *
  *  Operation (op)        Inputs                                                Outputs                          Kind
  *  SET_PROTECTION        ocp_delay (0..3), hiccup (0 / 1),                     -                                CHANGE
@@ -28,10 +29,7 @@
  *  (the device's record); the block is for a program that changes the protection while it runs.
  */
 
-/* The TPS55289's own op: its driver is one source nothing includes, so the number is its table's
- * (OWN_TPS55289_OPERATIONS, device_tps55289.c), checked against it by the app's tests. PROTECTION's value is four
- * bytes (tps55289_protection_t), both sides. */
-#define OWN_TPS55289_OP_PROTECTION SYS_DEVICE_OWN_OP(0x01)
+_Static_assert(sizeof(OWN_TPS55289_value_OP_PROTECTION_t) == 4, "the TPS55289 block's protection is four u8");
 
 /** @brief The TPS55289 operations the block runs: SET_PROTECTION (CHANGE) and GET_PROTECTION (READ). */
 static const vm_dev_op_t k_ops[] = {

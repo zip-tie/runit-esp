@@ -9,7 +9,7 @@
  * (sys_device_router.md).
  * A contract is ONE table P_OPERATIONS of X(P, OP_NAME, n, key_t, value_t, flags); SYS_DEVICE_CONTRACT_DECLARE(P,
  * MODULE_ID_<NAME>) gives P_<OP_NAME>, P_FLAGS_<OP_NAME>, P_key_<OP_NAME>_t, P_value_<OP_NAME>_t. A
- * device's own ops are a table of the same format, in its driver: SYS_DEVICE_OWN_DECLARE(P) (sys_device_driver.h).
+ * device's own ops are a table of the same format, its driver's: SYS_DEVICE_OWN_DECLARE(P).
  */
 
 #pragma once
@@ -107,6 +107,20 @@ MUST_USE err_h sys_device_list(cmd_out_t* out);
   P##_OPERATIONS(CMD__TABLE_TYPES, P)
 /** @brief Declares a contract table P with its module ID `id`: see the block above for what it gives. */
 #define SYS_DEVICE_CONTRACT_DECLARE(P, id) SYS_DEVICE__TABLE(P, id)
+
+/**
+ * @brief A device's own ops (0xFFxx), written like a contract: one table P_OPERATIONS(X, P) of rows
+ * X(P, OP_NAME, n, key_t, value_t, flags), P the driver's prefix (OWN_<DEVICE>). It is in the driver's source, or in
+ * its device_<name>_ops.h when a VM block runs the ops. Gives P_<OP_NAME> = SYS_DEVICE_OWN_OP(n), P_FLAGS_<OP_NAME>,
+ * P_key_<OP_NAME>_t and P_value_<OP_NAME>_t, so an own op has the handlers, the rows and the answer of a contract's
+ * (OP_DECLARE_READ, OP_DECLARE_WRITE, OP_DECLARE_WRITE_TAIL, OP_ENTRY*, CMD_REPLY) and its flags come from the table:
+ * an op the timers' task calls is LOCAL there, not in a row someone may forget.
+ * @usage #define OWN_DC_MOTOR_OPERATIONS(X, P)                             \
+ *          X(P, OP_SPEED, 0x00, cmd_none_t, dc_motor_speed_t, 0)           \
+ *          X(P, OP_TICK,  0x08, cmd_none_t, cmd_none_t, SYS_DEVICE_OP_LOCAL)
+ *        SYS_DEVICE_OWN_DECLARE(OWN_DC_MOTOR)  // OWN_DC_MOTOR_OP_SPEED = 0xFF00, OWN_DC_MOTOR_value_OP_SPEED_t, ...
+ */
+#define SYS_DEVICE_OWN_DECLARE(P) SYS_DEVICE__TABLE(P, SYS_DEVICE_CONTRACT_OWN)
 
 /** @brief One row of the LIST answer: a device that exists. */
 typedef struct __attribute__((packed)) {
