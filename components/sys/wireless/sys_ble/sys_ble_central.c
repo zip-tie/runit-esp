@@ -38,6 +38,10 @@ typedef struct {
 /**
  * @brief The central link and the scan: the state of the one outgoing link and of the scan. The scan fields and the
  * link fields are guarded by g_ble_lock; the GATT handles are used by the host task.
+ *
+ * NimBLE makes one connect attempt at a time and ends each one with a CONNECT event, a cancelled one too: `connecting`
+ * is set until then, and neither a scan nor another attempt can start before. A link that was closed still has events
+ * to come: `link` numbers the links, and an event of another number is not this one's.
  */
 static struct {
   bool synced;
@@ -45,13 +49,15 @@ static struct {
   uint16_t adv_service;
 
   // Scan state (protected by g_ble_lock)
-  bool scanning;
+  bool scanning;     // asked for: it runs, or waits for the end of a connect attempt
+  uint16_t scan_ms;  // the length of the scan to start, 0: none waits
   uint8_t scan_count;
   scan_peer_t scan_peers[SCAN_MAX_PEERS];
 
   // Central link state (protected by g_ble_lock)
+  uint8_t link;     // the number of the link, new with every close
   bool wanted;
-  bool connecting;
+  bool connecting;  // a connect attempt is on, maybe a closed link's
   bool connected;
   bool ready;  // GATT discovered and CCCD subscribed
   bool up;     // last state reported to hook
@@ -78,15 +84,24 @@ static struct {
   void* ctx;
 } s_cl = {.mtu = BLE_ATT_MTU_DFLT};
 
+/**
+ * @brief Arms the next connect attempt when a link is wanted. Not while an attempt or a scan is on: its end arms it.
+ * The caller holds g_ble_lock and wakes the BLE task.
+ * @param[in] ms How long to wait first
+ */
+static void reconnect_in(uint32_t ms) {
+  if (s_cl.wanted && s_cl.synced && !s_cl.connected && !s_cl.connecting && !s_cl.scanning) {
+    s_cl.reconnect_pending = true;
+    s_cl.reconnect_at = xTaskGetTickCount() + MSEC(ms);
+  }
+}
+
 void sys_ble_central_on_sync(uint8_t own_addr_type, uint16_t adv_service) {
   lock();
   s_cl.synced = true;
   s_cl.own_addr_type = own_addr_type;
   s_cl.adv_service = adv_service;
-  if (s_cl.wanted && !s_cl.connected && !s_cl.connecting) {
-    s_cl.reconnect_pending = true;
-    s_cl.reconnect_at = xTaskGetTickCount();
-  }
+  reconnect_in(0);
   unlock();
   sys_ble_wake();
 }
@@ -108,6 +123,15 @@ static bool has_adv_service(const struct ble_hs_adv_fields* fields, uint16_t uui
     }
   }
   return false;
+}
+
+/** @brief The scan is over, or did not start: the link is wanted again. */
+static void scan_ended(void) {
+  lock();
+  s_cl.scanning = false;
+  reconnect_in(0);
+  unlock();
+  sys_ble_wake();
 }
 
 /**
@@ -151,41 +175,27 @@ static int scan_gap_event(struct ble_gap_event* event, void* arg) {
     return 0;
   }
   if (event->type == BLE_GAP_EVENT_DISC_COMPLETE) {
-    lock();
-    s_cl.scanning = false;
-    if (s_cl.wanted && !s_cl.connected && !s_cl.connecting) {
-      s_cl.reconnect_pending = true;
-      s_cl.reconnect_at = xTaskGetTickCount();
-    }
-    unlock();
-    sys_ble_wake();
-    return 0;
+    scan_ended();
   }
   return 0;
 }
 
-err_h sys_ble_scan_start(uint16_t duration_ms) {
+/**
+ * @brief Starts the scan that waits, if one does. Called when no connect attempt is on.
+ * @return NULL, or ERR_BLE_STACK when NimBLE refuses the scan: it is over then.
+ */
+static err_h scan_go(void) {
   lock();
-  const bool synced = s_cl.synced;
+  const uint16_t dur = s_cl.scan_ms;
+  s_cl.scan_ms = 0;
   const uint8_t own_addr_type = s_cl.own_addr_type;
-  const bool was_connecting = s_cl.connecting;
-  if (synced) {
-    s_cl.connecting = false;
-    s_cl.reconnect_pending = false;
-    s_cl.scan_count = 0;
-    s_cl.scanning = true;
-  }
   unlock();
-  ERR_CHECK(synced, ERR_BLE_STACK, .rc = BLE_HS_ENOTSYNCED);
-
-  // NimBLE cannot scan while a connect attempt is pending; pause reconnect for the scan window.
-  if (was_connecting || ble_gap_conn_active()) {
-    (void)ble_gap_conn_cancel();
+  if (dur == 0) {
+    return NULL;
   }
   if (ble_gap_disc_active()) {
     (void)ble_gap_disc_cancel();
   }
-  const uint32_t dur = duration_ms == 0 ? SCAN_DEFAULT_MS : duration_ms > SCAN_MAX_MS ? SCAN_MAX_MS : duration_ms;
   const struct ble_gap_disc_params params = {
       .itvl = BLE_GAP_SCAN_FAST_INTERVAL_MIN,
       .window = BLE_GAP_SCAN_FAST_WINDOW,
@@ -193,19 +203,30 @@ err_h sys_ble_scan_start(uint16_t duration_ms) {
       .passive = 0,
       .filter_duplicates = 0,
   };
-  const int rc = ble_gap_disc(own_addr_type, (int32_t)dur, &params, scan_gap_event, NULL);
+  const int rc = ble_gap_disc(own_addr_type, dur, &params, scan_gap_event, NULL);
   if (rc != 0) {
-    lock();
-    s_cl.scanning = false;
-    if (s_cl.wanted && !s_cl.connected && !s_cl.connecting) {
-      s_cl.reconnect_pending = true;
-      s_cl.reconnect_at = xTaskGetTickCount();
-    }
-    unlock();
-    sys_ble_wake();
+    scan_ended();
     return ERR_NEW(ERR_BLE_STACK, .rc = rc);
   }
   return NULL;
+}
+
+err_h sys_ble_scan_start(uint16_t duration_ms) {
+  bool connecting;
+  {
+    U_MUTEX_GUARD(g_ble_lock);
+    ERR_CHECK(s_cl.synced, ERR_BLE_STACK, .rc = BLE_HS_ENOTSYNCED);
+    s_cl.scan_ms = duration_ms == 0 ? SCAN_DEFAULT_MS : duration_ms > SCAN_MAX_MS ? SCAN_MAX_MS : duration_ms;
+    s_cl.scan_count = 0;
+    s_cl.scanning = true;
+    s_cl.reconnect_pending = false;
+    connecting = s_cl.connecting;
+  }
+  if (connecting) {
+    (void)ble_gap_conn_cancel();  // what ends the attempt starts the scan
+    return NULL;
+  }
+  return scan_go();
 }
 
 err_h sys_ble_scan_read(cmd_out_t* out) {
@@ -520,59 +541,67 @@ static int on_mtu(uint16_t conn, const struct ble_gatt_error* error, uint16_t mt
  * Central GAP events (host task)
  * ------------------------------------------------------------------------- */
 
+/** @brief Forgets the link's connection: it ended, or the link was closed. The caller holds g_ble_lock. */
+static void drop_connection(void) {
+  s_cl.connected = false;
+  s_cl.ready = false;
+  s_cl.up = false;
+  s_cl.conn = 0;
+  s_cl.mtu = BLE_ATT_MTU_DFLT;
+}
+
 /**
- * @brief NimBLE's GAP callback of the central link: a connect (the MTU exchange starts, or the link is dropped when it is
- * no longer wanted), a failed connect or a disconnect (reconnect later), a notification, the MTU, and a connection
- * update request (its interval is kept at least CONN_ITVL_MIN).
+ * @brief The end of a connect attempt: the link is connected and the MTU exchange starts, or it is tried again later. A
+ * connection of a link that was closed meanwhile is dropped. A scan that waited for the end starts.
+ * @param[in] status NimBLE's result, 0 when it connected
+ * @param[in] conn   The connection handle, when it connected
+ * @param[in] link   The number of the link the attempt was made for
+ */
+static void on_attempt_end(int status, uint16_t conn, uint8_t link) {
+  const uint16_t mtu = status == 0 ? ble_att_mtu(conn) : 0;
+  lock();
+  const bool mine = s_cl.link == link;
+  s_cl.connecting = false;
+  if (status == 0 && mine) {
+    s_cl.connected = true;
+    s_cl.ready = false;
+    s_cl.conn = conn;
+    s_cl.mtu = mtu >= BLE_ATT_MTU_DFLT ? mtu : BLE_ATT_MTU_DFLT;
+    s_cl.svc_start = 0;
+    s_cl.svc_end = 0;
+    s_cl.session_val = 0;
+    s_cl.session_end = 0;
+    s_cl.session_cccd = 0;
+    s_cl.telem_val = 0;
+    s_cl.telem_end = 0;
+    s_cl.telem_cccd = 0;
+    s_cl.disc_prev_kind = 0;
+    s_cl.rx.active = false;
+  }
+  reconnect_in(mine ? CENTRAL_RECONNECT_MS : 0);  // the link opened since has not been tried yet
+  unlock();
+  sys_ble_wake();
+  if (status == 0) {
+    ESP_LOGI(TAG, "central connected (handle %u)%s", conn, mine ? "" : ", closed meanwhile");
+    if (!mine || ble_gattc_exchange_mtu(conn, on_mtu, NULL) != 0) {
+      central_fail(conn);
+    }
+  }
+  err_report(scan_go());
+}
+
+/**
+ * @brief NimBLE's GAP callback of the central link: the end of a connect attempt, a disconnect (reconnect later), a
+ * notification, the MTU, and a connection update request (its interval is kept at least CONN_ITVL_MIN).
  * @param[in] event The GAP event
- * @param[in] arg   Unused
+ * @param[in] arg   The number of the link it was connected for (s_cl.link)
  * @return 0.
  */
 static int central_gap_event(struct ble_gap_event* event, void* arg) {
-  (void)arg;
+  const uint8_t link = (uint8_t)(uintptr_t)arg;
   switch (event->type) {
     case BLE_GAP_EVENT_CONNECT:
-      if (event->connect.status == 0) {
-        const uint16_t conn = event->connect.conn_handle;
-        lock();
-        const bool wanted = s_cl.wanted;
-        s_cl.connecting = false;
-        if (wanted) {
-          s_cl.connected = true;
-          s_cl.ready = false;
-          s_cl.conn = conn;
-          const uint16_t mtu = ble_att_mtu(conn);
-          s_cl.mtu = mtu >= BLE_ATT_MTU_DFLT ? mtu : BLE_ATT_MTU_DFLT;
-          s_cl.svc_start = 0;
-          s_cl.svc_end = 0;
-          s_cl.session_val = 0;
-          s_cl.session_end = 0;
-          s_cl.session_cccd = 0;
-          s_cl.telem_val = 0;
-          s_cl.telem_end = 0;
-          s_cl.telem_cccd = 0;
-          s_cl.disc_prev_kind = 0;
-          s_cl.rx.active = false;
-        }
-        unlock();
-        if (!wanted) {
-          central_fail(conn);
-          return 0;
-        }
-        ESP_LOGI(TAG, "central connected (handle %u)", conn);
-        if (ble_gattc_exchange_mtu(conn, on_mtu, NULL) != 0) {
-          central_fail(conn);
-        }
-      } else {
-        lock();
-        s_cl.connecting = false;
-        if (s_cl.wanted && !s_cl.scanning) {
-          s_cl.reconnect_pending = true;
-          s_cl.reconnect_at = xTaskGetTickCount() + MSEC(CENTRAL_RECONNECT_MS);
-        }
-        unlock();
-        sys_ble_wake();
-      }
+      on_attempt_end(event->connect.status, event->connect.conn_handle, link);
       return 0;
 
     case BLE_GAP_EVENT_DISCONNECT: {
@@ -580,22 +609,16 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
       {
         U_MUTEX_GUARD(g_ble_calls);
         lock();
-        const bool was_up = s_cl.up;
+        const bool mine = s_cl.link == link;  // else a closed link's: the hook of this one hears nothing of it
+        const bool was_up = mine && s_cl.up;
         const sys_ble_rx_f cb = s_cl.cb;
         void* ctx = s_cl.ctx;
-        s_cl.connected = false;
-        s_cl.connecting = false;
-        s_cl.ready = false;
-        s_cl.up = false;
-        s_cl.conn = 0;
-        s_cl.mtu = BLE_ATT_MTU_DFLT;
-        s_cl.rx.active = false;
-        if (s_cl.tx != NULL) {
-          link_txq_clear(s_cl.tx);
-        }
-        if (s_cl.wanted && !s_cl.scanning) {
-          s_cl.reconnect_pending = true;
-          s_cl.reconnect_at = xTaskGetTickCount() + MSEC(CENTRAL_RECONNECT_MS);
+        if (mine) {
+          drop_connection();
+          if (s_cl.tx != NULL) {
+            link_txq_clear(s_cl.tx);
+          }
+          reconnect_in(CENTRAL_RECONNECT_MS);
         }
         unlock();
         if (was_up && cb != NULL) {
@@ -682,12 +705,7 @@ err_h sys_ble_central_open(uint8_t addr_type, const uint8_t addr[6], uint16_t sv
     s_cl.tx = tx;
     s_cl.cb = cb;
     s_cl.ctx = ctx;
-    s_cl.up = false;
-    s_cl.ready = false;
-    if (s_cl.synced && !s_cl.connected && !s_cl.connecting && !s_cl.scanning) {
-      s_cl.reconnect_pending = true;
-      s_cl.reconnect_at = xTaskGetTickCount();
-    }
+    reconnect_in(0);
   }
   unlock();
   if (busy) {
@@ -708,21 +726,18 @@ void sys_ble_central_close(void* ctx) {
   const uint16_t conn = s_cl.conn;
   const bool was_connecting = s_cl.connecting;
   link_txq_h tx = s_cl.tx;
+  s_cl.link++;  // what NimBLE still tells about this link is not the next one's
   s_cl.wanted = false;
-  s_cl.connecting = false;
-  s_cl.ready = false;
-  s_cl.up = false;
+  drop_connection();
   s_cl.reconnect_pending = false;
   s_cl.cb = NULL;
   s_cl.ctx = NULL;
   s_cl.tx = NULL;
   unlock();
 
-  // Wait for any hook callback in flight before returning to provider remove.
-  xSemaphoreTake(g_ble_calls, portMAX_DELAY);
-  xSemaphoreGive(g_ble_calls);
+  sys_ble_hooks_done();  // the provider goes next
 
-  if (was_connecting || ble_gap_conn_active()) {
+  if (was_connecting) {
     (void)ble_gap_conn_cancel();
   }
   if (was_conn) {
@@ -788,8 +803,9 @@ void sys_ble_central_step(void) {
   lock();
   const bool start_conn = s_cl.synced && s_cl.wanted && !s_cl.connected && !s_cl.connecting && !s_cl.scanning &&
                           s_cl.reconnect_pending && until(true, s_cl.reconnect_at) == 0;
-  ble_addr_t target = s_cl.target;
-  uint8_t own_addr_type = s_cl.own_addr_type;
+  const ble_addr_t target = s_cl.target;
+  const uint8_t own_addr_type = s_cl.own_addr_type;
+  const uint8_t link = s_cl.link;
   if (start_conn) {
     s_cl.reconnect_pending = false;
     s_cl.connecting = true;
@@ -807,15 +823,20 @@ void sys_ble_central_step(void) {
         .min_ce_len = 0,
         .max_ce_len = 0,
     };
-    const int rc = ble_gap_connect(own_addr_type, &target, CENTRAL_CONN_TIMEOUT_MS, &params, central_gap_event, NULL);
+    const int rc = ble_gap_connect(own_addr_type, &target, CENTRAL_CONN_TIMEOUT_MS, &params, central_gap_event,
+                                   (void*)(uintptr_t)link);
+    lock();
+    const bool stop = s_cl.link != link || s_cl.scan_ms != 0;  // closed, or a scan asked for, while it was starting
+    if (rc != 0) {
+      s_cl.connecting = false;
+      reconnect_in(CENTRAL_RECONNECT_MS);
+    }
+    unlock();
     if (rc != 0) {
       ESP_LOGW(TAG, "ble_gap_connect rc=%d", rc);
-      U_MUTEX_GUARD(g_ble_lock);
-      s_cl.connecting = false;
-      if (s_cl.wanted && !s_cl.scanning) {
-        s_cl.reconnect_pending = true;
-        s_cl.reconnect_at = xTaskGetTickCount() + MSEC(CENTRAL_RECONNECT_MS);
-      }
+      err_report(scan_go());
+    } else if (stop) {
+      (void)ble_gap_conn_cancel();
     }
   }
 }

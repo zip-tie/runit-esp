@@ -36,7 +36,7 @@ typedef struct ble_char {
   void* ctx;
   bool up;                // the state the hook was last told
   bool adding;            // until its service is next (re)compiled
-  bool removing;          // gone for lookups; freed at the next sync (NimBLE still points at it)
+  bool removing;          // gone for lookups; taken out at the next sync (NimBLE still writes its val_handle)
   struct ble_char* next;
 } ble_char_t;
 
@@ -60,6 +60,7 @@ typedef struct {
   uint16_t conn;
   uint16_t mtu;
   bool apply_pending;
+  bool apply_retry;        // the pending apply tries again what failed: its errors are reported already
   TickType_t apply_at;
   bool mute;               // connected and the client has written nothing yet
   TickType_t mute_until;   // then the BLE task drops it (CONFIG_SYS_BLE_FIRST_WRITE_MS)
@@ -123,6 +124,9 @@ uint32_t sys_ble_frag_rx(ble_frag_t* rx, uint16_t uuid, const uint8_t* data, uin
 
 /** @brief Wakes the BLE task. */
 void sys_ble_wake(void);
+
+/** @brief Returns when the hook call in flight is over: what it uses may go then. Not from a hook or with the lock. */
+void sys_ble_hooks_done(void);
 
 /* sys_ble_tx.c: the way out of both links */
 
@@ -215,10 +219,11 @@ void sys_ble_central_step(void);
 bool sys_ble_central_send_next(void);
 
 /**
- * @brief Starts a scan for boards with the service (sys_ble_scan_read gives the result). Cancels a connect attempt in
- * progress; the link is wanted again when the scan ends.
+ * @brief Starts a scan for boards with the service (sys_ble_scan_read gives the result). A connect attempt in progress
+ * is cancelled first, and the scan starts when it has ended; the link is wanted again when the scan ends.
  * @param[in] duration_ms The scan's length; 0 = the default, above the maximum = the maximum
- * @return ERR_BLE_STACK when the board is not synced or NimBLE refuses the scan.
+ * @return ERR_BLE_STACK when the board is not synced or NimBLE refuses the scan. A refusal of a scan that had to wait
+ *         is reported.
  */
 MUST_USE err_h sys_ble_scan_start(uint16_t duration_ms);
 
@@ -258,12 +263,21 @@ void sys_ble_on_subscribe(uint16_t val_handle, bool subscribed);
 
 /**
  * @brief A peer's write: its bytes go to the characteristic's hook (a framed one is joined first). Runs on the host task.
- * @param[in] c    The characteristic
+ * @param[in] uuid The characteristic; it may be gone
  * @param[in] data The written bytes
  * @param[in] len  Their length
  * @return 0 when the write was taken, else an ATT error code.
  */
-int sys_ble_on_write(ble_char_t* c, const uint8_t* data, uint32_t len);
+int sys_ble_on_write(uint16_t uuid, const uint8_t* data, uint32_t len);
+
+/**
+ * @brief A characteristic's name, for a peer that reads its user description.
+ * @param[in]  uuid The characteristic; it may be gone
+ * @param[out] out  The name, without an end
+ * @param[in]  cap  The bytes of `out`; a longer name is cut
+ * @return The name's length, 0 when there is none.
+ */
+uint32_t sys_ble_char_name(uint16_t uuid, char* out, uint32_t cap);
 
 /**
  * @brief The BLE task's loop: applies the staged table, drops a silent client, sends the queued items and steps the
@@ -315,7 +329,7 @@ void sys_ble_free_defs(struct ble_gatt_svc_def* svcs);
 MUST_USE err_h sys_ble_stack_add(uint16_t uuid, struct ble_gatt_svc_def* svcs);
 
 /**
- * @brief Deletes a service from NimBLE.
+ * @brief Deletes a service from NimBLE. One it does not have counts as deleted.
  * @param[in] uuid The service UUID
  * @return ERR_BLE_GATT when NimBLE refuses it.
  */

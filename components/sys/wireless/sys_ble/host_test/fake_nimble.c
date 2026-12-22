@@ -20,51 +20,91 @@ void fake_peer_reset(uint16_t svc, uint16_t session, uint16_t telem) {
 }
 
 /** @brief Gives the link an event; it must have asked for the peer before. */
-static void to_link(struct ble_gap_event* e) {
+static void to_link(struct ble_gap_event* e, void* arg) {
   if (g_peer.gap == NULL) {
     host_fail("the central link has not asked for a connection");
   }
-  (void)g_peer.gap(e, NULL);
+  (void)g_peer.gap(e, arg);
+}
+
+/** @brief Ends the attempt with `status`. NimBLE's state is free again before the event. */
+static void end_attempt(int status, uint16_t conn) {
+  if (!g_peer.attempt) {
+    host_fail("no connect attempt is on");
+  }
+  g_peer.attempt = false;
+  struct ble_gap_event e = {.type = BLE_GAP_EVENT_CONNECT, .connect = {.status = status, .conn_handle = conn}};
+  to_link(&e, g_peer.gap_arg);
 }
 
 void fake_peer_connected(uint16_t conn) {
-  struct ble_gap_event e = {.type = BLE_GAP_EVENT_CONNECT, .connect = {.status = 0, .conn_handle = conn}};
-  to_link(&e);
+  end_attempt(0, conn);
 }
 
 void fake_peer_connect_failed(void) {
-  struct ble_gap_event e = {.type = BLE_GAP_EVENT_CONNECT, .connect = {.status = 13}};
-  to_link(&e);
+  end_attempt(BLE_HS_ETIMEOUT, 0);
+}
+
+void fake_peer_cancelled(void) {
+  if (g_peer.cancel_calls == 0) {
+    host_fail("the attempt was not cancelled");
+  }
+  end_attempt(BLE_HS_EAPP, 0);
+}
+
+void fake_peer_disconnected_of(void* arg) {
+  struct ble_gap_event e = {.type = BLE_GAP_EVENT_DISCONNECT, .disconnect = {.reason = 0x208}};
+  to_link(&e, arg);
 }
 
 void fake_peer_disconnected(void) {
-  struct ble_gap_event e = {.type = BLE_GAP_EVENT_DISCONNECT, .disconnect = {.reason = 0x208}};
-  to_link(&e);
+  fake_peer_disconnected_of(g_peer.gap_arg);
+}
+
+void fake_scan_complete(void) {
+  if (!g_peer.scan) {
+    host_fail("no scan is on");
+  }
+  g_peer.scan = false;
+  struct ble_gap_event e = {.type = BLE_GAP_EVENT_DISC_COMPLETE};
+  (void)g_peer.scan_gap(&e, NULL);
 }
 
 void fake_peer_notifies(uint16_t conn, uint16_t handle, const uint8_t* data, uint16_t len) {
   struct os_mbuf om = {.data = data, .len = len};
   struct ble_gap_event e = {.type = BLE_GAP_EVENT_NOTIFY_RX,
                             .notify_rx = {.om = &om, .attr_handle = handle, .conn_handle = conn}};
-  to_link(&e);
+  to_link(&e, g_peer.gap_arg);
 }
 
 /* ---- GAP --------------------------------------------------------------------------------------------------------- */
 
 int ble_gap_connect(uint8_t own_addr_type, const ble_addr_t* peer_addr, int32_t duration_ms,
                     const struct ble_gap_conn_params* params, ble_gap_event_fn* cb, void* cb_arg) {
-  (void)own_addr_type, (void)duration_ms, (void)params, (void)cb_arg;
+  (void)own_addr_type, (void)duration_ms, (void)params;
+  void (*on_connect)(void) = g_peer.on_connect;
+  g_peer.on_connect = NULL;
+  if (on_connect != NULL) {
+    on_connect();
+  }
+  if (g_peer.attempt) {
+    return BLE_HS_EALREADY;
+  }
+  if (g_peer.scan) {
+    return BLE_HS_EBUSY;
+  }
   g_peer.connect_calls++;
+  g_peer.attempt = true;
   g_peer.target = *peer_addr;
   g_peer.gap = cb;
-  return 0;
-}
-
-int ble_gap_conn_active(void) {
+  g_peer.gap_arg = cb_arg;
   return 0;
 }
 
 int ble_gap_conn_cancel(void) {
+  if (!g_peer.attempt) {
+    return BLE_HS_EALREADY;
+  }
   g_peer.cancel_calls++;
   return 0;
 }
@@ -77,17 +117,29 @@ int ble_gap_terminate(uint16_t conn_handle, uint8_t hci_reason) {
 
 int ble_gap_disc(uint8_t own_addr_type, int32_t duration_ms, const struct ble_gap_disc_params* params,
                  ble_gap_event_fn* cb, void* cb_arg) {
-  (void)own_addr_type, (void)params, (void)cb, (void)cb_arg;
+  (void)own_addr_type, (void)params, (void)cb_arg;
+  if (g_peer.attempt) {
+    return BLE_HS_EBUSY;
+  }
+  if (g_peer.scan) {
+    return BLE_HS_EALREADY;
+  }
+  if (g_peer.scan_rc != 0) {
+    return g_peer.scan_rc;
+  }
   g_peer.scan_calls++;
   g_peer.scan_ms = duration_ms;
+  g_peer.scan = true;
+  g_peer.scan_gap = cb;
   return 0;
 }
 
 int ble_gap_disc_active(void) {
-  return 0;
+  return g_peer.scan;
 }
 
 int ble_gap_disc_cancel(void) {
+  g_peer.scan = false;
   return 0;
 }
 

@@ -49,14 +49,20 @@ void sys_ble_free_defs(struct ble_gatt_svc_def* svcs) {
 }
 
 err_h sys_ble_stack_add(uint16_t uuid, struct ble_gatt_svc_def* svcs) {
-  (void)uuid, (void)svcs;
+  (void)svcs;
   g_fble.add_calls++;
+  void (*on_add)(void) = g_fble.on_add;
+  g_fble.on_add = NULL;
+  if (on_add != NULL) {
+    on_add();
+  }
+  ERR_CHECK(uuid != g_fble.add_refused, ERR_BLE_GATT, .uuid = uuid, .rc = BLE_HS_ENOMEM);
   return NULL;
 }
 
 err_h sys_ble_stack_delete(uint16_t uuid) {
-  (void)uuid;
   g_fble.delete_calls++;
+  ERR_CHECK(uuid != g_fble.delete_refused, ERR_BLE_GATT, .uuid = uuid, .rc = BLE_HS_ENOMEM);
   return NULL;
 }
 

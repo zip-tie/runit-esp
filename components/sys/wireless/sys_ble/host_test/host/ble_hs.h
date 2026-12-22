@@ -15,9 +15,13 @@
 #define BLE_ATT_ATTR_MAX_LEN            512
 #define BLE_ATT_ERR_WRITE_NOT_PERMITTED 3
 #define BLE_ERR_REM_USER_CONN_TERM      0x13
+#define BLE_HS_EALREADY                 2
 #define BLE_HS_ENOMEM                   6
 #define BLE_HS_ENOTCONN                 7
+#define BLE_HS_EAPP                     9
+#define BLE_HS_ETIMEOUT                 13
 #define BLE_HS_EDONE                    14
+#define BLE_HS_EBUSY                    15
 #define BLE_HS_ENOTSYNCED               22
 
 /* ---- mbufs: one flat block is enough here ------------------------------------------------------------------------ */
@@ -110,7 +114,6 @@ typedef int ble_gap_event_fn(struct ble_gap_event* event, void* arg);
 
 int ble_gap_connect(uint8_t own_addr_type, const ble_addr_t* peer_addr, int32_t duration_ms,
                     const struct ble_gap_conn_params* params, ble_gap_event_fn* cb, void* cb_arg);
-int ble_gap_conn_active(void);
 int ble_gap_conn_cancel(void);
 int ble_gap_terminate(uint16_t conn_handle, uint8_t hci_reason);
 int ble_gap_disc(uint8_t own_addr_type, int32_t duration_ms, const struct ble_gap_disc_params* params,
