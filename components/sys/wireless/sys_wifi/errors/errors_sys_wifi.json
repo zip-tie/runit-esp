@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../schemas/error-texts.schema.json",
+  "$schema": "../../../../../schemas/error-texts.schema.json",
   "module": "MODULE_ID_WIFI",
   "errors": {
     "ERR_WIFI_BAD_ARG": {

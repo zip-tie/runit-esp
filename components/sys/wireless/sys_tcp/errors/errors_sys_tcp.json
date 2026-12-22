@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../schemas/error-texts.schema.json",
+  "$schema": "../../../../../schemas/error-texts.schema.json",
   "module": "MODULE_ID_TCP",
   "errors": {
     "ERR_TCP_BAD_ARG": {
