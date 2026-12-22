@@ -214,6 +214,17 @@ const cmd_req_t* router_origin(void) {
   return s_route;
 }
 
+uint8_t router_origin_or(uint8_t fallback) {
+  return s_route != NULL ? s_route->src : fallback;
+}
+
+err_h router_origin_peer(uint8_t* peer) {
+  const uint8_t src = router_origin_or(CMD_SRC_NONE);
+  ERR_CHECK(src != CMD_SRC_NONE && src != CMD_SRC_SELF, ERR_BAD_ARG);
+  *peer = src;
+  return NULL;
+}
+
 bool router_is_task(void) {
   TaskHandle_t self = xTaskGetCurrentTaskHandle();
   return self == router_work_task_h || self == router_urgent_task_h;

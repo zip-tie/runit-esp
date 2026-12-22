@@ -12,15 +12,13 @@
 _Static_assert(1u + CONFIG_SYS_WATCH_MAX * sizeof(sys_watch_info_t) <= CMD_DATA_MAX, "LIST must fit one answer");
 
 ROUTER_WRITE_TAIL(WATCH, OP_ADD) {
-  const cmd_req_t* origin = router_origin();
-  ERR_CHECK(origin != NULL, ERR_BAD_ARG);
-  return sys_watch_add(args, (cmd_in_t){tail, tail_len}, origin->src);
+  uint8_t peer;
+  ERR_TRY(router_origin_peer(&peer));
+  return sys_watch_add(args, (cmd_in_t){tail, tail_len}, peer);
 }
 
 ROUTER_WRITE(WATCH, OP_REMOVE) {
-  const cmd_req_t* origin = router_origin();
-  ERR_CHECK(origin != NULL, ERR_WATCH_NOT_FOUND, .id = args->id);
-  return sys_watch_remove(origin->src, args->id);
+  return sys_watch_remove(router_origin_or(CMD_SRC_NONE), args->id);  // no watch is owned by NONE
 }
 
 ROUTER_READ(WATCH, OP_LIST) {

@@ -113,6 +113,46 @@ void test_queue_origin_and_is_task_outside_the_router_tasks(void) {
   TEST_ASSERT_NULL(router_origin()); /* not left behind by the command */
 }
 
+void test_queue_origin_outside_the_router_tasks_is_the_fallback_and_no_peer(void) {
+  uint8_t peer = 0x42;
+
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, router_origin_peer(&peer));
+
+  TEST_ASSERT_EQUAL_HEX8(0x42, peer);
+  TEST_ASSERT_EQUAL_HEX8(CMD_SRC_NONE, router_origin_or(CMD_SRC_NONE));
+  TEST_ASSERT_EQUAL_HEX8(CMD_SRC_SELF, router_origin_or(CMD_SRC_SELF));
+}
+
+void test_queue_origin_of_a_boards_and_a_clients_request_is_that_peer(void) {
+  static const uint8_t k_peers[] = {CMD_SRC_BOARD_FIRST, CMD_SRC_BOARD_LAST, CMD_SRC_CLIENT_FIRST, CMD_SRC_CLIENT_LAST};
+  for (uint32_t i = 0; i < sizeof k_peers; i++) {
+    const uint8_t frame[] = {HDR(T_REQ(0), k_peers[i], QT_KEY, 1), CMD_DIR_WRITE, QT_OP_NOTE, 'p'};
+
+    to_router(&s_a, frame, sizeof frame);
+    host_idle();
+
+    TEST_ASSERT_EQUAL_UINT32(i + 1u, s_ran.runs);
+    TEST_ASSERT_EQUAL_HEX8(k_peers[i], s_ran.origin_or);
+    TEST_ASSERT_EQUAL_HEX32(0, s_ran.peer_err);
+    TEST_ASSERT_EQUAL_HEX8(k_peers[i], s_ran.peer);
+  }
+}
+
+void test_queue_origin_of_the_boards_own_and_of_an_unsigned_request_is_no_peer(void) {
+  inject_note('s', 0);
+  host_idle();
+  TEST_ASSERT_EQUAL_HEX8(CMD_SRC_SELF, s_ran.origin_or);
+  TEST_ASSERT_EQUAL_HEX32(ERR_BAD_ARG, s_ran.peer_err);
+  TEST_ASSERT_EQUAL_HEX8(0x42, s_ran.peer);
+
+  static const uint8_t unsigned_note[] = {HDR(T_REQ(0), CMD_SRC_NONE, QT_KEY, 1), CMD_DIR_WRITE, QT_OP_NOTE, 'n'};
+  to_router(&s_a, unsigned_note, sizeof unsigned_note);
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(2, s_ran.runs);
+  TEST_ASSERT_EQUAL_HEX8(CMD_SRC_NONE, s_ran.origin_or); /* a command is routed: not the fallback */
+  TEST_ASSERT_EQUAL_HEX32(ERR_BAD_ARG, s_ran.peer_err);
+}
+
 void test_queue_urgent_request_runs_on_the_urgent_task_and_its_answer_is_urgent(void) {
   static const uint8_t frame[] = {HDR(T_REQ(ROUTER_FLAG_URGENT), 0x05, QT_KEY, 3), CMD_DIR_READ, 0x01, 0x04};
   static const uint8_t want[] = {HDR(CMD_TYPE(CMD_ANSWER) | ROUTER_FLAG_URGENT, CMD_SRC_NONE, QT_KEY, 3), 0x01, 0x04};
