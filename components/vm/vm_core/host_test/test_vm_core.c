@@ -337,13 +337,13 @@ void test_a_failing_block_reports_once_per_episode(void) {
   vmh_start_scan(&p);
 
   vmh_passes(3);
-  TEST_ASSERT_EQUAL_UINT32(1, vmh_errors_with(ERR_BAD_ARG));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_BAD_ARG));
 
   TEST_ASSERT_NULL(vmh_write_f(x, 0.0f));
   vmh_pass();
   TEST_ASSERT_NULL(vmh_write_f(x, 1.0f));
   vmh_passes(2);
-  TEST_ASSERT_EQUAL_UINT32(2, vmh_errors_with(ERR_BAD_ARG));
+  TEST_ASSERT_EQUAL_UINT32(2, host_reports_with(ERR_BAD_ARG));
 }
 
 void test_on_error_stop_drops_eno_and_the_block_below_skips(void) {
@@ -665,11 +665,12 @@ void test_a_load_tells_loaded_and_a_start_tells_its_state(void) {
   prog_copy(&p, &a, &b);
   TEST_ASSERT_NULL(vmh_load(&p));
   host_idle();
-  TEST_ASSERT_TRUE(vmh_events_with(VM_EV_LOADED, 0xFFFFu) >= 1u);
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(1, host_events_of(&vmh_events, SYS_EVENT_FILTER(VM_EV_LOADED)));
 
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));
   host_ms(VMH_NOTICE_MS);
-  TEST_ASSERT_EQUAL_UINT32(1, vmh_events_with(VM_EV_STATE, VM_RUN_SCAN));
+  const sys_event_key_t scan = {.tag = VM_EV_STATE, .source = SYS_EVENT_ANY_SOURCE, .channel = VM_RUN_SCAN};
+  TEST_ASSERT_EQUAL_UINT32(1, host_events_of(&vmh_events, scan));
 }
 
 void test_the_safe_state_stops_and_a_device_fault_latches_until_acknowledged(void) {

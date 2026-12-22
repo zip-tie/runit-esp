@@ -8,7 +8,6 @@
 
 #include "crc.h"
 #include "data_matrix.h"
-#include "err_sink.h"
 #include "fake_nvs.h"
 #include "kconfig/sys_actions.h"
 #include "nvs_store.h"
@@ -22,6 +21,7 @@
 
 #include "host_freertos.h"
 #include "host_err.h"
+#include "host_reports.h"
 #include "host_test.h"
 
 #define APP_A  0xF0u
@@ -36,12 +36,6 @@ CMD_TABLE_DECLARE(AT)
 
 static uint8_t s_steps[16];
 static uint32_t s_step_count;
-static uint32_t s_reported;
-
-static void on_report(err_h chain, const cmd_req_t* cmd) {
-  (void)chain, (void)cmd;
-  s_reported++;
-}
 
 /** @brief The LOG value whose handler latches the safe state (a STOP on the urgent task meanwhile). */
 #define LOG_LATCHES 0xEEu
@@ -118,14 +112,13 @@ void setUp(void) {
     TEST_ASSERT_NULL(data_matrix_connect(&(data_matrix_link_t){ROUTER_PORT, s_peer.port.id}));
     s_port_reg = true;
   }
-  err_set_sink(on_report);
+  host_reports_start();
   s_step_count = 0;
-  s_reported = 0;
 }
 
 void tearDown(void) {
   sys_actions_abort();
-  err_set_sink(NULL);
+  host_reports_stop();
 }
 
 void test_draft_upload_ownership_validation_and_abort(void) {
@@ -260,13 +253,13 @@ void test_run_run_all_depth_limit_and_request(void) {
 
   /* OP_RUN_ALL runs all 5 steps, returns first error and reports second failure. */
   s_step_count = 0;
-  s_reported = 0;
+  host_reports_clear();
   TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, queue_act(APP_A, CMD_DIR_WRITE, ACTIONS_OP_RUN_ALL, &id10, sizeof id10));
   TEST_ASSERT_EQUAL_UINT32(3, s_step_count);
   TEST_ASSERT_EQUAL_UINT8(1, s_steps[0]);
   TEST_ASSERT_EQUAL_UINT8(2, s_steps[1]);
   TEST_ASSERT_EQUAL_UINT8(3, s_steps[2]);
-  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(2, s_reported);
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(2, host_reports_count());
 
   /* Self-calling record hits CONFIG_SYS_ACTIONS_MAX_DEPTH after exactly MAX_DEPTH executions. */
   const uint32_t self_id = REC(11);

@@ -208,9 +208,9 @@ void test_request_callback_that_fails_is_reported(void) {
 
   answer(&s_a, seq_of(&s_a), false, 0x02, body, sizeof body);
 
-  TEST_ASSERT_EQUAL_UINT32(1, s_sink.calls);
-  TEST_ASSERT_EQUAL_HEX32(ERR_FULL, s_sink.tag);
-  TEST_ASSERT_FALSE(s_sink.had_cmd);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_FULL, err_tag(host_report(0)));
+  TEST_ASSERT_NULL(host_report_cmd(0));
 }
 
 void test_request_keeps_the_first_bytes_of_a_long_request_for_its_callback(void) {

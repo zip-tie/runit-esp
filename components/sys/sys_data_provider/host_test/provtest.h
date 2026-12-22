@@ -13,7 +13,6 @@
 #include <string.h>
 
 #include "data_matrix.h"
-#include "err_sink.h"
 #include "errtest.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -25,7 +24,9 @@
 #include "sys_data_provider_router.h"
 #include "sys_event.h"
 
+#include "host_events.h"
 #include "host_freertos.h"
+#include "host_reports.h"
 #include "host_test.h"
 
 /* ---- the test driver types (tprov.c) ----------------------------------------------------------------------------- */
@@ -152,59 +153,19 @@ static inline bool send(uint8_t id, uint8_t flags, const uint8_t* data, uint32_t
 
 /* ---- the registry's events --------------------------------------------------------------------------------------- */
 
-/** @brief One event the listener got. */
-typedef struct {
-  uint32_t tag;
-  uint16_t source;
-  uint16_t channel;
-  uint16_t len;
-  uint8_t data[2];
-} ev_t;
-
-#define EVS_MAX 64
-
-static __attribute__((unused)) ev_t s_evs[EVS_MAX];
-static __attribute__((unused)) uint32_t s_ev_count;
-static __attribute__((unused)) uint16_t s_listener;
-
-static inline err_h listener(const sys_event_t* e, void* ctx) {
-  (void)ctx;
-  if (s_ev_count < EVS_MAX) {
-    ev_t* v = &s_evs[s_ev_count++];
-    v->tag = e->key.tag;
-    v->source = e->key.source;
-    v->channel = e->key.channel;
-    v->len = e->len;
-    memset(v->data, 0, sizeof v->data);
-    memcpy(v->data, e->data, e->len < sizeof v->data ? e->len : sizeof v->data);
-  }
-  return NULL;
-}
+/** @brief The registry's events since prov_setup. */
+static __attribute__((unused)) host_events_t s_prov_events;
 
 /** @brief Asserts event `i`: its tag, its source, channel 0, and its payload's size. */
 static inline void assert_ev(uint32_t i, uint32_t tag, uint8_t source, uint16_t len) {
-  TEST_ASSERT_TRUE_MESSAGE(i < s_ev_count, "no such event");
-  TEST_ASSERT_EQUAL_HEX32(tag, s_evs[i].tag);
-  TEST_ASSERT_EQUAL_UINT16(source, s_evs[i].source);
-  TEST_ASSERT_EQUAL_UINT16(0, s_evs[i].channel);
-  TEST_ASSERT_EQUAL_UINT16(len, s_evs[i].len);
+  const host_event_t* e = host_event(&s_prov_events, i);
+  TEST_ASSERT_EQUAL_HEX32(tag, e->key.tag);
+  TEST_ASSERT_EQUAL_UINT16(source, e->key.source);
+  TEST_ASSERT_EQUAL_UINT16(0, e->key.channel);
+  TEST_ASSERT_EQUAL_UINT16(len, e->len);
 }
 
-/* ---- reports ----------------------------------------------------------------------------------------------------- */
-
-#define REPORTS_MAX 16
-
-static __attribute__((unused)) uint32_t s_reported;
-/** @brief The tags of the reported chains, the first REPORTS_MAX. */
-static __attribute__((unused)) uint32_t s_report_tags[REPORTS_MAX];
-
-static inline void sink(err_h chain, const cmd_req_t* cmd) {
-  (void)cmd;
-  if (s_reported < REPORTS_MAX) {
-    s_report_tags[s_reported] = err_tag(chain);
-  }
-  s_reported++;
-}
+/* ---- errors ------------------------------------------------------------------------------------------------------ */
 
 /** @brief Asserts ERR_PROV_*{provider} of one node, and frees it. */
 static inline void assert_prov_err(uint32_t tag, uint8_t id, err_h e) {
@@ -241,13 +202,9 @@ static __attribute__((unused)) uint32_t s_kept;
 
 static inline void prov_setup(void) {
   tprov_reset();
-  s_ev_count = 0;
-  s_reported = 0;
-  err_set_sink(sink);
+  host_reports_start();
   TEST_ASSERT_NULL(data_matrix_register(&s_probe));
-  const sys_event_key_t mine = {.tag = EVT_TAG(MODULE_ID_PROVIDER, SYS_EVENT_ANY_CODE),
-                                .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL};
-  TEST_ASSERT_NULL(sys_event_subscribe(mine, listener, NULL, SYS_EVENT_RUN_INLINE, &s_listener));
+  host_events_listen(&s_prov_events, SYS_EVENT_FILTER(EVT_TAG(MODULE_ID_PROVIDER, SYS_EVENT_ANY_CODE)));
 }
 
 /** @brief Lets the tasks end, removes every provider the test left (the SYSTEM ones aside) and checks that nothing
@@ -263,9 +220,9 @@ static inline void prov_teardown(void) {
   }
   host_idle();
   err_free(data_matrix_unregister(&s_probe));
-  err_free(sys_event_unsubscribe(s_listener));
-  err_set_sink(NULL);
+  host_events_stop(&s_prov_events);
+  host_reports_stop();
   TEST_ASSERT_EQUAL_UINT32_MESSAGE(s_kept, list(rows), "a provider was left");
-  TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, s_reported, "an error was reported");
+  TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, host_reports_count(), "an error was reported");
   TEST_ASSERT_EQUAL_UINT32_MESSAGE(CONFIG_ERRORS_POOL_BLOCKS, errtest_free_nodes(), "an error was not freed");
 }

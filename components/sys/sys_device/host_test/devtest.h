@@ -13,7 +13,6 @@
 #include <string.h>
 
 #include "board_time.h"
-#include "err_sink.h"
 #include "errtest.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -24,7 +23,9 @@
 #include "sys_device_hooks.h"
 #include "sys_event.h"
 
+#include "host_events.h"
 #include "host_freertos.h"
+#include "host_reports.h"
 #include "host_test.h"
 
 /* ---- the test contracts ----------------------------------------------------------------------------------------- */
@@ -173,81 +174,20 @@ void tspy_reset(void);
 
 /* ---- the registry's events and the test's ----------------------------------------------------------------------- */
 
-/** @brief An event the test listener got. */
-typedef struct {
-  uint32_t tag;
-  uint16_t source;
-  uint16_t channel;
-  uint8_t gen;         /**< CREATED / REMOVED's gen; TEV HIT's id */
-  TaskHandle_t task;   /**< Where it was delivered */
-} seen_ev_t;
+/** @brief The events of the registry and of the test module (0x72) since dev_setup. */
+static __attribute__((unused)) host_events_t s_dev_events;
 
-#define EV_MAX 64
-
-static __attribute__((unused)) seen_ev_t s_ev[EV_MAX];
-static __attribute__((unused)) uint32_t s_evs;
-static __attribute__((unused)) uint16_t s_listener;
-/** @brief Called by the listener after it logs an event; NULL: nothing. */
-static __attribute__((unused)) void (*s_on_event)(const sys_event_t* e);
-
-static inline err_h listener(const sys_event_t* e, void* ctx) {
-  (void)ctx;
-  const uint16_t module = EVT_MODULE(e->key.tag);
-  if ((module != MODULE_ID_SYS_DEVICE && module != 0x72u) || s_evs >= EV_MAX) {
-    return NULL;
-  }
-  s_ev[s_evs++] = (seen_ev_t){.tag = e->key.tag, .source = e->key.source, .channel = e->key.channel,
-                              .gen = e->len > 0 ? e->data[0] : 0, .task = xTaskGetCurrentTaskHandle()};
-  if (s_on_event != NULL) {
-    s_on_event(e);
-  }
-  return NULL;
+/** @brief The first byte of event `i`: a CREATED's and a REMOVED's gen, a TEV HIT's id. */
+static inline uint8_t ev_gen(uint32_t i) {
+  return host_event(&s_dev_events, i)->data[0];
 }
 
-/** @brief How many events of `tag` from `source` the listener got, on channel 0: the registry's (and the tests'). */
+/** @brief How many events of `tag` from `source` came, on channel 0: the registry's (and the tests'). */
 static inline uint32_t evs_of(uint32_t tag, uint16_t source) {
-  uint32_t n = 0;
-  for (uint32_t i = 0; i < s_evs; i++) {
-    n += s_ev[i].tag == tag && s_ev[i].source == source && s_ev[i].channel == 0;
-  }
-  return n;
+  return host_events_of(&s_dev_events, (sys_event_key_t){.tag = tag, .source = source, .channel = 0});
 }
 
-/* ---- reports ---------------------------------------------------------------------------------------------------- */
-
-/** @brief A chain the sink got: its tag, its cause's, and its cause's cause's. */
-typedef struct {
-  uint32_t tag;
-  uint32_t cause;
-  uint32_t root;
-  uint8_t id;  /**< ERR_DEV_ID's or ERR_DEV_REMOTE_DEP's id */
-  uint8_t dep; /**< ERR_DEV_REMOTE_DEP's dep */
-} report_t;
-
-#define REPORTS_MAX 16
-
-static __attribute__((unused)) report_t s_reports[REPORTS_MAX];
-static __attribute__((unused)) uint32_t s_reported;
-
-static inline void sink(err_h chain, const cmd_req_t* cmd) {
-  (void)cmd;
-  if (s_reported >= REPORTS_MAX) {
-    return;
-  }
-  report_t* r = &s_reports[s_reported++];
-  memset(r, 0, sizeof *r);
-  r->tag = err_tag(chain);
-  const err_h cause = err_cause(chain);
-  r->cause = cause != NULL ? err_tag(cause) : 0;
-  const err_h root = cause != NULL ? err_cause(cause) : NULL;
-  r->root = root != NULL ? err_tag(root) : 0;
-  if (r->tag == ERR_DEV_ID) {
-    r->id = ERR_DATA(chain, ERR_DEV_ID)->id;
-  } else if (r->tag == ERR_DEV_REMOTE_DEP) {
-    r->id = ERR_DATA(chain, ERR_DEV_REMOTE_DEP)->id;
-    r->dep = ERR_DATA(chain, ERR_DEV_REMOTE_DEP)->dep;
-  }
-}
+/* ---- errors ----------------------------------------------------------------------------------------------------- */
 
 /**
  * @brief Asserts a call's wrapping, ERR_DEV_ID{id} around ERR_DEV_OP{op, dir}, and gives what they wrap (still owned by
@@ -395,26 +335,22 @@ static __attribute__((unused)) uint32_t s_kept;
 
 static inline void dev_setup(void) {
   tspy_reset();
-  s_evs = 0;
-  s_on_event = NULL;
-  s_reported = 0;
-  err_set_sink(sink);
+  host_reports_start();
   TEST_ASSERT_TRUE(board_time_set(2000000000000ull));
-  const sys_event_key_t any = {.tag = SYS_EVENT_ANY_TAG, .source = SYS_EVENT_ANY_SOURCE,
-                               .channel = SYS_EVENT_ANY_CHANNEL};
-  TEST_ASSERT_NULL(sys_event_subscribe(any, listener, NULL, SYS_EVENT_RUN_INLINE, &s_listener));
+  host_events_listen(&s_dev_events, SYS_EVENT_FILTER(EVT_TAG(MODULE_ID_SYS_DEVICE, SYS_EVENT_ANY_CODE)));
+  host_events_listen(&s_dev_events, SYS_EVENT_FILTER(EVT_TAG(0x72u, SYS_EVENT_ANY_CODE)));
 }
 
 /** @brief Lets the tasks end, removes every device the test left (the kept ones aside) and checks no error leaked. */
 static inline void dev_teardown(void) {
   host_ms(50);
   tspy_reset();
-  s_on_event = NULL;
+  s_dev_events.then = NULL;
   sys_device_set_remote(NULL);
   const err_h swept = sys_device_sweep(CONTRACT_SYS_DEVICE_OP_REMOVE);
-  err_free(sys_event_unsubscribe(s_listener));
+  host_events_stop(&s_dev_events);
   host_idle();
-  err_set_sink(NULL);
+  host_reports_stop();
   TEST_ASSERT_NULL(swept);
   TEST_ASSERT_EQUAL_UINT32_MESSAGE(s_kept, listed(), "a device was left");
   TEST_ASSERT_EQUAL_UINT32_MESSAGE(CONFIG_ERRORS_POOL_BLOCKS, errtest_free_nodes(), "an error was not freed");

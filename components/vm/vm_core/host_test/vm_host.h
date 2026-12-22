@@ -1,7 +1,7 @@
 /**
  * @file vm_host.h
  * @brief Shared helpers for vm_core and vm_blocks host tests: program builder, router helpers,
- *        pass stepping, object readers, error/event/telemetry capture, and per-test cleanup.
+ *        pass stepping, object readers, telemetry capture, and per-test cleanup.
  */
 #pragma once
 
@@ -9,7 +9,6 @@
 #include <string.h>
 
 #include "data_matrix.h"
-#include "err_sink.h"
 #include "fake_nvs.h"
 #include "nvs_store.h"
 #include "router.h"
@@ -22,6 +21,8 @@
 #include "vm_sub.h"
 #include "vm_wire.h"
 
+#include "host_events.h"
+#include "host_reports.h"
 #include "host_test.h"
 
 #define VMH_MAX_OBJ    48
@@ -344,32 +345,7 @@ static inline uint8_t vmh_get_u8(uint16_t id, uint16_t i) {
   return vmh_object(id)->payload[i];
 }
 
-/* ---- errors, telemetry, events --------------------------------------------------------------------------------- */
-
-#define VMH_ERRS 32
-typedef struct {
-  uint32_t count;
-  uint32_t outer[VMH_ERRS];
-  uint32_t root[VMH_ERRS];
-} vmh_errors_t;
-static vmh_errors_t vmh_errs;
-
-static inline void vmh_sink(err_h chain, const cmd_req_t* cmd) {
-  (void)cmd;
-  if (vmh_errs.count < VMH_ERRS) {
-    vmh_errs.outer[vmh_errs.count] = err_tag(chain);
-    vmh_errs.root[vmh_errs.count] = err_root_tag(chain);
-  }
-  vmh_errs.count++;
-}
-
-static inline uint32_t vmh_errors_with(uint32_t tag) {
-  uint32_t n = 0;
-  for (uint32_t i = 0; i < vmh_errs.count && i < VMH_ERRS; i++) {
-    n += (vmh_errs.outer[i] == tag || vmh_errs.root[i] == tag);
-  }
-  return n;
-}
+/* ---- telemetry, events ----------------------------------------------------------------------------------------- */
 
 #define VMH_TELE_FRAMES 32
 #define VMH_TELE_BYTES  600
@@ -419,31 +395,8 @@ static inline bool vmh_tele_value(uint16_t id, uint16_t* start, const uint8_t** 
   return found;
 }
 
-#define VMH_EVENTS 32
-typedef struct {
-  uint32_t count;
-  sys_event_key_t key[VMH_EVENTS];
-  uint8_t data[VMH_EVENTS][4];
-} vmh_events_t;
-static vmh_events_t vmh_evs;
-
-static inline err_h vmh_event_in(const sys_event_t* event, void* ctx) {
-  (void)ctx;
-  if (vmh_evs.count < VMH_EVENTS) {
-    vmh_evs.key[vmh_evs.count] = event->key;
-    memcpy(vmh_evs.data[vmh_evs.count], event->data, event->len < 4 ? event->len : 4);
-  }
-  vmh_evs.count++;
-  return NULL;
-}
-
-static inline uint32_t vmh_events_with(uint32_t tag, uint16_t channel) {
-  uint32_t n = 0;
-  for (uint32_t i = 0; i < vmh_evs.count && i < VMH_EVENTS; i++) {
-    n += vmh_evs.key[i].tag == tag && (channel == 0xFFFFu || vmh_evs.key[i].channel == channel);
-  }
-  return n;
-}
+/** @brief The VM's events since vmh_clean. */
+static host_events_t vmh_events;
 
 /* ---- boot once and clean per test ------------------------------------------------------------------------------ */
 
@@ -453,7 +406,7 @@ static inline void vmh_boot(void) {
   if (vmh_booted) {
     return;
   }
-  err_set_sink(vmh_sink);
+  host_reports_start();
   fake_nvs_reset();
   TEST_ASSERT_NULL(nvs_store_init("nvs"));
   TEST_ASSERT_NULL(vm_retain_init());
@@ -461,11 +414,7 @@ static inline void vmh_boot(void) {
   const data_matrix_link_t link = {.from = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_VM),
                                    .to = VMH_TEST_PORT};
   TEST_ASSERT_NULL(data_matrix_connect(&link));
-  uint16_t h;
-  const sys_event_key_t all_vm = {.tag = EVT_TAG(MODULE_ID_VM, SYS_EVENT_ANY_CODE),
-                                  .source = SYS_EVENT_ANY_SOURCE,
-                                  .channel = SYS_EVENT_ANY_CHANNEL};
-  TEST_ASSERT_NULL(sys_event_subscribe(all_vm, vmh_event_in, NULL, SYS_EVENT_RUN_INLINE, &h));
+  host_events_listen(&vmh_events, SYS_EVENT_FILTER(EVT_TAG(MODULE_ID_VM, SYS_EVENT_ANY_CODE)));
   host_idle();
   vmh_booted = true;
 }
@@ -480,7 +429,7 @@ static inline void vmh_clean(void) {
   const vm_wire_count_t none = {.n = 0};
   TEST_ASSERT_NULL(vmh_op(VM_OP_SUBSCRIBE, &none, sizeof none));
   host_ms(VMH_NOTICE_MS);
-  memset(&vmh_errs, 0, sizeof vmh_errs);
+  host_reports_clear();
   memset(&vmh_tele, 0, sizeof vmh_tele);
-  memset(&vmh_evs, 0, sizeof vmh_evs);
+  host_events_clear(&vmh_events);
 }

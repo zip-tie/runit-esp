@@ -213,10 +213,10 @@ void test_a_use_of_a_remote_device_is_allowed_and_told_of(void) {
 
   TEST_ASSERT_NULL(create_tdev(3, tcfg(0, 4, NONE, NONE)));
 
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_REMOTE_DEP, s_reports[0].tag);
-  TEST_ASSERT_EQUAL_UINT8(3, s_reports[0].id);
-  TEST_ASSERT_EQUAL_UINT8(4, s_reports[0].dep);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_REMOTE_DEP, err_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_UINT8(3, HOST_REPORT_DATA(0, ERR_DEV_REMOTE_DEP)->id);
+  TEST_ASSERT_EQUAL_UINT8(4, HOST_REPORT_DATA(0, ERR_DEV_REMOTE_DEP)->dep);
   assert_call_err(ERR_DEV_IN_USE, op_write(4, CONTRACT_SYS_DEVICE_OP_REMOVE), 4, CONTRACT_SYS_DEVICE_OP_REMOVE,
                   CMD_DIR_WRITE);
 }
@@ -226,5 +226,5 @@ void test_a_use_of_a_local_device_tells_nothing(void) {
 
   TEST_ASSERT_NULL(create_tdev(3, tcfg(0, 4, NONE, NONE)));
 
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }

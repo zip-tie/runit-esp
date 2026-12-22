@@ -59,7 +59,7 @@ void test_a_claim_of_no_pin_does_nothing(void) {
     TEST_ASSERT_NULL(op_write(id, CONTRACT_SYS_DEVICE_OP_REMOVE));
   }
   TEST_ASSERT_EQUAL_STRING("", tgpio_trace);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_claim_sets_the_mode_then_locks_and_uses_the_device(void) {
@@ -85,7 +85,7 @@ void test_claim_subscribes_the_pin_s_event_to_the_owner_s_op(void) {
   TEST_ASSERT_EQUAL_HEX32(IO_EV_RISING, tuser_seen[10].edge_tag);
   TEST_ASSERT_EQUAL_UINT16(2, tuser_seen[10].edge_channel);
   TEST_ASSERT_EQUAL_INT32(77, tuser_seen[10].edge_value);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_claim_refuses_an_event_op_not_its_own_and_undoes_the_rest(void) {
@@ -155,7 +155,7 @@ void test_removing_the_owner_undoes_the_claim(void) {
   TEST_ASSERT_NULL(create_user(10, ucfg(TU_CLAIM, pin_of(3, 5), SYS_IO_MODE_INPUT, 0, 0)));
   edge(IO_EV_RISING, 3, 2, 1);  // the old subscription is gone
   TEST_ASSERT_EQUAL_UINT32(0, tuser_seen[10].edges);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_removing_the_owner_frees_its_subscription(void) {
@@ -164,7 +164,7 @@ void test_removing_the_owner_frees_its_subscription(void) {
     TEST_ASSERT_NULL(create_user(10, ucfg(TU_CLAIM, pin_of(3, 2), SYS_IO_MODE_INPUT, IO_EV_RISING, EDGE)));
     TEST_ASSERT_NULL(op_write(10, CONTRACT_SYS_DEVICE_OP_REMOVE));
   }
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_keep_leaves_the_pin_as_it_is(void) {
@@ -216,7 +216,7 @@ void test_a_pin_without_mode_or_reset(void) {
   TEST_ASSERT_EQUAL_STRING("K4.1 L4.1=1 ", tgpio_trace);
   TEST_ASSERT_NULL(op_write(10, CONTRACT_SYS_DEVICE_OP_REMOVE));
   TEST_ASSERT_EQUAL_STRING("K4.1 L4.1=1 U4.1 ", tgpio_trace);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
   tgpio_trace[0] = '\0';
   TEST_ASSERT_ERR_HAS(ERR_DEV_UNKNOWN_OP,
                       create_user(10, ucfg(TU_INPUT, pin_of(4, 1), 1, 0, 0)));  // an input needs MODE

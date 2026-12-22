@@ -290,13 +290,13 @@ void test_publish_reports_an_inline_listeners_failure_and_runs_the_next_one(void
                                      TA_EV_PING_FLAGS, NULL, 0));
 
   TEST_ASSERT_EQUAL_STRING("AB", s_order);
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_DELIVERY, s_reports[0].tag);
-  TEST_ASSERT_EQUAL_HEX16(0x0203, s_reports[0].source);
-  TEST_ASSERT_EQUAL_HEX32(TA_EV_PING, s_reports[0].event);
-  TEST_ASSERT_EQUAL_HEX16(0x0405, s_reports[0].channel);
-  TEST_ASSERT_EQUAL_HEX32(ERR_T_LOW, s_reports[0].cause); /* the listener's own error, under it */
-  TEST_ASSERT_EQUAL_CHAR('A', s_reports[0].cause_a);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_DELIVERY, err_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_HEX16(0x0203, HOST_REPORT_DATA(0, ERR_EVENT_DELIVERY)->source);
+  TEST_ASSERT_EQUAL_HEX32(TA_EV_PING, HOST_REPORT_DATA(0, ERR_EVENT_DELIVERY)->event);
+  TEST_ASSERT_EQUAL_HEX16(0x0405, HOST_REPORT_DATA(0, ERR_EVENT_DELIVERY)->channel);
+  TEST_ASSERT_EQUAL_HEX32(ERR_T_LOW, err_tag(err_cause(host_report(0)))); /* the listener's own error, under it */
+  TEST_ASSERT_EQUAL_CHAR('A', HOST_REPORT_DATA(0, ERR_T_LOW)->a);
 }
 
 void test_publish_reports_a_queued_listeners_failure_from_its_lanes_task(void) {
@@ -308,10 +308,10 @@ void test_publish_reports_a_queued_listeners_failure_from_its_lanes_task(void) {
   host_idle();
 
   TEST_ASSERT_EQUAL_STRING("AB", s_order);
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_DELIVERY, s_reports[0].tag);
-  TEST_ASSERT_EQUAL_HEX32(TB_EV_COUNT, s_reports[0].event);
-  TEST_ASSERT_EQUAL_PTR(sys_event_task_DEVICE, s_reports[0].task);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_DELIVERY, err_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_HEX32(TB_EV_COUNT, HOST_REPORT_DATA(0, ERR_EVENT_DELIVERY)->event);
+  TEST_ASSERT_EQUAL_PTR(sys_event_task_DEVICE, host_report_task(0));
 }
 
 /* ---- a full lane ------------------------------------------------------------------------------------------------ */

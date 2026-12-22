@@ -1,5 +1,5 @@
 {
-  "deps": ["errors"],
+  "deps": ["errors", "sys_event"],
   "variants": {
     "esp32s3": {"target": "esp32s3"},
     "esp32": {"target": "esp32"}

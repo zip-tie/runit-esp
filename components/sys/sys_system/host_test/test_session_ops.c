@@ -128,8 +128,8 @@ void test_deadman_and_bye_refused_without_session_origin(void) {
                           queue_sys(CMD_SRC_SELF, CMD_DIR_WRITE, SYS_OP_DEADMAN, &dm, sizeof dm, NULL, 0));
   TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, queue_sys(CMD_SRC_NONE, CMD_DIR_WRITE, SYS_OP_BYE, NULL, 0, NULL, 0));
   TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, queue_sys(CMD_SRC_SELF, CMD_DIR_WRITE, SYS_OP_BYE, NULL, 0, NULL, 0));
-  TEST_ASSERT_EQUAL_UINT32(6, s_reported);
-  s_reported = 0;
+  TEST_ASSERT_EQUAL_UINT32(6, host_reports_count());
+  host_reports_clear();
 }
 
 void test_deadman_read_write_and_bye_for_open_session(void) {
@@ -154,8 +154,8 @@ void test_deadman_read_write_and_bye_for_open_session(void) {
 
   /* BYE for a peer with no open session fails. */
   TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, queue_sys(PEER, CMD_DIR_WRITE, SYS_OP_BYE, NULL, 0, NULL, 0));
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  s_reported = 0;
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  host_reports_clear();
 }
 
 /* ---- TIME read, write and broadcast ------------------------------------------------------------------------------ */

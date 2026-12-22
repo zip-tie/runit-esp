@@ -32,10 +32,10 @@ void test_create_runs_the_drivers_create_with_its_id_and_a_zeroed_struct(void) {
 void test_create_publishes_created_with_the_generation_once_the_call_is_over(void) {
   mk(4);
 
-  TEST_ASSERT_EQUAL_UINT32(1, s_evs);
-  TEST_ASSERT_EQUAL_HEX32(SYS_DEVICE_EV_CREATED, s_ev[0].tag);
-  TEST_ASSERT_EQUAL_UINT16(4, s_ev[0].source);
-  TEST_ASSERT_EQUAL_UINT8(sys_device_gen(4), s_ev[0].gen);
+  TEST_ASSERT_EQUAL_UINT32(1, s_dev_events.count);
+  TEST_ASSERT_EQUAL_HEX32(SYS_DEVICE_EV_CREATED, host_event(&s_dev_events, 0)->key.tag);
+  TEST_ASSERT_EQUAL_UINT16(4, host_event(&s_dev_events, 0)->key.source);
+  TEST_ASSERT_EQUAL_UINT8(sys_device_gen(4), ev_gen(0));
 }
 
 void test_the_generation_counts_the_creates_of_an_id_and_removed_carries_the_removed_ones(void) {
@@ -44,8 +44,8 @@ void test_the_generation_counts_the_creates_of_an_id_and_removed_carries_the_rem
   TEST_ASSERT_EQUAL_UINT8(before + 1u, sys_device_gen(5));
   TEST_ASSERT_NULL(op_write(5, CONTRACT_SYS_DEVICE_OP_REMOVE));
   TEST_ASSERT_EQUAL_UINT8(before + 1u, sys_device_gen(5)); /* a free slot keeps it */
-  TEST_ASSERT_EQUAL_HEX32(SYS_DEVICE_EV_REMOVED, s_ev[1].tag);
-  TEST_ASSERT_EQUAL_UINT8(before + 1u, s_ev[1].gen);
+  TEST_ASSERT_EQUAL_HEX32(SYS_DEVICE_EV_REMOVED, host_event(&s_dev_events, 1)->key.tag);
+  TEST_ASSERT_EQUAL_UINT8(before + 1u, ev_gen(1));
 
   tspy_fail[5] = FAIL_CREATE;
   err_free(create_tdev(5, TDEV_CFG()));
@@ -53,7 +53,7 @@ void test_the_generation_counts_the_creates_of_an_id_and_removed_carries_the_rem
   tspy_fail[5] = 0;
   mk(5);
   TEST_ASSERT_EQUAL_UINT8(before + 3u, sys_device_gen(5));
-  TEST_ASSERT_EQUAL_UINT8(before + 3u, s_ev[2].gen);
+  TEST_ASSERT_EQUAL_UINT8(before + 3u, ev_gen(2));
 }
 
 void test_the_generation_of_an_id_never_used_is_0_and_past_the_table_too(void) {
@@ -85,7 +85,7 @@ void test_create_of_an_id_taken_is_refused_and_runs_no_create(void) {
   err_free(e);
   TEST_ASSERT_EQUAL_STRING("", tspy_trace);
   TEST_ASSERT_EQUAL_UINT8(gen, sys_device_gen(6)); /* the device that is there keeps its generation */
-  TEST_ASSERT_EQUAL_UINT32(1, s_evs);              /* its own CREATED only */
+  TEST_ASSERT_EQUAL_UINT32(1, s_dev_events.count);              /* its own CREATED only */
 }
 
 void test_create_of_a_type_no_driver_defines_is_type_unknown(void) {
@@ -183,7 +183,7 @@ void test_a_failed_create_releases_its_resources_last_first_and_leaves_the_id_fr
   err_free(e);
   TEST_ASSERT_EQUAL_STRING("C8 L82 L81 L80 ", tspy_trace);
   TEST_ASSERT_FALSE(exists(8));
-  TEST_ASSERT_EQUAL_UINT32(0, s_evs); /* no CREATED */
+  TEST_ASSERT_EQUAL_UINT32(0, s_dev_events.count); /* no CREATED */
 }
 
 void test_a_failed_create_keeps_its_own_error_first_and_still_releases_every_resource(void) {
@@ -532,7 +532,7 @@ void test_remove_suspends_the_device_then_releases_its_resources_last_first(void
   TEST_ASSERT_EQUAL_STRING("S25 L252 L251 L250 ", tspy_trace);
   TEST_ASSERT_FALSE(exists(25));
   TEST_ASSERT_EQUAL_UINT32(1, evs_of(SYS_DEVICE_EV_REMOVED, 25));
-  TEST_ASSERT_EQUAL_UINT8(gen, s_ev[s_evs - 1].gen);
+  TEST_ASSERT_EQUAL_UINT8(gen, ev_gen(s_dev_events.count - 1));
   TEST_ASSERT_EQUAL_UINT32(0, evs_of(SYS_DEVICE_EV_SUSPENDED, 25)); /* the change is REMOVED */
 }
 
@@ -577,7 +577,7 @@ void test_remove_of_a_free_id_is_not_found(void) {
   const err_h e = op_write(27, CONTRACT_SYS_DEVICE_OP_REMOVE);
 
   assert_call_err(ERR_DEV_NOT_FOUND, e, 27, CONTRACT_SYS_DEVICE_OP_REMOVE, CMD_DIR_WRITE);
-  TEST_ASSERT_EQUAL_UINT32(0, s_evs);
+  TEST_ASSERT_EQUAL_UINT32(0, s_dev_events.count);
 }
 
 /* ---- resources -------------------------------------------------------------------------------------------------- */

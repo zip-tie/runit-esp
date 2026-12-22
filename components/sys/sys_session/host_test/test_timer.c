@@ -33,10 +33,10 @@ void test_silence_past_the_dead_man_ends_the_session(void) {
   open_with_modules(3, PEER, 150, SYS_SESSION_SAFETY);
   host_ms(150);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);
   host_ms(10);
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
   assert_gone(0, PEER, 1, 3, 1);
 }
 
@@ -82,7 +82,7 @@ void test_a_session_with_no_dead_man_never_ends_by_silence_and_never_pings(void)
   host_ms(3000);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);
 }
 
 void test_a_dead_man_set_later_ends_it(void) {
@@ -117,7 +117,7 @@ void test_a_client_session_not_open_says_hello_every_second(void) {
   host_ms(1000);
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
   assert_hello_out(1, 3);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sev_count);  // its dead-man runs only when open
+  TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);  // its dead-man runs only when open
 }
 
 void test_a_board_session_not_open_says_no_session_first(void) {
@@ -150,7 +150,7 @@ void test_a_provider_down_whose_event_was_lost_ends_the_session(void) {
   tprov_seen[3].self->base.state &= (uint8_t)~SYS_DATA_PROVIDER_STATE_UP;
   host_ms(20);
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
   assert_gone(0, PEER, 1, 3, 0);
 }
 
@@ -159,7 +159,7 @@ void test_its_provider_down_ends_the_session_and_up_says_hello(void) {
   sys_data_provider_set_up(&tprov_seen[3].self->base, false);
   host_idle();
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
   assert_gone(0, PEER, 1, 3, 0);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
   sys_data_provider_set_up(&tprov_seen[3].self->base, true);
@@ -203,8 +203,8 @@ void test_its_provider_made_again_raw_is_not_linked(void) {
   host_idle();
   TEST_ASSERT_FALSE(linked(port_of(3), SYS_SESSION_PORT(3, 0)));
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);  // ERR_SESSION_NOT_FRAMED, delivered with the event
-  s_reported = 0;
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());  // ERR_SESSION_NOT_FRAMED, delivered with the event
+  host_reports_clear();
 }
 
 void test_the_events_of_another_provider_change_nothing(void) {
@@ -216,7 +216,7 @@ void test_the_events_of_another_provider_change_nothing(void) {
   TEST_ASSERT_NULL(mk_a(0x83, FRAMED_UP));  // one above it
   host_idle();
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 }
 
@@ -227,7 +227,7 @@ void test_a_provider_above_the_session_range_does_not_reach_a_session(void) {
   sys_data_provider_set_up(&tprov_seen[0x83].self->base, false);
   host_idle();
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);
 }
 
 void test_the_highest_provider_id_works(void) {
@@ -267,7 +267,7 @@ void test_a_new_board_id_is_taken_a_tick_after_it_is_saved(void) {
   TEST_ASSERT_EQUAL_HEX8(0x11, board_id());
   TEST_ASSERT_EQUAL_UINT32(1, s_rename_done);
   TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, s_rename_status);
-  TEST_ASSERT_EQUAL_UINT32(3, s_sev_count);
+  TEST_ASSERT_EQUAL_UINT32(3, s_sess_events.count);
   assert_gone(0, CMD_SRC_BOARD_LAST, 0, 3, 0);  // a board peer hears the new id as a new session, no safety
   assert_sev(1, SESSION_EV_REACHED, CMD_SRC_BOARD_LAST);
   assert_sev(2, SESSION_EV_IDENTITY, 0x11);
@@ -277,7 +277,7 @@ void test_a_new_board_id_is_taken_a_tick_after_it_is_saved(void) {
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(4).open);
   host_ms(100);
-  TEST_ASSERT_EQUAL_UINT32(3, s_sev_count);  // taken once
+  TEST_ASSERT_EQUAL_UINT32(3, s_sess_events.count);  // taken once
 }
 
 /* ---- other timers cannot stretch the dead-man -------------------------------------------------------------------- */

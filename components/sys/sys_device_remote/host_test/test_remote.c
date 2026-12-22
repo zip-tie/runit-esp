@@ -92,7 +92,7 @@ void tearDown(void) {
   err_free(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_REMOVE));
   host_idle();
   tspy_reset();
-  s_reported = 0;
+  host_reports_clear();
   sess_teardown();
 }
 
@@ -181,16 +181,6 @@ void test_sweeps_and_errors_go_to_subscribed_peer(void) {
   TEST_ASSERT_TRUE((out_at(0)->flags & CMD_SEND_URGENT) != 0);
 }
 
-static uint32_t s_repub_calls;
-static uint16_t s_repub_src;
-
-static err_h on_repub(const sys_event_t* ev, void* ctx) {
-  (void)ctx;
-  s_repub_calls++;
-  s_repub_src = ev->key.source;
-  return NULL;
-}
-
 void test_incoming_remote_event_error_and_unknown_unsubscribe(void) {
   open_remote_peer(3, PEER, 0);
   mk_remote(10, PEER, 5, SYS_DEVICE_REMOTE_WIRELESS);
@@ -204,31 +194,28 @@ void test_incoming_remote_event_error_and_unknown_unsubscribe(void) {
   tprov_logged = 0;
 
   /* Incoming EVENT for remote dev 5 on PEER is republished with source == local (10). */
-  uint16_t h = 0;
-  s_repub_calls = 0;
-  s_repub_src = 0;
-  const sys_event_key_t flt = {.tag = SYS_DEVICE_EV_SUSPENDED, .source = 10, .channel = SYS_EVENT_ANY_CHANNEL};
-  TEST_ASSERT_NULL(sys_event_subscribe(flt, on_repub, NULL, SYS_EVENT_RUN_INLINE, &h));
+  static host_events_t s_repub;
+  host_events_listen(&s_repub, (sys_event_key_t){.tag = SYS_DEVICE_EV_SUSPENDED, .source = 10,
+                                                 .channel = SYS_EVENT_ANY_CHANNEL});
 
   uint8_t ev_body[2 + sizeof(sys_event_t)] = {5, SYS_DEVICE_REMOTE_EVENT};
   const sys_event_t ev = {.key = {.tag = SYS_DEVICE_EV_SUSPENDED, .source = 5, .channel = 0}, .len = 0};
   memcpy(ev_body + 2, &ev, sizeof ev);
   peer_send(3, frame(CMD_TYPE(CMD_PUSH), PEER, MODULE_ID_REMOTE, 1, ev_body, sizeof ev_body));
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(1, s_repub_calls);
-  TEST_ASSERT_EQUAL_UINT16(10, s_repub_src);
+  TEST_ASSERT_EQUAL_UINT32(1, s_repub.count);
 
   /* Incoming ERROR frame is reported wrapped in ERR_DEV_ID{10}. */
   uint8_t err_body[2 + ERR_RECORD_MAX] = {5, SYS_DEVICE_REMOTE_ERROR};
   err_h src = ERR_NEW(ERR_BAD_ARG);
   const uint32_t rlen = err_record(src, err_body + 2, ERR_RECORD_MAX);
   err_free(src);
-  s_reported = 0;
+  host_reports_clear();
   peer_send(3, frame(CMD_TYPE(CMD_PUSH), PEER, MODULE_ID_REMOTE, 2, err_body, 2u + rlen));
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_ID, s_report_tags[0]);
-  s_reported = 0;
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_ID, err_tag(host_report(0)));
+  host_reports_clear();
 
   /* Incoming frame for unknown remote id 77 sends REMOTE_OP_UNSUBSCRIBE. */
   ev_body[0] = 77;
@@ -238,7 +225,7 @@ void test_incoming_remote_event_error_and_unknown_unsubscribe(void) {
   TEST_ASSERT_EQUAL_HEX8(REMOTE_OP_UNSUBSCRIBE, out_at(0)->data[CMD_HEAD + 1]);
   TEST_ASSERT_EQUAL_UINT8(77, out_at(0)->data[CMD_HEAD + 2]);
 
-  TEST_ASSERT_NULL(sys_event_unsubscribe(h));
+  host_events_stop(&s_repub);
 }
 
 void test_remote_calls_wireless_wired_and_down_mapping(void) {
@@ -260,11 +247,11 @@ void test_remote_calls_wireless_wired_and_down_mapping(void) {
   TEST_ASSERT_EQUAL_HEX8(MODULE_ID_WATCH, out_at(0)->data[2]);
 
   /* WIRED remote device on non-wired session reports ERR_REMOTE_NOT_WIRED once and falls back to wireless. */
-  s_reported = 0;
+  host_reports_clear();
   TEST_ASSERT_NULL(sys_device_write(11, SYS_DEVICE_OP(0x1E, 0x01), &arg, 1));
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_REMOTE_NOT_WIRED, s_report_tags[0]);
-  s_reported = 0;
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_REMOTE_NOT_WIRED, err_tag(host_report(0)));
+  host_reports_clear();
   TEST_ASSERT_NULL(sys_device_write(11, SYS_DEVICE_OP(0x1E, 0x01), &arg, 1));
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);  // reported once until wired again
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());  // reported once until wired again
 }

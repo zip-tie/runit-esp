@@ -37,7 +37,7 @@ void test_isr_publish_runs_no_listener_in_the_isr_and_all_of_them_in_the_lanes_t
   TEST_ASSERT_EQUAL_PTR(sys_event_task_DEVICE, s_log[1].task);
   TEST_ASSERT_EQUAL_UINT16(3, count_of(0));
   TEST_ASSERT_EQUAL_HEX16(TB_EV_COUNT_FLAGS, s_log[0].flags);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_isr_publish_is_stamped_with_the_clock_at_the_isr_not_when_its_task_runs(void) {
@@ -66,19 +66,20 @@ void test_isr_drops_into_a_full_lane_are_reported_once_with_their_count_by_the_l
   for (uint16_t n = 0; n < sent; n++) {
     isr_count_tb(n);
   }
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported); /* an ISR reports nothing */
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count()); /* an ISR reports nothing */
 
   host_idle();
 
   const uint32_t taken = deliveries_of('A');
   TEST_ASSERT_GREATER_OR_EQUAL_UINT32(COUNTS_IN_A_LANE - 1, taken);
   TEST_ASSERT_LESS_OR_EQUAL_UINT32(COUNTS_IN_A_LANE, taken);
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_QUEUE_FULL, s_reports[0].tag);
-  TEST_ASSERT_EQUAL_UINT32(sent - taken, s_reports[0].dropped);
-  TEST_ASSERT_EQUAL_HEX16(SYS_EVENT_ANY_SOURCE, s_reports[0].source); /* which ones is not known */
-  TEST_ASSERT_EQUAL_HEX32(SYS_EVENT_ANY_TAG, s_reports[0].event);
-  TEST_ASSERT_EQUAL_PTR(sys_event_task_DEVICE, s_reports[0].task);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_QUEUE_FULL, err_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_UINT32(sent - taken, HOST_REPORT_DATA(0, ERR_EVENT_QUEUE_FULL)->dropped);
+  /* Which ones is not known. */
+  TEST_ASSERT_EQUAL_HEX16(SYS_EVENT_ANY_SOURCE, HOST_REPORT_DATA(0, ERR_EVENT_QUEUE_FULL)->source);
+  TEST_ASSERT_EQUAL_HEX32(SYS_EVENT_ANY_TAG, HOST_REPORT_DATA(0, ERR_EVENT_QUEUE_FULL)->event);
+  TEST_ASSERT_EQUAL_PTR(sys_event_task_DEVICE, host_report_task(0));
   for (uint32_t i = 0; i < taken; i++) {
     TEST_ASSERT_EQUAL_UINT16(i, count_of(i)); /* the first ones, in order */
   }
@@ -90,7 +91,7 @@ void test_isr_drops_reported_once_are_not_reported_again(void) {
     isr_count_tb(n);
   }
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
   log_clear();
 
   isr_count_tb(1000);
@@ -98,7 +99,7 @@ void test_isr_drops_reported_once_are_not_reported_again(void) {
   host_idle();
 
   TEST_ASSERT_EQUAL_UINT32(2, deliveries_of('A'));
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
 }
 
 void test_isr_drops_of_one_lane_are_reported_by_that_lane_only(void) {
@@ -114,8 +115,8 @@ void test_isr_drops_of_one_lane_are_reported_by_that_lane_only(void) {
   host_idle();
 
   TEST_ASSERT_EQUAL_UINT32(1, deliveries_of('A'));
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_PTR(sys_event_task_DEVICE, s_reports[0].task);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_PTR(sys_event_task_DEVICE, host_report_task(0));
 }
 
 void test_isr_publish_refused_is_counted_as_a_drop_of_its_lane(void) {
@@ -125,15 +126,15 @@ void test_isr_publish_refused_is_counted_as_a_drop_of_its_lane(void) {
   TEST_ASSERT_NULL(sys_event_publish(KEY(TB_EV_PING), TB_EV_PING_FLAGS, big, sizeof big)); /* too long */
   TEST_ASSERT_NULL(sys_event_publish(KEY(TB_EV_PING), TB_EV_PING_FLAGS, NULL, 1));         /* no data */
   host_isr_set(false);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 
   isr_count_tb(1); /* the lane's task reports when it runs */
   host_idle();
 
   TEST_ASSERT_EQUAL_UINT32(1, deliveries_of('A'));
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_UINT32(2, s_reports[0].dropped);
-  TEST_ASSERT_EQUAL_PTR(sys_event_task_DEVICE, s_reports[0].task);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_UINT32(2, HOST_REPORT_DATA(0, ERR_EVENT_QUEUE_FULL)->dropped);
+  TEST_ASSERT_EQUAL_PTR(sys_event_task_DEVICE, host_report_task(0));
 }
 
 void test_isr_publish_of_the_lane_after_the_last_is_counted_as_a_drop_of_the_first_lane(void) {
@@ -149,9 +150,9 @@ void test_isr_publish_of_the_lane_after_the_last_is_counted_as_a_drop_of_the_fir
   host_idle();
 
   TEST_ASSERT_EQUAL_UINT32(1, deliveries_of('A'));
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_UINT32(1, s_reports[0].dropped);
-  TEST_ASSERT_EQUAL_PTR(sys_event_task_SYS, s_reports[0].task);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_UINT32(1, HOST_REPORT_DATA(0, ERR_EVENT_QUEUE_FULL)->dropped);
+  TEST_ASSERT_EQUAL_PTR(sys_event_task_SYS, host_report_task(0));
 }
 
 void test_isr_publish_of_an_unknown_lane_is_counted_as_a_drop_of_the_first_lane(void) {
@@ -167,7 +168,7 @@ void test_isr_publish_of_an_unknown_lane_is_counted_as_a_drop_of_the_first_lane(
   host_idle();
 
   TEST_ASSERT_EQUAL_UINT32(1, deliveries_of('A'));
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_UINT32(1, s_reports[0].dropped);
-  TEST_ASSERT_EQUAL_PTR(sys_event_task_SYS, s_reports[0].task);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_UINT32(1, HOST_REPORT_DATA(0, ERR_EVENT_QUEUE_FULL)->dropped);
+  TEST_ASSERT_EQUAL_PTR(sys_event_task_SYS, host_report_task(0));
 }

@@ -190,7 +190,7 @@ void test_expr_division_by_zero_reports_once_and_keeps_the_result(void) {
   vmh_passes(3);
   TEST_ASSERT_EQUAL_FLOAT(3.0f, vmh_get_f(y, 0));
   TEST_ASSERT_FALSE(vmh_get_b(eno));
-  TEST_ASSERT_EQUAL_UINT32(1, vmh_errors_with(ERR_VM_EXPR_MATH));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_EXPR_MATH));
 
   TEST_ASSERT_NULL(vmh_write_f(b, 3.0f));
   vmh_pass();
@@ -208,7 +208,7 @@ void test_expr_code_that_underflows_the_stack_rejects_the_program(void) {
   const uint16_t in[] = {vmh_pin(&p, a)};
   expr_block(&p, VM_BLK_EXPR, &e, 1, in, y, VM_ID_NONE);
   TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
-  TEST_ASSERT_EQUAL_UINT32(1, vmh_errors_with(ERR_VM_EXPR_BAD_CODE));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_EXPR_BAD_CODE));
 }
 
 void test_expr_bit_works_on_u32(void) {
@@ -645,7 +645,7 @@ void test_iterate_over_its_turn_budget_stops_and_reports_once(void) {
   vmh_start_scan(&p);
   vmh_passes(2);
   TEST_ASSERT_EQUAL_FLOAT(6.0f, vmh_get_f(turns, 0));
-  TEST_ASSERT_EQUAL_UINT32(1, vmh_errors_with(ERR_VM_FOR_BAD_LOOP));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_FOR_BAD_LOOP));
 }
 
 /* ---- EDGE, LATCH ----------------------------------------------------------------------------------------------- */
@@ -839,7 +839,7 @@ void test_periodic_ticks_at_once_then_every_period(void) {
   TEST_ASSERT_TRUE(seen[3]);
   TEST_ASSERT_TRUE(seen[6]);
   TEST_ASSERT_EQUAL_UINT32(3, ticks);
-  TEST_ASSERT_EQUAL_UINT32(0, vmh_errors_with(ERR_VM_PERIODIC_OVERRUN));
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_with(ERR_VM_PERIODIC_OVERRUN));
 }
 
 void test_periodic_shorter_than_a_pass_drops_ticks_and_reports_once(void) {
@@ -851,7 +851,7 @@ void test_periodic_shorter_than_a_pass_drops_ticks_and_reports_once(void) {
 
   vmh_passes(4);
   TEST_ASSERT_TRUE(vmh_get_b(tick));
-  TEST_ASSERT_EQUAL_UINT32(1, vmh_errors_with(ERR_VM_PERIODIC_OVERRUN));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_PERIODIC_OVERRUN));
 }
 
 /* ---- FOR ------------------------------------------------------------------------------------------------------- */
@@ -900,7 +900,7 @@ void test_for_over_its_turn_budget_stops_and_reports_once(void) {
 
   vmh_passes(2);
   TEST_ASSERT_EQUAL_FLOAT(10.0f, vmh_get_f(acc, 0));
-  TEST_ASSERT_EQUAL_UINT32(1, vmh_errors_with(ERR_VM_FOR_BAD_LOOP));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_FOR_BAD_LOOP));
 }
 
 /* ---- MAP ------------------------------------------------------------------------------------------------------- */

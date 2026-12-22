@@ -9,7 +9,6 @@
  */
 #include <string.h>
 
-#include "err_sink.h"
 #include "fake_ble_stack.h"
 #include "fake_nimble.h"
 #include "host/ble_hs.h"
@@ -17,19 +16,13 @@
 #include "sys_ble_internal.h"
 
 #include "host_err.h"
+#include "host_reports.h"
 #include "host_test.h"
 
 #define SVC    0x1800
 #define FRAMED 0x2A00 /* a session's characteristic */
 #define RAW    0x2A01 /* raw bytes, no fragment header */
 #define NO_OUT 0x2A02 /* written by the client only */
-
-static uint32_t s_stack_errors; /* ERR_BLE_STACK reported */
-
-static void sink(err_h chain, const cmd_req_t* cmd) {
-  (void)cmd;
-  s_stack_errors += err_root_tag(chain) == ERR_BLE_STACK ? 1u : 0u;
-}
 
 /** @brief Every test makes its characteristics anew: the room in a queue depends on where its last item ended. */
 void setUp(void) {
@@ -48,8 +41,7 @@ void setUp(void) {
   sys_ble_apply();
   host_idle();
   g_fble.add_calls = 0;
-  s_stack_errors = 0;
-  err_set_sink(sink);
+  host_reports_start();
   sys_ble_on_connect(1, 100);
   host_idle();
 }
@@ -62,7 +54,7 @@ void tearDown(void) {
   TEST_ASSERT_NULL(sys_ble_service_remove(SVC));
   sys_ble_apply();
   host_idle();
-  err_set_sink(NULL);
+  host_reports_stop();
 }
 
 static void subscribe(uint16_t uuid) {
@@ -252,7 +244,7 @@ void test_nimbles_refusal_is_reported_once_until_a_packet_goes(void) {
   TEST_ASSERT_NULL(send(FRAMED, 'a', 4, 0, 0));
   TEST_ASSERT_NULL(send(FRAMED, 'b', 4, 0, 0));
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(1, s_stack_errors);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_BLE_STACK));
 
   g_fble.notify_rc = 0;
   TEST_ASSERT_NULL(send(FRAMED, 'c', 4, 0, 0));
@@ -261,7 +253,7 @@ void test_nimbles_refusal_is_reported_once_until_a_packet_goes(void) {
   TEST_ASSERT_NULL(send(FRAMED, 'd', 4, 0, 0));
   host_idle();
 
-  TEST_ASSERT_EQUAL_UINT32(2, s_stack_errors);
+  TEST_ASSERT_EQUAL_UINT32(2, host_reports_with(ERR_BLE_STACK));
 }
 
 /* ---- a busy client ---------------------------------------------------------------------------------------------- */

@@ -41,7 +41,7 @@ void test_a_removed_device_s_subscription_reaches_no_one(void) {
   mk(7);
   hit(9, 0, 1, 2, 3);
   TEST_ASSERT_EQUAL_UINT32(0, tl_seen[7].hits);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_refuses_an_op_of_another_contract(void) {
@@ -59,7 +59,7 @@ void test_refuses_an_op_of_another_contract(void) {
   }
   hit(9, 0, 1, 2, 3);
   TEST_ASSERT_EQUAL_UINT32(0, tl_seen[5].hits);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_accepts_own_ops_and_on_event(void) {
@@ -69,8 +69,8 @@ void test_accepts_own_ops_and_on_event(void) {
   (void)sub_op(key_of(TEV_EV_HIT, 9), 5, SYS_DEVICE_OWN_OP(0xFFu));
   hit(9, 0, 1, 2, 3);
   TEST_ASSERT_EQUAL_UINT32(2, tl_seen[5].hits);  // the third op is not in the table: a reported failure
-  TEST_ASSERT_EQUAL_UINT32(1, s_reported);
-  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_UNKNOWN_OP, s_reports[0].tag[3]);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_UNKNOWN_OP, err_root_tag(host_report(0)));
 }
 
 void test_subscribe_is_on_event(void) {
@@ -117,5 +117,5 @@ void test_subscribes_from_inside_create(void) {
   TEST_ASSERT_EQUAL_UINT32(1, tl_seen[12].hits);
   TEST_ASSERT_EQUAL_CHAR('O', tl_seen[12].what);
   TEST_ASSERT_EQUAL_UINT16(30, tl_seen[12].key.source);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }

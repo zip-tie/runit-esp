@@ -79,7 +79,7 @@ void test_queue_request_from_a_port_is_queued_then_answered_to_that_port_only(vo
   TEST_ASSERT_EQUAL_HEX8_ARRAY(want, s_a.data, sizeof want);
   TEST_ASSERT_EQUAL_UINT32(0, s_b.frames);
   TEST_ASSERT_EQUAL_UINT32(0, s_c.frames); /* linked from the router's port, but not the one that asked */
-  TEST_ASSERT_EQUAL_UINT32(0, s_sink.calls);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_queue_request_runs_on_the_work_task_with_its_origin(void) {
@@ -149,7 +149,7 @@ void test_queue_noreply_request_is_run_and_not_answered(void) {
   TEST_ASSERT_EQUAL_UINT32(1, s_ran.runs);
   TEST_ASSERT_EQUAL_PTR(router_work_task_h, s_ran.task);
   TEST_ASSERT_EQUAL_UINT32(0, s_a.frames);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sink.calls);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_queue_failing_request_is_answered_with_its_record_and_reported_with_its_command(void) {
@@ -167,14 +167,14 @@ void test_queue_failing_request_is_answered_with_its_record_and_reported_with_it
   assert_record_cmd(record, s_a.len - CMD_HEAD, 0x05, 0x0102, 0, req, sizeof req);
   assert_record_chain(record, s_a.len - CMD_HEAD, 3, ERR_ROUTER_KEY, ERR_ROUTER_OP, ERR_FULL);
 
-  TEST_ASSERT_EQUAL_UINT32(1, s_sink.calls);
-  TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_KEY, s_sink.tag);
-  TEST_ASSERT_EQUAL_HEX32(ERR_FULL, s_sink.root);
-  TEST_ASSERT_TRUE(s_sink.had_cmd);
-  TEST_ASSERT_EQUAL_HEX8(0x05, s_sink.cmd.src);
-  TEST_ASSERT_EQUAL_UINT16(0x0102, s_sink.cmd.seq);
-  TEST_ASSERT_EQUAL_UINT32(sizeof req, s_sink.cmd.req_len);
-  TEST_ASSERT_EQUAL_HEX8_ARRAY(req, s_sink.req, sizeof req);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_KEY, err_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_HEX32(ERR_FULL, err_root_tag(host_report(0)));
+  TEST_ASSERT_NOT_NULL(host_report_cmd(0));
+  TEST_ASSERT_EQUAL_HEX8(0x05, host_report_cmd(0)->src);
+  TEST_ASSERT_EQUAL_UINT16(0x0102, host_report_cmd(0)->seq);
+  TEST_ASSERT_EQUAL_UINT32(sizeof req, host_report_cmd(0)->req_len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(req, host_report_cmd(0)->req, sizeof req);
   TEST_ASSERT_EQUAL_STRING("cmd src 05 seq 258 flags 00 req f0 00 02", line_with("cmd src"));
 }
 
@@ -185,9 +185,9 @@ void test_queue_noreply_request_that_fails_is_reported_and_not_answered(void) {
   host_idle();
 
   TEST_ASSERT_EQUAL_UINT32(0, s_a.frames);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sink.calls);
-  TEST_ASSERT_EQUAL_HEX32(ERR_FULL, s_sink.root);
-  TEST_ASSERT_EQUAL_HEX8(ROUTER_FLAG_NOREPLY, s_sink.cmd.flags);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_FULL, err_root_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_HEX8(ROUTER_FLAG_NOREPLY, host_report_cmd(0)->flags);
   TEST_ASSERT_EQUAL_STRING("cmd src 06 seq 5 flags 02 req f0 00 02", line_with("cmd src"));
 }
 
@@ -211,8 +211,8 @@ void test_queue_report_shows_the_first_bytes_of_a_long_request_then_dots(void) {
   TEST_ASSERT_NULL(router_inject((cmd_in_t){req, sizeof req}, 0, NULL, NULL)); /* FAIL with args: BAD_LEN */
   host_idle();
 
-  TEST_ASSERT_EQUAL_UINT32(1, s_sink.calls);
-  TEST_ASSERT_EQUAL_STRING(self_line(s_sink.cmd.seq, 0, req, CONFIG_ERRORS_RECORD_REQ_MAX, true),
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_STRING(self_line(host_report_cmd(0)->seq, 0, req, CONFIG_ERRORS_RECORD_REQ_MAX, true),
                            line_with("cmd src"));
 }
 
@@ -225,8 +225,9 @@ void test_queue_report_of_a_request_of_the_record_size_shows_it_whole(void) {
   TEST_ASSERT_NULL(router_inject((cmd_in_t){req, sizeof req}, ROUTER_FLAG_URGENT, NULL, NULL));
   host_idle();
 
-  TEST_ASSERT_EQUAL_UINT32(1, s_sink.calls);
-  TEST_ASSERT_EQUAL_STRING(self_line(s_sink.cmd.seq, ROUTER_FLAG_URGENT, req, sizeof req, false), line_with("cmd src"));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_STRING(self_line(host_report_cmd(0)->seq, ROUTER_FLAG_URGENT, req, sizeof req, false),
+                           line_with("cmd src"));
 }
 
 /* ---- the order ------------------------------------------------------------------------------------------------ */
@@ -316,9 +317,9 @@ void test_queue_inject_that_fails_answers_done_with_its_record_and_reports_it(vo
   TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, s_done.status);
   assert_record_cmd(s_done.data, s_done.len, CMD_SRC_SELF, s_done.cmd.seq, 0, req, sizeof req);
   assert_record_chain(s_done.data, s_done.len, 3, ERR_ROUTER_KEY, ERR_ROUTER_OP, ERR_FULL);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sink.calls);
-  TEST_ASSERT_EQUAL_HEX32(ERR_FULL, s_sink.root);
-  TEST_ASSERT_EQUAL_UINT16(s_done.cmd.seq, s_sink.cmd.seq);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_FULL, err_root_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_UINT16(s_done.cmd.seq, host_report_cmd(0)->seq);
 }
 
 void test_queue_inject_noreply_runs_and_does_not_call_done(void) {
@@ -342,7 +343,7 @@ void test_queue_inject_with_no_done_answers_nowhere(void) {
   TEST_ASSERT_NULL(data_matrix_unregister(&zero.port));
   TEST_ASSERT_EQUAL_UINT32(1, s_ran.runs);
   TEST_ASSERT_EQUAL_UINT32(0, s_a.frames + s_b.frames + s_c.frames + zero.frames);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sink.calls);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_queue_done_that_fails_is_reported_with_its_command(void) {
@@ -352,11 +353,11 @@ void test_queue_done_that_fails_is_reported_with_its_command(void) {
   TEST_ASSERT_NULL(router_inject((cmd_in_t){req, sizeof req}, 0, done, NULL));
   host_idle();
 
-  TEST_ASSERT_EQUAL_UINT32(1, s_sink.calls);
-  TEST_ASSERT_EQUAL_HEX32(ERR_FULL, s_sink.tag);
-  TEST_ASSERT_TRUE(s_sink.had_cmd);
-  TEST_ASSERT_EQUAL_UINT16(s_done.cmd.seq, s_sink.cmd.seq);
-  TEST_ASSERT_EQUAL_HEX8(CMD_SRC_SELF, s_sink.cmd.src);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_FULL, err_tag(host_report(0)));
+  TEST_ASSERT_NOT_NULL(host_report_cmd(0));
+  TEST_ASSERT_EQUAL_UINT16(s_done.cmd.seq, host_report_cmd(0)->seq);
+  TEST_ASSERT_EQUAL_HEX8(CMD_SRC_SELF, host_report_cmd(0)->src);
 }
 
 void test_queue_inject_of_no_data_is_bad_arg(void) {
@@ -397,7 +398,7 @@ void test_queue_port_ignores_a_frame_shorter_than_a_header(void) {
 
   TEST_ASSERT_EQUAL_UINT32(0, s_ran.runs);
   TEST_ASSERT_EQUAL_UINT32(0, s_a.frames);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sink.calls);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_queue_port_ignores_push_and_control_frames(void) {
@@ -410,7 +411,7 @@ void test_queue_port_ignores_push_and_control_frames(void) {
 
   TEST_ASSERT_EQUAL_UINT32(0, s_ran.runs);
   TEST_ASSERT_EQUAL_UINT32(0, s_a.frames);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sink.calls);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_queue_port_drops_an_answer_no_call_waits_for(void) {
@@ -421,7 +422,7 @@ void test_queue_port_drops_an_answer_no_call_waits_for(void) {
 
   TEST_ASSERT_EQUAL_UINT32(0, s_ran.runs);
   TEST_ASSERT_EQUAL_UINT32(0, s_a.frames);
-  TEST_ASSERT_EQUAL_UINT32(0, s_sink.calls);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 /* ---- refusals --------------------------------------------------------------------------------------------------- */
@@ -447,11 +448,11 @@ void test_queue_request_of_a_header_alone_is_refused_at_once_with_frame_len(void
   TEST_ASSERT_EQUAL_UINT16(REQ_MAX, ERR_DATA(chain, ERR_ROUTER_FRAME_LEN)->max);
   TEST_ASSERT_NULL(err_cause(chain));
   err_free(chain);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sink.calls);
-  TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_FRAME_LEN, s_sink.tag);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sink.cmd.req_len);
-  TEST_ASSERT_EQUAL_HEX8(QT_KEY, s_sink.req[0]);
-  TEST_ASSERT_EQUAL_UINT16(0x0203, s_sink.cmd.seq);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_FRAME_LEN, err_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_UINT32(1, host_report_cmd(0)->req_len);
+  TEST_ASSERT_EQUAL_HEX8(QT_KEY, host_report_cmd(0)->req[0]);
+  TEST_ASSERT_EQUAL_UINT16(0x0203, host_report_cmd(0)->seq);
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(0, s_ran.runs);
   TEST_ASSERT_EQUAL_UINT32(1, s_a.frames);
@@ -484,8 +485,8 @@ void test_queue_refused_request_keeps_the_first_bytes_of_its_request_for_the_rec
 
   to_router(&s_a, frame, sizeof frame);
 
-  TEST_ASSERT_EQUAL_UINT32(sizeof req, s_sink.cmd.req_len);
-  TEST_ASSERT_EQUAL_HEX8_ARRAY(req, s_sink.req, sizeof req);
+  TEST_ASSERT_EQUAL_UINT32(sizeof req, host_report_cmd(0)->req_len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(req, host_report_cmd(0)->req, sizeof req);
   assert_record_cmd(s_a.data + CMD_HEAD, s_a.len - CMD_HEAD, 0x05, 1, 0, req, sizeof req);
 }
 
@@ -496,7 +497,7 @@ void test_queue_refused_urgent_request_is_answered_urgent(void) {
 
   TEST_ASSERT_EQUAL_HEX8(CMD_SEND_NOWAIT | CMD_SEND_URGENT, s_a.flags);
   TEST_ASSERT_EQUAL_HEX8(CMD_TYPE(CMD_ANSWER) | CMD_TYPE_STATUS | ROUTER_FLAG_URGENT, s_a.data[0]);
-  TEST_ASSERT_EQUAL_HEX8(ROUTER_FLAG_URGENT, s_sink.cmd.flags);
+  TEST_ASSERT_EQUAL_HEX8(ROUTER_FLAG_URGENT, host_report_cmd(0)->flags);
 }
 
 void test_queue_refused_noreply_request_is_reported_and_not_answered(void) {
@@ -505,9 +506,9 @@ void test_queue_refused_noreply_request_is_reported_and_not_answered(void) {
   to_router(&s_a, frame, sizeof frame);
 
   TEST_ASSERT_EQUAL_UINT32(0, s_a.frames);
-  TEST_ASSERT_EQUAL_UINT32(1, s_sink.calls);
-  TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_FRAME_LEN, s_sink.tag);
-  TEST_ASSERT_EQUAL_HEX8(ROUTER_FLAG_NOREPLY, s_sink.cmd.flags);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_FRAME_LEN, err_tag(host_report(0)));
+  TEST_ASSERT_EQUAL_HEX8(ROUTER_FLAG_NOREPLY, host_report_cmd(0)->flags);
 }
 
 /* ---- full rings ------------------------------------------------------------------------------------------------- */
@@ -639,13 +640,13 @@ void test_queue_refused_request_keeps_its_request_whole_up_to_the_records_size(v
   memcpy(req + 1, frame + CMD_HEAD, sizeof req - 1u);
 
   for (uint32_t body = CONFIG_ERRORS_RECORD_REQ_MAX - 3u; body <= CONFIG_ERRORS_RECORD_REQ_MAX; body++) {
-    s_sink.calls = 0;
+    host_reports_clear();
     to_router(&s_a, frame, CMD_HEAD + body);
 
     const uint32_t kept = body + 1u < CONFIG_ERRORS_RECORD_REQ_MAX ? body + 1u : CONFIG_ERRORS_RECORD_REQ_MAX;
-    TEST_ASSERT_EQUAL_UINT32(1, s_sink.calls);
-    TEST_ASSERT_EQUAL_UINT32(kept, s_sink.cmd.req_len);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(req, s_sink.req, kept);
+    TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+    TEST_ASSERT_EQUAL_UINT32(kept, host_report_cmd(0)->req_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(req, host_report_cmd(0)->req, kept);
     assert_record_cmd(s_a.data + CMD_HEAD, s_a.len - CMD_HEAD, 0x05, 8, 0, req, kept);
   }
   host_idle();

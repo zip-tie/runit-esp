@@ -30,7 +30,7 @@ void test_delivers_the_event_and_its_payload(void) {
   TEST_ASSERT_EQUAL_UINT16(3, s->len);
   const uint8_t want[8] = {0x11, 0x22, 0x33};
   TEST_ASSERT_EQUAL_HEX8_ARRAY(want, s->data, 8);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_delivers_to_an_own_op_of_a_high_id(void) {
@@ -44,7 +44,7 @@ void test_delivers_to_an_own_op_of_a_high_id(void) {
   TEST_ASSERT_EQUAL_UINT16(0x1234, s->key.source);
   TEST_ASSERT_EQUAL_UINT16(1, s->len);
   TEST_ASSERT_EQUAL_HEX8(0x5A, s->data[0]);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_each_subscription_reaches_its_own_device(void) {
@@ -68,7 +68,7 @@ void test_on_event_reaches_a_suspended_device(void) {
   hit(9, 0, 1, 2, 3);
   TEST_ASSERT_EQUAL_UINT32(1, tl_seen[5].hits);
   TEST_ASSERT_TRUE(tl_seen[5].suspended);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
   TEST_ASSERT_NULL(op_write(5, CONTRACT_SYS_DEVICE_OP_RESUME));
 }
 
@@ -95,7 +95,7 @@ void test_skips_a_removed_device(void) {
   TEST_ASSERT_NULL(op_write(5, CONTRACT_SYS_DEVICE_OP_REMOVE));
   hit(9, 0, 1, 2, 3);
   TEST_ASSERT_EQUAL_UINT32(0, tl_seen[5].hits);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
 }
 
 void test_never_reaches_a_new_device_under_the_same_id(void) {
@@ -107,7 +107,7 @@ void test_never_reaches_a_new_device_under_the_same_id(void) {
   TEST_ASSERT_NOT_EQUAL(gen, sys_device_gen(5));
   hit(9, 0, 1, 2, 3);
   TEST_ASSERT_EQUAL_UINT32(0, tl_seen[5].hits);
-  TEST_ASSERT_EQUAL_UINT32(0, s_reported);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
   (void)sub_op(key_of(TEV_EV_HIT, 9), 5, CONTRACT_EVENT_OP_ON_EVENT);
   hit(9, 0, 1, 2, 3);
   TEST_ASSERT_EQUAL_UINT32(1, tl_seen[5].hits);

@@ -23,12 +23,13 @@ void test_create_makes_the_provider_and_publishes_created(void) {
   TEST_ASSERT_EQUAL_UINT8(0, tprov_seen[5].created_state);  // not SYSTEM
   TEST_ASSERT_EQUAL_HEX16(port_of(5), tprov_seen[5].self->base.port.id);
   TEST_ASSERT_EQUAL_HEX8(SYS_DATA_PROVIDER_STATE_WIRED | SYS_DATA_PROVIDER_STATE_FRAMED, sys_data_provider_state(5));
-  TEST_ASSERT_EQUAL_UINT32(0, s_ev_count);  // deferred
+  TEST_ASSERT_EQUAL_UINT32(0, s_prov_events.count);  // deferred
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(1, s_ev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_prov_events.count);
   assert_ev(0, SYS_DATA_PROVIDER_EV_CREATED, 5, 2);
-  TEST_ASSERT_EQUAL_UINT8(TPA, s_evs[0].data[0]);
-  TEST_ASSERT_EQUAL_HEX8(SYS_DATA_PROVIDER_STATE_WIRED | SYS_DATA_PROVIDER_STATE_FRAMED, s_evs[0].data[1]);
+  TEST_ASSERT_EQUAL_UINT8(TPA, host_event(&s_prov_events, 0)->data[0]);
+  TEST_ASSERT_EQUAL_HEX8(SYS_DATA_PROVIDER_STATE_WIRED | SYS_DATA_PROVIDER_STATE_FRAMED,
+                         host_event(&s_prov_events, 0)->data[1]);
 }
 
 void test_create_finds_each_registered_type(void) {
@@ -102,7 +103,7 @@ void test_a_failed_create_leaves_nothing(void) {
   TEST_ASSERT_EQUAL_HEX8(0, sys_data_provider_state(5));
   TEST_ASSERT_FALSE(send(5, 0, (const uint8_t*)"x", 1));  // no port
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(0, s_ev_count);
+  TEST_ASSERT_EQUAL_UINT32(0, s_prov_events.count);
   TEST_ASSERT_NULL(mk_a(5, 0));  // its ID and slot are free
 }
 
@@ -114,7 +115,7 @@ void test_a_port_the_data_matrix_refuses_undoes_the_driver(void) {
   TEST_ASSERT_FALSE(listed(5));
   TEST_ASSERT_EQUAL_HEX8(0, sys_data_provider_state(5));
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(0, s_ev_count);
+  TEST_ASSERT_EQUAL_UINT32(0, s_prov_events.count);
   TEST_ASSERT_NULL(data_matrix_unregister(&squatter));
   TEST_ASSERT_NULL(mk_a(5, 0));
 }
@@ -134,7 +135,7 @@ void test_remove_takes_the_port_out_then_the_driver(void) {
   const data_matrix_link_t to5 = {.from = s_probe.id, .to = port_of(5)};
   TEST_ASSERT_NULL(data_matrix_connect(&to5));
   host_idle();
-  s_ev_count = 0;
+  host_events_clear(&s_prov_events);
   tprov_trace[0] = '\0';
   TEST_ASSERT_NULL(sys_data_provider_remove(5));
   TEST_ASSERT_EQUAL_STRING("X5 ", tprov_trace);
@@ -144,9 +145,9 @@ void test_remove_takes_the_port_out_then_the_driver(void) {
   TEST_ASSERT_FALSE(data_matrix_linked(&s_probe));         // and its links with it
   TEST_ASSERT_EQUAL_UINT32(0, tprov_seen[5].ins);
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(1, s_ev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_prov_events.count);
   assert_ev(0, SYS_DATA_PROVIDER_EV_REMOVED, 5, 1);
-  TEST_ASSERT_EQUAL_UINT8(TPA, s_evs[0].data[0]);
+  TEST_ASSERT_EQUAL_UINT8(TPA, host_event(&s_prov_events, 0)->data[0]);
 }
 
 void test_remove_refuses_one_that_is_not_there(void) {
@@ -212,31 +213,31 @@ void test_state_is_0_for_none(void) {
 void test_set_up_publishes_up_and_down_on_a_change_only(void) {
   TEST_ASSERT_NULL(mk_a(5, SYS_DATA_PROVIDER_STATE_WIRED));
   host_idle();
-  s_ev_count = 0;
+  host_events_clear(&s_prov_events);
   sys_data_provider_t* p = &tprov_seen[5].self->base;
   sys_data_provider_set_up(p, true);
   TEST_ASSERT_EQUAL_HEX8(SYS_DATA_PROVIDER_STATE_WIRED | SYS_DATA_PROVIDER_STATE_UP, sys_data_provider_state(5));
   sys_data_provider_set_up(p, true);
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(1, s_ev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_prov_events.count);
   assert_ev(0, SYS_DATA_PROVIDER_EV_UP, 5, 0);
   sys_data_provider_set_up(p, false);
   TEST_ASSERT_EQUAL_HEX8(SYS_DATA_PROVIDER_STATE_WIRED, sys_data_provider_state(5));
   sys_data_provider_set_up(p, false);
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(2, s_ev_count);
+  TEST_ASSERT_EQUAL_UINT32(2, s_prov_events.count);
   assert_ev(1, SYS_DATA_PROVIDER_EV_DOWN, 5, 0);
 }
 
 void test_a_provider_made_up_publishes_down_first(void) {
   TEST_ASSERT_NULL(mk_a(5, SYS_DATA_PROVIDER_STATE_UP));
   host_idle();
-  s_ev_count = 0;
+  host_events_clear(&s_prov_events);
   sys_data_provider_t* p = &tprov_seen[5].self->base;
   sys_data_provider_set_up(p, true);  // already up: no event
   sys_data_provider_set_up(p, false);
   host_idle();
-  TEST_ASSERT_EQUAL_UINT32(1, s_ev_count);
+  TEST_ASSERT_EQUAL_UINT32(1, s_prov_events.count);
   assert_ev(0, SYS_DATA_PROVIDER_EV_DOWN, 5, 0);
 }
 

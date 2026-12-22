@@ -1,8 +1,8 @@
 /**
  * @file evtest.h
  * @brief What every test file of the sys_event suite uses: two events tables of a test module (one per lane), probe
- *        listeners that log each delivery (which probe, in which task, the event as it came), the reports the error
- *        sink saw, and the subscriptions a test made, taken back after it.
+ *        listeners that log each delivery (which probe, in which task, the event as it came), the reports
+ *        (host_reports.h), and the subscriptions a test made, taken back after it.
  *
  * A test file calls ev_setup() from its setUp and ev_teardown() from its tearDown.
  */
@@ -13,13 +13,13 @@
 #include <string.h>
 
 #include "board_time.h"
-#include "err_sink.h"
 #include "errtest.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sys_event.h"
 
 #include "host_freertos.h"
+#include "host_reports.h"
 #include "host_test.h"
 
 /** @brief The errors test module (errtest.h), for a probe's failure. */
@@ -152,50 +152,6 @@ static inline void unsub(uint16_t h) {
   }
 }
 
-/* ---- reports ---------------------------------------------------------------------------------------------------- */
-
-/** @brief A chain the sink got: its tag, its cause's tag and the head's fields of the event errors. */
-typedef struct {
-  uint32_t tag;
-  uint32_t cause;
-  uint8_t cause_a;     /**< ERR_T_LOW's `a`: the failing probe's name */
-  uint16_t source;
-  uint32_t event;
-  uint16_t channel;    /**< ERR_EVENT_DELIVERY */
-  uint32_t dropped;    /**< ERR_EVENT_QUEUE_FULL */
-  TaskHandle_t task;   /**< Where it was reported */
-} report_t;
-
-#define REPORTS_MAX 16
-
-static __attribute__((unused)) report_t s_reports[REPORTS_MAX];
-static __attribute__((unused)) uint32_t s_reported;
-
-static inline void sink(err_h chain, const cmd_req_t* cmd) {
-  (void)cmd;
-  if (s_reported >= REPORTS_MAX) {
-    return;
-  }
-  report_t* r = &s_reports[s_reported++];
-  memset(r, 0, sizeof *r);
-  r->tag = err_tag(chain);
-  r->task = xTaskGetCurrentTaskHandle();
-  err_h cause = err_cause(chain);
-  r->cause = cause != NULL ? err_tag(cause) : 0;
-  if (r->cause == ERR_T_LOW) {
-    r->cause_a = ERR_DATA(cause, ERR_T_LOW)->a;
-  }
-  if (r->tag == ERR_EVENT_DELIVERY) {
-    r->source = ERR_DATA(chain, ERR_EVENT_DELIVERY)->source;
-    r->event = ERR_DATA(chain, ERR_EVENT_DELIVERY)->event;
-    r->channel = ERR_DATA(chain, ERR_EVENT_DELIVERY)->channel;
-  } else if (r->tag == ERR_EVENT_QUEUE_FULL) {
-    r->source = ERR_DATA(chain, ERR_EVENT_QUEUE_FULL)->source;
-    r->event = ERR_DATA(chain, ERR_EVENT_QUEUE_FULL)->event;
-    r->dropped = ERR_DATA(chain, ERR_EVENT_QUEUE_FULL)->dropped;
-  }
-}
-
 /* ---- the setup of every test ------------------------------------------------------------------------------------ */
 
 /** @brief The clock the tests set: 2033-05-18, well past "set". */
@@ -203,13 +159,12 @@ static inline void sink(err_h chain, const cmd_req_t* cmd) {
 
 static inline void ev_setup(void) {
   log_clear();
-  s_reported = 0;
   s_sub_count = 0;
   s_a = (probe_t){.name = 'A'};
   s_b = (probe_t){.name = 'B'};
   s_c = (probe_t){.name = 'C'};
   s_d = (probe_t){.name = 'D'};
-  err_set_sink(sink);
+  host_reports_start();
   TEST_ASSERT_TRUE(board_time_set(CLOCK_MS));
 }
 
@@ -223,6 +178,6 @@ static inline void ev_teardown(void) {
     }
   }
   host_idle();
-  err_set_sink(NULL);
+  host_reports_stop();
   TEST_ASSERT_EQUAL_UINT32_MESSAGE(CONFIG_ERRORS_POOL_BLOCKS, errtest_free_nodes(), "an error was not freed");
 }

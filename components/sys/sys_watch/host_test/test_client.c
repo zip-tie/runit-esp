@@ -53,7 +53,7 @@ static void open_board(uint8_t prov, uint8_t peer) {
   link_ok(SYS_SESSION_PORT(prov, MODULE_ID_WATCH), MOD_WATCH);
   link_ok(MOD_WATCH, SYS_SESSION_PORT(prov, MODULE_ID_WATCH));
   tprov_logged = 0;
-  s_sev_count = 0;
+  host_events_clear(&s_sess_events);
 }
 
 void setUp(void) {
@@ -66,7 +66,7 @@ void setUp(void) {
 void tearDown(void) {
   /* Expire all client slots cleanly before next test. */
   host_ms(CONFIG_SYS_WATCH_IDLE_MS + 200u);
-  s_reported = 0;
+  host_reports_clear();
   sess_teardown();
 }
 
