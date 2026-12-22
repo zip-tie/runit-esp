@@ -48,10 +48,8 @@ static err_h on_event(const sys_event_t* ev, void* ctx) {
   return NULL;
 }
 
-err_h vm_event_init(void) {
-  uint16_t handle;
-  const sys_event_key_t any = {.tag = SYS_EVENT_ANY_TAG, .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL};
-  return sys_event_subscribe(any, on_event, NULL, SYS_EVENT_RUN_INLINE, &handle);
+void vm_event_init(void) {
+  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_EVENT_ANY_TAG), on_event, SYS_EVENT_RUN_INLINE);
 }
 
 // The rule of a subscription (sys_event_match) on the event's key; the snapshot keeps no flags.

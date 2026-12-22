@@ -11,7 +11,7 @@
  *   LEFT    - the peer leaves on purpose (sys_session_leave, its BYE); `provider` its session's provider
  *   IDENTITY - this board took another id or name (board_id_apply): the source is its id now; a listener takes the
  *             name from board_name() (the BLE's advertisement, the MQTT client's name)
- * @usage ERR_TRY(sys_event_subscribe(SESSION_GONE_FILTER, on_gone, NULL, SYS_EVENT_RUN_INLINE, &handle));
+ * @usage sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_GONE), on_gone, SYS_EVENT_RUN_INLINE);
  */
 #pragma once
 
@@ -30,16 +30,6 @@ extern "C" {
   X(P, IDENTITY, 0x04, 0, {})
 
 SYS_EVENTS_DECLARE(SESSION, MODULE_ID_SESSION, SYS)
-
-/** @brief Subscription filters for sys_event_subscribe: REACHED, GONE, IDENTITY or LEFT, from any source. */
-#define SESSION_REACHED_FILTER \
-  ((sys_event_key_t){.tag = SESSION_EV_REACHED, .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL})
-#define SESSION_GONE_FILTER \
-  ((sys_event_key_t){.tag = SESSION_EV_GONE, .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL})
-#define SESSION_IDENTITY_FILTER \
-  ((sys_event_key_t){.tag = SESSION_EV_IDENTITY, .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL})
-#define SESSION_LEFT_FILTER \
-  ((sys_event_key_t){.tag = SESSION_EV_LEFT, .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL})
 
 #ifdef __cplusplus
 }

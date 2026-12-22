@@ -73,7 +73,7 @@ void test_enter_safe_state_publishes_inline_before_suspend_sweep_and_tracks_age(
   tspy_reset();
   uint16_t h = 0;
   memset(&s_safe_ev, 0, sizeof s_safe_ev);
-  TEST_ASSERT_NULL(sys_event_subscribe(SYS_SAFE_FILTER, on_safe_ev, NULL, SYS_EVENT_RUN_INLINE, &h));
+  TEST_ASSERT_NULL(sys_event_subscribe(SYS_EVENT_FILTER(SYS_EV_SAFE), on_safe_ev, NULL, SYS_EVENT_RUN_INLINE, &h));
 
   TEST_ASSERT_NULL(sys_system_enter_safe_state(SYS_SAFE_FAULT, 7));
 

@@ -374,10 +374,8 @@ static err_h on_device_event(const sys_event_t *event, void *ctx)
 static err_h subscribe_events(void)
 {
     for (uint8_t i = 0; i < SUB_COUNT; i++) {
-        const sys_event_key_t key = {.tag = k_device_events[i],
-                                     .source = SYS_EVENT_ANY_SOURCE,
-                                     .channel = SYS_EVENT_ANY_CHANNEL};
-        ERR_TRY(sys_event_subscribe(key, on_device_event, NULL, SYS_EVENT_RUN_INLINE, &s.sub[i]));
+        ERR_TRY(sys_event_subscribe(SYS_EVENT_FILTER(k_device_events[i]), on_device_event, NULL,
+                                    SYS_EVENT_RUN_INLINE, &s.sub[i]));
         s.subs++;
     }
     return NULL;

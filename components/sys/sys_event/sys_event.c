@@ -363,6 +363,11 @@ err_h sys_event_subscribe(sys_event_key_t filter, sys_event_handler_f fn, void* 
   return NULL;
 }
 
+void sys_event_listen_boot(sys_event_key_t filter, sys_event_handler_f fn, sys_event_run_e run) {
+  uint16_t handle;  // not kept: the listener is never removed
+  err_boot(sys_event_subscribe(filter, fn, NULL, run, &handle));
+}
+
 err_h sys_event_unsubscribe(uint16_t handle) {
   const uint8_t slot = HANDLE_SLOT(handle);
   bool found = false;

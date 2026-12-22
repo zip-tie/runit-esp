@@ -309,12 +309,7 @@ static void policy_task(void* arg) {
 
 /** @brief Constructor: subscribes to device lifecycle events and starts policy_task before app_main. */
 __attribute__((constructor)) static void policy_start(void) {
-  uint16_t handle;
-  err_boot(sys_event_subscribe((sys_event_key_t){.tag = SYS_DEVICE_EV_CREATED, .source = SYS_EVENT_ANY_SOURCE,
-                                                 .channel = SYS_EVENT_ANY_CHANNEL},
-                               on_device, NULL, SYS_EVENT_RUN_INLINE, &handle));
-  err_boot(sys_event_subscribe((sys_event_key_t){.tag = SYS_DEVICE_EV_REMOVED, .source = SYS_EVENT_ANY_SOURCE,
-                                                 .channel = SYS_EVENT_ANY_CHANNEL},
-                               on_device, NULL, SYS_EVENT_RUN_INLINE, &handle));
+  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_CREATED), on_device, SYS_EVENT_RUN_INLINE);
+  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_REMOVED), on_device, SYS_EVENT_RUN_INLINE);
   U_TASK_START(sys_device_policy_task_h, policy_task, NULL, CONFIG_SYS_DEVICE_POLICY_TASK_PRIO);
 }

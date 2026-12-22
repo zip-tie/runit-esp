@@ -274,10 +274,9 @@ static err_h on_safe(const sys_event_t* event, void* ctx) {
  * The retained values read the store later: vm_retain_init, at boot.
  */
 __attribute__((constructor)) static void vm_start(void) {
-  uint16_t handle;
   vm_block_types_init();
-  err_boot(vm_event_init());
-  err_boot(sys_event_subscribe(SYS_SAFE_FILTER, on_safe, NULL, SYS_EVENT_RUN_INLINE, &handle));
+  vm_event_init();
+  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_EV_SAFE), on_safe, SYS_EVENT_RUN_INLINE);
   err_boot(vm_sub_init());
   err_boot(vm_exec_start());
 }

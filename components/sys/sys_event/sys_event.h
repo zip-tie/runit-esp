@@ -112,6 +112,14 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(sys_event_key_t) == 8, "event key");
 
+/**
+ * @brief The filter of every event with `TAG` (a tag, EVT_TAG(module, SYS_EVENT_ANY_CODE) or another "any" tag), from
+ * any source and on any channel.
+ * @usage sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_GONE), on_gone, SYS_EVENT_RUN_INLINE);
+ */
+#define SYS_EVENT_FILTER(TAG) \
+  ((sys_event_key_t){.tag = (TAG), .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL})
+
 /** @brief One occurrence: the key, the time, the flags, the payload's size and, right after them, the payload (the
  * evt_data_<NAME>_t of its table row). Packed and without pointers: it is copied into the queue, passed to the
  * listeners and sent as it is (to the app, to another board). Every field lies at a multiple of its size up to 4 B
@@ -238,6 +246,16 @@ typedef enum {
  */
 MUST_USE err_h sys_event_subscribe(sys_event_key_t filter, sys_event_handler_f fn, void* ctx, sys_event_run_e run,
                                    uint16_t* handle);
+
+/**
+ * @brief Adds `fn(event, NULL)` as a listener that stays until the board restarts: a module's own, made in its
+ * constructor. One that cannot be added ends the boot (err_boot).
+ * @param[in] filter Which events (SYS_EVENT_FILTER, or a key)
+ * @param[in] fn     The listener function
+ * @param[in] run    Where it runs
+ * @usage sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_CREATED), on_created, SYS_EVENT_RUN_INLINE);
+ */
+void sys_event_listen_boot(sys_event_key_t filter, sys_event_handler_f fn, sys_event_run_e run);
 
 /**
  * @brief Removes a listener. It may still get an event already being delivered (so its ctx must not dangle).

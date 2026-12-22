@@ -152,13 +152,8 @@ static err_h on_device_removed(const sys_event_t* event, void* ctx) {
  * @brief Subscribes to the device CREATED and REMOVED events at load time, before app_main.
  */
 __attribute__((constructor)) static void uart_auto_start(void) {
-  uint16_t handle = 0;
-  err_boot(sys_event_subscribe((sys_event_key_t){.tag = SYS_DEVICE_EV_CREATED, .source = SYS_EVENT_ANY_SOURCE,
-                                                 .channel = SYS_EVENT_ANY_CHANNEL},
-                               on_device_created, NULL, SYS_EVENT_RUN_QUEUED_DEVICE, &handle));
-  err_boot(sys_event_subscribe((sys_event_key_t){.tag = SYS_DEVICE_EV_REMOVED, .source = SYS_EVENT_ANY_SOURCE,
-                                                 .channel = SYS_EVENT_ANY_CHANNEL},
-                               on_device_removed, NULL, SYS_EVENT_RUN_QUEUED_DEVICE, &handle));
+  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_CREATED), on_device_created, SYS_EVENT_RUN_QUEUED_DEVICE);
+  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_REMOVED), on_device_removed, SYS_EVENT_RUN_QUEUED_DEVICE);
 }
 
 SYS_DATA_PROVIDER_TYPE_DEFINE(SYS_DATA_PROVIDER_TYPE_UART, provider_uart_cfg_t, provider_uart_t, uart_create,

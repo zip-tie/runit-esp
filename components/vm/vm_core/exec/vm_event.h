@@ -63,9 +63,8 @@ MUST_USE err_h vm_event_take_overflow(void);
 void vm_event_reset(void);
 
 /**
- * @brief Subscribes the VM to every system event (one wildcard listener on the event task that fills the queue).
- * Boot step, after sys_event_init. Events are queued only while the program has an ON_EVENT block (vm_event_listen);
+ * @brief Subscribes the VM to every system event (one wildcard listener, in the publisher's task, that fills the
+ * queue). Called by the VM's constructor; it ends the boot when there is no room for the listener. Events are queued only while the program has an ON_EVENT block (vm_event_listen);
  * those blocks then match the per-pass snapshot by source, event and channel.
- * @return NULL on success, or subscription error.
  */
-MUST_USE err_h vm_event_init(void);
+void vm_event_init(void);

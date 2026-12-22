@@ -105,9 +105,7 @@ static err_h on_render_reset(const sys_event_t *event, void *ctx)
 /** @brief Runs before app_main: subscribes on_render_reset to the render adapter's RESET event */
 __attribute__((constructor)) static void sys_screen_start(void)
 {
-    uint16_t handle = 0u;
-    err_boot(sys_event_subscribe((sys_event_key_t){.tag = RENDER_EV_RESET}, on_render_reset, NULL,
-                                 SYS_EVENT_RUN_INLINE, &handle));
+    sys_event_listen_boot(SYS_EVENT_FILTER(RENDER_EV_RESET), on_render_reset, SYS_EVENT_RUN_INLINE);
 }
 
 err_h sys_screen_add(uint8_t id, uint8_t type, uint8_t parent)

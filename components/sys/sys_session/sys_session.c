@@ -603,10 +603,7 @@ __attribute__((constructor)) static void session_start(void) {
   static const uint32_t k_tags[] = {SYS_DATA_PROVIDER_EV_CREATED, SYS_DATA_PROVIDER_EV_REMOVED, SYS_DATA_PROVIDER_EV_UP,
                                     SYS_DATA_PROVIDER_EV_DOWN};
   for (uint32_t i = 0; i < ARRAY_LEN(k_tags); i++) {
-    uint16_t handle = 0;
-    const sys_event_key_t filter = {
-        .tag = k_tags[i], .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL};
-    err_boot(sys_event_subscribe(filter, on_provider_event, NULL, SYS_EVENT_RUN_INLINE, &handle));
+    sys_event_listen_boot(SYS_EVENT_FILTER(k_tags[i]), on_provider_event, SYS_EVENT_RUN_INLINE);
   }
   board_timer_init_safety(&s_state.timer, on_tick, NULL);
   board_timer_start(&s_state.timer, BOARD_TIMER_STEP_MS);

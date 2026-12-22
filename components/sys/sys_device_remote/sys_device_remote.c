@@ -655,15 +655,12 @@ static void remote_task(void* arg) {
  */
 __attribute__((constructor)) static void remote_start(void) {
   U_TASK_START(sys_device_remote_task_h, remote_task, NULL, CONFIG_SYS_DEVICE_REMOTE_TASK_PRIO);
-  uint16_t handle = 0;
-  err_boot(sys_event_subscribe(SESSION_GONE_FILTER, on_gone, NULL, SYS_EVENT_RUN_INLINE, &handle));
-  err_boot(sys_event_subscribe(SESSION_REACHED_FILTER, on_reached, NULL, SYS_EVENT_RUN_INLINE, &handle));
+  sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_GONE), on_gone, SYS_EVENT_RUN_INLINE);
+  sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_REACHED), on_reached, SYS_EVENT_RUN_INLINE);
   err_boot(data_matrix_register(&s_port));
-  err_boot(sys_event_subscribe((sys_event_key_t){.tag = SYS_DEVICE_EV_CREATED, .source = SYS_EVENT_ANY_SOURCE,
-                                                 .channel = SYS_EVENT_ANY_CHANNEL},
-                               on_created, NULL, SYS_EVENT_RUN_QUEUED_DEVICE, &handle));
-  err_boot(sys_event_subscribe((sys_event_key_t){.tag = EVT_TAG(MODULE_ID_SYS_DEVICE, SYS_EVENT_ANY_CODE),
-                                                 .source = SYS_DEVICE_ID_NONE, .channel = SYS_EVENT_ANY_CHANNEL},
-                               on_sweep, NULL, SYS_EVENT_RUN_QUEUED_DEVICE, &handle));
+  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_CREATED), on_created, SYS_EVENT_RUN_QUEUED_DEVICE);
+  sys_event_listen_boot((sys_event_key_t){.tag = EVT_TAG(MODULE_ID_SYS_DEVICE, SYS_EVENT_ANY_CODE),
+                                          .source = SYS_DEVICE_ID_NONE, .channel = SYS_EVENT_ANY_CHANNEL},
+                        on_sweep, SYS_EVENT_RUN_QUEUED_DEVICE);
   sys_device_set_remote(call);
 }

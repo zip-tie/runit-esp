@@ -285,7 +285,7 @@ static void host_task(void* arg) {
 }
 
 /**
- * @brief A new name of the board (SESSION_IDENTITY_FILTER, on the SYS lane's task) is the advertised one from here: the
+ * @brief A new name of the board (SESSION_EV_IDENTITY, on the SYS lane's task) is the advertised one from here: the
  * GAP name, and the advertisement again with it.
  * @param[in] event The identity event (unused)
  * @param[in] ctx   Unused
@@ -318,7 +318,8 @@ err_h sys_ble_stack_init(uint16_t adv_service) {
   const int rc = ble_svc_gap_device_name_set(name);
   ERR_CHECK(rc == 0, ERR_BLE_STACK, .rc = rc);
   uint16_t handle;
-  return sys_event_subscribe(SESSION_IDENTITY_FILTER, on_identity, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle);
+  return sys_event_subscribe(SYS_EVENT_FILTER(SESSION_EV_IDENTITY), on_identity, NULL, SYS_EVENT_RUN_QUEUED_SYS,
+                             &handle);
 }
 
 err_h sys_ble_stack_add_boot(struct ble_gatt_svc_def* svcs) {

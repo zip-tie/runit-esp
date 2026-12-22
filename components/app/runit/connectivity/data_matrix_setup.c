@@ -271,8 +271,10 @@ static err_h ble_start(bool* up) {
   const bool attached = session == NULL;
   keep(&first, session);
   uint16_t handle;
-  keep(&first, sys_event_subscribe(SESSION_LEFT_FILTER, on_app_gone, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle));
-  keep(&first, sys_event_subscribe(SESSION_GONE_FILTER, on_app_gone, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle));
+  keep(&first, sys_event_subscribe(SYS_EVENT_FILTER(SESSION_EV_LEFT), on_app_gone, NULL, SYS_EVENT_RUN_QUEUED_SYS,
+                                   &handle));
+  keep(&first, sys_event_subscribe(SYS_EVENT_FILTER(SESSION_EV_GONE), on_app_gone, NULL, SYS_EVENT_RUN_QUEUED_SYS,
+                                   &handle));
   // Nothing is added to the service or removed after its characteristics.
   err_h start = sys_ble_service_lock(RUNIT_BLE_SERVICE);
   if (start == NULL) {

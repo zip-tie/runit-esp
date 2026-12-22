@@ -372,9 +372,7 @@ static err_h start_manager(const sys_power_layout_t* layout) {
       {PD_EV_OPTIONS_CHANGED, on_pd_options, SYS_EVENT_RUN_QUEUED_DEVICE},
   };
   for (uint32_t i = 0; i < ARRAY_LEN(k_subs); i++) {
-    err = sys_event_subscribe(
-        (sys_event_key_t){.tag = k_subs[i].tag, .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL},
-        k_subs[i].fn, NULL, k_subs[i].run, &g_pwrm.subs[i]);
+    err = sys_event_subscribe(SYS_EVENT_FILTER(k_subs[i].tag), k_subs[i].fn, NULL, k_subs[i].run, &g_pwrm.subs[i]);
     if (err != NULL) {
       err_free(sys_power_manager_stop());
       return err;
