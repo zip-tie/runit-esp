@@ -12,7 +12,7 @@
 #include "fake_usb.h"
 #include "kconfig/provider_console.h"
 #include "provider_console.h"
-#include "sys_uart_codec.h"
+#include "link_frame.h"
 
 #define CONSOLE 1
 #define UART    CONFIG_ESP_CONSOLE_UART_NUM
@@ -57,16 +57,15 @@ void tearDown(void) {
   prov_teardown();
 }
 
-/** @brief The frame that starts at `*at` of the bytes USB got: its first byte, and `*at` after it. -1: none. */
+/** @brief The next frame from `*at` of the bytes USB got: its first byte, and `*at` after it. -1: none. */
 static int next_frame(uint32_t* at) {
-  uint8_t buf[SYS_UART_WIRE_MAX];
-  uint32_t len = 0;
-  uint32_t i = *at + 1u; /* after its first 0x00 */
-  while (i < g_usb.got_len && g_usb.got[i] != 0) {
-    buf[len++] = g_usb.got[i++];
-  }
-  *at = i + 1u;
-  return sys_uart_unframe(buf, len) > 0 ? buf[0] : -1;
+  uint8_t buf[LINK_FRAME_CODE_MAX];
+  link_frame_rx_t rx;
+  link_frame_rx_init(&rx, LINK_FRAME_STREAM, buf, sizeof buf);
+  cmd_in_t in = {.data = g_usb.got + *at, .len = g_usb.got_len - *at};
+  const link_frame_got_e got = link_frame_rx(&rx, &in);
+  *at = g_usb.got_len - in.len;
+  return got == LINK_FRAME_READY ? buf[0] : -1;
 }
 
 static void push(uint8_t first, uint32_t len, uint8_t flags) {
@@ -165,8 +164,9 @@ void test_nowait_frame_is_lost_at_once_when_the_queue_is_full(void) {
 /* ---- in --------------------------------------------------------------------------------------------------------- */
 
 void test_frame_between_text_goes_out_of_the_port(void) {
-  uint8_t line[SYS_UART_LINE_MAX];
-  const uint32_t len = sys_uart_frame((cmd_in_t){.data = (const uint8_t*)"hello", .len = 5}, line);
+  uint8_t line[LINK_FRAME_LINE_BYTES(5)];
+  link_frame_tx_t tx = {.frame = {.data = (const uint8_t*)"hello", .len = 5}, .kind = LINK_FRAME_STREAM};
+  const uint32_t len = link_frame_next(&tx, line, sizeof line);
 
   fake_uart_hears(UART, (const uint8_t*)"boot: ok\r\n", 10);
   fake_uart_hears(UART, line, len);

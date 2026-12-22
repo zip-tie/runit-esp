@@ -221,7 +221,7 @@ static void removed_under_way(void* ctx, const uint8_t* data, uint32_t len) {
 }
 
 void test_data_of_a_write_lasts_until_its_hook_returns(void) {
-  uint8_t packet[41] = {SYS_BLE_FRAG_FIRST | SYS_BLE_FRAG_LAST};
+  uint8_t packet[41] = {LINK_PACKET_FIRST | LINK_PACKET_LAST};
   for (uint32_t i = 1; i < sizeof packet; i++) {
     packet[i] = (uint8_t)(0x80u + i);
   }

@@ -11,7 +11,6 @@
 #include "host/ble_uuid.h"
 
 #define BLE_ATT_MTU_DFLT                23u
-#define BLE_ATT_MTU_MAX                 517u
 #define BLE_ATT_ATTR_MAX_LEN            512
 #define BLE_ATT_ERR_WRITE_NOT_PERMITTED 3
 #define BLE_ERR_REM_USER_CONN_TERM      0x13

@@ -1,7 +1,8 @@
 /**
  * @file test_port.c
- * @brief The way out of a UART port (device_esp_uart.md, sys_uart_contract.md "TX queue"): a frame on a framed and on a
- *        raw line, the order of urgent sends, room and SPARE, and a port that is reset, removed or not made.
+ * @brief A UART port (device_esp_uart.md, sys_uart_contract.md): what goes out on a framed and on a raw line, what comes
+ *        in by the line's mode and after a loss, the order of urgent sends, room and SPARE, and a port that is reset,
+ *        removed or not made.
  *
  * Controller 1 is fake_uart.c's; the port's pin is a tgpio's. While CTS holds the line (`stuck`) the TX task stays with
  * the frame it has, and what is sent then waits in the port's queue.
@@ -11,7 +12,6 @@
 
 #include "fake_uart.h"
 #include "kconfig/device_esp_uart.h"
-#include "sys_uart_codec.h"
 #include "sys_uart_contract.h"
 
 #define ESP_UART 0x004Du
@@ -69,6 +69,24 @@ static void hold_line(void) {
   host_idle();
 }
 
+/** @brief The line brings bytes, then a pause, and the RX task has read them. */
+static void hear(const uint8_t* bytes, uint32_t len) {
+  fake_uart_hears(UART, bytes, len);
+  host_ms(5);
+}
+
+/** @brief The message receive() took. */
+static uint8_t s_msg[CMD_FRAME_MAX];
+
+/** @brief RECEIVE without waiting: the next message in s_msg, and its length; 0 when there is none. */
+static uint32_t receive(void) {
+  cmd_out_t out = {.data = s_msg, .cap = sizeof s_msg};
+  const sys_uart_receive_t key = {.wait_ms = 0};
+  TEST_ASSERT_NULL(sys_device_call(PORT, CMD_DIR_READ, CONTRACT_UART_OP_RECEIVE,
+                                   (cmd_in_t){.data = (const uint8_t*)&key, .len = sizeof key}, &out));
+  return out.len;
+}
+
 /* ---- the line --------------------------------------------------------------------------------------------------- */
 
 void test_framed_port_sends_cobs_and_crc_between_zeros(void) {
@@ -111,16 +129,81 @@ void test_frame_the_line_brings_back_is_received(void) {
   TEST_ASSERT_NULL(send('a', 40, 0, 0));
   host_ms(5);
 
-  fake_uart_hears(UART, g_uart[UART].line, g_uart[UART].line_len);
-  host_ms(5);
+  hear(g_uart[UART].line, g_uart[UART].line_len);
 
-  uint8_t got[64];
-  cmd_out_t out = {.data = got, .cap = sizeof got};
-  const sys_uart_receive_t key = {.wait_ms = 0};
-  TEST_ASSERT_NULL(sys_device_call(PORT, CMD_DIR_READ, CONTRACT_UART_OP_RECEIVE,
-                                   (cmd_in_t){.data = (const uint8_t*)&key, .len = sizeof key}, &out));
-  TEST_ASSERT_EQUAL_UINT32(40, out.len);
-  TEST_ASSERT_EQUAL_UINT8('a', got[0]);
+  TEST_ASSERT_EQUAL_UINT32(40, receive());
+  TEST_ASSERT_EQUAL_UINT8('a', s_msg[0]);
+}
+
+/* ---- what comes in ---------------------------------------------------------------------------------------------- */
+
+/** @brief "123456789" on a framed line; a frame of a peer that sends no 0x00 before it starts at its second byte. */
+static const uint8_t k_line[] = {0x00, 0x0C, '1', '2', '3', '4', '5', '6', '7', '8', '9', 0xB1, 0x29, 0x00};
+
+void test_framed_port_takes_each_frame_among_text(void) {
+  make_port(SYS_UART_MODE_FRAMED);
+  uint8_t bytes[300];
+  memset(bytes, 't', sizeof bytes); /* more than the RX task reads at once */
+  memcpy(bytes + 10, k_line, sizeof k_line);
+  memcpy(bytes + 200, k_line, sizeof k_line);
+
+  hear(bytes, sizeof bytes);
+
+  for (int i = 0; i < 2; i++) {
+    TEST_ASSERT_EQUAL_UINT32(9, receive());
+    TEST_ASSERT_EQUAL_MEMORY("123456789", s_msg, 9);
+  }
+  TEST_ASSERT_EQUAL_UINT32(0, receive());
+}
+
+void test_framed_port_after_an_overflow_waits_for_a_zero(void) {
+  make_port(SYS_UART_MODE_FRAMED);
+
+  hear(k_line, 5);
+  fake_uart_overflows(UART);
+  host_ms(5);
+  hear(k_line + 1, sizeof k_line - 1u); /* what follows a loss may be the end of anything */
+  TEST_ASSERT_EQUAL_UINT32(0, receive());
+
+  hear(k_line, sizeof k_line);
+  TEST_ASSERT_EQUAL_UINT32(9, receive());
+}
+
+void test_flush_drops_the_frame_being_joined(void) {
+  make_port(SYS_UART_MODE_FRAMED);
+
+  hear(k_line, 5);
+  TEST_ASSERT_NULL(sys_device_write(PORT, CONTRACT_UART_OP_FLUSH, NULL, 0));
+  hear(k_line + 1, sizeof k_line - 1u);
+
+  TEST_ASSERT_EQUAL_UINT32(9, receive());
+  TEST_ASSERT_EQUAL_UINT32(0, receive());
+}
+
+void test_raw_line_port_gives_lines_without_their_ends(void) {
+  make_port(SYS_UART_MODE_RAW_LINE);
+
+  hear((const uint8_t*)"one\r\n\ntw", 8);
+  hear((const uint8_t*)"o\n", 2);
+
+  TEST_ASSERT_EQUAL_UINT32(3, receive());
+  TEST_ASSERT_EQUAL_MEMORY("one", s_msg, 3);
+  TEST_ASSERT_EQUAL_UINT32(3, receive());
+  TEST_ASSERT_EQUAL_MEMORY("two", s_msg, 3);
+  TEST_ASSERT_EQUAL_UINT32(0, receive());
+}
+
+void test_raw_port_gives_what_came_before_a_pause_and_full_messages(void) {
+  make_port(SYS_UART_MODE_RAW);
+  uint8_t bytes[CMD_FRAME_MAX + 3u] = {0x00, 0x0A};
+
+  hear(bytes, 2);
+  TEST_ASSERT_EQUAL_UINT32(2, receive());
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, s_msg, 2);
+
+  hear(bytes, sizeof bytes);
+  TEST_ASSERT_EQUAL_UINT32(CMD_FRAME_MAX, receive());
+  TEST_ASSERT_EQUAL_UINT32(3, receive());
 }
 
 /* ---- the queue -------------------------------------------------------------------------------------------------- */

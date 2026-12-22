@@ -79,7 +79,7 @@ static struct {
   uint16_t telem_cccd;
   uint8_t disc_prev_kind;  // 1 = session, 2 = telem
   link_txq_h tx;
-  ble_frag_t rx;  // host task only
+  ble_rx_t rx;  // host task only
   sys_ble_rx_f cb;
   void* ctx;
 } s_cl = {.mtu = BLE_ATT_MTU_DFLT};
@@ -576,7 +576,7 @@ static void on_attempt_end(int status, uint16_t conn, uint8_t link) {
     s_cl.telem_end = 0;
     s_cl.telem_cccd = 0;
     s_cl.disc_prev_kind = 0;
-    s_cl.rx.active = false;
+    sys_ble_rx_init(&s_cl.rx);
   }
   reconnect_in(mine ? CENTRAL_RECONNECT_MS : 0);  // the link opened since has not been tried yet
   unlock();
@@ -647,7 +647,7 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
       const uint16_t chr_uuid = s_cl.chr_uuid;
       unlock();
       if (is_session) {
-        len = sys_ble_frag_rx(&s_cl.rx, chr_uuid, buf, len);
+        len = sys_ble_rx_packet(&s_cl.rx, chr_uuid, buf, len);
         if (len > 0) {
           cb(ctx, s_cl.rx.buf, len);
         }

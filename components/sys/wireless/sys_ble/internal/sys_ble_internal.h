@@ -10,17 +10,16 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "host/ble_gatt.h"
+#include "link_frame.h"
 #include "link_txq.h"
 #include "sys_ble.h"
 #include "sys_ble_router.h"
 
-/** @brief A frame being joined from its packets (a framed characteristic the peer writes). */
+/** @brief The way in of a framed characteristic or of the central link: a frame being joined from the peer's packets. */
 typedef struct {
+  link_frame_rx_t frame;
   uint8_t buf[CMD_FRAME_MAX];
-  uint32_t len;
-  uint8_t expected;  // the counter of the next packet
-  bool active;       // inside a frame
-} ble_frag_t;
+} ble_rx_t;
 
 /** @brief A characteristic of the table: its UUID, flags, TX buffer, hook and state. */
 typedef struct ble_char {
@@ -31,7 +30,7 @@ typedef struct ble_char {
   uint16_t val_handle;    // set by NimBLE when its service is registered
   bool subscribed;        // the client takes its notifications
   link_txq_h tx;          // NULL = no TX
-  ble_frag_t* rx;         // framed and written by the peer
+  ble_rx_t* rx;           // framed and written by the peer
   sys_ble_rx_f cb;        // the hook, NULL = none
   void* ctx;
   bool up;                // the state the hook was last told
@@ -113,14 +112,20 @@ MUST_USE err_h sys_ble_status(sys_ble_status_t* out);
 MUST_USE err_h sys_ble_list(cmd_out_t* out);
 
 /**
- * @brief Reassembles one packet of a framed characteristic into `rx`.
- * @param[in,out] rx   The frame being joined
- * @param[in]     uuid The characteristic UUID, for a report
- * @param[in]     data The packet: its header byte, then its bytes
- * @param[in]     len  The packet's length in bytes, header included
- * @return The frame's full length on its last packet, else 0.
+ * @brief Starts a way in, or starts it over: a half-joined frame is dropped.
+ * @param[out] rx The way in
  */
-uint32_t sys_ble_frag_rx(ble_frag_t* rx, uint16_t uuid, const uint8_t* data, uint32_t len);
+void sys_ble_rx_init(ble_rx_t* rx);
+
+/**
+ * @brief One packet of the peer: joined to its frame. A frame that is dropped is reported.
+ * @param[in,out] rx   The way in
+ * @param[in]     uuid The characteristic UUID, for a report
+ * @param[in]     data The packet
+ * @param[in]     len  The packet's length in bytes
+ * @return The length of the frame at `rx->buf` on its last packet, else 0.
+ */
+uint32_t sys_ble_rx_packet(ble_rx_t* rx, uint16_t uuid, const uint8_t* data, uint32_t len);
 
 /** @brief Wakes the BLE task. */
 void sys_ble_wake(void);
@@ -185,7 +190,7 @@ MUST_USE err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t data, ui
 uint32_t sys_ble_tx_take(link_txq_h tx);
 
 /**
- * @brief Sends the item taken last as packets, each with the fragment header when the way is framed (BLE task). The
+ * @brief Sends the item taken last as packets, each with its header when the way is framed (BLE task). The
  * rest of the item is dropped when a packet cannot go.
  * @param[in,out] link The link
  * @param[in]     o    Where it goes

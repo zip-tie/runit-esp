@@ -1,7 +1,7 @@
 /**
  * @file test_crc.c
- * @brief The board's CRC-32 (crc.md) over the ROM's (a stand-in of it here, fake_rom_crc.c): the standard check values,
- *        and a CRC that goes on chunk by chunk. What the ROM itself computes is checked on the board only.
+ * @brief The board's CRCs (crc.md) over the ROM's (a stand-in of it here, fake_rom_crc.c): the standard check values,
+ *        and a CRC-32 that goes on chunk by chunk. What the ROM itself computes is checked on the board only.
  */
 #include <string.h>
 
@@ -45,4 +45,17 @@ void test_crc32_of_binary_bytes_with_zeros_and_ones(void) {
 
   TEST_ASSERT_EQUAL_HEX32(0x190A55AD, crc32_ieee(0, zeros, sizeof zeros));
   TEST_ASSERT_EQUAL_HEX32(0xFF6CAB0B, crc32_ieee(0, ones, sizeof ones));
+}
+
+void test_crc16_of_the_check_string_is_the_standard_check_value(void) {
+  TEST_ASSERT_EQUAL_HEX16(0x29B1, crc16_ccitt("123456789", 9));
+}
+
+void test_crc16_of_no_bytes_and_of_binary_ones(void) {
+  static const uint8_t zeros[32] = {0};
+  static const uint8_t ones[32] = {[0 ... 31] = 0xFF};
+
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, crc16_ccitt("", 0));
+  TEST_ASSERT_EQUAL_HEX16(0xF14C, crc16_ccitt(zeros, sizeof zeros));
+  TEST_ASSERT_EQUAL_HEX16(0x75F8, crc16_ccitt(ones, sizeof ones));
 }

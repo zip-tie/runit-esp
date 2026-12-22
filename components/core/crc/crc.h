@@ -20,6 +20,14 @@ extern "C" {
  */
 uint32_t crc32_ieee(uint32_t crc, const void* data, uint32_t len);
 
+/**
+ * @brief CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, not reflected, no final xor) of `len` bytes.
+ * @param data The bytes.
+ * @param len  How many.
+ * @return The CRC.
+ */
+uint16_t crc16_ccitt(const void* data, uint32_t len);
+
 #ifdef __cplusplus
 }
 #endif

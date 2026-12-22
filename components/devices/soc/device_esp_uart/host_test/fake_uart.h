@@ -32,3 +32,5 @@ extern fake_uart_t g_uart[SOC_UART_NUM];
 void fake_uart_clear(uart_port_t port);
 /** @brief The line brings `len` bytes, then a pause: they wait in the driver, and it says so. */
 void fake_uart_hears(uart_port_t port, const uint8_t* data, uint32_t len);
+/** @brief The line brought more than the FIFO holds: the driver says that bytes were lost. */
+void fake_uart_overflows(uart_port_t port);

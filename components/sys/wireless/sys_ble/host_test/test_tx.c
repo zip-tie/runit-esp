@@ -1,7 +1,7 @@
 /**
  * @file test_tx.c
  * @brief The way out to the client (sys_ble.md, Send): the order of urgent items, what SPARE leaves free, waiting for
- *        room, items without a client, packets with and without the fragment header, NimBLE's refusals, and a busy
+ *        room, items without a client, packets with and without the packet header, NimBLE's refusals, and a busy
  *        client that holds up neither the table nor the central link.
  *
  * Every queue here holds four frames of 512 bytes: 2080 bytes, an item of n bytes taking n rounded up to 4, and 8 more.
@@ -21,7 +21,7 @@
 
 #define SVC    0x1800
 #define FRAMED 0x2A00 /* a session's characteristic */
-#define RAW    0x2A01 /* raw bytes, no fragment header */
+#define RAW    0x2A01 /* raw bytes, no packet header */
 #define NO_OUT 0x2A02 /* written by the client only */
 
 /** @brief Every test makes its characteristics anew: the room in a queue depends on where its last item ended. */
@@ -91,7 +91,7 @@ void test_urgent_item_goes_first_on_a_framed_characteristic(void) {
   subscribe(FRAMED);
 
   TEST_ASSERT_EQUAL_INT(3, g_fble.notify_calls);
-  TEST_ASSERT_EQUAL_UINT8('X', g_fble.notify_pkts[0][1]); /* after the fragment header */
+  TEST_ASSERT_EQUAL_UINT8('X', g_fble.notify_pkts[0][1]); /* after the packet header */
   TEST_ASSERT_EQUAL_UINT8('a', g_fble.notify_pkts[1][1]);
   TEST_ASSERT_EQUAL_UINT8('b', g_fble.notify_pkts[2][1]);
 }
@@ -236,6 +236,29 @@ void test_raw_item_goes_as_packets_of_the_mtu_without_a_header(void) {
   TEST_ASSERT_EQUAL_MEMORY(bytes, g_fble.notify_pkts[0], 20);
   TEST_ASSERT_EQUAL_UINT32(10, g_fble.notify_lens[1]);
   TEST_ASSERT_EQUAL_MEMORY(bytes + 20, g_fble.notify_pkts[1], 10);
+}
+
+void test_longest_frame_at_the_largest_mtu_goes_in_packets_a_peer_takes(void) {
+  sys_ble_on_mtu(527); /* room for 524 bytes; a value has at most 512 */
+  TEST_ASSERT_NULL(send(FRAMED, 'L', 512, 0, 0));
+
+  subscribe(FRAMED);
+
+  TEST_ASSERT_EQUAL_INT(2, g_fble.notify_calls);
+  TEST_ASSERT_EQUAL_UINT32(512, g_fble.notify_lens[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x40, g_fble.notify_pkts[0][0]); /* first, packet 0 */
+  TEST_ASSERT_EQUAL_UINT32(2, g_fble.notify_lens[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x81, g_fble.notify_pkts[1][0]); /* last, packet 1 */
+}
+
+void test_longest_raw_item_at_the_largest_mtu_goes_whole(void) {
+  sys_ble_on_mtu(527);
+  TEST_ASSERT_NULL(send(RAW, 'L', 512, 0, 0));
+
+  subscribe(RAW);
+
+  TEST_ASSERT_EQUAL_INT(1, g_fble.notify_calls);
+  TEST_ASSERT_EQUAL_UINT32(512, g_fble.notify_lens[0]);
 }
 
 void test_nimbles_refusal_is_reported_once_until_a_packet_goes(void) {

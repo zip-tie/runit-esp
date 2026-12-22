@@ -16,7 +16,7 @@
 /** @brief The item the BLE task is sending (BLE task only). */
 static uint8_t s_item[CMD_FRAME_MAX];
 /** @brief One packet of s_item (BLE task only). */
-static uint8_t s_pkt[BLE_ATT_MTU_MAX];
+static uint8_t s_pkt[BLE_ATT_ATTR_MAX_LEN];
 
 link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed) {
   return link_txq_create(bytes, framed ? LINK_TXQ_BYTES(2, CMD_FRAME_MAX) : 0);
@@ -69,7 +69,7 @@ uint32_t sys_ble_tx_take(link_txq_h tx) {
  * @brief Sends one packet of s_pkt; again while NimBLE has no buffer and the link is the same.
  * @param[in,out] link The link
  * @param[in]     o    Where it goes
- * @param[in]     len  The packet's bytes, fragment header included
+ * @param[in]     len  The packet's bytes, its header included
  * @return true when NimBLE took it; false when it cannot go (the link changed, or NimBLE refused it).
  */
 static bool send_packet(ble_link_t* link, const ble_out_t* o, uint32_t len) {
@@ -95,17 +95,11 @@ static bool send_packet(ble_link_t* link, const ble_out_t* o, uint32_t len) {
 }
 
 void sys_ble_tx_packets(ble_link_t* link, const ble_out_t* o, uint32_t len) {
-  const uint32_t hdr = o->framed ? 1u : 0u;
-  const uint32_t chunk = o->room - hdr;
-  uint8_t count = 0;
-  for (uint32_t off = 0; off < len; count++) {
-    const uint32_t n = len - off < chunk ? len - off : chunk;
-    s_pkt[0] = (uint8_t)((off == 0 ? SYS_BLE_FRAG_FIRST : 0u) | (off + n == len ? SYS_BLE_FRAG_LAST : 0u) |
-                         (count & SYS_BLE_FRAG_COUNT_MASK));
-    memcpy(s_pkt + hdr, s_item + off, n);
-    if (!send_packet(link, o, n + hdr)) {
-      return;
-    }
-    off += n;
+  // The largest MTU has room for more than a value may have; the peer refuses such a packet.
+  const uint32_t room = o->room < BLE_ATT_ATTR_MAX_LEN ? o->room : BLE_ATT_ATTR_MAX_LEN;
+  link_frame_tx_t tx = {.frame = {.data = s_item, .len = len},
+                        .kind = o->framed ? LINK_FRAME_PACKET : LINK_FRAME_NONE};
+  uint32_t n;
+  while ((n = link_frame_next(&tx, s_pkt, room)) > 0 && send_packet(link, o, n)) {
   }
 }

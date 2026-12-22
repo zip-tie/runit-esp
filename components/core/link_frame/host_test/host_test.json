@@ -1,0 +1,5 @@
+{
+  "sources":  ["link_frame.c"],
+  "includes": ["."],
+  "deps":     ["cmd", "crc"]
+}

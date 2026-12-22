@@ -30,16 +30,10 @@ extern "C" {
 #define SYS_BLE_CHR_WRITE    (1u << 0)  //@alias Write @description The peer writes it
 #define SYS_BLE_CHR_INDICATE (1u << 1)  //@alias Indicate @description Out as indications
 #define SYS_BLE_CHR_NOTIFY   (1u << 2)  //@alias Notify @description Out as notifications
-#define SYS_BLE_CHR_FRAMED   (1u << 3)  //@alias Framed @description Fragment header on every packet (SYS_BLE_FRAG_*)
+#define SYS_BLE_CHR_FRAMED   (1u << 3)  //@alias Framed @description Packet header on every packet (LINK_PACKET_*)
 
 /** The bytes of a TX buffer for `items` frames of CMD_FRAME_MAX: at least 2, or the longest do not fit (link_txq.h). */
 #define SYS_BLE_TX_BYTES(items) LINK_TXQ_BYTES(items, CMD_FRAME_MAX)
-
-/* Fragment header of a framed characteristic: the first byte of every packet. A frame in one packet has 0xC0. */
-//#ref-defines ble_frag @alias Fragment header @prefix SYS_BLE_FRAG_
-#define SYS_BLE_FRAG_LAST       0x80u  //@alias Last packet @description Bit 7: the last packet of a frame
-#define SYS_BLE_FRAG_FIRST      0x40u  //@alias First packet @description Bit 6: the first packet of a frame; the counter restarts at 0
-#define SYS_BLE_FRAG_COUNT_MASK 0x3Fu  //@alias Packet counter mask @description Bits 0-5: the packet counter, modulo 64
 
 /**
  * @brief A characteristic's hook, on the BLE host task (the link's state also on the task that changed it), one hook

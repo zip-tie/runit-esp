@@ -274,8 +274,11 @@ static ble_char_t* new_char(uint16_t uuid, uint8_t flags, uint16_t tx, const cha
     ok = c->tx != NULL;
   }
   if (ok && (flags & SYS_BLE_CHR_FRAMED) && (flags & SYS_BLE_CHR_WRITE)) {
-    c->rx = calloc(1, sizeof(*c->rx));
+    c->rx = malloc(sizeof(*c->rx));
     ok = c->rx != NULL;
+    if (ok) {
+      sys_ble_rx_init(c->rx);
+    }
   }
   if (!ok) {
     free_char(c);
@@ -636,27 +639,19 @@ void sys_ble_task(void* arg) {
  * RX and the connection (the host task)
  * ------------------------------------------------------------------------- */
 
-// One packet of a framed characteristic: the frame's length once it was the last, else 0 (sys_ble.md).
-uint32_t sys_ble_frag_rx(ble_frag_t* rx, uint16_t uuid, const uint8_t* data, uint32_t len) {
-  const uint8_t hdr = data[0];
-  if (hdr & SYS_BLE_FRAG_FIRST) {
-    *rx = (ble_frag_t){.active = true};  // the frame's bytes are only written over
+void sys_ble_rx_init(ble_rx_t* rx) {
+  link_frame_rx_init(&rx->frame, LINK_FRAME_PACKET, rx->buf, sizeof(rx->buf));
+}
+
+uint32_t sys_ble_rx_packet(ble_rx_t* rx, uint16_t uuid, const uint8_t* data, uint32_t len) {
+  cmd_in_t in = {.data = data, .len = len};
+  const link_frame_got_e got = link_frame_rx(&rx->frame, &in);
+  if (got == LINK_FRAME_LOST) {
+    err_report(ERR_NEW(ERR_BLE_FRAG, .uuid = uuid, .hdr = data[0], .want = rx->frame.expected));
+  } else if (got == LINK_FRAME_TOO_LONG) {
+    err_report(ERR_NEW(ERR_BLE_TOO_LONG, .uuid = uuid, .len = (uint16_t)rx->frame.len, .max = sizeof(rx->buf)));
   }
-  if (!rx->active || (hdr & SYS_BLE_FRAG_COUNT_MASK) != rx->expected) {
-    err_report(ERR_NEW(ERR_BLE_FRAG, .uuid = uuid, .hdr = hdr, .want = rx->expected));
-    rx->active = false;  // the rest of the frame is dropped up to the next FIRST
-    return 0;
-  }
-  if (rx->len + len - 1u > sizeof(rx->buf)) {
-    err_report(ERR_NEW(ERR_BLE_TOO_LONG, .uuid = uuid, .len = (uint16_t)(rx->len + len - 1u), .max = sizeof(rx->buf)));
-    rx->active = false;
-    return 0;
-  }
-  memcpy(rx->buf + rx->len, data + 1, len - 1u);
-  rx->len += len - 1u;
-  rx->expected = (uint8_t)((rx->expected + 1u) & SYS_BLE_FRAG_COUNT_MASK);
-  rx->active = !(hdr & SYS_BLE_FRAG_LAST);
-  return rx->active ? 0 : rx->len;
+  return got == LINK_FRAME_READY ? rx->frame.len : 0;
 }
 
 int sys_ble_on_write(uint16_t uuid, const uint8_t* data, uint32_t len) {
@@ -665,10 +660,10 @@ int sys_ble_on_write(uint16_t uuid, const uint8_t* data, uint32_t len) {
   const ble_char_t* c = find_char(uuid, NULL);
   const sys_ble_rx_f cb = c != NULL ? c->cb : NULL;
   void* ctx = c != NULL ? c->ctx : NULL;
-  ble_frag_t* rx = c != NULL ? c->rx : NULL;
+  ble_rx_t* rx = c != NULL ? c->rx : NULL;
   unlock();
   if (cb != NULL && rx != NULL) {  // the host task only joins frames
-    len = sys_ble_frag_rx(rx, uuid, data, len);
+    len = sys_ble_rx_packet(rx, uuid, data, len);
     data = rx->buf;
   }
   if (cb != NULL && len > 0) {
@@ -718,7 +713,7 @@ void sys_ble_on_disconnect(void) {
         link_txq_clear(c->tx);
       }
       if (c->rx != NULL) {
-        c->rx->active = false;
+        sys_ble_rx_init(c->rx);
       }
     }
   }

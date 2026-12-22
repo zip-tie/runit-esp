@@ -6,19 +6,17 @@
  * Portable across ESP32 and ESP32-S3 via SOC_UART_NUM. A port is made by CREATE with any controller, mode, rate and pins
  * (a way to another board, a port for a device, a raw port the app reads); its struct (the registry's, on the heap), its
  * queues and its two tasks live as long as it does. Its reader is one at a time (sys_uart_contract.h). A send waits in
- * its TX queue (link_txq.h); the TX task puts it on the line, framed on a FRAMED port (sys_uart_codec.h).
+ * its TX queue (link_txq.h); the TX task puts it on the line, framed on a FRAMED port (link_frame.h).
  */
-
-#include <string.h>
 
 #include "driver/gpio.h"
 #include "driver/uart.h"
 #include "errors_esp.h"
 #include "esp_intr_alloc.h"
 #include "kconfig/device_esp_uart.h"
+#include "link_frame.h"
 #include "link_txq.h"
 #include "sys_io_driver.h"
-#include "sys_uart_codec.h"
 #include "sys_uart_contract.h"
 #include "utils.h"
 
@@ -67,13 +65,13 @@ typedef struct {
   QueueHandle_t events;     // esp_driver_uart's
   RingbufHandle_t rx_rb;    // messages for RECEIVE while nobody reads
   link_txq_h txq;
-  uint8_t line[SYS_UART_LINE_MAX];  // what the TX task is writing
+  uint8_t line[LINK_FRAME_LINE_MAX];  // what the TX task is writing
   TaskHandle_t rx_task;
   TaskHandle_t tx_task;
   SemaphoreHandle_t exited;  // given by each task as it ends
   struct __attribute__((packed)) {
     sys_uart_rx_t hdr;  // what a subscriber gets before the message
-    uint8_t data[SYS_UART_WIRE_MAX];
+    uint8_t data[LINK_FRAME_CODE_MAX];
   } rx;
   uint8_t chunk[RX_CHUNK];
 } port_t;
@@ -147,49 +145,55 @@ static void deliver(port_t* c, uint32_t len, uint32_t* seq) {
 }
 
 /**
- * @brief Feeds received bytes into the message being assembled, delivering each message as it completes.
- *
- * FRAMED: a candidate ends at 0x00 (one longer than any frame is dropped there). RAW_LINE: a line ends at '\n' (a '\r'
- * before it is removed). RAW and RAW_LINE: CMD_FRAME_MAX bytes are a message too.
+ * @brief Feeds a FRAMED port's bytes into the frame being joined, delivering each frame as it completes.
  * @param c The port.
  * @param buf The bytes.
- * @param n The number of bytes.
- * @param[in,out] len The length of the message being assembled.
- * @param[in,out] skip Set while the bytes up to the next 0x00 are dropped (FRAMED, after an overflow or too long).
+ * @param n Their number.
+ * @param[in,out] frame The frame being joined, in c->rx.data.
  * @param[in,out] seq The RX task's count of flushes, see deliver().
  */
-static void feed(port_t* c, const uint8_t* buf, int n, uint32_t* len, bool* skip, uint32_t* seq) {
-  const bool framed = c->mode == SYS_UART_MODE_FRAMED;
-  for (int i = 0; i < n; i++) {
-    const uint8_t b = buf[i];
-    if (framed && b == 0) {
-      deliver(c, *skip ? 0 : sys_uart_unframe(c->rx.data, *len), seq);
-      *len = 0;
-      *skip = false;
-    } else if (c->mode == SYS_UART_MODE_RAW_LINE && b == '\n') {
+static void feed_framed(port_t* c, const uint8_t* buf, uint32_t n, link_frame_rx_t* frame, uint32_t* seq) {
+  cmd_in_t in = {.data = buf, .len = n};
+  while (link_frame_rx(frame, &in) == LINK_FRAME_READY) {
+    deliver(c, frame->len, seq);
+  }
+}
+
+/**
+ * @brief Feeds a raw port's bytes into the message being assembled, delivering each message as it completes: RAW_LINE at
+ * a '\n' (a '\r' before it is removed), RAW and RAW_LINE at CMD_FRAME_MAX bytes.
+ * @param c The port.
+ * @param buf The bytes.
+ * @param n Their number.
+ * @param[in,out] len The length of the message being assembled.
+ * @param[in,out] seq The RX task's count of flushes, see deliver().
+ */
+static void feed_raw(port_t* c, const uint8_t* buf, uint32_t n, uint32_t* len, uint32_t* seq) {
+  for (uint32_t i = 0; i < n; i++) {
+    if (c->mode == SYS_UART_MODE_RAW_LINE && buf[i] == '\n') {
       deliver(c, (*len > 0 && c->rx.data[*len - 1u] == '\r') ? *len - 1u : *len, seq);
       *len = 0;
-    } else if (*len < (framed ? sizeof(c->rx.data) : CMD_FRAME_MAX)) {
-      c->rx.data[(*len)++] = b;
-      if (!framed && *len == CMD_FRAME_MAX) {
-        deliver(c, *len, seq);
-        *len = 0;
-      }
-    } else {
-      *skip = true;
+      continue;
+    }
+    c->rx.data[(*len)++] = buf[i];
+    if (*len == CMD_FRAME_MAX) {
+      deliver(c, *len, seq);
+      *len = 0;
     }
   }
 }
 
 /**
  * @brief The RX task: takes the driver's events and assembles the bytes into messages. On a FIFO overflow or a full buffer it
- * flushes, and under FRAMED it skips to the next 0x00. Ends when `stopping` is set, giving `exited`.
+ * flushes, and a FRAMED port skips to where a frame can start. Ends when `stopping` is set, giving `exited`.
  * @param arg The port (port_t*).
  */
 static void rx_task(void* arg) {
   port_t* c = arg;
-  uint32_t len = 0;  // the message being assembled
-  bool skip = false;
+  const bool framed = c->mode == SYS_UART_MODE_FRAMED;
+  uint32_t len = 0;       // a raw port: the message being assembled
+  link_frame_rx_t frame;  // a FRAMED port: the frame being joined
+  link_frame_rx_init(&frame, LINK_FRAME_STREAM, c->rx.data, sizeof(c->rx.data));
   uint32_t seq = c->flush_seq;
   uart_event_t ev;
   while (!c->stopping) {
@@ -199,12 +203,16 @@ static void rx_task(void* arg) {
     if (seq != c->flush_seq) {
       seq = c->flush_seq;
       len = 0;
-      skip = false;
+      link_frame_rx_init(&frame, LINK_FRAME_STREAM, c->rx.data, sizeof(c->rx.data));
     }
     if (ev.type == UART_DATA) {
       int got = 0;
       while ((got = uart_read_bytes(c->uart, c->chunk, sizeof(c->chunk), 0)) > 0) {
-        feed(c, c->chunk, got, &len, &skip, &seq);
+        if (framed) {
+          feed_framed(c, c->chunk, (uint32_t)got, &frame, &seq);
+        } else {
+          feed_raw(c, c->chunk, (uint32_t)got, &len, &seq);
+        }
       }
       if (c->mode == SYS_UART_MODE_RAW && ev.timeout_flag) {  // a pause in the line: a RAW message ends
         deliver(c, len, &seq);
@@ -214,7 +222,7 @@ static void rx_task(void* arg) {
       (void)uart_flush_input(c->uart);
       (void)xQueueReset(c->events);
       len = 0;
-      skip = c->mode == SYS_UART_MODE_FRAMED;  // to the next 0x00
+      link_frame_rx_skip(&frame);
       err_report(SYS_EVENT_PUBLISH_DEFER(UART_EV_OVERFLOW, c->id, 0, .dropped = 1));
     }
   }
@@ -237,12 +245,9 @@ static void tx_task(void* arg) {
     if (!link_txq_take(c->txq, &item, LINK_TXQ_FOREVER)) {
       continue;
     }
-    uint32_t len = item.len;
-    if (c->mode == SYS_UART_MODE_FRAMED) {
-      len = sys_uart_frame((cmd_in_t){.data = item.data, .len = item.len}, c->line);
-    } else {
-      memcpy(c->line, item.data, item.len);
-    }
+    link_frame_tx_t tx = {.frame = {.data = item.data, .len = item.len},
+                          .kind = c->mode == SYS_UART_MODE_FRAMED ? LINK_FRAME_STREAM : LINK_FRAME_NONE};
+    const uint32_t len = link_frame_next(&tx, c->line, sizeof(c->line));  // `line` has room for a whole frame
     link_txq_done(c->txq, &item);  // copied: its room is free while the line is still busy with it
     uint32_t pos = 0;
     while (pos < len && !c->stopping) {

@@ -1,6 +1,6 @@
 # sys_uart_contract
 
-The UART contract that every port implements, the client a driver uses to subscribe, and the framing of a line. A port is a device. This module creates no port and knows no provider.
+The UART contract that every port implements, and the client a driver uses to subscribe. A port is a device. This module creates no port and knows no provider.
 
 ## Logic
 
@@ -8,9 +8,9 @@ The UART contract that every port implements, the client a driver uses to subscr
   - a link between boards (a session over the UART provider)
   - the way to a device (a subscribed driver)
   - a raw port read by the app or a stream
-  The console is a provider of its own that reuses the line's framing.
+  The console is a provider of its own with the same line as a framed port.
 - Line modes:
-  - framed: COBS with a CRC16, zero-delimited. Anything that does not decode and pass the CRC (boot text, noise, cut frames) is dropped silently.
+  - framed: frames on a stream, zero-delimited with a CRC (`link_frame`). Anything that is no frame (boot text, noise, cut frames) is dropped silently.
   - raw: messages split at a pause in the line.
   - raw line: messages split at a line feed.
 - Sending: a port copies the frame into its transmit queue (`link_txq`), which gives the send flags their meaning. The port's TX task frames it as it takes it, so a sender never waits for the CRC or the encoding.
