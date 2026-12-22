@@ -316,15 +316,6 @@ err_h sys_actions_request(uint32_t id, bool urgent) {
  * Writing a record
  * ------------------------------------------------------------------------- */
 
-/**
- * @brief Identifies the caller: the command's sender on a router task, or CMD_SRC_SELF otherwise.
- * @return Sender ID.
- */
-static uint8_t caller(void) {
-  const cmd_req_t* origin = router_origin();
-  return origin != NULL ? origin->src : CMD_SRC_SELF;
-}
-
 /** @brief Frees and zeroes the active draft (caller holds sys_actions_mutex). */
 static void draft_close(void) {
   free(s_draft.image);
@@ -333,14 +324,14 @@ static void draft_close(void) {
 
 /**
  * @brief Checks whether the active draft belongs to the current caller (caller holds sys_actions_mutex).
- * @return true if an open draft is owned by caller().
+ * @return true if an open draft is the caller's: the command's sender, the board itself outside the router tasks.
  */
 static bool draft_mine(void) {
-  return s_draft.image != NULL && s_draft.owner == caller();
+  return s_draft.image != NULL && s_draft.owner == router_origin_or(CMD_SRC_SELF);
 }
 
 /**
- * @brief Replaces any open draft with a new heap buffer owned by caller() (caller holds sys_actions_mutex).
+ * @brief Replaces any open draft with a new heap buffer that is the caller's (draft_mine). Under sys_actions_mutex.
  * @param[in] id  Target record ID.
  * @param[in] len Expected image length in bytes.
  * @return NULL on success, or ERR_NO_MEM.
@@ -349,7 +340,7 @@ static err_h draft_open(uint32_t id, uint16_t len) {
   draft_close();
   uint8_t* image = malloc(len);
   ERR_CHECK(image != NULL, ERR_NO_MEM, .size = len);
-  s_draft = (draft_t){.image = image, .id = id, .want = len, .owner = caller()};
+  s_draft = (draft_t){.image = image, .id = id, .want = len, .owner = router_origin_or(CMD_SRC_SELF)};
   return NULL;
 }
 

@@ -152,6 +152,21 @@ void router_request_fail_to(data_matrix_port_id_t to);
 const cmd_req_t* router_origin(void);
 
 /**
+ * @brief Who sent the command the calling task is routing (cmd_req_t.src).
+ * @param[in] fallback The answer outside the router tasks, where no command is routed
+ * @return Its CMD_SRC_*, CMD_SRC_SELF for the board's own, or `fallback`.
+ */
+uint8_t router_origin_or(uint8_t fallback);
+
+/**
+ * @brief The peer that sent the command the calling task is routing: for an op that keeps something for its sender.
+ * @param[out] peer The peer's id, a board's or a client's; not written on an error
+ * @return NULL; ERR_BAD_ARG when no peer sent it: the board's own command, one nobody signed, or no command at all.
+ * @usage uint8_t peer; ERR_TRY(router_origin_peer(&peer)); return sys_watch_add(args, read, peer);
+ */
+MUST_USE err_h router_origin_peer(uint8_t* peer);
+
+/**
  * @brief Whether the caller runs on a router task (urgent or work): what waits for an answer must not run there.
  * @return true on a router task
  */

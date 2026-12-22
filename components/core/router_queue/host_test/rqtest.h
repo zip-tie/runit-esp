@@ -46,7 +46,7 @@ extern TaskHandle_t router_urgent_task_h;
   X(P, OP_BIG,  0x04, cmd_none_t, cmd_none_t, 0)
 CMD_TABLE_DECLARE(QT)
 
-/** @brief Where the last op ran: its task, router_is_task, and a copy of router_origin. */
+/** @brief Where the last op ran: its task, router_is_task, a copy of router_origin, and who it says sent it. */
 static struct {
   uint32_t runs;
   TaskHandle_t task;
@@ -54,6 +54,9 @@ static struct {
   bool had_origin;
   cmd_req_t origin;     /**< req points into req */
   uint8_t req[CMD_FRAME_MAX];
+  uint8_t origin_or;    /**< router_origin_or(0x42) */
+  uint8_t peer;         /**< of router_origin_peer, 0x42 when it wrote none */
+  uint32_t peer_err;    /**< tag of its error, 0 for none */
 } s_ran;
 /** @brief NOTE's values in the order they ran. */
 static char s_order[64];
@@ -70,6 +73,11 @@ static void note_where(void) {
     memcpy(s_ran.req, o->req, o->req_len < sizeof s_ran.req ? o->req_len : sizeof s_ran.req);
     s_ran.origin.req = s_ran.req;
   }
+  s_ran.origin_or = router_origin_or(0x42);
+  s_ran.peer = 0x42;
+  const err_h e = router_origin_peer(&s_ran.peer);
+  s_ran.peer_err = err_tag(e);
+  err_free(e);
 }
 
 ROUTER_READ(QT, OP_ECHO) {

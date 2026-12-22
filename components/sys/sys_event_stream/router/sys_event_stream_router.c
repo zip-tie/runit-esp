@@ -9,16 +9,16 @@
 
 /** @brief FOLLOW (write): the peer that sends it follows the filter in args (sys_event_stream_follow). */
 ROUTER_WRITE(EVENT_STREAM, OP_FOLLOW) {
-  const cmd_req_t* origin = router_origin();
-  ERR_CHECK(origin != NULL, ERR_BAD_ARG);
-  return sys_event_stream_follow(origin->src, args);
+  uint8_t peer;
+  ERR_TRY(router_origin_peer(&peer));
+  return sys_event_stream_follow(peer, args);
 }
 
 /** @brief UNFOLLOW (write): the peer that sends it stops following the filter in args (sys_event_stream_unfollow). */
 ROUTER_WRITE(EVENT_STREAM, OP_UNFOLLOW) {
-  const cmd_req_t* origin = router_origin();
-  ERR_CHECK(origin != NULL, ERR_BAD_ARG);
-  sys_event_stream_unfollow(origin->src, args);
+  uint8_t peer;
+  ERR_TRY(router_origin_peer(&peer));
+  sys_event_stream_unfollow(peer, args);
   return NULL;
 }
 

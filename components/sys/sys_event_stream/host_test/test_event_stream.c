@@ -338,6 +338,19 @@ void test_router_refuses_without_origin(void) {
   TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, router_route((cmd_in_t){f, sizeof f}, &out));
 }
 
+void test_router_refuses_a_follow_of_the_board_itself(void) {
+  TEST_ASSERT_NULL(data_matrix_connect(&(data_matrix_link_t){ROUTER_PORT, s_req.port.id}));
+  const sys_event_key_t k = key(EVSTEST_EV_EDGE, 7, 3);
+
+  send_router_req(CMD_SRC_SELF, CMD_DIR_WRITE, EVENT_STREAM_OP_FOLLOW, &k, 1);
+  pub_edge(7, 3, 55);
+
+  TEST_ASSERT_EQUAL_UINT32(1, s_req.calls);
+  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, s_req.data[CMD_HEAD]);
+  TEST_ASSERT_EQUAL_UINT32(0, s_a.calls); /* no session of the board would ever end and drop it */
+  TEST_ASSERT_NULL(data_matrix_disconnect(&(data_matrix_link_t){ROUTER_PORT, s_req.port.id}));
+}
+
 void test_router_follow_and_unfollow_through_queue(void) {
   TEST_ASSERT_NULL(data_matrix_connect(&(data_matrix_link_t){ROUTER_PORT, s_req.port.id}));
   const sys_event_key_t k = key(EVSTEST_EV_EDGE, 7, 3);
