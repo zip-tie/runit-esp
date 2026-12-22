@@ -3,6 +3,7 @@
  * @brief A device's life (sys_device.md "A device"): CREATE and its checks, the generation, a create() that fails, the
  *        board's own devices, INFO, LIST, OPS, SUSPEND, RESUME, RESET and REMOVE, and the resources.
  */
+#include "host_err.h"
 #include "devtest.h"
 
 void setUp(void) {
@@ -336,7 +337,7 @@ void test_list_that_does_not_fit_its_answer_is_out_full(void) {
   sys_device_list_row_t rows[2];
   cmd_out_t out = {.data = (uint8_t*)rows, .cap = sizeof rows - 1, .len = 0};
 
-  assert_err(ERR_CMD_OUT_FULL, sys_device_list(&out));
+  TEST_ASSERT_ERR_IS(ERR_CMD_OUT_FULL, sys_device_list(&out));
 }
 
 /** @brief Reads OPS of `id` into `rows` ([op u16][sides u8] each) and gives how many came. */
@@ -589,10 +590,10 @@ static err_h never(void* arg) {
 
 void test_res_add_refuses_no_node_no_release_and_a_node_added_already(void) {
   sys_device_res_t node = {0};
-  assert_err(ERR_BAD_ARG, sys_device_res_add(28, NULL, never, NULL));
-  assert_err(ERR_BAD_ARG, sys_device_res_add(28, &node, NULL, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_res_add(28, NULL, never, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_res_add(28, &node, NULL, NULL));
   node.release = never;
-  assert_err(ERR_BAD_ARG, sys_device_res_add(28, &node, never, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_res_add(28, &node, never, NULL));
 }
 
 void test_res_add_without_the_owners_lock_is_refused_and_leaves_the_node_not_added(void) {

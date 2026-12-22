@@ -21,6 +21,7 @@
 #include "sys_system.h"
 
 #include "host_freertos.h"
+#include "host_err.h"
 #include "host_test.h"
 
 #define DEV_BUS   1u
@@ -196,12 +197,6 @@ static sys_power_layout_t base_layout(void) {
   };
 }
 
-static void assert_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-  err_free(e);
-}
-
 void setUp(void) {
   if (s_ev_sub == 0) {
     TEST_ASSERT_NULL(sys_event_subscribe((sys_event_key_t){.tag = EVT_TAG(MODULE_ID_PWRM, SYS_EVENT_ANY_CODE),
@@ -229,7 +224,7 @@ void tearDown(void) {
 
 void test_stopped_until_layout_auto_start_and_stop(void) {
   sys_power_status_t st;
-  assert_tag(ERR_PWRM_NOT_READY, sys_power_manager_get_status(&st));
+  TEST_ASSERT_ERR_IS(ERR_PWRM_NOT_READY, sys_power_manager_get_status(&st));
 
   const sys_power_layout_t lay = base_layout();
   TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
@@ -238,7 +233,7 @@ void test_stopped_until_layout_auto_start_and_stop(void) {
   TEST_ASSERT_EQUAL_UINT32(10000, st.limit_mW);
 
   TEST_ASSERT_NULL(sys_power_manager_stop());
-  assert_tag(ERR_PWRM_NOT_READY, sys_power_manager_get_status(&st));
+  TEST_ASSERT_ERR_IS(ERR_PWRM_NOT_READY, sys_power_manager_get_status(&st));
 }
 
 void test_stopped_reads_the_default_config(void) {
@@ -547,5 +542,5 @@ void test_reset_pd_offers_missed_pd_ovp_hysteresis_and_router(void) {
   out.len = 0;
   TEST_ASSERT_NULL(router_route((cmd_in_t){stop_req, sizeof stop_req}, &out));
   sys_power_status_t st;
-  assert_tag(ERR_PWRM_NOT_READY, sys_power_manager_get_status(&st));
+  TEST_ASSERT_ERR_IS(ERR_PWRM_NOT_READY, sys_power_manager_get_status(&st));
 }

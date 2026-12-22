@@ -131,12 +131,6 @@ static inline void assert_delivery_failed(uint16_t source, uint8_t id, uint32_t 
   TEST_ASSERT_EQUAL_HEX32(cause, r->tag[3]);
 }
 
-/** @brief Asserts the tag of an error and frees it. */
-static inline void assert_err(uint32_t tag, err_h e) {
-  TEST_ASSERT_EQUAL_HEX32(tag, err_tag(e));
-  err_free(e);
-}
-
 /* ---- devices and subscriptions --------------------------------------------------------------------------------- */
 
 /** @brief Creates listener `id`, subscribing itself in create() when `sub`. */

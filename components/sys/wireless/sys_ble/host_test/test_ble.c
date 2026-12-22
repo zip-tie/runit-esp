@@ -15,6 +15,7 @@
 #include "sys_ble_internal.h"
 #include "sys_ble_router.h"
 
+#include "host_err.h"
 #include "host_test.h"
 
 static bool s_started;
@@ -30,12 +31,6 @@ static void ensure_started(void) {
     host_idle();
     s_started = true;
   }
-}
-
-static void assert_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-  err_free(e);
 }
 
 typedef struct {
@@ -88,18 +83,19 @@ void tearDown(void) {
 
 void test_gatt_registry_locking_apply_and_router_list(void) {
   /* Locked service refuses changes and removal; duplicate UUIDs are refused. */
-  assert_tag(ERR_BLE_UUID_TAKEN, sys_ble_service_create(0x1800, true));
-  assert_tag(ERR_BLE_SVC_LOCKED, sys_ble_service_remove(0x1800));
-  assert_tag(ERR_BLE_SVC_LOCKED, sys_ble_char_create(0x1800, 0x2A01, SYS_BLE_CHR_WRITE, 0, NULL));
-  assert_tag(ERR_BLE_SVC_LOCKED, sys_ble_char_remove(0x2A00));
-  assert_tag(ERR_BLE_NOT_FOUND, sys_ble_service_remove(0x1999));
+  TEST_ASSERT_ERR_IS(ERR_BLE_UUID_TAKEN, sys_ble_service_create(0x1800, true));
+  TEST_ASSERT_ERR_IS(ERR_BLE_SVC_LOCKED, sys_ble_service_remove(0x1800));
+  TEST_ASSERT_ERR_IS(ERR_BLE_SVC_LOCKED, sys_ble_char_create(0x1800, 0x2A01, SYS_BLE_CHR_WRITE, 0, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BLE_SVC_LOCKED, sys_ble_char_remove(0x2A00));
+  TEST_ASSERT_ERR_IS(ERR_BLE_NOT_FOUND, sys_ble_service_remove(0x1999));
 
   /* Dynamic service + characteristic validation, apply, router LIST, and removal. */
   TEST_ASSERT_NULL(sys_ble_service_create(0x1900, true));
-  assert_tag(ERR_BAD_ARG, sys_ble_char_create(0x1900, 0x2B00, SYS_BLE_CHR_WRITE, 128, NULL));  // tx without notify
-  assert_tag(ERR_BLE_NOT_FOUND, sys_ble_char_create(0x1999, 0x2B00, SYS_BLE_CHR_WRITE, 0, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG,
+                     sys_ble_char_create(0x1900, 0x2B00, SYS_BLE_CHR_WRITE, 128, NULL));  // tx without notify
+  TEST_ASSERT_ERR_IS(ERR_BLE_NOT_FOUND, sys_ble_char_create(0x1999, 0x2B00, SYS_BLE_CHR_WRITE, 0, NULL));
   TEST_ASSERT_NULL(sys_ble_char_create(0x1900, 0x2B00, SYS_BLE_CHR_WRITE | SYS_BLE_CHR_NOTIFY, 128, "data"));
-  assert_tag(ERR_BLE_UUID_TAKEN, sys_ble_char_create(0x1900, 0x2B00, SYS_BLE_CHR_WRITE, 0, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BLE_UUID_TAKEN, sys_ble_char_create(0x1900, 0x2B00, SYS_BLE_CHR_WRITE, 0, NULL));
 
   sys_ble_apply();
   host_idle();
@@ -152,8 +148,8 @@ void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
   TEST_ASSERT_NULL(sys_ble_hook(0x2A00, on_rx, &spy, &framed));
   TEST_ASSERT_TRUE(framed);
   TEST_ASSERT_EQUAL_INT(0, spy.up_calls);
-  assert_tag(ERR_BLE_HOOK, sys_ble_hook(0x2A00, on_rx, &other_ctx, NULL));
-  assert_tag(ERR_BLE_NOT_FOUND, sys_ble_hook(0x2FFF, on_rx, &spy, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BLE_HOOK, sys_ble_hook(0x2A00, on_rx, &other_ctx, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BLE_NOT_FOUND, sys_ble_hook(0x2FFF, on_rx, &spy, NULL));
 
   /* Connect -> hook hears UP; status reflects connected + MTU. */
   sys_ble_on_connect(1, 23);

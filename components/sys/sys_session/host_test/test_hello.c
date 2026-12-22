@@ -6,6 +6,7 @@
  *        answered with NO_SESSION and a hello; NO_SESSION ends an open session; a new session starts with the attach's
  *        dead-man.
  */
+#include "host_err.h"
 #include "sesstest.h"
 
 void setUp(void) {
@@ -146,7 +147,7 @@ void test_a_new_id_with_the_same_boot_ends_it_without_safety(void) {
   assert_gone(0, PEER, 0, 3, 0);
   assert_sev(1, SESSION_EV_REACHED, PEER2);
   data_matrix_port_id_t port = 0;
-  assert_err(ERR_SESSION_NO_ROUTE, sys_session_port(PEER, MODULE_ID_ROUTER, &port));
+  TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_port(PEER, MODULE_ID_ROUTER, &port));
   TEST_ASSERT_NULL(sys_session_port(PEER2, MODULE_ID_ROUTER, &port));
 }
 

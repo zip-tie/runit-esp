@@ -4,6 +4,7 @@
  *        read, the peer leaving, a broadcast to every open board session but one, and this board's calls to a peer
  *        (sys_session_request / _wait) with their end when the session ends.
  */
+#include "host_err.h"
 #include "sesstest.h"
 
 void setUp(void) {
@@ -22,9 +23,9 @@ void test_port_and_peer_need_an_open_session(void) {
   TEST_ASSERT_EQUAL_HEX8(PEER, ERR_DATA(e, ERR_SESSION_NO_ROUTE)->dst);
   err_free(e);
   open_session(3, PEER);
-  assert_err(ERR_SESSION_NO_ROUTE, sys_session_port(PEER, MOD2, &port));  // no such sub-port
+  TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_port(PEER, MOD2, &port));  // no such sub-port
   TEST_ASSERT_EQUAL_HEX16(0x5555, port);
-  assert_err(ERR_SESSION_NO_ROUTE, sys_session_port(PEER2, MODULE_ID_ROUTER, &port));
+  TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_port(PEER2, MODULE_ID_ROUTER, &port));
   uint8_t peer = 0x55;
   TEST_ASSERT_FALSE(sys_session_peer(SYS_SESSION_PORT(4, MODULE_ID_ROUTER), &peer));  // no session on 4
   TEST_ASSERT_FALSE(sys_session_peer(port_of(3), &peer));                             // not a session's port
@@ -32,7 +33,7 @@ void test_port_and_peer_need_an_open_session(void) {
   TEST_ASSERT_EQUAL_HEX8(0x55, peer);
   ctrl_from(3, PEER, SYS_SESSION_NO_SESSION);
   TEST_ASSERT_FALSE(sys_session_peer(SYS_SESSION_PORT(3, MODULE_ID_ROUTER), &peer));  // not open
-  assert_err(ERR_SESSION_NO_ROUTE, sys_session_port(PEER, MODULE_ID_ROUTER, &port));
+  TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_port(PEER, MODULE_ID_ROUTER, &port));
 }
 
 void test_wired_is_the_open_session_s_provider_s(void) {
@@ -49,15 +50,15 @@ void test_wired_is_the_open_session_s_provider_s(void) {
 }
 
 void test_deadman_set_and_get(void) {
-  assert_err(ERR_BAD_ARG, sys_session_deadman_set(PEER, 1, false));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_deadman_set(PEER, 1, false));
   err_h e = sys_session_deadman_set(PEER, 300, false);
   TEST_ASSERT_EQUAL_HEX32(ERR_SESSION_NO_ROUTE, err_tag(e));
   TEST_ASSERT_EQUAL_HEX8(PEER, ERR_DATA(e, ERR_SESSION_NO_ROUTE)->dst);
   err_free(e);
   TEST_ASSERT_EQUAL_UINT32(0, sys_session_deadman_get(PEER));
   open_session(3, PEER);
-  assert_err(ERR_BAD_ARG, sys_session_deadman_set(PEER, SYS_SESSION_DEADMAN_MIN_MS - 1, false));
-  assert_err(ERR_BAD_ARG, sys_session_deadman_set(PEER, SYS_SESSION_DEADMAN_MAX_MS + 1, false));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_deadman_set(PEER, SYS_SESSION_DEADMAN_MIN_MS - 1, false));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_deadman_set(PEER, SYS_SESSION_DEADMAN_MAX_MS + 1, false));
   TEST_ASSERT_NULL(sys_session_deadman_set(PEER, SYS_SESSION_DEADMAN_MAX_MS, true));
   TEST_ASSERT_EQUAL_UINT32(SYS_SESSION_DEADMAN_MAX_MS, sys_session_deadman_get(PEER));
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).safety);
@@ -142,9 +143,9 @@ void test_broadcast_refuses_a_command_of_a_bad_size(void) {
   open_session(3, PEER);
   static uint8_t big[CMD_DATA_MAX + 2];
   big[0] = 0x2B;
-  assert_err(ERR_BAD_ARG, sys_session_broadcast((cmd_in_t){.data = NULL, .len = 4}, 0));
-  assert_err(ERR_BAD_ARG, sys_session_broadcast((cmd_in_t){.data = k_req, .len = 1}, 0));
-  assert_err(ERR_BAD_ARG, sys_session_broadcast((cmd_in_t){.data = big, .len = CMD_DATA_MAX + 2}, 0));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_broadcast((cmd_in_t){.data = NULL, .len = 4}, 0));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_broadcast((cmd_in_t){.data = k_req, .len = 1}, 0));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_broadcast((cmd_in_t){.data = big, .len = CMD_DATA_MAX + 2}, 0));
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
   TEST_ASSERT_NULL(sys_session_broadcast((cmd_in_t){.data = big, .len = CMD_DATA_MAX + 1}, 0));
   TEST_ASSERT_NULL(sys_session_broadcast((cmd_in_t){.data = k_req, .len = 2}, 0));
@@ -195,10 +196,10 @@ static uint16_t request_out(uint32_t i) {
 
 void test_request_needs_an_open_session(void) {
   const cmd_in_t req = {.data = k_call, .len = sizeof k_call};
-  assert_err(ERR_SESSION_NO_ROUTE, sys_session_request(PEER, req, 0, 500, done, NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_request(PEER, req, 0, 500, done, NULL));
   uint8_t buf[8];
   uint32_t len = 0;
-  assert_err(ERR_SESSION_NO_ROUTE, sys_session_request_wait(PEER, req, 0, 500, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_request_wait(PEER, req, 0, 500, buf, sizeof buf, &len));
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 }
 

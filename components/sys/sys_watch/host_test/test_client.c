@@ -4,6 +4,7 @@
  *        entry storage and relay, error records wrapped as ERR_REMOTE, oversize and cap checks, staleness,
  *        sys_watch_stale(), SESSION_EV_GONE reset, idle cleanup with WATCH REMOVE, and table limit.
  */
+#include "host_err.h"
 #include "../../sys_session/host_test/sesstest.h"
 
 #include "err_record.h"
@@ -20,12 +21,6 @@ static mod_t* s_relay;
 static const uint8_t k_rd[] = {0x2B, CMD_DIR_READ, 0x01, 0x02};
 static const uint8_t k_rd2[] = {0x2B, CMD_DIR_READ, 0x01, 0x03};
 static const uint8_t k_wr[] = {0x2B, CMD_DIR_WRITE, 0x01, 0x02};
-
-static void assert_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-  err_free(e);
-}
 
 /** @brief Sends an OK reply from `peer` on provider `prov` for the last logged outgoing request. */
 static void reply_last_ok(uint8_t prov, uint8_t peer) {
@@ -81,11 +76,11 @@ void test_read_arg_validation(void) {
   const cmd_in_t rd = {k_rd, sizeof k_rd};
   static const uint8_t big[SYS_WATCH_READ_MAX + 1] = {0x2B, CMD_DIR_READ};
 
-  assert_tag(ERR_BAD_ARG, sys_watch_read(CMD_SRC_NONE, rd, buf, sizeof buf, &len));
-  assert_tag(ERR_BAD_ARG, sys_watch_read(CLIENT, rd, buf, sizeof buf, &len));
-  assert_tag(ERR_BAD_ARG, sys_watch_read(ME, rd, buf, sizeof buf, &len));
-  assert_tag(ERR_BAD_ARG, sys_watch_read(PEER, (cmd_in_t){k_rd, 1}, buf, sizeof buf, &len));
-  assert_tag(ERR_BAD_ARG, sys_watch_read(PEER, (cmd_in_t){big, sizeof big}, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_watch_read(CMD_SRC_NONE, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_watch_read(CLIENT, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_watch_read(ME, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_watch_read(PEER, (cmd_in_t){k_rd, 1}, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_watch_read(PEER, (cmd_in_t){big, sizeof big}, buf, sizeof buf, &len));
   err_h nr = sys_watch_read(PEER, (cmd_in_t){k_wr, sizeof k_wr}, buf, sizeof buf, &len);
   TEST_ASSERT_EQUAL_HEX32(ERR_WATCH_NOT_READ, err_tag(nr));
   TEST_ASSERT_EQUAL_UINT8(0, ERR_DATA(nr, ERR_WATCH_NOT_READ)->id);
@@ -95,10 +90,10 @@ void test_read_arg_validation(void) {
   /* Boundary valid args: FIRST/LAST board IDs, read.len == 2 and SYS_WATCH_READ_MAX. */
   const uint8_t rd2[2] = {0x2B, CMD_DIR_READ};
   uint8_t rdmax[SYS_WATCH_READ_MAX] = {0x2B, CMD_DIR_READ};
-  assert_tag(ERR_WATCH_NO_VALUE,
-             sys_watch_read(CMD_SRC_BOARD_FIRST, (cmd_in_t){rd2, sizeof rd2}, buf, sizeof buf, &len));
-  assert_tag(ERR_WATCH_NO_VALUE,
-             sys_watch_read(CMD_SRC_BOARD_LAST, (cmd_in_t){rdmax, sizeof rdmax}, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE,
+                     sys_watch_read(CMD_SRC_BOARD_FIRST, (cmd_in_t){rd2, sizeof rd2}, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE,
+                     sys_watch_read(CMD_SRC_BOARD_LAST, (cmd_in_t){rdmax, sizeof rdmax}, buf, sizeof buf, &len));
 }
 
 void test_read_adds_watch_gates_on_ok_and_serves_cached_value_and_relay(void) {
@@ -107,7 +102,7 @@ void test_read_adds_watch_gates_on_ok_and_serves_cached_value_and_relay(void) {
   const cmd_in_t rd = {k_rd, sizeof k_rd};
 
   /* First read sends WATCH_OP_ADD and returns ERR_WATCH_NO_VALUE. */
-  assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   const tprov_pkt_t* k = out_at(0);
   TEST_ASSERT_EQUAL_HEX8(MODULE_ID_WATCH, k->data[2]);
@@ -124,17 +119,17 @@ void test_read_adds_watch_gates_on_ok_and_serves_cached_value_and_relay(void) {
   TEST_ASSERT_EQUAL_HEX8_ARRAY(k_rd, k->data + CMD_HEAD + 2u + sizeof head, sizeof k_rd);
 
   /* Immediate second read does not resend ADD; after PERIOD_MS it retries. */
-  assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   host_ms(PERIOD_MS);
-  assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
 
   /* Entry arriving before ADD OK is ignored (but still relayed). */
   const uint8_t early[] = {0xAA, 0xBB};
   push_entry(3, PEER, ME, 1, ROUTER_STATUS_OK, early, sizeof early);
   TEST_ASSERT_EQUAL_UINT32(1, s_relay->calls);
-  assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
 
   /* Confirm ADD OK -> zero-byte entry accepted, then value entry served with exact cap. */
   reply_last_ok(3, PEER);
@@ -160,7 +155,7 @@ void test_read_adds_watch_gates_on_ok_and_serves_cached_value_and_relay(void) {
 
   /* Small output cap sets *len and returns ERR_CMD_BAD_LEN. */
   len = 0;
-  assert_tag(ERR_CMD_BAD_LEN, sys_watch_read(PEER, rd, buf, 2, &len));
+  TEST_ASSERT_ERR_IS(ERR_CMD_BAD_LEN, sys_watch_read(PEER, rd, buf, 2, &len));
   TEST_ASSERT_EQUAL_UINT32(sizeof val, len);
 }
 
@@ -169,7 +164,7 @@ void test_remote_error_and_oversize_entries(void) {
   uint32_t len = 0;
   const cmd_in_t rd = {k_rd, sizeof k_rd};
 
-  assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   reply_last_ok(3, PEER);
 
   /* Error record pushed -> wrapped in ERR_REMOTE. */
@@ -197,7 +192,7 @@ void test_remote_error_and_oversize_entries(void) {
   uint8_t huge[SYS_WATCH_COPY_MAX + 4];
   memset(huge, 0x33, sizeof huge);
   push_entry(3, PEER, ME, 1, ROUTER_STATUS_OK, huge, sizeof huge);
-  assert_tag(ERR_CMD_OUT_FULL, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_CMD_OUT_FULL, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
 }
 
 void test_staleness_write_invalidation_session_gone_and_idle_remove(void) {
@@ -207,7 +202,7 @@ void test_staleness_write_invalidation_session_gone_and_idle_remove(void) {
   const cmd_in_t rd2 = {k_rd2, sizeof k_rd2};
   const uint8_t v = 0x77;
 
-  assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   reply_last_ok(3, PEER);
   push_entry(3, PEER, ME, 1, ROUTER_STATUS_OK, &v, 1);
   TEST_ASSERT_NULL(sys_watch_read(PEER, rd, buf, sizeof buf, &len));
@@ -217,20 +212,20 @@ void test_staleness_write_invalidation_session_gone_and_idle_remove(void) {
   TEST_ASSERT_NULL(sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   tprov_logged = 0;
   host_ms(10u);
-  assert_tag(ERR_WATCH_STALE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_STALE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   reply_last_ok(3, PEER);
 
   /* Past 3 * PERIOD_MS with no entry since ADD OK -> ERR_WATCH_NO_VALUE and re-ADDs. */
   tprov_logged = 0;
   host_ms(3u * PERIOD_MS + 10u);
-  assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   reply_last_ok(3, PEER);
   push_entry(3, PEER, ME, 1, ROUTER_STATUS_OK, &v, 1);
 
   /* Second slot on same board, different target byte. */
-  assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd2, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd2, buf, sizeof buf, &len));
   reply_last_ok(3, PEER);
   push_entry(3, PEER, ME, 2, ROUTER_STATUS_OK, &v, 1);
 
@@ -241,7 +236,7 @@ void test_staleness_write_invalidation_session_gone_and_idle_remove(void) {
   sys_watch_stale(PEER, (cmd_in_t){k_wr, sizeof k_wr}, 2);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(k_rd, out_at(0)->data + CMD_HEAD + 2u + sizeof(sys_watch_head_t), sizeof k_rd);
-  assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   TEST_ASSERT_NULL(sys_watch_read(PEER, rd2, buf, sizeof buf, &len));
 
   /* SESSION_EV_GONE for another peer leaves PEER's slot active; PEER's moves it back to ADDING. */
@@ -251,7 +246,7 @@ void test_staleness_write_invalidation_session_gone_and_idle_remove(void) {
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_GONE, PEER, 0));
   host_idle();
   tprov_logged = 0;
-  assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd2, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd2, buf, sizeof buf, &len));
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   reply_last_ok(3, PEER);
 
@@ -269,7 +264,7 @@ void test_client_table_limit(void) {
   uint8_t req[] = {0x2B, CMD_DIR_READ, 0x00};
   for (uint8_t i = 0; i < CONFIG_SYS_WATCH_CLIENT_MAX; i++) {
     req[2] = i;
-    assert_tag(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, (cmd_in_t){req, sizeof req}, buf, sizeof buf, &len));
+    TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, (cmd_in_t){req, sizeof req}, buf, sizeof buf, &len));
   }
   req[2] = CONFIG_SYS_WATCH_CLIENT_MAX;
   err_h e = sys_watch_read(PEER, (cmd_in_t){req, sizeof req}, buf, sizeof buf, &len);

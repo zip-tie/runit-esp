@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "host_err.h"
 #include "../../sys_device/host_test/devtest.h"
 #include "kconfig/sys_render.h"
 #include "router.h"
@@ -244,49 +245,49 @@ void tearDown(void) {
 void test_install_validation_and_rollback_on_alloc_or_engine_fail(void) {
   TEST_ASSERT_NULL(create_raw(1, DISP_TYPE, 0, NULL, 0));
 
-  assert_err(ERR_NULL_PTR, sys_render_install(NULL));
-  assert_err(ERR_NULL_PTR, sys_render_get_install(NULL));
-  assert_err(ERR_NULL_PTR, sys_render_get_rotation(NULL));
-  assert_err(ERR_NULL_PTR, sys_render_get_state(NULL));
+  TEST_ASSERT_ERR_IS(ERR_NULL_PTR, sys_render_install(NULL));
+  TEST_ASSERT_ERR_IS(ERR_NULL_PTR, sys_render_get_install(NULL));
+  TEST_ASSERT_ERR_IS(ERR_NULL_PTR, sys_render_get_rotation(NULL));
+  TEST_ASSERT_ERR_IS(ERR_NULL_PTR, sys_render_get_state(NULL));
 
   sys_render_install_t bad = valid_install(1);
   bad.refresh_hz = CONFIG_SYS_RENDER_REFRESH_HZ_MIN - 1u;
-  assert_err(ERR_RENDER_REFRESH_HZ_OUT_OF_RANGE, sys_render_install(&bad));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_REFRESH_HZ_OUT_OF_RANGE, sys_render_install(&bad));
   bad = valid_install(1);
   bad.heap_bytes = CONFIG_SYS_RENDER_HEAP_BYTES_MAX + 1u;
-  assert_err(ERR_RENDER_HEAP_BYTES_OUT_OF_RANGE, sys_render_install(&bad));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_HEAP_BYTES_OUT_OF_RANGE, sys_render_install(&bad));
 
   tdisp_geom.format = SYS_DISPLAY_FORMAT_RGB888;
   const sys_render_install_t ok = valid_install(1);
-  assert_err(ERR_RENDER_PIXEL_FORMAT_UNSUPPORTED, sys_render_install(&ok));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_PIXEL_FORMAT_UNSUPPORTED, sys_render_install(&ok));
   tdisp_geom.format = SYS_DISPLAY_FORMAT_RGB565_SWAPPED;
 
   tdisp_geom.flush_max = 100u;
-  assert_err(ERR_RENDER_ROW_EXCEEDS_FLUSH_MAX, sys_render_install(&ok));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_ROW_EXCEEDS_FLUSH_MAX, sys_render_install(&ok));
   tdisp_geom.flush_max = 240u * 2u * 20u;
 
   /* Engine init fail rolls back pool allocation cleanly. */
   s_drv_init_fail = true;
-  assert_err(ERR_RENDER_ALLOC_FAILED, sys_render_install(&ok));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_ALLOC_FAILED, sys_render_install(&ok));
   TEST_ASSERT_EQUAL_INT(0, s_mem_alloc_live);
   s_drv_init_fail = false;
 
   /* Display create fail rolls back engine + buffers + pool. */
   s_drv_disp_fail = true;
-  assert_err(ERR_RENDER_ALLOC_FAILED, sys_render_install(&ok));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_ALLOC_FAILED, sys_render_install(&ok));
   TEST_ASSERT_EQUAL_INT(0, s_mem_alloc_live);
   TEST_ASSERT_EQUAL_INT(1, s_drv_deinits);
   s_drv_disp_fail = false;
 
   /* Draw buffer alloc fail rolls back cleanly. */
   s_mem_fail_after = 1;  // pool succeeds, first draw buffer fails on both primary and fallback
-  assert_err(ERR_RENDER_ALLOC_FAILED, sys_render_install(&ok));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_ALLOC_FAILED, sys_render_install(&ok));
   TEST_ASSERT_EQUAL_INT(0, s_mem_alloc_live);
   s_mem_fail_after = -1;
 
   /* Valid install succeeds; second install fails with ALREADY_INSTALLED. */
   TEST_ASSERT_NULL(sys_render_install(&ok));
-  assert_err(ERR_RENDER_ALREADY_INSTALLED, sys_render_install(&ok));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_ALREADY_INSTALLED, sys_render_install(&ok));
   sys_render_install_t got = {0};
   TEST_ASSERT_NULL(sys_render_get_install(&got));
   TEST_ASSERT_EQUAL_UINT8(1, got.display);
@@ -312,7 +313,7 @@ void test_native_geometry_unswap_rotation_and_lifecycle_events(void) {
   TEST_ASSERT_NULL(sys_render_get_rotation(&rot));
   TEST_ASSERT_EQUAL_UINT8(SYS_DISPLAY_ORIENTATION_90, rot);
 
-  assert_err(ERR_RANGE, sys_render_set_rotation(SYS_DISPLAY_ORIENTATION_270 + 1u));
+  TEST_ASSERT_ERR_IS(ERR_RANGE, sys_render_set_rotation(SYS_DISPLAY_ORIENTATION_270 + 1u));
   TEST_ASSERT_NULL(sys_render_set_rotation(SYS_DISPLAY_ORIENTATION_180));
   host_idle();
   TEST_ASSERT_EQUAL_UINT8(SYS_DISPLAY_ORIENTATION_180, tdisp_orient);
@@ -371,7 +372,7 @@ void test_flush_refusal_timeout_pool_check_and_router_ops(void) {
   /* pool_check passes above reserve and fails below reserve. */
   s_drv_pool_biggest = CONFIG_SYS_RENDER_POOL_RESERVE_BYTES + 100u;
   TEST_ASSERT_NULL(sys_render_pool_check(100u));
-  assert_err(ERR_RENDER_POOL_BELOW_RESERVE, sys_render_pool_check(101u));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_POOL_BELOW_RESERVE, sys_render_pool_check(101u));
 
   /* Sync flush + wait succeeds and notifies flush_ready. */
   s_drv_trigger_flush = true;

@@ -71,14 +71,6 @@ static inline void link_ok(data_matrix_port_id_t from, data_matrix_port_id_t to)
   TEST_ASSERT_NULL(data_matrix_connect(&l));
 }
 
-/** @brief Asserts an error's tag and that it is one node, and frees it. */
-static inline void assert_err(uint32_t tag, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "no error");
-  TEST_ASSERT_EQUAL_HEX32(tag, err_tag(e));
-  TEST_ASSERT_NULL(err_cause(e));
-  err_free(e);
-}
-
 /** @brief How many probes got the last packets, by index, as a string of digits and letters ('0' + index). */
 static inline const char* seen(void) {
   static char out[sizeof s_seen + 1];

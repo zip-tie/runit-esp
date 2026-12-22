@@ -5,6 +5,7 @@
  *        stop its timer; removal and a failed create stop the timer before the struct is freed; init refuses an op
  *        not the device's own and works only under the owner's lock.
  */
+#include "host_err.h"
 #include "timtest.h"
 
 void setUp(void) {
@@ -37,7 +38,7 @@ void test_init_refuses_an_op_not_the_device_s_own(void) {
 void test_init_needs_the_owner_s_lock(void) {
   TEST_ASSERT_NULL(create_ttim(5, OWN_TTIM_OP_TICK, 0, 0));
   static sys_device_timer_t t;
-  assert_err(ERR_DEV_NOT_LOCKED, sys_device_timer_init(5, &t, OWN_TTIM_OP_TICK));
+  TEST_ASSERT_ERR_IS(ERR_DEV_NOT_LOCKED, sys_device_timer_init(5, &t, OWN_TTIM_OP_TICK));
 }
 
 void test_expiry_is_a_step_of_the_owner(void) {

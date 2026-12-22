@@ -4,6 +4,7 @@
  *        seq, its end by its answer, its timeout, its link going down or the waiter giving up, exactly once; the
  *        refusals; the remote chain; router_request_wait.
  */
+#include "host_err.h"
 #include "rqtest.h"
 
 extern TaskHandle_t board_timer_task_h;
@@ -87,9 +88,9 @@ void test_request_urgent_is_urgent_on_the_way_and_in_its_type_and_noreply_is_not
 void test_request_of_a_whole_frame_goes_and_out_of_bounds_is_bad_arg(void) {
   static uint8_t req[CMD_DATA_MAX + 2] = {QT_KEY, CMD_DIR_READ};
 
-  assert_tag_free(ERR_BAD_ARG, router_request(0x8101, (cmd_in_t){NULL, 4}, 0, 100, done, NULL));
-  assert_tag_free(ERR_BAD_ARG, router_request(0x8101, (cmd_in_t){req, 1}, 0, 100, done, NULL));
-  assert_tag_free(ERR_BAD_ARG, router_request(0x8101, (cmd_in_t){req, CMD_DATA_MAX + 2}, 0, 100, done, NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, router_request(0x8101, (cmd_in_t){NULL, 4}, 0, 100, done, NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, router_request(0x8101, (cmd_in_t){req, 1}, 0, 100, done, NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, router_request(0x8101, (cmd_in_t){req, CMD_DATA_MAX + 2}, 0, 100, done, NULL));
   TEST_ASSERT_EQUAL_UINT32(0, s_a.frames);
 
   TEST_ASSERT_NULL(router_request(0x8101, (cmd_in_t){req, 2}, 0, 100, done, NULL));
@@ -197,7 +198,7 @@ void test_request_callback_with_no_one_wanting_the_answer_frees_its_slot(void) {
 
   TEST_ASSERT_EQUAL_UINT32(0, s_done.calls);
   call(0x8101, 1000); /* its slot is free */
-  assert_tag_free(ERR_FULL, router_request(0x8101, (cmd_in_t){k_req, sizeof k_req}, 0, 1000, done, NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_FULL, router_request(0x8101, (cmd_in_t){k_req, sizeof k_req}, 0, 1000, done, NULL));
 }
 
 void test_request_callback_that_fails_is_reported(void) {
@@ -334,7 +335,7 @@ void test_request_past_the_calls_in_flight_is_full_until_one_ends(void) {
   err_h e = router_request(0x8201, (cmd_in_t){k_req, sizeof k_req}, 0, 1000, done, NULL);
   TEST_ASSERT_EQUAL_HEX32(ERR_FULL, err_tag(e));
   TEST_ASSERT_EQUAL_UINT16(CONFIG_ROUTER_CALLS, ERR_DATA(e, ERR_FULL)->max);
-  assert_tag_free(ERR_FULL, e);
+  TEST_ASSERT_ERR_ONLY(ERR_FULL, e);
   TEST_ASSERT_EQUAL_UINT32(0, s_b.frames);
 
   answer(&s_a, last, false, 0x02, body, sizeof body);
@@ -355,11 +356,11 @@ void test_request_to_a_port_not_registered_or_with_no_input_is_no_port_and_frees
   TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_NO_PORT, err_tag(none));
   TEST_ASSERT_EQUAL_HEX16(0x8901, ERR_DATA(none, ERR_ROUTER_NO_PORT)->port);
   TEST_ASSERT_EQUAL_HEX16(0x8401, ERR_DATA(no_in, ERR_ROUTER_NO_PORT)->port);
-  assert_tag_free(ERR_ROUTER_NO_PORT, none);
-  assert_tag_free(ERR_ROUTER_NO_PORT, no_in);
+  TEST_ASSERT_ERR_ONLY(ERR_ROUTER_NO_PORT, none);
+  TEST_ASSERT_ERR_ONLY(ERR_ROUTER_NO_PORT, no_in);
   TEST_ASSERT_EQUAL_UINT32(0, s_done.calls);
   call(0x8101, 1000); /* the last slot is free */
-  assert_tag_free(ERR_FULL, router_request(0x8101, (cmd_in_t){k_req, sizeof k_req}, 0, 1000, done, NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_FULL, router_request(0x8101, (cmd_in_t){k_req, sizeof k_req}, 0, 1000, done, NULL));
   TEST_ASSERT_NULL(data_matrix_unregister(&mute));
 }
 
@@ -452,7 +453,7 @@ void test_request_wait_of_an_answer_longer_than_the_buffer_is_bad_len_and_writes
   TEST_ASSERT_EQUAL_HEX32(ERR_CMD_BAD_LEN, err_tag(e));
   TEST_ASSERT_EQUAL_UINT16(5, ERR_DATA(e, ERR_CMD_BAD_LEN)->got);
   TEST_ASSERT_EQUAL_UINT16(4, ERR_DATA(e, ERR_CMD_BAD_LEN)->need);
-  assert_tag_free(ERR_CMD_BAD_LEN, e);
+  TEST_ASSERT_ERR_ONLY(ERR_CMD_BAD_LEN, e);
   TEST_ASSERT_EQUAL_UINT32(77, len);
   TEST_ASSERT_EQUAL_HEX8(0, buf[0]);
 }
@@ -513,16 +514,16 @@ void test_request_wait_with_no_answer_is_call_timeout_from_the_timer_in_its_time
   TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_CALL_TIMEOUT, err_tag(e));
   TEST_ASSERT_EQUAL_HEX16(0x8101, ERR_DATA(e, ERR_ROUTER_CALL_TIMEOUT)->port);
   TEST_ASSERT_EQUAL_UINT16(seq_of(&s_a), ERR_DATA(e, ERR_ROUTER_CALL_TIMEOUT)->seq);
-  assert_tag_free(ERR_ROUTER_CALL_TIMEOUT, e);
+  TEST_ASSERT_ERR_ONLY(ERR_ROUTER_CALL_TIMEOUT, e);
 }
 
 void test_request_wait_of_a_refused_call_is_its_refusal_at_once(void) {
   uint8_t buf[4];
   uint32_t len = 0;
 
-  assert_tag_free(ERR_ROUTER_NO_PORT,
-                  router_request_wait(0x8901, (cmd_in_t){k_req, sizeof k_req}, 0, 100, buf, sizeof buf, &len));
-  assert_tag_free(ERR_BAD_ARG, router_request_wait(0x8101, (cmd_in_t){k_req, 1}, 0, 100, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_ONLY(ERR_ROUTER_NO_PORT,
+                       router_request_wait(0x8901, (cmd_in_t){k_req, sizeof k_req}, 0, 100, buf, sizeof buf, &len));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, router_request_wait(0x8101, (cmd_in_t){k_req, 1}, 0, 100, buf, sizeof buf, &len));
 }
 
 /** @brief What a wait on the board timers' task saw. */
@@ -564,7 +565,7 @@ void test_request_wait_on_the_timers_task_gives_up_itself_a_margin_after_the_tim
   TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_CALL_TIMEOUT, err_tag(s_on_timer.err));
   TEST_ASSERT_EQUAL_HEX16(0x8101, ERR_DATA(s_on_timer.err, ERR_ROUTER_CALL_TIMEOUT)->port);
   TEST_ASSERT_EQUAL_UINT16(s_on_timer.seq, ERR_DATA(s_on_timer.err, ERR_ROUTER_CALL_TIMEOUT)->seq);
-  assert_tag_free(ERR_ROUTER_CALL_TIMEOUT, s_on_timer.err);
+  TEST_ASSERT_ERR_ONLY(ERR_ROUTER_CALL_TIMEOUT, s_on_timer.err);
   answer(&s_a, s_on_timer.seq, false, 0x02, body, sizeof body); /* the call is gone: no one gets this */
   board_timer_stop(&t);
 }

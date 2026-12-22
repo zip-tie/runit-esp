@@ -196,12 +196,6 @@ static inline void sink(err_h chain, const cmd_req_t* cmd) {
   }
 }
 
-/** @brief Asserts the tag of a returned error and frees it. */
-static inline void assert_err(uint32_t tag, err_h e) {
-  TEST_ASSERT_EQUAL_HEX32(tag, err_tag(e));
-  err_free(e);
-}
-
 /* ---- the setup of every test ------------------------------------------------------------------------------------ */
 
 /** @brief The clock the tests set: 2033-05-18, well past "set". */

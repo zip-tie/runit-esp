@@ -4,6 +4,7 @@
  *        orientation, the NULL checks of the reads and of FLUSH, each value reaching its device as given and each
  *        read answering what the device has, and the device's error passed on.
  */
+#include "host_err.h"
 #include "disptest.h"
 
 void setUp(void) {
@@ -48,7 +49,7 @@ void test_set_backlight_refuses_past_the_max(void) {
 }
 
 void test_get_backlight(void) {
-  assert_err(ERR_BAD_ARG, sys_display_get_backlight(5, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_display_get_backlight(5, NULL));
   tdisp_seen[5].brightness_duty = 3210;
   uint16_t duty = 0;
   TEST_ASSERT_NULL(sys_display_get_backlight(5, &duty));
@@ -74,7 +75,7 @@ void test_set_orientation_takes_0_to_270(void) {
 }
 
 void test_get_orientation(void) {
-  assert_err(ERR_BAD_ARG, sys_display_get_orientation(5, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_display_get_orientation(5, NULL));
   tdisp_seen[5].orientation = SYS_DISPLAY_ORIENTATION_180;
   uint8_t o = 0;
   TEST_ASSERT_NULL(sys_display_get_orientation(5, &o));
@@ -105,8 +106,8 @@ void test_flush_passes_every_arg(void) {
 void test_flush_needs_a_window_and_a_done(void) {
   static const uint8_t pixels[8];
   const display_window_t w = {0};
-  assert_err(ERR_BAD_ARG, sys_display_flush(5, pixels, 8, NULL, done, NULL));
-  assert_err(ERR_BAD_ARG, sys_display_flush(5, pixels, 8, &w, NULL, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_display_flush(5, pixels, 8, NULL, done, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_display_flush(5, pixels, 8, &w, NULL, NULL));
   TEST_ASSERT_EQUAL_UINT32(0, tdisp_seen[5].writes);
   TEST_ASSERT_NULL(sys_display_flush(5, pixels, 8, &w, done, NULL));
   TEST_ASSERT_EQUAL_UINT32(1, tdisp_seen[5].writes);

@@ -206,14 +206,6 @@ static inline void sink(err_h chain, const cmd_req_t* cmd) {
   s_reported++;
 }
 
-/** @brief Asserts an error's tag, that it has no cause, and frees it. */
-static inline void assert_err(uint32_t tag, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "no error");
-  TEST_ASSERT_EQUAL_HEX32(tag, err_tag(e));
-  TEST_ASSERT_NULL(err_cause(e));
-  err_free(e);
-}
-
 /** @brief Asserts ERR_PROV_*{provider} of one node, and frees it. */
 static inline void assert_prov_err(uint32_t tag, uint8_t id, err_h e) {
   TEST_ASSERT_NOT_NULL_MESSAGE(e, "no error");

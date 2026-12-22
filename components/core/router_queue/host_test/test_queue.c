@@ -4,6 +4,7 @@
  *        and their order, the answers to the port a request came from or to its callback, the refusals answered at
  *        once, the reports of what failed, and router_run_urgent.
  */
+#include "host_err.h"
 #include "rqtest.h"
 
 void setUp(void) {
@@ -359,7 +360,7 @@ void test_queue_done_that_fails_is_reported_with_its_command(void) {
 }
 
 void test_queue_inject_of_no_data_is_bad_arg(void) {
-  assert_tag_free(ERR_BAD_ARG, router_inject((cmd_in_t){NULL, 3}, 0, done, NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, router_inject((cmd_in_t){NULL, 3}, 0, done, NULL));
 
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(0, s_ran.runs);
@@ -379,8 +380,8 @@ void test_queue_inject_takes_requests_of_two_to_a_frames_bytes_and_refuses_the_o
   TEST_ASSERT_EQUAL_UINT16(1, ERR_DATA(one, ERR_ROUTER_FRAME_LEN)->len);
   TEST_ASSERT_EQUAL_UINT16(REQ_MAX, ERR_DATA(one, ERR_ROUTER_FRAME_LEN)->max);
   TEST_ASSERT_EQUAL_UINT16(REQ_MAX + 1, ERR_DATA(over, ERR_ROUTER_FRAME_LEN)->len);
-  assert_tag_free(ERR_ROUTER_FRAME_LEN, one);
-  assert_tag_free(ERR_ROUTER_FRAME_LEN, over);
+  TEST_ASSERT_ERR_ONLY(ERR_ROUTER_FRAME_LEN, one);
+  TEST_ASSERT_ERR_ONLY(ERR_ROUTER_FRAME_LEN, over);
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(2, s_done.calls); /* the two taken ran: [key][dir] and the longest */
   TEST_ASSERT_EQUAL_UINT32(REQ_MAX, s_done.cmd.req_len);
@@ -533,7 +534,7 @@ void test_queue_inject_into_a_full_work_ring_is_queue_full_and_the_queued_ones_a
   TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_QUEUE_FULL, err_tag(refusal));
   TEST_ASSERT_EQUAL_HEX8(CMD_SRC_SELF, ERR_DATA(refusal, ERR_ROUTER_QUEUE_FULL)->src);
   TEST_ASSERT_EQUAL_UINT8(0, ERR_DATA(refusal, ERR_ROUTER_QUEUE_FULL)->urgent);
-  assert_tag_free(ERR_ROUTER_QUEUE_FULL, refusal);
+  TEST_ASSERT_ERR_ONLY(ERR_ROUTER_QUEUE_FULL, refusal);
   inject_note('u', ROUTER_FLAG_URGENT); /* the other ring has room */
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(n + 1u, s_ran.runs);
@@ -549,7 +550,7 @@ void test_queue_inject_into_a_full_urgent_ring_is_queue_full_urgent(void) {
 
   assert_notes_in(CONFIG_ROUTER_URGENT_QUEUE_SIZE, n);
   TEST_ASSERT_EQUAL_UINT8(1, ERR_DATA(refusal, ERR_ROUTER_QUEUE_FULL)->urgent);
-  assert_tag_free(ERR_ROUTER_QUEUE_FULL, refusal);
+  TEST_ASSERT_ERR_ONLY(ERR_ROUTER_QUEUE_FULL, refusal);
   inject_note('a', 0);
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(n + 1u, s_ran.runs);
@@ -577,7 +578,7 @@ void test_queue_request_from_a_port_into_a_full_ring_is_refused_at_once_with_que
 /* ---- urgent work ------------------------------------------------------------------------------------------------ */
 
 void test_queue_run_urgent_of_null_is_bad_arg(void) {
-  assert_tag_free(ERR_BAD_ARG, router_run_urgent(NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, router_run_urgent(NULL));
 }
 
 void test_queue_run_urgent_runs_the_fn_once_on_the_urgent_task(void) {
@@ -617,7 +618,7 @@ void test_queue_run_urgent_of_another_fn_while_one_waits_is_busy_until_it_ran(vo
   s_fn_runs = 0;
   TEST_ASSERT_NULL(router_run_urgent(fn_f));
 
-  assert_tag_free(ERR_BUSY, router_run_urgent(fn_g));
+  TEST_ASSERT_ERR_ONLY(ERR_BUSY, router_run_urgent(fn_g));
 
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(1, s_fn_runs);

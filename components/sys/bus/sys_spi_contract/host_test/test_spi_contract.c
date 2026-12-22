@@ -5,6 +5,7 @@
  */
 #include <string.h>
 
+#include "host_err.h"
 #include "../../../sys_device/host_test/devtest.h"
 #include "sys_spi_contract/sys_spi_contract.h"
 
@@ -69,31 +70,25 @@ void tearDown(void) {
   dev_teardown();
 }
 
-static void assert_root(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_root_tag(e));
-  err_free(e);
-}
-
 void test_attach_validates_args_rolls_back_on_fail_and_detaches_on_remove(void) {
   TEST_ASSERT_NULL(create_raw(1, BUS_TYPE, 0, NULL, 0));
   mk(2);
 
   const tspi_chip_cfg_t null_dev = {.bus = 1, .null_dev = 1};
-  assert_root(ERR_BAD_ARG, create_raw(3, TSPI_CHIP_TYPE, 0, &null_dev, sizeof null_dev));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, create_raw(3, TSPI_CHIP_TYPE, 0, &null_dev, sizeof null_dev));
 
   const tspi_chip_cfg_t null_args = {.bus = 1, .null_args = 1};
-  assert_root(ERR_BAD_ARG, create_raw(3, TSPI_CHIP_TYPE, 0, &null_args, sizeof null_args));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, create_raw(3, TSPI_CHIP_TYPE, 0, &null_args, sizeof null_args));
 
   const tspi_chip_cfg_t bad_bus = {
       .bus = 2, .args = {.cs = 10, .mode = SYS_SPI_MODE_0, .queue_depth = 2, .clock_Hz = 1000000}};
-  assert_root(ERR_DEV_UNKNOWN_OP, create_raw(3, TSPI_CHIP_TYPE, 0, &bad_bus, sizeof bad_bus));
+  TEST_ASSERT_ERR_ROOT(ERR_DEV_UNKNOWN_OP, create_raw(3, TSPI_CHIP_TYPE, 0, &bad_bus, sizeof bad_bus));
   TEST_ASSERT_EQUAL_UINT32(0, tspi_attach_calls);
 
   tspi_attach_fail = true;
   const tspi_chip_cfg_t ok = {
       .bus = 1, .args = {.cs = 12, .mode = SYS_SPI_MODE_3, .queue_depth = 4, .clock_Hz = 8000000}};
-  assert_root(ERR_SPI_CS_TAKEN, create_raw(3, TSPI_CHIP_TYPE, 0, &ok, sizeof ok));
+  TEST_ASSERT_ERR_ROOT(ERR_SPI_CS_TAKEN, create_raw(3, TSPI_CHIP_TYPE, 0, &ok, sizeof ok));
   TEST_ASSERT_EQUAL_UINT32(1, tspi_attach_calls);
   TEST_ASSERT_EQUAL_UINT32(0, tspi_detach_calls);
 
@@ -120,19 +115,19 @@ void test_blocking_transfers_and_validation(void) {
   uint8_t rx[3] = {0};
   sys_spi_dev_t unattached = {.bus = 1, .cs = 7, .attached = 0};
 
-  assert_err(ERR_BAD_ARG, sys_spi_write(NULL, tx, 1));
-  assert_err(ERR_SPI_DEV_NOT_ADDED, sys_spi_write(&unattached, tx, 1));
-  assert_err(ERR_BAD_ARG, sys_spi_write(s_chip_dev, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_spi_write(s_chip_dev, tx, 0));
-  assert_err(ERR_BAD_ARG, sys_spi_read(s_chip_dev, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_spi_read(s_chip_dev, rx, 0));
-  assert_err(ERR_BAD_ARG, sys_spi_write_read(s_chip_dev, NULL, 1, rx, 1));
-  assert_err(ERR_BAD_ARG, sys_spi_write_read(s_chip_dev, tx, 0, rx, 1));
-  assert_err(ERR_BAD_ARG, sys_spi_write_read(s_chip_dev, tx, 1, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_spi_write_read(s_chip_dev, tx, 1, rx, 0));
-  assert_err(ERR_BAD_ARG, sys_spi_transfer(s_chip_dev, NULL, rx, 1));
-  assert_err(ERR_BAD_ARG, sys_spi_transfer(s_chip_dev, tx, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_spi_transfer(s_chip_dev, tx, rx, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_write(NULL, tx, 1));
+  TEST_ASSERT_ERR_IS(ERR_SPI_DEV_NOT_ADDED, sys_spi_write(&unattached, tx, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_write(s_chip_dev, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_write(s_chip_dev, tx, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_read(s_chip_dev, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_read(s_chip_dev, rx, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_write_read(s_chip_dev, NULL, 1, rx, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_write_read(s_chip_dev, tx, 0, rx, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_write_read(s_chip_dev, tx, 1, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_write_read(s_chip_dev, tx, 1, rx, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_transfer(s_chip_dev, NULL, rx, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_transfer(s_chip_dev, tx, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_transfer(s_chip_dev, tx, rx, 0));
 
   TEST_ASSERT_NULL(sys_spi_write(s_chip_dev, tx, sizeof tx));
   TEST_ASSERT_EQUAL_UINT8(7, tspi_last_xfer.cs);
@@ -164,11 +159,11 @@ void test_queue_and_queue_batch_override_cs_and_validate_args(void) {
   TEST_ASSERT_NULL(create_raw(3, TSPI_CHIP_TYPE, 0, &ok, sizeof ok));
 
   uint8_t tx[2] = {0x11, 0x22};
-  assert_err(ERR_BAD_ARG, sys_spi_queue(s_chip_dev, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_queue(s_chip_dev, NULL));
   const spi_xfer_t empty = {.cs = 99};
-  assert_err(ERR_BAD_ARG, sys_spi_queue(s_chip_dev, &empty));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_queue(s_chip_dev, &empty));
   const spi_xfer_t bad_flags = {.cs = 99, .flags = 0x02u, .tx = tx, .tx_len = 2};
-  assert_err(ERR_BAD_ARG, sys_spi_queue(s_chip_dev, &bad_flags));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_queue(s_chip_dev, &bad_flags));
 
   const spi_xfer_t q = {.cs = 99, .flags = SYS_SPI_XFER_DUPLEX, .tx = tx, .tx_len = 2};
   TEST_ASSERT_NULL(sys_spi_queue(s_chip_dev, &q));
@@ -176,8 +171,8 @@ void test_queue_and_queue_batch_override_cs_and_validate_args(void) {
   TEST_ASSERT_EQUAL_UINT8(15, tspi_last_xfer.cs);
   TEST_ASSERT_EQUAL_UINT8(SYS_SPI_XFER_DUPLEX, tspi_last_xfer.flags);
 
-  assert_err(ERR_BAD_ARG, sys_spi_queue_batch(s_chip_dev, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_spi_queue_batch(s_chip_dev, &q, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_queue_batch(s_chip_dev, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_spi_queue_batch(s_chip_dev, &q, 0));
   const spi_xfer_t batch[2] = {
       {.tx = tx, .tx_len = 1},
       {.tx = tx + 1, .tx_len = 1},

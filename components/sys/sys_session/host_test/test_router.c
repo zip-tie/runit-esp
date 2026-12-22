@@ -4,6 +4,7 @@
  *        PEERS as a count and a row per session, ATTACH with its modules, DETACH, and FORWARD of a request to a board
  *        over its open session, answered raw; reached through router_route.
  */
+#include "host_err.h"
 #include "sesstest.h"
 
 #include "router.h"
@@ -34,22 +35,6 @@ static err_h route(uint8_t dir, uint8_t code, const void* payload, uint32_t len)
   return route_cap(dir, code, payload, len, sizeof s_ans);
 }
 
-/** @brief Whether `tag` is in the chain `e`. */
-static bool has_tag(err_h e, uint32_t tag) {
-  bool found = false;
-  for (uint32_t i = 0; e != NULL && i < ERR_CHAIN_MAX; i++, e = err_cause(e)) {
-    found = found || err_tag(e) == tag;
-  }
-  return found;
-}
-
-/** @brief Asserts that `e` has `tag` in its chain, and frees it. */
-static void assert_has(uint32_t tag, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "no error");
-  TEST_ASSERT_TRUE_MESSAGE(has_tag(e, tag), "the tag is not in the chain");
-  err_free(e);
-}
-
 void test_id_reads_this_board_s_id_and_name(void) {
   TEST_ASSERT_NULL(route(CMD_DIR_READ, SESSION_OP_ID, NULL, 0));
   TEST_ASSERT_EQUAL_UINT32(sizeof(sys_session_id_args_t), s_ans_len);
@@ -70,7 +55,7 @@ void test_id_write_is_taken_a_tick_later(void) {
   board_name(name);
   TEST_ASSERT_EQUAL_STRING("other", name);
   id.board_id = CLIENT;  // not a board's
-  assert_has(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_ID, &id, sizeof id));
+  TEST_ASSERT_ERR_HAS(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_ID, &id, sizeof id));
 }
 
 void test_peers_answers_a_row_per_session(void) {
@@ -94,8 +79,8 @@ void test_peers_answers_a_row_per_session(void) {
   TEST_ASSERT_EQUAL_UINT8(4, rows[1].provider);
   TEST_ASSERT_EQUAL_UINT8(0, rows[1].open);
   TEST_ASSERT_EQUAL_HEX8(CMD_SRC_NONE, rows[1].peer_id);
-  assert_has(ERR_CMD_OUT_FULL, route_cap(CMD_DIR_READ, SESSION_OP_PEERS, NULL, 0, s_ans_len - 1));
-  assert_has(ERR_CMD_OUT_FULL, route_cap(CMD_DIR_READ, SESSION_OP_PEERS, NULL, 0, 0));
+  TEST_ASSERT_ERR_HAS(ERR_CMD_OUT_FULL, route_cap(CMD_DIR_READ, SESSION_OP_PEERS, NULL, 0, s_ans_len - 1));
+  TEST_ASSERT_ERR_HAS(ERR_CMD_OUT_FULL, route_cap(CMD_DIR_READ, SESSION_OP_PEERS, NULL, 0, 0));
 }
 
 void test_attach_and_detach(void) {
@@ -111,7 +96,7 @@ void test_attach_and_detach(void) {
   TEST_ASSERT_TRUE(registered(SYS_SESSION_PORT(3, STREAM)));
   TEST_ASSERT_FALSE(registered(SYS_SESSION_PORT(3, MOD2)));
   TEST_ASSERT_NULL(route(CMD_DIR_WRITE, SESSION_OP_ATTACH, p, sizeof p));  // the same again
-  assert_has(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_ATTACH, p, sizeof head + 1));  // another
+  TEST_ASSERT_ERR_HAS(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_ATTACH, p, sizeof head + 1));  // another
   const sys_session_detach_args_t d = {.provider = 3};
   TEST_ASSERT_NULL(route(CMD_DIR_WRITE, SESSION_OP_DETACH, &d, sizeof d));
   TEST_ASSERT_FALSE(registered(SYS_SESSION_PORT(3, 0)));
@@ -153,18 +138,18 @@ void test_forward_calls_a_board_and_answers_its_answer_raw(void) {
 void test_forward_refuses_what_is_no_board_s_request(void) {
   open_session(3, PEER);
   const uint8_t none[] = {CMD_SRC_NONE, 0x2B, CMD_DIR_READ};
-  assert_has(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, none, sizeof none));
+  TEST_ASSERT_ERR_HAS(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, none, sizeof none));
   const uint8_t client[] = {CLIENT, 0x2B, CMD_DIR_READ};
-  assert_has(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, client, sizeof client));
+  TEST_ASSERT_ERR_HAS(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, client, sizeof client));
   const uint8_t last_plus[] = {CMD_SRC_BOARD_LAST + 1, 0x2B, CMD_DIR_READ};
-  assert_has(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, last_plus, sizeof last_plus));
+  TEST_ASSERT_ERR_HAS(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, last_plus, sizeof last_plus));
   const uint8_t short_[] = {PEER, 0x2B};
-  assert_has(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, short_, sizeof short_));
+  TEST_ASSERT_ERR_HAS(ERR_BAD_ARG, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, short_, sizeof short_));
   const uint8_t no_session[] = {PEER2, 0x2B, CMD_DIR_READ};
-  assert_has(ERR_SESSION_NO_ROUTE, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, no_session, sizeof no_session));
+  TEST_ASSERT_ERR_HAS(ERR_SESSION_NO_ROUTE, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, no_session, sizeof no_session));
   const uint8_t first[] = {CMD_SRC_BOARD_FIRST, 0x2B, CMD_DIR_READ};  // a board: no session with it
-  assert_has(ERR_SESSION_NO_ROUTE, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, first, sizeof first));
+  TEST_ASSERT_ERR_HAS(ERR_SESSION_NO_ROUTE, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, first, sizeof first));
   const uint8_t last[] = {CMD_SRC_BOARD_LAST, 0x2B, CMD_DIR_READ};
-  assert_has(ERR_SESSION_NO_ROUTE, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, last, sizeof last));
+  TEST_ASSERT_ERR_HAS(ERR_SESSION_NO_ROUTE, route(CMD_DIR_WRITE, SESSION_OP_FORWARD, last, sizeof last));
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 }

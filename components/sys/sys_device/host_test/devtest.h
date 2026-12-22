@@ -249,12 +249,6 @@ static inline void sink(err_h chain, const cmd_req_t* cmd) {
   }
 }
 
-/** @brief Asserts the tag of an error and frees it. */
-static inline void assert_err(uint32_t tag, err_h e) {
-  TEST_ASSERT_EQUAL_HEX32(tag, err_tag(e));
-  err_free(e);
-}
-
 /**
  * @brief Asserts a call's wrapping, ERR_DEV_ID{id} around ERR_DEV_OP{op, dir}, and gives what they wrap (still owned by
  *        `e`: free `e` when done).

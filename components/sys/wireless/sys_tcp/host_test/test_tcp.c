@@ -11,13 +11,8 @@
 #include "lwip/sockets.h"
 #include "sys_tcp.h"
 
+#include "host_err.h"
 #include "host_test.h"
-
-static void assert_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-  err_free(e);
-}
 
 void setUp(void) {
   fake_lwip_reset();
@@ -25,12 +20,12 @@ void setUp(void) {
 
 void test_open_validation_resolve_and_connect_paths(void) {
   sys_tcp_t s = {.fd = -1};
-  assert_tag(ERR_TCP_BAD_ARG, sys_tcp_open(NULL, "broker", 1883, 1000));
-  assert_tag(ERR_TCP_BAD_ARG, sys_tcp_open(&s, NULL, 1883, 1000));
+  TEST_ASSERT_ERR_IS(ERR_TCP_BAD_ARG, sys_tcp_open(NULL, "broker", 1883, 1000));
+  TEST_ASSERT_ERR_IS(ERR_TCP_BAD_ARG, sys_tcp_open(&s, NULL, 1883, 1000));
 
   /* DNS resolution failure -> ERR_TCP_RESOLVE. */
   g_lwip.gai_rc = -2;
-  assert_tag(ERR_TCP_RESOLVE, sys_tcp_open(&s, "missing", 1883, 1000));
+  TEST_ASSERT_ERR_IS(ERR_TCP_RESOLVE, sys_tcp_open(&s, "missing", 1883, 1000));
   TEST_ASSERT_EQUAL_INT(-1, s.fd);
 
   /* Immediate connect succeeds, configures NODELAY/KEEPALIVE/SNDTIMEO, frees addrinfo. */

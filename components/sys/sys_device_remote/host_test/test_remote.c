@@ -5,6 +5,7 @@
  *        sweeps and error frames, incoming remote events/errors/unsubscribe, and remote calls (wireless, wired,
  *        direct, down mapping).
  */
+#include "host_err.h"
 #include "../../sys_session/host_test/sesstest.h"
 
 #include "err_record.h"
@@ -76,12 +77,6 @@ static void open_remote_peer(uint8_t prov, uint8_t peer, uint8_t extra_state) {
   tprov_logged = 0;
 }
 
-static void assert_root(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_root_tag(e));
-  err_free(e);
-}
-
 void setUp(void) {
   sess_setup();
   tspy_reset();
@@ -105,18 +100,18 @@ void test_subscribe_validation_handoff_limit_and_router(void) {
   open_remote_peer(3, PEER, 0);
   open_remote_peer(4, PEER2, 0);
 
-  assert_root(ERR_BAD_ARG, sys_device_remote_subscribe(1, CMD_SRC_SELF));
-  assert_root(ERR_BAD_ARG, sys_device_remote_subscribe(1, CMD_SRC_NONE));
-  assert_root(ERR_BAD_ARG, sys_device_remote_subscribe(1, CMD_SRC_ALL));
-  assert_root(ERR_SESSION_NO_ROUTE, sys_device_remote_subscribe(1, CLIENT));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_device_remote_subscribe(1, CMD_SRC_SELF));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_device_remote_subscribe(1, CMD_SRC_NONE));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_device_remote_subscribe(1, CMD_SRC_ALL));
+  TEST_ASSERT_ERR_ROOT(ERR_SESSION_NO_ROUTE, sys_device_remote_subscribe(1, CLIENT));
 
   /* Router without origin fails for SUBSCRIBE and UNSUBSCRIBE. */
   const uint8_t sub_req[] = {MODULE_ID_REMOTE, CMD_DIR_WRITE, REMOTE_OP_SUBSCRIBE, 1};
   const uint8_t unsub_req[] = {MODULE_ID_REMOTE, CMD_DIR_WRITE, REMOTE_OP_UNSUBSCRIBE, 1};
   uint8_t ans[32];
   cmd_out_t out = {.data = ans, .cap = sizeof ans};
-  assert_root(ERR_BAD_ARG, router_route((cmd_in_t){sub_req, sizeof sub_req}, &out));
-  assert_root(ERR_BAD_ARG, router_route((cmd_in_t){unsub_req, sizeof unsub_req}, &out));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, router_route((cmd_in_t){sub_req, sizeof sub_req}, &out));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, router_route((cmd_in_t){unsub_req, sizeof unsub_req}, &out));
 
   /* Subscribe PEER and PEER2 to dev 1; idempotent re-subscribe; unsubscribe PEER hands listener to PEER2. */
   TEST_ASSERT_NULL(sys_device_remote_subscribe(1, PEER));
@@ -129,7 +124,7 @@ void test_subscribe_validation_handoff_limit_and_router(void) {
   for (uint8_t i = 0; i < CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS; i++) {
     TEST_ASSERT_NULL(sys_device_remote_subscribe((uint8_t)(i + 1u), PEER));
   }
-  assert_root(ERR_REMOTE_SUBS_FULL, sys_device_remote_subscribe(99, PEER));
+  TEST_ASSERT_ERR_ROOT(ERR_REMOTE_SUBS_FULL, sys_device_remote_subscribe(99, PEER));
 }
 
 void test_sweeps_and_errors_go_to_subscribed_peer(void) {
@@ -256,11 +251,11 @@ void test_remote_calls_wireless_wired_and_down_mapping(void) {
 
   /* Call on offline board maps ERR_SESSION_NO_ROUTE -> ERR_DEV_REMOTE_DOWN. */
   const uint8_t arg = 1;
-  assert_root(ERR_DEV_REMOTE_DOWN, sys_device_write(12, SYS_DEVICE_OP(0x1E, 0x01), &arg, 1));
+  TEST_ASSERT_ERR_ROOT(ERR_DEV_REMOTE_DOWN, sys_device_write(12, SYS_DEVICE_OP(0x1E, 0x01), &arg, 1));
 
   /* Wireless read goes through sys_watch_read -> ERR_WATCH_NO_VALUE + WATCH_OP_ADD. */
   uint8_t out[8];
-  assert_root(ERR_WATCH_NO_VALUE, sys_device_read(10, SYS_DEVICE_OP(0x1E, 0x00), &arg, 1, out, sizeof out));
+  TEST_ASSERT_ERR_ROOT(ERR_WATCH_NO_VALUE, sys_device_read(10, SYS_DEVICE_OP(0x1E, 0x00), &arg, 1, out, sizeof out));
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   TEST_ASSERT_EQUAL_HEX8(MODULE_ID_WATCH, out_at(0)->data[2]);
 

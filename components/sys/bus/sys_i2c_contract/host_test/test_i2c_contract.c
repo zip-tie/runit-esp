@@ -6,6 +6,7 @@
  */
 #include <string.h>
 
+#include "host_err.h"
 #include "../../../sys_device/host_test/devtest.h"
 #include "sys_i2c_contract.h"
 
@@ -72,26 +73,20 @@ void tearDown(void) {
   dev_teardown();
 }
 
-static void assert_root(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_root_tag(e));
-  err_free(e);
-}
-
 void test_attach_validates_args_rolls_back_on_fail_and_detaches_on_remove(void) {
   TEST_ASSERT_NULL(create_raw(1, BUS_TYPE, 0, NULL, 0));
   mk(2);
 
   const tchip_cfg_t null_dev = {.bus = 1, .addr = 0x40, .speed_Hz = 400000, .null_dev = 1};
-  assert_root(ERR_BAD_ARG, create_raw(3, TI2C_CHIP_TYPE, 0, &null_dev, sizeof null_dev));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, create_raw(3, TI2C_CHIP_TYPE, 0, &null_dev, sizeof null_dev));
 
   const tchip_cfg_t bad_bus = {.bus = 2, .addr = 0x40, .speed_Hz = 400000};
-  assert_root(ERR_DEV_UNKNOWN_OP, create_raw(3, TI2C_CHIP_TYPE, 0, &bad_bus, sizeof bad_bus));
+  TEST_ASSERT_ERR_ROOT(ERR_DEV_UNKNOWN_OP, create_raw(3, TI2C_CHIP_TYPE, 0, &bad_bus, sizeof bad_bus));
   TEST_ASSERT_EQUAL_UINT32(0, ti2c_attach_calls);
 
   ti2c_attach_fail = true;
   const tchip_cfg_t ok = {.bus = 1, .addr = 0x42, .speed_Hz = 400000};
-  assert_root(ERR_I2C_NO_ACK, create_raw(3, TI2C_CHIP_TYPE, 0, &ok, sizeof ok));
+  TEST_ASSERT_ERR_ROOT(ERR_I2C_NO_ACK, create_raw(3, TI2C_CHIP_TYPE, 0, &ok, sizeof ok));
   TEST_ASSERT_EQUAL_UINT32(1, ti2c_attach_calls);
   TEST_ASSERT_EQUAL_UINT32(0, ti2c_detach_calls);
 
@@ -115,16 +110,16 @@ void test_raw_transfers_and_validation(void) {
   uint8_t buf[4] = {0xAA, 0xBB, 0xCC, 0xDD};
   sys_i2c_dev_t unattached = {.bus = 1, .addr = 0x50, .attached = 0};
 
-  assert_err(ERR_BAD_ARG, sys_i2c_write(NULL, buf, 1));
-  assert_err(ERR_I2C_DEV_NOT_ADDED, sys_i2c_write(&unattached, buf, 1));
-  assert_err(ERR_BAD_ARG, sys_i2c_write(s_chip_dev, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_i2c_write(s_chip_dev, buf, 0));
-  assert_err(ERR_BAD_ARG, sys_i2c_read(s_chip_dev, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_i2c_read(s_chip_dev, buf, 0));
-  assert_err(ERR_BAD_ARG, sys_i2c_write_read(s_chip_dev, NULL, 1, buf, 1));
-  assert_err(ERR_BAD_ARG, sys_i2c_write_read(s_chip_dev, buf, 0, buf, 1));
-  assert_err(ERR_BAD_ARG, sys_i2c_write_read(s_chip_dev, buf, 1, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_i2c_write_read(s_chip_dev, buf, 1, buf, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_write(NULL, buf, 1));
+  TEST_ASSERT_ERR_IS(ERR_I2C_DEV_NOT_ADDED, sys_i2c_write(&unattached, buf, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_write(s_chip_dev, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_write(s_chip_dev, buf, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_read(s_chip_dev, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_read(s_chip_dev, buf, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_write_read(s_chip_dev, NULL, 1, buf, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_write_read(s_chip_dev, buf, 0, buf, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_write_read(s_chip_dev, buf, 1, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_write_read(s_chip_dev, buf, 1, buf, 0));
 
   TEST_ASSERT_NULL(sys_i2c_write(s_chip_dev, buf, 3));
   TEST_ASSERT_EQUAL_UINT32(3, ti2c_last_tx_len);
@@ -154,19 +149,19 @@ void test_register_helpers_u16_orders_update_and_err_wrapping(void) {
 
   const uint8_t w[] = {0x11, 0x22, 0x33};
   uint8_t r[3] = {0};
-  assert_err(ERR_BAD_ARG, sys_i2c_reg_write(s_chip_dev, 0x10, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_i2c_reg_write(s_chip_dev, 0x10, w, 0));
-  assert_err(ERR_BAD_ARG, sys_i2c_reg_read(s_chip_dev, 0x10, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_i2c_reg_read(s_chip_dev, 0x10, r, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_reg_write(s_chip_dev, 0x10, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_reg_write(s_chip_dev, 0x10, w, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_reg_read(s_chip_dev, 0x10, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_reg_read(s_chip_dev, 0x10, r, 0));
 
   TEST_ASSERT_NULL(sys_i2c_reg_write(s_chip_dev, 0x10, w, sizeof w));
   TEST_ASSERT_NULL(sys_i2c_reg_read(s_chip_dev, 0x10, r, sizeof r));
   TEST_ASSERT_EQUAL_HEX8_ARRAY(w, r, sizeof w);
 
   uint16_t v = 0;
-  assert_err(ERR_BAD_ARG, sys_i2c_reg_read_u16(s_chip_dev, 0x20, NULL, SYS_I2C_BE));
-  assert_err(ERR_BAD_ARG, sys_i2c_reg_read_u16(s_chip_dev, 0x20, &v, (sys_i2c_order_e)2));
-  assert_err(ERR_BAD_ARG, sys_i2c_reg_write_u16(s_chip_dev, 0x20, 0x1234, (sys_i2c_order_e)2));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_reg_read_u16(s_chip_dev, 0x20, NULL, SYS_I2C_BE));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_reg_read_u16(s_chip_dev, 0x20, &v, (sys_i2c_order_e)2));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_i2c_reg_write_u16(s_chip_dev, 0x20, 0x1234, (sys_i2c_order_e)2));
 
   TEST_ASSERT_NULL(sys_i2c_reg_write_u16(s_chip_dev, 0x20, 0x1234, SYS_I2C_BE));
   TEST_ASSERT_EQUAL_HEX8(0x12, ti2c_regs[0x20]);

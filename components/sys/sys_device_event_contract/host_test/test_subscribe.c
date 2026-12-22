@@ -4,6 +4,7 @@
  *        that is neither the device's own nor ON_EVENT), what it accepts (a removed device's ID too, which then
  *        reaches no one), the filter it keeps, the handle it gives and a subscription from inside create().
  */
+#include "host_err.h"
 #include "evctest.h"
 
 void setUp(void) {
@@ -17,9 +18,9 @@ void tearDown(void) {
 void test_refuses_an_id_past_the_board(void) {
   mk(5);
   uint16_t h = 0xBEEF;
-  assert_err(ERR_BAD_ARG, sys_device_event_subscribe_op(key_of(TEV_EV_HIT, 9), SYS_DEVICE_COUNT,
-                                                        CONTRACT_EVENT_OP_ON_EVENT, &h));
-  assert_err(ERR_BAD_ARG, sys_device_event_subscribe(key_of(TEV_EV_HIT, 9), SYS_DEVICE_ID_NONE, &h));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_event_subscribe_op(key_of(TEV_EV_HIT, 9), SYS_DEVICE_COUNT,
+                                                                CONTRACT_EVENT_OP_ON_EVENT, &h));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_event_subscribe(key_of(TEV_EV_HIT, 9), SYS_DEVICE_ID_NONE, &h));
   TEST_ASSERT_EQUAL_HEX16(0xBEEF, h);
   hit(9, 0, 1, 2, 3);
   TEST_ASSERT_EQUAL_UINT32(0, tl_seen[5].hits);
@@ -27,8 +28,8 @@ void test_refuses_an_id_past_the_board(void) {
 
 void test_refuses_a_device_that_is_not_there(void) {
   uint16_t h = 0;
-  assert_err(ERR_BAD_ARG, sys_device_event_subscribe(key_of(TEV_EV_HIT, 9), 7, &h));
-  assert_err(ERR_BAD_ARG, sys_device_event_subscribe_op(key_of(TEV_EV_HIT, 9), 7, OWN_TL_OP_EV, &h));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_event_subscribe(key_of(TEV_EV_HIT, 9), 7, &h));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_event_subscribe_op(key_of(TEV_EV_HIT, 9), 7, OWN_TL_OP_EV, &h));
   TEST_ASSERT_EQUAL_UINT32(0, s_nsubs);
 }
 
@@ -54,7 +55,7 @@ void test_refuses_an_op_of_another_contract(void) {
   };
   for (uint32_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
     uint16_t h = 0;
-    assert_err(ERR_BAD_ARG, sys_device_event_subscribe_op(key_of(TEV_EV_HIT, 9), 5, bad[i], &h));
+    TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_event_subscribe_op(key_of(TEV_EV_HIT, 9), 5, bad[i], &h));
   }
   hit(9, 0, 1, 2, 3);
   TEST_ASSERT_EQUAL_UINT32(0, tl_seen[5].hits);

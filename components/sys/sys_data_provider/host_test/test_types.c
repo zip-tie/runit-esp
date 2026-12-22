@@ -4,6 +4,7 @@
  *        missing or with an op that is not SYS_DATA_PROVIDER_OWN_OP, and one more type than
  *        CONFIG_SYS_DATA_PROVIDER_TYPES fail at boot; a type registered later is found by CREATE.
  */
+#include "host_err.h"
 #include "provtest.h"
 
 void setUp(void) {
@@ -50,7 +51,7 @@ void test_a_type_without_a_function_fails(void) {
   t.in = NULL;
   HOST_EXPECT_FAIL("assert(", sys_data_provider_type_register(&t));
   const uint8_t cfg = 0;
-  assert_err(ERR_PROV_TYPE_UNKNOWN, sys_data_provider_create(5, 0xD1, false, &cfg, 1));  // none was kept
+  TEST_ASSERT_ERR_ONLY(ERR_PROV_TYPE_UNKNOWN, sys_data_provider_create(5, 0xD1, false, &cfg, 1));  // none was kept
 }
 
 void test_an_own_op_table_must_be_there_and_own(void) {
@@ -87,5 +88,5 @@ void test_one_type_more_than_the_table_fails(void) {
   HOST_EXPECT_FAIL("more provider types than SYS_DATA_PROVIDER_TYPES", sys_data_provider_type_register(&extra[n]));
   const uint8_t cfg = 0;
   TEST_ASSERT_NULL(sys_data_provider_create(5, (uint8_t)(0xC0 + n - 1), false, &cfg, 1));  // the last one kept
-  assert_err(ERR_PROV_TYPE_UNKNOWN, sys_data_provider_create(6, (uint8_t)(0xC0 + n), false, &cfg, 1));
+  TEST_ASSERT_ERR_ONLY(ERR_PROV_TYPE_UNKNOWN, sys_data_provider_create(6, (uint8_t)(0xC0 + n), false, &cfg, 1));
 }

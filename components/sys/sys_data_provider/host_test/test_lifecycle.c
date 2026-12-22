@@ -6,6 +6,7 @@
  *        matrix and then the driver, refuses a SYSTEM one; LIST in slot order, a provider's state, and the deferred
  *        CREATED / REMOVED / UP / DOWN events.
  */
+#include "host_err.h"
 #include "provtest.h"
 
 void setUp(void) {
@@ -108,7 +109,7 @@ void test_a_failed_create_leaves_nothing(void) {
 void test_a_port_the_data_matrix_refuses_undoes_the_driver(void) {
   data_matrix_port_t squatter = {.id = port_of(5), .in = probe_in};
   TEST_ASSERT_NULL(data_matrix_register(&squatter));
-  assert_err(ERR_BAD_ARG, mk_a(5, SYS_DATA_PROVIDER_STATE_UP));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, mk_a(5, SYS_DATA_PROVIDER_STATE_UP));
   TEST_ASSERT_EQUAL_STRING("C5 c5 X5 ", tprov_trace);
   TEST_ASSERT_FALSE(listed(5));
   TEST_ASSERT_EQUAL_HEX8(0, sys_data_provider_state(5));

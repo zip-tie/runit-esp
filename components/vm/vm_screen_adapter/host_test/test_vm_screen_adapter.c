@@ -23,6 +23,7 @@
 #include "vm_screen_adapter.h"
 #include "vm_store.h"
 
+#include "host_err.h"
 #include "host_test.h"
 
 #define SELF CMD_SRC_SELF
@@ -195,16 +196,6 @@ static void pass(void) {
   run_all();
 }
 
-static void assert_tag_keep(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-}
-
-static void assert_tag(uint32_t want, err_h e) {
-  assert_tag_keep(want, e);
-  err_free(e);
-}
-
 void setUp(void) {
   TEST_ASSERT_EQUAL_INT(1, s_hooks_added);
   s_hooks.reset();
@@ -226,7 +217,7 @@ void test_every_single_value_property_is_bound_and_no_other(void) {
   for (uint8_t prop = 1u; prop <= SYS_SCREEN_PROP_LAST; prop++) {
     err_h e = vm_screen_adapter_bind(prop, 0u, SELF, 3u, prop, VM_SCREEN_MODE_LATEST);
     if (prop == SYS_SCREEN_PROP_RANGE) {
-      assert_tag(ERR_VM_SCREEN_PROP, e);
+      TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_PROP, e);
     } else {
       TEST_ASSERT_NULL(e);
     }
@@ -234,12 +225,12 @@ void test_every_single_value_property_is_bound_and_no_other(void) {
   uint8_t bad[] = {0u, SYS_SCREEN_PROP_LAST + 1u};
   for (uint32_t i = 0u; i < ARRAY_LEN(bad); i++) {
     err_h e = vm_screen_adapter_bind(10u, 0u, SELF, 4u, bad[i], VM_SCREEN_MODE_LATEST);
-    assert_tag_keep(ERR_VM_SCREEN_PROP, e);
+    TEST_ASSERT_EQUAL_HEX32(ERR_VM_SCREEN_PROP, err_tag(e));
     TEST_ASSERT_EQUAL_UINT8(bad[i], ERR_DATA(e, ERR_VM_SCREEN_PROP)->prop);
     err_free(e);
   }
   err_h e = vm_screen_adapter_bind(10u, 0u, SELF, 4u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LAST + 1u);
-  assert_tag_keep(ERR_VM_SCREEN_MODE, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_VM_SCREEN_MODE, err_tag(e));
   TEST_ASSERT_EQUAL_UINT8(VM_SCREEN_MODE_LAST + 1u, ERR_DATA(e, ERR_VM_SCREEN_MODE)->mode);
   err_free(e);
 }
@@ -247,7 +238,7 @@ void test_every_single_value_property_is_bound_and_no_other(void) {
 void test_one_binding_per_widget_property(void) {
   TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
   err_h e = vm_screen_adapter_bind(11u, 0u, SELF, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_EVERY);
-  assert_tag_keep(ERR_VM_SCREEN_BIND_TAKEN, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_VM_SCREEN_BIND_TAKEN, err_tag(e));
   TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_PROP_VALUE, ERR_DATA(e, ERR_VM_SCREEN_BIND_TAKEN)->prop);
   err_free(e);
   TEST_ASSERT_NULL(vm_screen_adapter_bind(11u, 0u, SELF, 3u, SYS_SCREEN_PROP_WIDTH, VM_SCREEN_MODE_LATEST));
@@ -260,7 +251,7 @@ void test_at_most_binds_max(void) {
         vm_screen_adapter_bind((uint16_t)i, 0u, SELF, (uint8_t)(i + 1u), SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
   }
   err_h e = vm_screen_adapter_bind(500u, 0u, SELF, 255u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST);
-  assert_tag_keep(ERR_VM_SCREEN_BINDS_FULL, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_VM_SCREEN_BINDS_FULL, err_tag(e));
   TEST_ASSERT_EQUAL_UINT8(CONFIG_VM_SCREEN_BINDS_MAX, ERR_DATA(e, ERR_VM_SCREEN_BINDS_FULL)->max);
   err_free(e);
 }
@@ -408,8 +399,8 @@ void test_another_boards_widget_is_set_by_a_call_to_that_board(void) {
   obj_i32(0u, 10u, 42);
   TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, 5u, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
   TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
-  assert_tag(ERR_VM_SCREEN_BIND_TAKEN,
-             vm_screen_adapter_bind(10u, 0u, 5u, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
+  TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_BIND_TAKEN,
+                     vm_screen_adapter_bind(10u, 0u, 5u, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
   pass();
   TEST_ASSERT_EQUAL_INT(2, s_set_n);
   TEST_ASSERT_EQUAL_UINT8(5u, s_sets[0].board);
@@ -628,20 +619,23 @@ void test_template_validation_and_limits(void) {
   const uint8_t one_mark[] = {'a', 0xFFu};
   const uint8_t two_marks[] = {0xFFu, 0xFFu};
 
-  assert_tag(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 1u, no_mark, sizeof no_mark));
-  assert_tag(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 1u, two_marks, sizeof two_marks));
-  assert_tag(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 0u, no_mark, sizeof no_mark));
+  TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 1u, no_mark, sizeof no_mark));
+  TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 1u, two_marks, sizeof two_marks));
+  TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 0u, no_mark, sizeof no_mark));
   const vm_screen_slot_t bad_dec[] = {{.obj_id = 10u, .idx = 0u, .decimals = VM_SCREEN_TEMPLATE_DECIMALS_MAX + 1u}};
-  assert_tag(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, bad_dec, 1u, one_mark, sizeof one_mark));
+  TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATE,
+                     bind_tpl(3u, VM_SCREEN_MODE_LATEST, bad_dec, 1u, one_mark, sizeof one_mark));
   const vm_screen_slot_t bad_fmt[] = {{.obj_id = 10u, .idx = 0u, .format = VM_SCREEN_SLOT_FORMAT_CNT}};
-  assert_tag(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, bad_fmt, 1u, one_mark, sizeof one_mark));
-  assert_tag(ERR_VM_SCREEN_MODE, bind_tpl(3u, VM_SCREEN_MODE_LAST + 1u, one, 1u, one_mark, sizeof one_mark));
+  TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATE,
+                     bind_tpl(3u, VM_SCREEN_MODE_LATEST, bad_fmt, 1u, one_mark, sizeof one_mark));
+  TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_MODE, bind_tpl(3u, VM_SCREEN_MODE_LAST + 1u, one, 1u, one_mark, sizeof one_mark));
 
   TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_TEXT, VM_SCREEN_MODE_LATEST));
-  assert_tag(ERR_VM_SCREEN_BIND_TAKEN, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 1u, one_mark, sizeof one_mark));
+  TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_BIND_TAKEN, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 1u, one_mark, sizeof one_mark));
 
   for (uint32_t i = 0u; i < CONFIG_VM_SCREEN_TEMPLATES_MAX; i++) {
     TEST_ASSERT_NULL(bind_tpl((uint8_t)(10u + i), VM_SCREEN_MODE_LATEST, one, 1u, one_mark, sizeof one_mark));
   }
-  assert_tag(ERR_VM_SCREEN_TEMPLATES_FULL, bind_tpl(99u, VM_SCREEN_MODE_LATEST, one, 1u, one_mark, sizeof one_mark));
+  TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATES_FULL,
+                     bind_tpl(99u, VM_SCREEN_MODE_LATEST, one, 1u, one_mark, sizeof one_mark));
 }

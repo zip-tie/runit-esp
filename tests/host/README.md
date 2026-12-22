@@ -167,7 +167,7 @@ Drivers, NVS, Wi-Fi, NimBLE, lwIP and the ROM are not in the base.
 
 ## Assertions
 
-`host_test.h` brings Unity and everything below.
+`host_test.h` brings Unity and everything in this table.
 
 | Macro or call | Checks |
 |---|---|
@@ -178,6 +178,16 @@ Drivers, NVS, Wi-Fi, NimBLE, lwIP and the ROM are not in the base.
 | `HOST_EXPECT_FAIL(text, stmt)` | `stmt` makes the harness fail the test with a message containing `text` |
 | `HOST_EXPECT_RESTART(stmt)` | `stmt` calls `esp_restart` |
 | `host_fail(fmt, ...)` | fails the test; from a task, it prints the failure and ends the executable |
+
+The assertions on a returned error are in `host_err.h`, for the suites that build the `errors` component. Each one
+fails on `NULL` and frees the error it accepts.
+
+| Macro | Checks |
+|---|---|
+| `TEST_ASSERT_ERR_IS(tag, e)` | the outer node has `tag` |
+| `TEST_ASSERT_ERR_ONLY(tag, e)` | the outer node has `tag` and no cause |
+| `TEST_ASSERT_ERR_ROOT(tag, e)` | the root cause has `tag` |
+| `TEST_ASSERT_ERR_HAS(tag, e)` | a node of the chain has `tag` |
 
 ## Adding a stand-in
 

@@ -4,6 +4,7 @@
  *        publish returns, the queued ones in their lane's task, a deferred publish, what a publish is refused for, a
  *        listener's failure, a full lane, and the lanes' order.
  */
+#include "host_err.h"
 #include "evtest.h"
 
 void setUp(void) {
@@ -248,10 +249,12 @@ void test_publish_of_a_payload_too_long_or_missing_or_an_unknown_lane_is_bad_arg
   sub(ANY_KEY, &s_b, SYS_EVENT_RUN_QUEUED_SYS);
   uint8_t big[SYS_EVENT_DATA_MAX + 1] = {0};
 
-  assert_err(ERR_BAD_ARG, sys_event_publish(KEY(TA_EV_BIG), 0, big, sizeof big));
-  assert_err(ERR_BAD_ARG, sys_event_publish(KEY(TA_EV_PING), 0, NULL, 1));
-  assert_err(ERR_BAD_ARG, sys_event_publish(KEY(TA_EV_PING), SYS_EVENT_FLAG_LANE(SYS_EVENT_LANE_COUNT), NULL, 0));
-  assert_err(ERR_BAD_ARG, sys_event_publish(KEY(TA_EV_PING), SYS_EVENT_DEFER | SYS_EVENT_FLAG_LANE(15), NULL, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_event_publish(KEY(TA_EV_BIG), 0, big, sizeof big));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_event_publish(KEY(TA_EV_PING), 0, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG,
+                     sys_event_publish(KEY(TA_EV_PING), SYS_EVENT_FLAG_LANE(SYS_EVENT_LANE_COUNT), NULL, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG,
+                     sys_event_publish(KEY(TA_EV_PING), SYS_EVENT_DEFER | SYS_EVENT_FLAG_LANE(15), NULL, 0));
 
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(0, s_logged);
@@ -347,7 +350,7 @@ void test_publish_into_a_full_lane_still_runs_the_inline_listeners(void) {
   (void)fill_sys_lane();
   sub(ANY_KEY, &s_b, SYS_EVENT_RUN_INLINE);
 
-  assert_err(ERR_EVENT_QUEUE_FULL, count_ta(999, 0));
+  TEST_ASSERT_ERR_IS(ERR_EVENT_QUEUE_FULL, count_ta(999, 0));
 
   TEST_ASSERT_EQUAL_STRING("B", s_order);
 }

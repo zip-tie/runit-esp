@@ -3,6 +3,7 @@
  * @brief Host tests of sys_uart_port_subscribe (sys_uart_contract.c): argument checks, requiring SUBSCRIBE on the
  *        port, forwarding SUBSCRIBE op, rollback on port error, and automatic release on owner removal.
  */
+#include "host_err.h"
 #include "../../../sys_device/host_test/devtest.h"
 
 #include "sys_uart_contract.h"
@@ -62,24 +63,18 @@ void tearDown(void) {
   dev_teardown();
 }
 
-static void assert_root(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_root_tag(e));
-  err_free(e);
-}
-
 void test_subscribe_validates_args_and_requires_port_op(void) {
   TEST_ASSERT_NULL(create_raw(1, TUART_TYPE_ID, 0, NULL, 0));
   mk(2);  // tdev has no CONTRACT_UART_OP_SUBSCRIBE
 
   const tuser_cfg_t null_sub = {.port = 1, .op = OWN_TUSER_OP_RX, .null_sub = 1};
-  assert_root(ERR_BAD_ARG, create_raw(3, TUSER_TYPE_ID, 0, &null_sub, sizeof null_sub));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, create_raw(3, TUSER_TYPE_ID, 0, &null_sub, sizeof null_sub));
 
   const tuser_cfg_t zero_op = {.port = 1, .op = 0};
-  assert_root(ERR_BAD_ARG, create_raw(3, TUSER_TYPE_ID, 0, &zero_op, sizeof zero_op));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, create_raw(3, TUSER_TYPE_ID, 0, &zero_op, sizeof zero_op));
 
   const tuser_cfg_t wrong_port = {.port = 2, .op = OWN_TUSER_OP_RX};
-  assert_root(ERR_DEV_UNKNOWN_OP, create_raw(3, TUSER_TYPE_ID, 0, &wrong_port, sizeof wrong_port));
+  TEST_ASSERT_ERR_ROOT(ERR_DEV_UNKNOWN_OP, create_raw(3, TUSER_TYPE_ID, 0, &wrong_port, sizeof wrong_port));
 
   TEST_ASSERT_EQUAL_UINT32(0, tuart_sub_calls);
 }
