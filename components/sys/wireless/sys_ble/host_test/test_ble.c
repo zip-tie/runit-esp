@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "fake_ble_stack.h"
+#include "fake_nimble.h"
 #include "host/ble_hs.h"
 #include "kconfig/sys_ble.h"
 #include "router.h"
@@ -190,15 +191,18 @@ void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
   TEST_ASSERT_EQUAL_HEX8(SYS_BLE_FRAG_FIRST | 0u, g_fble.notify_pkts[0][0]);
   TEST_ASSERT_EQUAL_HEX8(SYS_BLE_FRAG_LAST | 1u, g_fble.notify_pkts[1][0]);
 
-  /* Router SCAN and SCAN_RESULTS forward to central. */
+  /* Router SCAN starts NimBLE's scan; SCAN_RESULTS: it runs, no board found yet. */
+  sys_ble_central_on_sync(0, 0x1800);
   const uint8_t scan_req[] = {MODULE_ID_BLE, CMD_DIR_WRITE, BLE_OP_SCAN, 0xE8, 0x03};  // 1000 ms
   TEST_ASSERT_NULL(router_route((cmd_in_t){scan_req, sizeof scan_req}, &out));
-  TEST_ASSERT_EQUAL_INT(1, g_fble.scan_start_calls);
-  TEST_ASSERT_EQUAL_UINT16(1000, g_fble.last_scan_ms);
+  TEST_ASSERT_EQUAL_INT(1, g_peer.scan_calls);
+  TEST_ASSERT_EQUAL_INT32(1000, g_peer.scan_ms);
   const uint8_t scan_rd[] = {MODULE_ID_BLE, CMD_DIR_READ, BLE_OP_SCAN_RESULTS};
   out.len = 0;
   TEST_ASSERT_NULL(router_route((cmd_in_t){scan_rd, sizeof scan_rd}, &out));
-  TEST_ASSERT_EQUAL_UINT32(1, out.len);
+  TEST_ASSERT_EQUAL_UINT32(2, out.len);
+  TEST_ASSERT_EQUAL_UINT8(1, buf[0]);
+  TEST_ASSERT_EQUAL_UINT8(0, buf[1]);
 
   /* Silent client that never writes gets terminated after CONFIG_SYS_BLE_FIRST_WRITE_MS. */
   sys_ble_on_disconnect();

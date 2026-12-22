@@ -5,8 +5,8 @@
  *
  * Portable across ESP32 and ESP32-S3 via SOC_UART_NUM. A port is made by CREATE with any controller, mode, rate and pins
  * (a way to another board, a port for a device, a raw port the app reads); its struct (the registry's, on the heap), its
- * rings and its two tasks live as long as it does. Its reader is one at a time (sys_uart_contract.h); its TX queue is the
- * line's (sys_uart_codec.h).
+ * queues and its two tasks live as long as it does. Its reader is one at a time (sys_uart_contract.h). A send waits in
+ * its TX queue (link_txq.h); the TX task puts it on the line, framed on a FRAMED port (sys_uart_codec.h).
  */
 
 #include <string.h>
@@ -16,6 +16,7 @@
 #include "errors_esp.h"
 #include "esp_intr_alloc.h"
 #include "kconfig/device_esp_uart.h"
+#include "link_txq.h"
 #include "sys_io_driver.h"
 #include "sys_uart_codec.h"
 #include "sys_uart_contract.h"
@@ -65,7 +66,8 @@ typedef struct {
   bool installed;
   QueueHandle_t events;     // esp_driver_uart's
   RingbufHandle_t rx_rb;    // messages for RECEIVE while nobody reads
-  sys_uart_txq_t txq;
+  link_txq_h txq;
+  uint8_t line[SYS_UART_LINE_MAX];  // what the TX task is writing
   TaskHandle_t rx_task;
   TaskHandle_t tx_task;
   SemaphoreHandle_t exited;  // given by each task as it ends
@@ -231,10 +233,20 @@ static void rx_task(void* arg) {
 static void tx_task(void* arg) {
   port_t* c = arg;
   while (!c->stopping) {
-    const uint32_t len = sys_uart_txq_pop(&c->txq, portMAX_DELAY);
+    link_txq_item_t item;
+    if (!link_txq_take(c->txq, &item, LINK_TXQ_FOREVER)) {
+      continue;
+    }
+    uint32_t len = item.len;
+    if (c->mode == SYS_UART_MODE_FRAMED) {
+      len = sys_uart_frame((cmd_in_t){.data = item.data, .len = item.len}, c->line);
+    } else {
+      memcpy(c->line, item.data, item.len);
+    }
+    link_txq_done(c->txq, &item);  // copied: its room is free while the line is still busy with it
     uint32_t pos = 0;
     while (pos < len && !c->stopping) {
-      const int n = uart_tx_chars(c->uart, (const char*)(c->txq.line + pos), len - pos);
+      const int n = uart_tx_chars(c->uart, (const char*)(c->line + pos), len - pos);
       if (n > 0) {
         pos += (uint32_t)n;
       } else {
@@ -251,13 +263,12 @@ static void tx_task(void* arg) {
  * @param c The port.
  * @param frame The bytes, 1..CMD_FRAME_MAX.
  * @param wait_ms How long to wait for room in the queue (0: do not wait), at most SYS_UART_WAIT_MAX_MS.
- * @param flags The frame's queue flags (CMD_SEND_*, see sys_uart_txq_push).
+ * @param flags The frame's queue flags (CMD_SEND_*, see link_txq_push).
  * @return NULL, ERR_BAD_ARG for a bad frame or wait, or ERR_UART_BUSY when the queue has no room.
  */
 static err_h send(port_t* c, cmd_in_t frame, uint16_t wait_ms, uint8_t flags) {
   ERR_CHECK(frame.len > 0 && frame.len <= CMD_FRAME_MAX && wait_ms <= SYS_UART_WAIT_MAX_MS, ERR_BAD_ARG);
-  const TickType_t wait = wait_ms == 0 ? 0 : MSEC(wait_ms);
-  ERR_CHECK(sys_uart_txq_push(&c->txq, frame, flags, wait), ERR_UART_BUSY, .port = c->id);
+  ERR_CHECK(link_txq_push(c->txq, frame, (cmd_in_t){0}, flags, wait_ms), ERR_UART_BUSY, .port = c->id);
   return NULL;
 }
 
@@ -469,7 +480,7 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET) {
   (void)uart_wait_tx_done(c->uart, MSEC(100));
   ERR_TRY(ERR_ESP(uart_set_baudrate(c->uart, c->init_baud)));
   c->baud = c->init_baud;
-  sys_uart_txq_clear(&c->txq);
+  link_txq_clear(c->txq);
   U_MUTEX_GUARD(c->lock);
   flush_rx(c);
   return NULL;
@@ -512,7 +523,7 @@ static err_h port_release(void* arg) {
     (void)uart_disable_rx_intr(c->uart);
   }
   if (c->tx_task != NULL) {
-    xTaskNotifyGive(c->tx_task);
+    link_txq_wake(c->txq);
   }
   for (uint32_t i = 0; i < tasks; i++) {
     (void)xSemaphoreTake(c->exited, portMAX_DELAY);
@@ -523,7 +534,7 @@ static err_h port_release(void* arg) {
   if (c->installed) {
     (void)uart_driver_delete(c->uart);
   }
-  sys_uart_txq_free(&c->txq);
+  link_txq_free(c->txq);
   if (c->rx_rb != NULL) {
     vRingbufferDelete(c->rx_rb);
   }
@@ -595,8 +606,8 @@ static err_h create(uint8_t id, port_t* c, const esp_uart_cfg_t* cfg) {
   c->lock = xSemaphoreCreateMutex();
   c->exited = xSemaphoreCreateCounting(2, 0);
   c->rx_rb = xRingbufferCreate(CONFIG_ESP_UART_RX_QUEUE, RINGBUF_TYPE_NOSPLIT);
-  const bool made = sys_uart_txq_init(&c->txq, CONFIG_ESP_UART_TX_QUEUE, cfg->mode == SYS_UART_MODE_FRAMED);
-  ERR_CHECK(made && c->lock != NULL && c->exited != NULL && c->rx_rb != NULL, ERR_NO_MEM,
+  c->txq = link_txq_create(CONFIG_ESP_UART_TX_QUEUE, LINK_TXQ_BYTES(2, CMD_FRAME_MAX));
+  ERR_CHECK(c->txq != NULL && c->lock != NULL && c->exited != NULL && c->rx_rb != NULL, ERR_NO_MEM,
             .size = CONFIG_ESP_UART_TX_QUEUE + CONFIG_ESP_UART_RX_QUEUE);
 
 #if CONFIG_UART_ISR_IN_IRAM
@@ -631,7 +642,6 @@ static err_h create(uint8_t id, port_t* c, const esp_uart_cfg_t* cfg) {
                     &c->rx_task);
   (void)xTaskCreate(tx_task, "uart_tx", CONFIG_ESP_UART_TX_TASK_STACK, c, CONFIG_ESP_UART_TX_TASK_PRIO,
                     &c->tx_task);
-  c->txq.task = c->tx_task;
   ERR_CHECK(c->rx_task != NULL && c->tx_task != NULL, ERR_NO_MEM,
             .size = CONFIG_ESP_UART_RX_TASK_STACK + CONFIG_ESP_UART_TX_TASK_STACK);
   return NULL;

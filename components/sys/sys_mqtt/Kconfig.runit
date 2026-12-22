@@ -8,21 +8,21 @@ menu "MQTT (sys_mqtt)"
             Maximum concurrent MQTT providers (4 system providers plus runtime board-to-board and raw topic channels).
 
     config SYS_MQTT_TX_RB_SIZE
-        int "MQTT normal TX ring buffer size (bytes)"
+        int "MQTT normal TX queue (bytes)"
         default 4096
-        range 1024 16384
+        range 1168 16384
         help
-            Shared NOSPLIT ring buffer capacity for normal-priority MQTT outgoing frames (each takes its topic, its
-            NUL and its length, rounded to 4, + 8 bytes). Made from the heap when the link is first online.
-            Multiple of 4.
+            Messages of every channel waiting for the worker; each takes its topic, its NUL and its length, rounded
+            to 4, + 8 bytes. The longest message takes at most half, so at least 1168 (2 * 584). SPARE sends fail
+            with ERR_BUSY once past half. Made from the heap when the link is first online.
 
     config SYS_MQTT_URGENT_RB_SIZE
-        int "MQTT urgent TX ring buffer size (bytes)"
+        int "MQTT urgent TX queue (bytes)"
         default 2048
-        range 1024 8192
+        range 1168 8192
         help
-            Shared NOSPLIT ring buffer capacity for urgent MQTT outgoing frames (sent before normal TX). Made from the
-            heap when the link is first online. Multiple of 4.
+            Urgent messages have a queue of their own, published first; sized as the normal one. Made from the heap
+            when the link is first online.
 
     config SYS_MQTT_DEFAULT_BROKER_HOST
         string "Default MQTT broker host or IPv4"

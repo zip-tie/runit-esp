@@ -21,8 +21,9 @@ menu "device_esp_uart"
         default 4096
         range 1088 16384
         help
-          Must be a multiple of 4 and hold at least two max frames
-          (2 * 524 = 1048 B). SPARE sends fail with ERR_UART_BUSY once past half.
+          Holds at least two frames of the longest (2 * 520 = 1040 B). SPARE
+          sends fail with ERR_UART_BUSY once past half. Urgent frames have a
+          queue of their own, for two of the longest, written first.
 
     config ESP_UART_RX_QUEUE
         int "RECEIVE queue per port (bytes)"

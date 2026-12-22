@@ -11,9 +11,10 @@ menu "provider_ble"
     config PROVIDER_BLE_TX_ITEMS
         int "TX buffer (frames)"
         default 4
-        range 1 16
+        range 2 16
         help
           How many frames of CMD_FRAME_MAX the TX buffer of a characteristic the provider makes holds
-          (SYS_BLE_TX_BYTES).
+          (SYS_BLE_TX_BYTES). The longest frame takes at most half of it, so at least 2. A framed characteristic has
+          a second buffer for two urgent frames.
 
 endmenu

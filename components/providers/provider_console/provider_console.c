@@ -15,6 +15,7 @@
 #include "driver/uart_vfs.h"
 #include "errors_esp.h"
 #include "kconfig/provider_console.h"
+#include "link_txq.h"
 #include "provider_console.h"
 #include "sdkconfig.h"
 #include "sys_data_provider_driver.h"
@@ -58,7 +59,8 @@ typedef struct {
 typedef struct {
   provider_console_t* provider;  /**< The provider now, under s_rx_lock; NULL: none */
   uart_port_t uart;              /**< The console's UART */
-  sys_uart_txq_t txq;            /**< Made once: the console is never removed for good */
+  link_txq_h txq;                /**< Made once: the console is never removed for good */
+  uint8_t line[SYS_UART_LINE_MAX];  /**< The frame the TX task is writing */
   line_rx_t uart_rx;             /**< The UART's RX line */
 #if USB_JTAG
   line_rx_t usb_rx;              /**< The USB-Serial-JTAG's RX line */
@@ -116,7 +118,12 @@ static void write_out(const console_port_t* p, const uint8_t* data, uint32_t len
 static void tx_task(void* arg) {
   console_port_t* p = arg;
   while (true) {
-    write_out(p, p->txq.line, sys_uart_txq_pop(&p->txq, portMAX_DELAY));
+    link_txq_item_t item;
+    if (link_txq_take(p->txq, &item, LINK_TXQ_FOREVER)) {
+      const uint32_t len = sys_uart_frame((cmd_in_t){.data = item.data, .len = item.len}, p->line);
+      link_txq_done(p->txq, &item);  // framed into `line`: its room is free while the line is still busy with it
+      write_out(p, p->line, len);
+    }
   }
 }
 
@@ -133,8 +140,8 @@ static void console_in(data_matrix_port_t* self, data_matrix_port_id_t from, uin
                        uint32_t len) {
   (void)self;
   (void)from;
-  (void)sys_uart_txq_push(&s_console.txq, (cmd_in_t){.data = data, .len = len}, flags,
-                          MSEC(CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS));
+  (void)link_txq_push(s_console.txq, (cmd_in_t){.data = data, .len = len}, (cmd_in_t){0}, flags,
+                      CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS);
 }
 
 /* ----------------------------------------------------------------------------
@@ -242,10 +249,9 @@ static err_h console_create(sys_data_provider_t* p, const void* cfg_in) {
 #endif
   s_console.uart = CONSOLE_PORT;
   if (console_tx_task_h == NULL) {
-    ERR_CHECK(sys_uart_txq_init(&s_console.txq, CONFIG_PROVIDER_CONSOLE_TX_QUEUE, true), ERR_NO_MEM,
-              .size = CONFIG_PROVIDER_CONSOLE_TX_QUEUE);
+    s_console.txq = link_txq_create(CONFIG_PROVIDER_CONSOLE_TX_QUEUE, LINK_TXQ_BYTES(2, CMD_FRAME_MAX));
+    ERR_CHECK(s_console.txq != NULL, ERR_NO_MEM, .size = CONFIG_PROVIDER_CONSOLE_TX_QUEUE);
     U_TASK_START(console_tx_task_h, tx_task, &s_console, CONFIG_PROVIDER_CONSOLE_TX_TASK_PRIO);
-    s_console.txq.task = console_tx_task_h;
   }
   provider_console_t* me = (provider_console_t*)p;
   me->rx_flags = cfg->rx_flags;

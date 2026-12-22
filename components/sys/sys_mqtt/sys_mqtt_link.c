@@ -2,7 +2,7 @@
  * @file sys_mqtt_link.c
  * @brief The board's MQTT link: the worker keeps TCP and the MQTT session up while Wi-Fi is connected, publishes what
  * the channels queue and hands what comes in to every channel whose subscribe filter matches it. The state is static;
- * the worker's stack is made by the first connect and the send queues when the link is first online, so a board that
+ * the worker's stack is made by the first connect and the send queue when the link is first online, so a board that
  * never starts MQTT holds neither. The worker sleeps while the link is not wanted and offline.
  */
 #include "sys_mqtt_link.h"
@@ -14,6 +14,7 @@
 #include "board_mem.h"
 #include "esp_log.h"
 #include "kconfig/sys_mqtt.h"
+#include "link_txq.h"
 #include "sys_tcp.h"
 #include "sys_wifi.h"
 #include "utils.h"
@@ -36,6 +37,13 @@ typedef enum {
  */
 #define MQTT_PEER_MAX 24u
 
+/** @brief The longest item of the send queue: a topic with its NUL, then a payload (enqueue). */
+#define MQTT_ITEM_MAX (SYS_MQTT_LINK_TOPIC_MAX + SYS_MQTT_MAX_MSG_SIZE)
+
+_Static_assert(CONFIG_SYS_MQTT_TX_RB_SIZE >= LINK_TXQ_BYTES(2, MQTT_ITEM_MAX) &&
+                   CONFIG_SYS_MQTT_URGENT_RB_SIZE >= LINK_TXQ_BYTES(2, MQTT_ITEM_MAX),
+               "each lane of the send queue takes the longest item");
+
 /** @brief A channel: its publish and subscribe topics, its reader, and the peer its "/+" replies go to. */
 typedef struct {
     char pub_topic[SYS_MQTT_LINK_TOPIC_MAX];
@@ -56,8 +64,7 @@ typedef struct {
     char broker_host[SYS_MQTT_LINK_HOST_MAX];
     uint16_t broker_port;
     sys_mqtt_link_channel_t channels[CONFIG_SYS_MQTT_PROVIDERS_MAX];
-    RingbufHandle_t tx_rb;     /**< NULL until the link is first online; then for good (atomic: senders read it) */
-    RingbufHandle_t urgent_rb; /**< Made with tx_rb, before it */
+    link_txq_h txq;            /**< NULL until the link is first online; then for good (atomic: senders read it) */
     TaskHandle_t worker_task;  /**< NULL until the first connect; then for good */
     sys_mqtt_link_conn_state_t state; /**< The worker's only */
     uint64_t retry_at_ms;      /**< OFFLINE tries again from then */
@@ -176,24 +183,19 @@ static err_h copy_out(const char *src, char *buf, size_t max_len)
 }
 
 /**
- * @brief Makes the send queues, once: the urgent one, then the normal one. Called on the worker when the link is first
- * online, so nothing is queued before.
- * @return NULL, or ERR_MQTT_NO_MEM when a ringbuffer cannot be made.
+ * @brief Makes the send queue, once. Called on the worker when the link is first online, so nothing is queued before.
+ * @return NULL, or ERR_MQTT_NO_MEM when the heap has no room for it.
  */
-static err_h make_queues(void)
+static err_h make_queue(void)
 {
-    if (s_mgr.tx_rb != NULL) {
+    if (s_mgr.txq != NULL) {
         return NULL;
     }
-    if (s_mgr.urgent_rb == NULL) {
-        s_mgr.urgent_rb = xRingbufferCreate(CONFIG_SYS_MQTT_URGENT_RB_SIZE, RINGBUF_TYPE_NOSPLIT);
-    }
-    RingbufHandle_t tx = s_mgr.urgent_rb != NULL ? xRingbufferCreate(CONFIG_SYS_MQTT_TX_RB_SIZE, RINGBUF_TYPE_NOSPLIT)
-                                                 : NULL;
-    if (tx == NULL) {
+    link_txq_h txq = link_txq_create(CONFIG_SYS_MQTT_TX_RB_SIZE, CONFIG_SYS_MQTT_URGENT_RB_SIZE);
+    if (txq == NULL) {
         return ERR_NEW(ERR_MQTT_NO_MEM);
     }
-    __atomic_store_n(&s_mgr.tx_rb, tx, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_mgr.txq, txq, __ATOMIC_RELEASE);
     return NULL;
 }
 
@@ -391,25 +393,23 @@ static bool lookup_pub_topic(uint8_t id, char *out_topic, size_t out_sz)
 }
 
 /**
- * @brief Publishes every item queued on `rb`, in order. Stops at the first failed publish; that item is dropped.
- * @param rb The send queue to drain: the urgent one or the normal one.
+ * @brief Publishes every message queued, the urgent ones first. Stops at the first failed publish; that message is
+ * dropped.
  * @return NULL, or the first publish error.
  */
-static err_h drain_ringbuf(RingbufHandle_t rb)
+static err_h publish_queued(void)
 {
-    size_t item_len = 0u;
-    void *item = xRingbufferReceive(rb, &item_len, NO_WAIT);
-    while (item != NULL) {
+    link_txq_item_t item;
+    while (link_txq_take(s_mgr.txq, &item, 0u)) {
         /* An item: the topic, its NUL, the payload (enqueue). */
-        const char *topic = (const char *)item;
+        const char *topic = (const char *)item.data;
         size_t head = strlen(topic) + 1u;
-        err_h pub_err = sys_mqtt_client_publish(&s_mgr.mqtt, topic, (const uint8_t *)item + head, item_len - head);
+        err_h pub_err = sys_mqtt_client_publish(&s_mgr.mqtt, topic, item.data + head, item.len - head);
 
-        vRingbufferReturnItem(rb, item);
+        link_txq_done(s_mgr.txq, &item);
         if (pub_err != NULL) {
             return pub_err;
         }
-        item = xRingbufferReceive(rb, &item_len, NO_WAIT);
     }
     return NULL;
 }
@@ -488,7 +488,7 @@ static void step_offline(void)
 }
 
 /**
- * @brief CONNECTING: yields until the CONNACK arrives, then makes the queues, subscribes the channels and goes ONLINE.
+ * @brief CONNECTING: yields until the CONNACK arrives, then makes the queue, subscribes the channels and goes ONLINE.
  *
  * A missing CONNACK ends in the client's keep-alive timeout, which needs a non-zero keep-alive.
  */
@@ -496,7 +496,7 @@ static void step_connecting(void)
 {
     err_h err = sys_mqtt_client_yield(&s_mgr.mqtt);
     if (err == NULL && sys_mqtt_client_is_connected(&s_mgr.mqtt)) {
-        err = make_queues();
+        err = make_queue();
         if (err == NULL) {
             err = subscribe_all_active();
         }
@@ -521,10 +521,7 @@ static void step_online(void)
         return;
     }
 
-    err_h err = drain_ringbuf(s_mgr.urgent_rb);
-    if (err == NULL) {
-        err = drain_ringbuf(s_mgr.tx_rb);
-    }
+    err_h err = publish_queued();
     if (err == NULL) {
         err = sys_mqtt_client_yield(&s_mgr.mqtt);
     }
@@ -534,7 +531,7 @@ static void step_online(void)
 }
 
 /**
- * @brief One turn of the connection's state machine and of the queues' draining, on the worker.
+ * @brief One turn of the connection's state machine and of the queue's draining, on the worker.
  *
  * A disconnect is obeyed here in any state: a link still connecting stops at once, never reaching ONLINE first.
  */
@@ -760,14 +757,14 @@ void sys_mqtt_link_close(uint8_t id)
 }
 
 /**
- * @brief Queues one message: an item of `topic`, its NUL and `data`; the worker publishes it (drain_ringbuf).
+ * @brief Queues one message: an item of `topic`, its NUL and `data`; the worker publishes it (publish_queued).
  * @param topic   The topic, NUL-terminated.
  * @param data    The payload.
  * @param len     Payload length in bytes, 1..SYS_MQTT_MAX_MSG_SIZE.
- * @param flags   CMD_SEND_URGENT selects the urgent queue; CMD_SEND_NOWAIT gives up at once when the queue is full.
- * @param wait_ms How long to wait for room when not CMD_SEND_NOWAIT [ms].
+ * @param flags   CMD_SEND_*, as link_txq_push takes them.
+ * @param wait_ms How long to wait for room [ms].
  * @return NULL on success, ERR_MQTT_BAD_ARG for an empty payload, ERR_MQTT_BUFFER_FULL for a payload too long,
- * ERR_MQTT_NOT_CONNECTED before the queues exist, or ERR_BUSY when there is no room in time.
+ * ERR_MQTT_NOT_CONNECTED before the queue exists, or ERR_BUSY when the queue does not take it.
  */
 static err_h enqueue(const char *topic, const uint8_t *data, uint32_t len, uint8_t flags, uint32_t wait_ms)
 {
@@ -778,24 +775,18 @@ static err_h enqueue(const char *topic, const uint8_t *data, uint32_t len, uint8
         return ERR_NEW(ERR_MQTT_BUFFER_FULL, .needed_len = len, .buffer_len = SYS_MQTT_MAX_MSG_SIZE);
     }
     /* Before the link is first online there is no queue: nothing is kept for later. */
-    RingbufHandle_t tx_rb = __atomic_load_n(&s_mgr.tx_rb, __ATOMIC_ACQUIRE);
-    if (tx_rb == NULL) {
+    link_txq_h txq = __atomic_load_n(&s_mgr.txq, __ATOMIC_ACQUIRE);
+    if (txq == NULL) {
         return ERR_NEW(ERR_MQTT_NOT_CONNECTED);
     }
 
-    RingbufHandle_t rb = ((flags & CMD_SEND_URGENT) != 0u) ? s_mgr.urgent_rb : tx_rb;
-    TickType_t wait = ((flags & CMD_SEND_NOWAIT) != 0u) ? NO_WAIT : MSEC(wait_ms);
-    size_t head = strlen(topic) + 1u;
-
-    void *item = NULL;
-    if (xRingbufferSendAcquire(rb, &item, head + (size_t)len, wait) != pdTRUE) {
+    cmd_in_t head = {.data = (const uint8_t *)topic, .len = (uint32_t)strlen(topic) + 1u};
+    if (!link_txq_push(txq, head, (cmd_in_t){.data = data, .len = len}, flags, wait_ms)) {
         return ERR_NEW(ERR_BUSY);
     }
-    memcpy(item, topic, head);
-    memcpy((uint8_t *)item + head, data, (size_t)len);
-    (void)xRingbufferSendComplete(rb, item);
 
-    xTaskNotifyGive(s_mgr.worker_task); /* the queues are made by the worker: it is there */
+    /* The worker sleeps on its notification, not in the queue: it also reads the socket and steps the connection. */
+    xTaskNotifyGive(s_mgr.worker_task); /* the queue is made by the worker: it is there */
     return NULL;
 }
 

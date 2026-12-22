@@ -1,0 +1,52 @@
+/**
+ * @file fake_nimble.h
+ * @brief A peer board behind a fake NimBLE, for the central link's host tests: what the link asked NimBLE for, and
+ *        the events the peer makes. Its service has a session characteristic (value 3, CCCD 4) and a telemetry one
+ *        (value 6, CCCD 7). A GATT procedure is answered at once.
+ */
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "host/ble_hs.h"
+
+#define PEER_SESSION_VAL  3u
+#define PEER_SESSION_CCCD 4u
+#define PEER_TELEM_VAL    6u
+#define PEER_TELEM_CCCD   7u
+
+typedef struct {
+  uint16_t svc;            /**< The peer's service and characteristics; set by the test */
+  uint16_t session;
+  uint16_t telem;
+  uint16_t mtu;            /**< What the MTU exchange gives */
+  int connect_calls;
+  ble_addr_t target;       /**< Of the last connect */
+  int cancel_calls;
+  int terminate_calls;
+  int scan_calls;
+  int32_t scan_ms;         /**< Of the last scan */
+  uint16_t subscribed[4];  /**< The CCCDs written, in order */
+  int subscribe_calls;
+  int write_calls;         /**< Packets the link wrote; those refused are not counted */
+  int write_nomem;         /**< The next packets are refused with BLE_HS_ENOMEM */
+  int write_rc;            /**< Then what a write gives; 0: taken */
+  uint16_t write_handle;   /**< Of the last packet */
+  uint8_t pkts[16][64];
+  uint32_t lens[16];
+  ble_gap_event_fn* gap;   /**< The link's callback */
+} fake_peer_t;
+
+extern fake_peer_t g_peer;
+
+/** @brief A peer with service `svc`, nothing asked for yet. */
+void fake_peer_reset(uint16_t svc, uint16_t session, uint16_t telem);
+/** @brief The connect succeeds: MTU, discovery and subscription follow at once. */
+void fake_peer_connected(uint16_t conn);
+/** @brief The connect fails. */
+void fake_peer_connect_failed(void);
+/** @brief The link is gone. */
+void fake_peer_disconnected(void);
+/** @brief The peer notifies `len` bytes on a value handle. */
+void fake_peer_notifies(uint16_t conn, uint16_t handle, const uint8_t* data, uint16_t len);

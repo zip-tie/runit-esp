@@ -7432,8 +7432,8 @@
           "severity": 3,
           "size": 0,
           "fields": [],
-          "description": "failed to create a FreeRTOS mutex, ringbuffer or task",
-          "message": "Failed to allocate memory for MQTT mutex or ringbuffer",
+          "description": "no memory for the mutex, the send queue or the task",
+          "message": "Not enough memory for the MQTT mutex, send queue or worker task",
           "hint": "Check FreeRTOS heap availability."
         },
         {

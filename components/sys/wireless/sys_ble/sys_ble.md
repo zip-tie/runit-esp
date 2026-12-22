@@ -7,10 +7,11 @@ The board's BLE: a peripheral (one app client, no pairing) and a central (one ou
 - The module has no service of its own. Providers create services and characteristics. The board's own service is locked after setup and cannot change, because a rebuild would drop the client's subscriptions under its session.
 - A characteristic is both a way out (notify or indicate, from a TX buffer) and a way in (client writes). One hook per characteristic hears its writes and the link state.
 - Framed characteristics carry frames longer than one packet. Each packet has a header byte with first and last flags and a counter. A packet out of order drops the frame until the next "first". It works at any MTU. Unframed characteristics pass each write through as it is.
-- Send: dropped when no client is connected. Otherwise queued in order on the characteristic's buffer, with a bounded wait. Spare sends are refused past half the buffer, so the rest stays for answers. Items go out only after the client subscribes. The buffers are emptied on disconnect.
+- Send: dropped when no client is connected. Otherwise queued on the characteristic's transmit queue (`link_txq`), with a bounded wait. On a framed characteristic an urgent frame goes before the others; an unframed one keeps the order. Spare sends are refused at once past half the queue, counted in bytes, so the rest stays for answers. Items go out only after the client subscribes. The queues are emptied on disconnect.
+- One BLE task sends for both links, an item of each in turn. After a bounded number of items it looks at its other work, so a busy link holds up neither the other link nor a table change. An item that has started goes to its end.
 - Table changes are staged and applied on the BLE task, with a short delay when a client is connected, so the answer to the command that asked goes out first. Changes to a live service rebuild it, and the client sees "service changed". Removals are applied first. UUIDs are unique.
 - The advertising carries the board's service and name. The name follows the board identity and updates when the identity changes.
-- Central: scanning without blocking, an outgoing link with automatic reconnect, discovery, subscription, and framed TX and RX.
+- Central: scanning without blocking, an outgoing link with automatic reconnect, discovery, subscription, and framed TX and RX. It sends like a framed characteristic; frames are dropped until the peer is subscribed.
 
 ## Flow
 
@@ -24,3 +25,4 @@ The board's BLE: a peripheral (one app client, no pairing) and a central (one ou
 - Hooks run one at a time, outside the table lock, and must not block. A released hook is never called again.
 - NimBLE calls that wait on the host run without the table lock.
 - Errors on the host or BLE task have no caller, so they are reported.
+- A queue goes with its characteristic or its link, so it is used under the table lock only. A sender that waits for room therefore looks again every few milliseconds instead of sleeping in the queue.
