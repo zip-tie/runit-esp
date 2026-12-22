@@ -11,7 +11,7 @@
     {
       "id": "DRIVE",
       "op": 0,
-      "symbol": "HBRIDGE_OP_DRIVE",
+      "symbol": "CONTRACT_HBRIDGE_OP_DRIVE",
       "label": "Drive",
       "description": "Drives a motor channel; out of range is an error.",
       "write": {
@@ -47,7 +47,7 @@
     {
       "id": "BRAKE",
       "op": 1,
-      "symbol": "HBRIDGE_OP_BRAKE",
+      "symbol": "CONTRACT_HBRIDGE_OP_BRAKE",
       "label": "Brake",
       "description": "Shorts the motor terminals.",
       "write": {
@@ -70,7 +70,7 @@
     {
       "id": "COAST",
       "op": 2,
-      "symbol": "HBRIDGE_OP_COAST",
+      "symbol": "CONTRACT_HBRIDGE_OP_COAST",
       "label": "Coast",
       "description": "Releases the motor: the outputs are off.",
       "write": {
@@ -93,7 +93,7 @@
     {
       "id": "CURRENT",
       "op": 3,
-      "symbol": "HBRIDGE_OP_CURRENT",
+      "symbol": "CONTRACT_HBRIDGE_OP_CURRENT",
       "label": "Current",
       "description": "Reads the current of a channel.",
       "read": {

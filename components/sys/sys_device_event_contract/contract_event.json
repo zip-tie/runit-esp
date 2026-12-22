@@ -11,7 +11,7 @@
     {
       "id": "ON_EVENT",
       "op": 0,
-      "symbol": "EVENT_OP_ON_EVENT",
+      "symbol": "CONTRACT_EVENT_OP_ON_EVENT",
       "label": "On event",
       "description": "An event delivered to the device: its key, its time and its payload. Runs while the device is suspended.",
       "write": {

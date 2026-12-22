@@ -11,7 +11,7 @@
     {
       "id": "VOLTAGE",
       "op": 0,
-      "symbol": "PMON_OP_VOLTAGE",
+      "symbol": "CONTRACT_PMON_OP_VOLTAGE",
       "label": "Voltage",
       "description": "Reads the voltage of a channel.",
       "read": {
@@ -41,7 +41,7 @@
     {
       "id": "CURRENT",
       "op": 1,
-      "symbol": "PMON_OP_CURRENT",
+      "symbol": "CONTRACT_PMON_OP_CURRENT",
       "label": "Current",
       "description": "Reads the current of a channel (a reversed shunt reads negative).",
       "read": {
@@ -71,7 +71,7 @@
     {
       "id": "ALERT",
       "op": 2,
-      "symbol": "PMON_OP_ALERT",
+      "symbol": "CONTRACT_PMON_OP_ALERT",
       "label": "Current alert",
       "description": "Arms a hardware alert that publishes an event when the current crosses a threshold.",
       "write": {
@@ -116,7 +116,7 @@
     {
       "id": "POWER",
       "op": 3,
-      "symbol": "PMON_OP_POWER",
+      "symbol": "CONTRACT_PMON_OP_POWER",
       "label": "Power",
       "description": "Reads the power of a channel.",
       "read": {

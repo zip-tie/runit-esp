@@ -17,7 +17,6 @@
       "description": "Checks that the board answers and returns its uptime in milliseconds.",
       "read": {
         "returns": {
-          "struct": "sys_ping_response_t",
           "description": "Uptime since the board started",
           "fields": [
             {

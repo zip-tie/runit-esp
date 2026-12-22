@@ -19,7 +19,7 @@
   ],
   "type_id": 80,
   "type": {
-    "symbol": "SPI_LCD_TYPE",
+    "symbol": "DEVICE_SPI_LCD_TYPE",
     "id": 80
   },
   "bus": {

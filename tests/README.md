@@ -63,6 +63,8 @@ A test that still passes when the logic is broken is worse than no test.
   `device-contract/` and `device-custom-block/`, so a `host_test/` there is never built into the firmware.
 - `tests/host/` is the harness: ESP-IDF and FreeRTOS on a PC, and `run.py`. Its own tests are in
   `tests/host/host_test/`.
+- `tests/tools/` holds the tests of the descriptor tools, in Python: `python -m unittest discover -s tests/tools`. Each
+  makes a small source tree of its own.
 
 ## Targets and pointer sizes
 

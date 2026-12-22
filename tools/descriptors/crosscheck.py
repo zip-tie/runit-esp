@@ -1,9 +1,13 @@
-"""Checks the references between descriptors, which no single schema can see.
+"""Checks the references between descriptors, and of a command to its op in C, which no single schema can see.
 
   device     "contracts" name existing contracts
   provider   "type" is a member of sys_data_provider_type_e, and no two providers have it
   returns    a `lead` leads rows: `array` is true
   command    one with a read and a write side is a mirror: read.returns has the fields of write.args (id, raw_type, size)
+             its C symbol is a row of an op table (P_OPERATIONS), with the same number, module and sides; its payloads have
+             the size of the row's C types, and their fields the name, offset and type of a C field
+             every row of a table that is not SYS_DEVICE_OP_LOCAL has a command
+  device     "type" is what its driver declares, "config" has the fields of its C struct
   device     a contract with a `channel` field needs the device's provides.channels (or provides.pins)
   field      a `control` fits its field: slider = a number with min, max and a default, switch = a choice of two options
   vm-block   no two block types have one number
@@ -24,6 +28,8 @@ import re
 
 from _blocks import block_numbers
 from _common import fail, load_json, rel, sources
+from _ops import device_types, op_code, ops, sides, table_modules
+from _structs import C_SCALARS, struct
 from generate_enums import scan as scan_enums
 
 PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
@@ -37,6 +43,20 @@ def load(prefix):
             document = load_json(path)
             found[document["id"]] = (path, document)
     return found
+
+
+def spots(sdef, base=0):
+    """Where a field may be in a struct: (offset, size, name, wire type) of its fields, those of a struct in it and the
+    elements of an array. An element has no name, only a scalar has a wire type."""
+    for m in sdef.members:
+        at = base + m.offset
+        wire = C_SCALARS[m.ctype][0] if m.struct is None else None
+        yield at, m.size, m.name, wire if m.count is None else None
+        for i in range(1 if m.count is None else m.count):
+            if m.count is not None:
+                yield at + i * m.width, m.width, None, wire
+            if m.struct is not None:
+                yield from spots(m.struct, at + i * m.width)
 
 
 def pin_ids(pins):
@@ -97,6 +117,80 @@ class Checker:
             for c in document.get("commands", []):
                 if "read" in c and "write" in c and shape(c["read"].get("returns")) != shape(c["write"].get("args")):
                     self.error(path, f"commands/{c['id']}", "a command with both sides is a mirror: read.returns must have the fields of write.args")
+
+    def ops_check(self):
+        """A command is its op in C: the table's row and the handlers registered for it."""
+        modules = {m["name"]: m["value"] for m in self.enums["module_id"]["members"]}
+        described = set()
+        for path, document in list(self.contracts.values()) + list(self.devices.values()):
+            module = document.get("contract_id", document.get("router_key"))
+            for command in document.get("commands", []):
+                symbol, where = command["symbol"], f"commands/{command['id']}"
+                described.add(symbol)
+                op = ops().get(symbol)
+                if op is None:
+                    code = op_code(symbol, modules)
+                    if code is None:
+                        near = [s for s in ops() if s.endswith("_" + symbol) or symbol.endswith("_" + s)][:1]
+                        described.update(near)  # told once, here
+                        self.error(path, f"{where}/symbol", f"'{symbol}' is no op in C" + "".join(f" ({s}?)" for s in near))
+                    elif code != (module << 8 | command["op"]):
+                        self.error(path, f"{where}/op", f"{command['op']} of module {module}, but {symbol} is {code:#06x}")
+                    continue
+                if command["op"] != op.number:
+                    self.error(path, f"{where}/op", f"{command['op']}, but {symbol} is {op.number} ({op.path})")
+                owner = table_modules().get(op.table)
+                if owner is not None and modules[owner] != module:
+                    self.error(path, where, f"of module {module}, but {symbol} is of {owner} ({modules[owner]})")
+                has = {side for side in ("read", "write") if side in command}
+                for side in sorted(has ^ sides().get(symbol, set())):
+                    self.error(path, f"{where}/{side}", f"no handler of {symbol} is registered for it" if side in has
+                               else f"missing: {symbol} has a handler for it")
+                for side, part, ctype in (("write", "args", op.value), ("read", "args", op.key), ("read", "returns", op.value)):
+                    if side in command and not (part == "returns" and ctype == "cmd_none_t"):  # built by its handler
+                        self.payload(path, f"{where}/{side}/{part}", command[side].get(part), ctype)
+        for symbol, op in ops().items():
+            if not op.local and symbol not in described:
+                self.problems.append(f"{op.path}: {symbol}: no descriptor has this op")
+        for path, document in self.devices.values():
+            name, number = document["type"]["symbol"], document["type"]["id"]
+            if device_types().get(name) != number:
+                self.error(path, "type", f"{name} = {number}, but no driver declares it (SYS_DEVICE_TYPE_DECLARE)")
+            config = document.get("config")
+            if config and "struct" in config:
+                self.payload(path, "config", config, config["struct"])
+
+    def payload(self, path, where, part, ctype):
+        """A payload of a command, or a device's config, against its C type. Bytes and lists have no fixed size."""
+        part = part or {}
+        fields = part.get("fields", [])
+        if part.get("struct", ctype) != ctype:
+            self.error(path, f"{where}/struct", f"'{part['struct']}', but the C type is {ctype}")
+            return
+        fixed = [f for f in fields if "size" in f and "offset" in f]
+        whole = len(fixed) == len(fields) and not part.get("array") and part.get("type") != "bytes"
+        if ctype in C_SCALARS:
+            wire = C_SCALARS[ctype][0]
+            kinds = [f["raw_type"] for f in fields] or [part.get("type")]
+            if kinds != [wire]:
+                self.error(path, where, f"{', '.join(map(str, kinds))}, but the C type is {ctype}")
+            return
+        sdef = struct(ctype)
+        if sdef is None:
+            self.error(path, where, f"no struct {ctype} in C")
+            return
+        size = sum(f["size"] for f in fixed)
+        if whole and size != sdef.size:
+            self.error(path, where, f"{size} bytes, but {ctype} is {sdef.size} ({sdef.path})")
+        known = list(spots(sdef))
+        for f in fixed:
+            here = [s for s in known if s[:2] == (f["offset"], f["size"])]
+            if not here:
+                self.error(path, f"{where}/{f['id']}", f"{ctype} has no field of {f['size']} bytes at {f['offset']}")
+            elif all(name not in (None, f["id"]) for _, _, name, _ in here):
+                self.error(path, f"{where}/{f['id']}", f"the field at {f['offset']} of {ctype} is '{here[0][2]}'")
+            elif all(wire not in (None, f["raw_type"]) for _, _, _, wire in here):
+                self.error(path, f"{where}/{f['id']}", f"{f['raw_type']}, but {ctype}.{here[0][2]} is {here[0][3]}")
 
     def blocks(self):
         """Checks every block descriptor; returns (how many, block types without one)."""
@@ -324,11 +418,12 @@ def main():
     checker.providers_check()
     checker.leads_check()
     checker.mirrors_check()
+    checker.ops_check()
     checker.controls_check()
     count, missing = checker.blocks()
     if checker.problems:
         fail(f"{len(checker.problems)} broken reference(s):\n  " + "\n  ".join(checker.problems))
-    print(f"references hold: {len(checker.devices)} devices, {len(checker.contracts)} contracts, {len(checker.providers)} providers, {count} block descriptors")
+    print(f"references hold: {len(ops())} ops in C, {len(checker.devices)} devices, {len(checker.contracts)} contracts, {len(checker.providers)} providers, {count} block descriptors")
     if missing:
         print(f"no descriptor yet for {len(missing)} block types: {', '.join(missing)}")
 

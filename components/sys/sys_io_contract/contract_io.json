@@ -11,7 +11,7 @@
     {
       "id": "LEVEL",
       "op": 0,
-      "symbol": "IO_OP_LEVEL",
+      "symbol": "CONTRACT_IO_OP_LEVEL",
       "label": "Level",
       "description": "The level of a pin: the write drives it, the read answers it.",
       "read": {
@@ -112,7 +112,7 @@
     {
       "id": "TOGGLE",
       "op": 1,
-      "symbol": "IO_OP_TOGGLE",
+      "symbol": "CONTRACT_IO_OP_TOGGLE",
       "label": "Toggle",
       "description": "Flips the level of a pin.",
       "write": {
@@ -138,7 +138,7 @@
     {
       "id": "PWM_DUTY",
       "op": 2,
-      "symbol": "IO_OP_PWM_DUTY",
+      "symbol": "CONTRACT_IO_OP_PWM_DUTY",
       "label": "PWM duty",
       "description": "Sets the PWM duty of a pin.",
       "write": {
@@ -177,7 +177,7 @@
     {
       "id": "PWM_FREQ",
       "op": 3,
-      "symbol": "IO_OP_PWM_FREQ",
+      "symbol": "CONTRACT_IO_OP_PWM_FREQ",
       "label": "PWM frequency",
       "description": "Sets the PWM frequency of a pin; a device with one frequency for all its pins ignores the pin.",
       "write": {
@@ -213,7 +213,7 @@
     {
       "id": "MODE",
       "op": 4,
-      "symbol": "IO_OP_MODE",
+      "symbol": "CONTRACT_IO_OP_MODE",
       "label": "Mode",
       "description": "Configures what a pin does.",
       "write": {
@@ -249,7 +249,7 @@
     {
       "id": "RESET",
       "op": 5,
-      "symbol": "IO_OP_RESET",
+      "symbol": "CONTRACT_IO_OP_RESET",
       "label": "Reset pin",
       "description": "Puts a pin back in its power-on state.",
       "write": {
@@ -275,7 +275,7 @@
     {
       "id": "INTR",
       "op": 6,
-      "symbol": "IO_OP_INTR",
+      "symbol": "CONTRACT_IO_OP_INTR",
       "label": "Interrupt",
       "description": "Arms a pin to raise events on an edge or when an analog value leaves a window.",
       "write": {
@@ -363,7 +363,7 @@
     {
       "id": "VOLTAGE",
       "op": 7,
-      "symbol": "IO_OP_VOLTAGE",
+      "symbol": "CONTRACT_IO_OP_VOLTAGE",
       "label": "Voltage",
       "description": "The voltage of a pin: the write sets an output (a DAC), the read answers what the pin is at (an ADC) or the set output.",
       "read": {
@@ -448,7 +448,7 @@
     {
       "id": "AVAILABLE",
       "op": 8,
-      "symbol": "IO_OP_AVAILABLE",
+      "symbol": "CONTRACT_IO_OP_AVAILABLE",
       "label": "Available pins",
       "description": "The pins the device has.",
       "read": {
@@ -462,7 +462,7 @@
     {
       "id": "LOCKED",
       "op": 9,
-      "symbol": "IO_OP_LOCKED",
+      "symbol": "CONTRACT_IO_OP_LOCKED",
       "label": "Locked pins",
       "description": "The pins that are locked.",
       "read": {
@@ -476,7 +476,7 @@
     {
       "id": "LOCK",
       "op": 10,
-      "symbol": "IO_OP_LOCK",
+      "symbol": "CONTRACT_IO_OP_LOCK",
       "label": "Lock pin",
       "description": "Claims a pin for another device (refused if it is locked).",
       "write": {
@@ -499,7 +499,7 @@
     {
       "id": "UNLOCK",
       "op": 11,
-      "symbol": "IO_OP_UNLOCK",
+      "symbol": "CONTRACT_IO_OP_UNLOCK",
       "label": "Unlock pin",
       "description": "Releases a claimed pin.",
       "write": {
@@ -522,7 +522,7 @@
     {
       "id": "LEVELS",
       "op": 12,
-      "symbol": "IO_OP_LEVELS",
+      "symbol": "CONTRACT_IO_OP_LEVELS",
       "label": "Levels",
       "description": "The levels of many pins in one read.",
       "read": {
@@ -573,7 +573,7 @@
     {
       "id": "VOLTAGES",
       "op": 13,
-      "symbol": "IO_OP_VOLTAGES",
+      "symbol": "CONTRACT_IO_OP_VOLTAGES",
       "label": "Voltages",
       "description": "The voltages of many pins in one read.",
       "read": {

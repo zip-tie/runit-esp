@@ -3,8 +3,10 @@
 1. Block direct non-merge commits on `main` (use `dev` / feature branches off `dev`).
 2. Enforce FIRST rules on added lines in `host_test/` (no sleep / vTaskDelay / raw threads).
 3. Enforce chip/virtual driver isolation (no freertos / utils / esp_* / kconfig in chips & virtual).
-4. Run `tools/descriptors/sync.py --check` when descriptors, schemas, errors, enums or Kconfig changed.
-5. Run `tests/host/run.py` for any changed component that has a `host_test/` suite.
+4. Run `tools/descriptors/sync.py --check` when descriptors, schemas, errors, enums or Kconfig changed, and only its
+   comparison of the descriptors with the C op tables (crosscheck.py) when other C code changed.
+5. Run the tests of the descriptor tools (`tests/tools`) when they changed.
+6. Run `tests/host/run.py` for any changed component that has a `host_test/` suite.
 """
 from __future__ import annotations
 
@@ -118,11 +120,16 @@ def needs_descriptor_sync(files: list[str]) -> bool:
             return True
         if f.endswith("_errors.h") or f.endswith("_id.h"):
             return True
-        if f.endswith(".h") and f.startswith("components/"):
+        if f.endswith((".h", ".c")) and f.startswith("components/"):
             for _, text in added_lines(f):
                 if "//#ref-" in text or "MODULE_ID_DECLARE" in text or "#@limit" in text:
                     return True
     return False
+
+
+def needs_crosscheck(files: list[str]) -> bool:
+    """Any firmware source: a struct, a table's row or a handler may be what a descriptor describes."""
+    return any(f.startswith("components/") and f.endswith((".h", ".c")) and "/host_test/" not in f for f in files)
 
 
 def affected_host_suites(files: list[str]) -> list[str]:
@@ -175,6 +182,19 @@ def main() -> int:
                 "Run tools/descriptors/sync.ps1 (or sync.sh) and stage updated files.",
                 file=sys.stderr,
             )
+            return res.returncode
+    elif needs_crosscheck(files):
+        print("[pre-commit] Comparing the descriptors with the C op tables (tools/descriptors/crosscheck.py)...")
+        res = run([sys.executable, str(ROOT / "tools" / "descriptors" / "crosscheck.py")])
+        if res.returncode != 0:
+            print("[pre-commit] ERROR: A descriptor and the C code differ: change both together.", file=sys.stderr)
+            return res.returncode
+
+    if any(f.startswith(("tools/descriptors/", "tests/tools/")) for f in files):
+        print("[pre-commit] Running the tests of the tools (tests/tools)...")
+        res = run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests" / "tools")])
+        if res.returncode != 0:
+            print("[pre-commit] ERROR: Tool tests failed.", file=sys.stderr)
             return res.returncode
 
     suites = affected_host_suites(files)
