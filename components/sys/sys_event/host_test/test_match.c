@@ -118,6 +118,17 @@ void test_match_exact_key_passes_only_its_own_event(void) {
   TEST_ASSERT_FALSE(sys_event_match(&f, &other_channel));
 }
 
+void test_match_filter_of_a_tag_passes_it_from_any_source_and_channel(void) {
+  const sys_event_key_t f = SYS_EVENT_FILTER(TA_EV_PING);
+  const sys_event_t one = event_of(TA_EV_PING, 5, 2, 0);
+  const sys_event_t other_place = event_of(TA_EV_PING, 0x1234, 0x0777, 0);
+  const sys_event_t other_tag = event_of(TA_EV_ALARM, 5, 2, 0);
+
+  TEST_ASSERT_TRUE(sys_event_match(&f, &one));
+  TEST_ASSERT_TRUE(sys_event_match(&f, &other_place));
+  TEST_ASSERT_FALSE(sys_event_match(&f, &other_tag));
+}
+
 void test_match_any_source_and_any_channel_pass_every_one_and_keep_the_rest(void) {
   const sys_event_key_t any_src = {.tag = TA_EV_PING, .source = SYS_EVENT_ANY_SOURCE, .channel = 2};
   const sys_event_key_t any_ch = {.tag = TA_EV_PING, .source = 5, .channel = SYS_EVENT_ANY_CHANNEL};

@@ -271,7 +271,6 @@ static err_h on_reached(const sys_event_t *event, void *ctx) {
  * (SESSION_EV_REACHED): their bindings send again.
  */
 __attribute__((constructor)) static void adapter_start(void) {
-  uint16_t handle;
-  err_boot(sys_event_subscribe(SESSION_REACHED_FILTER, on_reached, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle));
+  sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_REACHED), on_reached, SYS_EVENT_RUN_QUEUED_SYS);
   err_boot(vm_exec_add_hooks((vm_exec_hooks_t){.sample = vm_screen_adapter_sample, .reset = vm_screen_adapter_clear}));
 }

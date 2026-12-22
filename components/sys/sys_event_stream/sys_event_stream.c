@@ -100,7 +100,7 @@ static err_h on_event(const sys_event_t* event, void* ctx) {
 }
 
 /**
- * @brief A session ended (SESSION_GONE_FILTER; the peer is the event's source): the keys it followed go with it.
+ * @brief A session ended (SESSION_EV_GONE; the peer is the event's source): the keys it followed go with it.
  * @param[in] event The SESSION_GONE event; its source is the peer
  * @param[in] ctx   Unused
  * @return NULL.
@@ -146,9 +146,6 @@ static void events_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint
  */
 __attribute__((constructor)) static void stream_start(void) {
   err_boot(data_matrix_register(&s_events));
-  uint16_t handle = 0;
-  err_boot(sys_event_subscribe(
-      (sys_event_key_t){.tag = SYS_EVENT_ANY_TAG, .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL},
-      on_event, NULL, SYS_EVENT_RUN_FIRST, &handle));
-  err_boot(sys_event_subscribe(SESSION_GONE_FILTER, on_gone, NULL, SYS_EVENT_RUN_INLINE, &handle));
+  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_EVENT_ANY_TAG), on_event, SYS_EVENT_RUN_FIRST);
+  sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_GONE), on_gone, SYS_EVENT_RUN_INLINE);
 }

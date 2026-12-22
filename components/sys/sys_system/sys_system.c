@@ -316,9 +316,8 @@ void sys_system_restart_later(void) {
 
 /** @brief Constructor: subscribes to session events and sets up the timers and starts the time broadcast before app_main. */
 __attribute__((constructor)) static void system_start(void) {
-  uint16_t handle = 0;
-  err_boot(sys_event_subscribe(SESSION_GONE_FILTER, on_gone, NULL, SYS_EVENT_RUN_INLINE, &handle));
-  err_boot(sys_event_subscribe(SESSION_REACHED_FILTER, on_reached, NULL, SYS_EVENT_RUN_INLINE, &handle));
+  sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_GONE), on_gone, SYS_EVENT_RUN_INLINE);
+  sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_REACHED), on_reached, SYS_EVENT_RUN_INLINE);
   board_timer_init(&s_sys.restart_timer, restart_now, NULL);
   board_timer_init(&s_sys.finish_timer, on_finish, NULL);
   board_timer_init(&s_sys.time_timer, on_time_tick, NULL);

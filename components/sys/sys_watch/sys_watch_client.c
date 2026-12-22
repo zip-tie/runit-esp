@@ -319,9 +319,8 @@ void sys_watch_stale(uint8_t board, cmd_in_t write, uint32_t target_len) {
 
 /** @brief Constructor: starts the idle cleanup timer, subscribes to SESSION_EV_GONE and registers sys_watch_port. */
 __attribute__((constructor)) static void client_start(void) {
-  uint16_t handle = 0;
   board_timer_init(&s_cl.timer, on_idle_tick, NULL);
   board_timer_start(&s_cl.timer, IDLE_TICK_MS);
-  err_boot(sys_event_subscribe(SESSION_GONE_FILTER, on_gone, NULL, SYS_EVENT_RUN_INLINE, &handle));
+  sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_GONE), on_gone, SYS_EVENT_RUN_INLINE);
   err_boot(data_matrix_register(&sys_watch_port));
 }

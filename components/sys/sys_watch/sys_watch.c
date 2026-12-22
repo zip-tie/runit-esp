@@ -216,8 +216,7 @@ static err_h on_gone(const sys_event_t* event, void* ctx) {
 
 /** @brief Runs before app_main: starts the tick of the watches this board runs, and subscribes to the sessions' end. */
 __attribute__((constructor)) static void watch_start(void) {
-  uint16_t handle = 0;
   board_timer_init(&s_watch.timer, on_tick, NULL);
   board_timer_start(&s_watch.timer, SYS_WATCH_TICK_MS);
-  err_boot(sys_event_subscribe(SESSION_GONE_FILTER, on_gone, NULL, SYS_EVENT_RUN_INLINE, &handle));
+  sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_GONE), on_gone, SYS_EVENT_RUN_INLINE);
 }
