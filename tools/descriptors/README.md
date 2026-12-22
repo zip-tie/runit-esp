@@ -32,7 +32,7 @@ tools/descriptors/sync.ps1 [--check] [--out DIR] [--boards DIR]    # Windows Pow
 
 ## Constraints
 
-- Requires Python 3.8+ with `jsonschema` (`pip install -r tools/descriptors/requirements.txt`). The runners use, in this order: `PYTHON`, the repository's `.venv`, the active virtualenv, then the first Python on the system that has `jsonschema`.
+- Requires Python 3.8+ with `jsonschema` (`requirements.txt`). `tools/setup-hooks.*` of the runit-project workspace makes the repository's `.venv` with it. The runners and the git hooks use, in this order: `PYTHON`, the repository's `.venv`, the active virtualenv, then the first Python on the system that has `jsonschema`.
 - The errors step needs ESP-IDF v6.1: `IDF_PATH`, or a firmware build in `build/` or `build_esp32/`.
 - Values come from `config/sdkconfig.esp32s3` and `config/runit.config`.
 - Run `sync` after you change a descriptor, a schema, a marked enum, a `#@limit` option or an error map, and commit `errors.json` with the change. A commit should leave `sync --check` green.

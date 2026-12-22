@@ -143,16 +143,6 @@ def affected_host_suites(files: list[str]) -> list[str]:
     return sorted(suites)
 
 
-def find_sync_python() -> str:
-    venv_win = ROOT / ".venv" / "Scripts" / "python.exe"
-    venv_nix = ROOT / ".venv" / "bin" / "python"
-    if venv_win.is_file():
-        return str(venv_win)
-    if venv_nix.is_file():
-        return str(venv_nix)
-    return sys.executable
-
-
 def main() -> int:
     errors = check_branch()
     files = staged_files()
@@ -178,8 +168,7 @@ def main() -> int:
 
     if needs_descriptor_sync(files):
         print("[pre-commit] Running descriptor check (tools/descriptors/sync.py --check)...")
-        py = find_sync_python()
-        res = run([py, str(ROOT / "tools" / "descriptors" / "sync.py"), "--check"])
+        res = run([sys.executable, str(ROOT / "tools" / "descriptors" / "sync.py"), "--check"])
         if res.returncode != 0:
             print(
                 "[pre-commit] ERROR: Descriptors or errors.json are out of date. "
