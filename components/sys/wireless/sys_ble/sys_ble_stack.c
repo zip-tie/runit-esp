@@ -69,6 +69,14 @@ static void adv_start(void) {
   if (rc != 0 && rc != BLE_HS_EALREADY) {
     err_report(ERR_NEW(ERR_BLE_ADV, .rc = rc));  // the board is invisible until the next restart of advertising
   }
+  // A client may connect while another task gets here (on_identity). It is one client at a time: on_connect notes it,
+  // then stops the advertising; here it is started, then looked at. So one of the two sees the other.
+  lock();
+  const bool connected = g_ble.connected;
+  unlock();
+  if (connected) {
+    (void)ble_gap_adv_stop();
+  }
 }
 
 /**
@@ -81,6 +89,9 @@ static void on_connect(uint16_t conn) {
   // A client that starts the MTU exchange at once can finish it before this event: the link's MTU now.
   const uint16_t mtu = ble_att_mtu(conn);
   sys_ble_on_connect(conn, mtu != 0 ? mtu : BLE_ATT_MTU_DFLT);
+  if (ble_gap_adv_active()) {
+    (void)ble_gap_adv_stop();  // started again meanwhile (adv_start)
+  }
   const struct ble_gap_upd_params upd = {
       .itvl_min = CONN_ITVL_UNITS,
       .itvl_max = CONN_ITVL_UNITS,
@@ -139,7 +150,7 @@ static int gap_event(struct ble_gap_event* event, void* arg) {
  * @param[in] conn  The connection handle (unused)
  * @param[in] attr  The attribute handle (unused)
  * @param[in] ctxt  NimBLE's access context
- * @param[in] arg   The ble_char_t of the characteristic
+ * @param[in] arg   The characteristic's UUID: it can be removed while this runs
  * @return 0, or the ATT error code.
  */
 static int chr_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt* ctxt, void* arg) {
@@ -156,7 +167,7 @@ static int chr_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt*
     return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
   }
   os_mbuf_copydata(ctxt->om, 0, len, data);
-  return sys_ble_on_write(arg, data, len);
+  return sys_ble_on_write((uint16_t)(uintptr_t)arg, data, len);
 }
 
 /**
@@ -164,12 +175,14 @@ static int chr_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt*
  * @param[in] conn  The connection handle (unused)
  * @param[in] attr  The attribute handle (unused)
  * @param[in] ctxt  NimBLE's access context; the name is appended to its buffer
- * @param[in] arg   The name, a NUL-terminated string
+ * @param[in] arg   The characteristic's UUID: it can be removed while this runs
  * @return 0, or the ATT error code when the buffer is full.
  */
 static int dsc_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt* ctxt, void* arg) {
   (void)conn, (void)attr;
-  return os_mbuf_append(ctxt->om, arg, strlen(arg)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+  char name[BLE_ATT_ATTR_MAX_LEN];
+  const uint32_t len = sys_ble_char_name((uint16_t)(uintptr_t)arg, name, sizeof(name));
+  return os_mbuf_append(ctxt->om, name, (uint16_t)len) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
 /* ----------------------------------------------------------------------------
@@ -206,7 +219,7 @@ err_h sys_ble_compile(struct ble_gatt_svc_def* def, ble_svc_t* s) {
     d->uuid = new_uuid16(c->uuid);
     SYS_BLE_CHECK_MEM(d->uuid != NULL, c->uuid, sizeof(ble_uuid16_t));
     d->access_cb = chr_access;
-    d->arg = c;
+    d->arg = (void*)(uintptr_t)c->uuid;
     d->val_handle = &c->val_handle;
     d->flags = ((c->flags & SYS_BLE_CHR_WRITE) ? BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP : 0) |
                ((c->flags & SYS_BLE_CHR_INDICATE) ? BLE_GATT_CHR_F_INDICATE : 0) |
@@ -219,7 +232,7 @@ err_h sys_ble_compile(struct ble_gatt_svc_def* def, ble_svc_t* s) {
       SYS_BLE_CHECK_MEM(dsc[0].uuid != NULL, c->uuid, sizeof(ble_uuid16_t));
       dsc[0].att_flags = BLE_ATT_F_READ;
       dsc[0].access_cb = dsc_access;
-      dsc[0].arg = c->name;
+      dsc[0].arg = (void*)(uintptr_t)c->uuid;
     }
     d++;
   }
@@ -298,8 +311,7 @@ static err_h on_identity(const sys_event_t* event, void* ctx) {
   board_name(name);
   const int rc = ble_svc_gap_device_name_set(name);
   ERR_CHECK(rc == 0, ERR_BLE_STACK, .rc = rc);
-  if (ble_gap_adv_active()) {
-    (void)ble_gap_adv_stop();
+  if (ble_gap_adv_active() && ble_gap_adv_stop() == 0) {
     adv_start();
   }
   ESP_LOGI(TAG, "advertising as \"%s\"", name);
@@ -345,7 +357,7 @@ err_h sys_ble_stack_add(uint16_t uuid, struct ble_gatt_svc_def* svcs) {
 err_h sys_ble_stack_delete(uint16_t uuid) {
   const ble_uuid16_t u = BLE_UUID16_INIT(uuid);
   const int rc = ble_gatts_delete_svc(&u.u);
-  ERR_CHECK(rc == 0, ERR_BLE_GATT, .uuid = uuid, .rc = rc);
+  ERR_CHECK(rc == 0 || rc == BLE_HS_ENOENT, ERR_BLE_GATT, .uuid = uuid, .rc = rc);
   return NULL;
 }
 

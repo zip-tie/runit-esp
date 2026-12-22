@@ -10,8 +10,11 @@ The board's BLE: a peripheral (one app client, no pairing) and a central (one ou
 - Send: dropped when no client is connected. Otherwise queued on the characteristic's transmit queue (`link_txq`), with a bounded wait. On a framed characteristic an urgent frame goes before the others; an unframed one keeps the order. Spare sends are refused at once past half the queue, counted in bytes, so the rest stays for answers. Items go out only after the client subscribes. The queues are emptied on disconnect.
 - One BLE task sends for both links, an item of each in turn. After a bounded number of items it looks at its other work, so a busy link holds up neither the other link nor a table change. An item that has started goes to its end.
 - Table changes are staged and applied on the BLE task, with a short delay when a client is connected, so the answer to the command that asked goes out first. Changes to a live service rebuild it, and the client sees "service changed". Removals are applied first. UUIDs are unique.
-- The advertising carries the board's service and name. The name follows the board identity and updates when the identity changes.
+- A service that NimBLE refuses does not keep the others from going live. Its error is reported once, and it is tried again every few seconds until it works or is removed. A change made while a service is being added belongs to the next apply.
+- The advertising carries the board's service and name. The name follows the board identity and updates when the identity changes. There is one client at a time: advertising that was restarted while a client connected is stopped again.
 - Central: scanning without blocking, an outgoing link with automatic reconnect, discovery, subscription, and framed TX and RX. It sends like a framed characteristic; frames are dropped until the peer is subscribed.
+- NimBLE does one connect attempt or scan at a time, and a cancelled attempt ends only later, with an event. A scan asked for during an attempt therefore cancels it and waits for its end. The link is tried again after the scan.
+- A closed link still has events to come. Links are numbered, so these never count for the link opened next.
 
 ## Flow
 
@@ -24,5 +27,6 @@ The board's BLE: a peripheral (one app client, no pairing) and a central (one ou
 
 - Hooks run one at a time, outside the table lock, and must not block. A released hook is never called again.
 - NimBLE calls that wait on the host run without the table lock.
+- NimBLE calls back without a lock, so it knows a characteristic by its UUID, which is looked up on each call. A removed characteristic is freed after the hook call in flight.
 - Errors on the host or BLE task have no caller, so they are reported.
 - A queue goes with its characteristic or its link, so it is used under the table lock only. A sender that waits for room therefore looks again every few milliseconds instead of sleeping in the queue.

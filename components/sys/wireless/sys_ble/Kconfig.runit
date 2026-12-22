@@ -28,4 +28,12 @@ menu "sys_ble"
           APPLY with a client connected waits this long, so the command that asked for it is answered before the
           Service Changed indication.
 
+    config SYS_BLE_APPLY_RETRY_MS
+        int "Retry of a failed apply (ms)"
+        default 5000
+        range 500 60000
+        help
+          A service NimBLE refused is tried again this long after, until it works or it is removed. Its error is
+          reported once.
+
 endmenu

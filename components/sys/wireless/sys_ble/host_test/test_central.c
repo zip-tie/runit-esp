@@ -1,7 +1,8 @@
 /**
  * @file test_central.c
  * @brief The outgoing link to another board (sys_ble.md, Central): connect, discovery and subscription, reconnect,
- *        frames both ways, and what is queued when the link goes. The peer is fake_nimble.h's.
+ *        frames both ways, what is queued when the link goes, a link opened before the last one has ended, and the scan
+ *        beside it. The peer is fake_nimble.h's.
  */
 #include <string.h>
 
@@ -12,6 +13,7 @@
 #include "sys_ble_internal.h"
 
 #include "host_err.h"
+#include "host_reports.h"
 #include "host_test.h"
 
 #define SVC     0xFFE0
@@ -63,8 +65,11 @@ void setUp(void) {
 
 void tearDown(void) {
   sys_ble_central_close(&s_heard);
-  if (g_peer.gap != NULL) {
-    fake_peer_disconnected();
+  if (g_peer.attempt) {
+    fake_peer_connect_failed();
+  }
+  if (g_peer.scan) {
+    fake_scan_complete();
   }
   host_idle();
 }
@@ -76,6 +81,15 @@ static void link_up(void) {
   fake_peer_connected(CONN);
   host_idle();
   TEST_ASSERT_EQUAL_INT(1, s_heard.up);
+}
+
+/** @brief For g_peer.on_connect: what another task does while the BLE task starts an attempt. */
+static void close_link(void) {
+  sys_ble_central_close(&s_heard);
+}
+
+static void scan_now(void) {
+  TEST_ASSERT_NULL(sys_ble_scan_start(1000));
 }
 
 static err_h send(uint8_t first, uint32_t len, uint8_t flags, uint32_t wait_ms) {
@@ -154,6 +168,134 @@ void test_close_gives_the_queue_back_with_frames_in_it(void) {
     sys_ble_central_close(&s_heard);
   });
   TEST_ASSERT_EQUAL_INT(1, g_peer.terminate_calls);
+}
+
+/* ---- a link opened before the last one has ended ------------------------------------------------------------------ */
+
+void test_attempt_of_a_closed_link_does_not_connect_the_next_one(void) {
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+  sys_ble_central_close(&s_heard);
+  TEST_ASSERT_EQUAL_INT(1, g_peer.cancel_calls);
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(1, g_peer.connect_calls); /* NimBLE is still at the first one */
+
+  fake_peer_connected(CONN); /* it was faster than the cancel */
+  TEST_ASSERT_EQUAL_INT(1, g_peer.terminate_calls);
+  TEST_ASSERT_EQUAL_INT(0, s_heard.up);
+
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
+  fake_peer_connected(CONN + 1);
+  TEST_ASSERT_EQUAL_INT(1, s_heard.up);
+}
+
+void test_end_of_a_closed_link_does_not_end_the_next_one(void) {
+  link_up();
+  void* const first = g_peer.gap_arg;
+  sys_ble_central_close(&s_heard);
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+  fake_peer_connected(CONN + 1);
+  TEST_ASSERT_EQUAL_INT(2, s_heard.up);
+
+  fake_peer_disconnected_of(first);
+
+  TEST_ASSERT_EQUAL_INT(0, s_heard.down);
+  TEST_ASSERT_NULL(send('a', 4, 0, 0));
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(1, g_peer.write_calls);
+}
+
+void test_link_closed_while_its_attempt_starts_is_not_connected(void) {
+  TEST_ASSERT_NULL(open_link());
+  g_peer.on_connect = close_link;
+
+  host_idle();
+
+  TEST_ASSERT_EQUAL_INT(1, g_peer.connect_calls);
+  TEST_ASSERT_EQUAL_INT(1, g_peer.cancel_calls);
+}
+
+/* ---- the scan ---------------------------------------------------------------------------------------------------- */
+
+/** @brief Whether SCAN_RESULTS says that a scan is on. */
+static bool scanning(void) {
+  uint8_t bytes[64];
+  cmd_out_t out = {.data = bytes, .cap = sizeof bytes};
+  TEST_ASSERT_NULL(sys_ble_scan_read(&out));
+  return bytes[0] != 0;
+}
+
+void test_scan_during_a_connect_attempt_starts_when_the_attempt_has_ended(void) {
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+
+  TEST_ASSERT_NULL(sys_ble_scan_start(1000));
+
+  TEST_ASSERT_EQUAL_INT(1, g_peer.cancel_calls);
+  TEST_ASSERT_EQUAL_INT(0, g_peer.scan_calls);
+  TEST_ASSERT_TRUE(scanning()); /* the app waits for it */
+  fake_peer_cancelled();
+  TEST_ASSERT_EQUAL_INT(1, g_peer.scan_calls);
+  TEST_ASSERT_EQUAL_INT32(1000, g_peer.scan_ms);
+}
+
+void test_link_is_tried_again_when_the_scan_ends_and_not_before(void) {
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+  TEST_ASSERT_NULL(sys_ble_scan_start(5000));
+  fake_peer_cancelled();
+  host_ms(3000);
+  TEST_ASSERT_EQUAL_INT(1, g_peer.connect_calls);
+
+  fake_scan_complete();
+  host_idle();
+
+  TEST_ASSERT_FALSE(scanning());
+  TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
+}
+
+void test_scan_starts_too_when_the_attempt_connects_before_the_cancel(void) {
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+  TEST_ASSERT_NULL(sys_ble_scan_start(1000));
+
+  fake_peer_connected(CONN);
+
+  TEST_ASSERT_EQUAL_INT(1, s_heard.up);
+  TEST_ASSERT_EQUAL_INT(1, g_peer.scan_calls);
+}
+
+void test_scan_asked_for_while_an_attempt_starts_ends_the_attempt(void) {
+  TEST_ASSERT_NULL(open_link());
+  g_peer.on_connect = scan_now;
+
+  host_idle();
+
+  TEST_ASSERT_EQUAL_INT(1, g_peer.cancel_calls);
+  fake_peer_cancelled();
+  TEST_ASSERT_EQUAL_INT(1, g_peer.scan_calls);
+}
+
+void test_refused_scan_is_returned_and_one_that_waited_is_reported(void) {
+  host_reports_start();
+  g_peer.scan_rc = BLE_HS_ENOMEM;
+  TEST_ASSERT_ERR_IS(ERR_BLE_STACK, sys_ble_scan_start(1000));
+  TEST_ASSERT_FALSE(scanning());
+
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+  TEST_ASSERT_NULL(sys_ble_scan_start(1000));
+  fake_peer_cancelled();
+
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_INT(BLE_HS_ENOMEM, HOST_REPORT_DATA(0, ERR_BLE_STACK)->rc);
+  TEST_ASSERT_FALSE(scanning());
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
+  host_reports_stop();
 }
 
 /* ---- out -------------------------------------------------------------------------------------------------------- */

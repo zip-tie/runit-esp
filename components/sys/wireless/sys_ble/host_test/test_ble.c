@@ -169,7 +169,7 @@ void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
   ble_char_t* ch = find_live_char(0x2A00);
   TEST_ASSERT_NOT_NULL(ch);
   const uint8_t pkt[] = {SYS_BLE_FRAG_FIRST | SYS_BLE_FRAG_LAST, 0xDE, 0xAD};
-  TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(ch, pkt, sizeof pkt));
+  TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(0x2A00, pkt, sizeof pkt));
   TEST_ASSERT_EQUAL_INT(1, spy.rx_calls);
   TEST_ASSERT_EQUAL_UINT32(2, spy.last_len);
   TEST_ASSERT_EQUAL_HEX8(0xDE, spy.last_data[0]);

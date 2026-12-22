@@ -92,26 +92,52 @@ static void free_char(ble_char_t* c) {
   free(c);
 }
 
+/** @brief The characteristics a sync took out of the table, for free_dead (BLE task only). */
+static ble_char_t* s_dead;
+
 /**
- * @brief Frees a service with its characteristics and its definitions, and unlinks it from the table.
- * @param[in] s The service
+ * @brief Takes a characteristic out of its service. A write to it may be in flight: free_dead frees it.
+ * @param[in,out] s The service
+ * @param[in]     c The characteristic
+ */
+static void take_out(ble_svc_t* s, ble_char_t* c) {
+  LL_DELETE(s->chars, c);
+  LL_PREPEND(s_dead, c);
+}
+
+/** @brief Frees what the last sync took out, once no hook call can use it any more (BLE task, outside the lock). */
+static void free_dead(void) {
+  if (s_dead == NULL) {
+    return;
+  }
+  sys_ble_hooks_done();
+  ble_char_t *c, *tmp;
+  LL_FOREACH_SAFE(s_dead, c, tmp) {
+    free_char(c);
+  }
+  s_dead = NULL;
+}
+
+/**
+ * @brief Takes a service out of the table with its characteristics, and frees it with its definitions.
+ * @param[in] s The service, gone from NimBLE
  */
 static void free_svc(ble_svc_t* s) {
   sys_ble_free_defs(s->def);
   ble_char_t *c, *tmp;
   LL_FOREACH_SAFE(s->chars, c, tmp) {
-    free_char(c);
+    take_out(s, c);
   }
   LL_DELETE(g_ble.services, s);
   free(s);
 }
 
 /**
- * @brief Records that a service is live in NimBLE: registered, not dirty, its characteristics no longer adding.
+ * @brief Records that a service's definition has every change made so far. Before the lock is let go: a change made
+ * while NimBLE adds the service is not in it, and is for the next sync.
  * @param[in,out] s The service
  */
-static void mark_registered(ble_svc_t* s) {
-  s->registered = true;
+static void mark_compiled(ble_svc_t* s) {
   s->dirty = false;
   ble_char_t* c;
   LL_FOREACH(s->chars, c) {
@@ -122,6 +148,11 @@ static void mark_registered(ble_svc_t* s) {
 /* ----------------------------------------------------------------------------
  * Hooks
  * ------------------------------------------------------------------------- */
+
+void sys_ble_hooks_done(void) {
+  xSemaphoreTake(g_ble_calls, portMAX_DELAY);
+  xSemaphoreGive(g_ble_calls);
+}
 
 /**
  * @brief Tells each hook the link's state it has not heard yet, one at a time, outside the lock and under g_ble_calls:
@@ -169,9 +200,8 @@ err_h sys_ble_hook(uint16_t uuid, sys_ble_rx_f cb, void* ctx, bool* framed) {
     c->up = false;
   }
   unlock();
-  if (cb == NULL) {  // after the call of it in flight
-    xSemaphoreTake(g_ble_calls, portMAX_DELAY);
-    xSemaphoreGive(g_ble_calls);
+  if (cb == NULL) {
+    sys_ble_hooks_done();
   }
   if (cb == NULL && c == NULL) {
     return NULL;  // gone: its hook was let go then
@@ -296,6 +326,7 @@ err_h sys_ble_char_remove(uint16_t uuid) {
 void sys_ble_apply(void) {
   lock();
   g_ble.apply_pending = true;
+  g_ble.apply_retry = false;
   g_ble.apply_at = xTaskGetTickCount() + (g_ble.connected ? MSEC(CONFIG_SYS_BLE_APPLY_DELAY_MS) : 0);
   unlock();
   wake();
@@ -370,7 +401,7 @@ static err_h delete_unlocked(uint16_t uuid) {
 
 /**
  * @brief Brings one service in line with the staged table. A live service that is not dirty is left alone. Otherwise
- * it is deleted from NimBLE when live, its removed characteristics are freed, and it is added again.
+ * it is deleted from NimBLE when live, its removed characteristics are taken out, and it is added again.
  * @param[in,out] s The service
  * @return NULL, or the error of the rebuild; a failed rebuild is tried again by the next sync.
  */
@@ -389,14 +420,14 @@ static err_h sync_svc(ble_svc_t* s) {
     c->val_handle = 0;
     c->subscribed = false;
     if (c->removing) {
-      LL_DELETE(s->chars, c);
-      free_char(c);
+      take_out(s, c);
     }
   }
   struct ble_gatt_svc_def* defs = calloc(2, sizeof(*defs));
   SYS_BLE_CHECK_MEM(defs != NULL, s->uuid, 2 * sizeof(*defs));
   err_h err = sys_ble_compile(&defs[0], s);
   if (err == NULL) {
+    mark_compiled(s);
     unlock();
     err = sys_ble_stack_add(s->uuid, defs);  // NimBLE sends Service Changed itself
     lock();
@@ -406,29 +437,69 @@ static err_h sync_svc(ble_svc_t* s) {
     return err;
   }
   s->def = defs;
-  mark_registered(s);
+  s->registered = true;
   return NULL;
 }
 
 /**
- * @brief Puts the staged table live in NimBLE (BLE task, under g_ble_lock): the removals first, as a service removed and
- * created again in one batch has the same UUID, then each service (sync_svc).
- * @return NULL, or the first error of a rebuild.
+ * @brief Whether a removed service with this UUID is still live in NimBLE: its delete failed.
+ * @param[in] uuid The service UUID
+ * @return true while it is.
  */
-static err_h sync(void) {
+static bool still_live(uint16_t uuid) {
+  const ble_svc_t* s;
+  LL_FOREACH(g_ble.services, s) {
+    if (s->removing && s->registered && s->uuid == uuid) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * @brief Whether a service went into NimBLE, or out of it. Its error ends here, with g_ble_lock released.
+ * @param[in] err    The error, may be NULL
+ * @param[in] report false: known already, only freed
+ * @return true without an error.
+ */
+static bool went(err_h err, bool report) {
+  if (err == NULL) {
+    return true;
+  }
+  unlock();
+  if (report) {
+    err_report(err);
+  } else {
+    err_free(err);
+  }
+  lock();
+  return false;
+}
+
+/**
+ * @brief Puts the staged table live in NimBLE (BLE task, under g_ble_lock): the removals first, as a service removed and
+ * created again in one batch has the same UUID, then each service (sync_svc). One that fails does not keep the others.
+ * @param[in] report Whether to report what fails; false on a retry
+ * @return false when a service failed: to be tried again.
+ */
+static bool sync(bool report) {
+  bool ok = true;
   ble_svc_t *s, *tmp;
   LL_FOREACH_SAFE(g_ble.services, s, tmp) {
     if (s->removing) {
-      if (s->registered) {
-        ERR_TRY(delete_unlocked(s->uuid));
+      if (went(s->registered ? delete_unlocked(s->uuid) : NULL, report)) {
+        free_svc(s);
+      } else {
+        ok = false;
       }
-      free_svc(s);
     }
   }
   LL_FOREACH(g_ble.services, s) {
-    ERR_TRY(sync_svc(s));
+    if (!s->removing && !still_live(s->uuid)) {
+      ok = went(sync_svc(s), report) && ok;
+    }
   }
-  return NULL;
+  return ok;
 }
 
 /* ----------------------------------------------------------------------------
@@ -531,13 +602,17 @@ void sys_ble_task(void* arg) {
     lock();
     const bool due = g_ble.apply_pending && until(true, g_ble.apply_at) == 0;
     g_ble.apply_pending = g_ble.apply_pending && !due;
-    err_h err = due ? sync() : NULL;
+    if (due && !sync(!g_ble.apply_retry) && !g_ble.apply_pending) {  // an apply that came meanwhile tries it too
+      g_ble.apply_pending = true;
+      g_ble.apply_retry = true;
+      g_ble.apply_at = xTaskGetTickCount() + MSEC(CONFIG_SYS_BLE_APPLY_RETRY_MS);
+    }
     // A central that connected and wrote nothing: no client of the board (the PC's Bluetooth reconnecting on its own
     // for an app that is gone). Dropped, so the board advertises and the app finds it (sys_ble.md, Flow).
     const bool drop = g_ble.mute && until(true, g_ble.mute_until) == 0;
     g_ble.mute = g_ble.mute && !drop;
     unlock();
-    err_report(err);
+    free_dead();
     if (drop) {
       sys_ble_disconnect();
     }
@@ -584,24 +659,36 @@ uint32_t sys_ble_frag_rx(ble_frag_t* rx, uint16_t uuid, const uint8_t* data, uin
   return rx->active ? 0 : rx->len;
 }
 
-int sys_ble_on_write(ble_char_t* c, const uint8_t* data, uint32_t len) {
-  U_MUTEX_GUARD(g_ble_calls);
+int sys_ble_on_write(uint16_t uuid, const uint8_t* data, uint32_t len) {
+  U_MUTEX_GUARD(g_ble_calls);  // until the end: what is taken out of the table meanwhile is freed after it (free_dead)
   lock();
-  const bool taken = !c->removing && c->cb != NULL;
-  const sys_ble_rx_f cb = c->cb;
-  void* ctx = c->ctx;
+  const ble_char_t* c = find_char(uuid, NULL);
+  const sys_ble_rx_f cb = c != NULL ? c->cb : NULL;
+  void* ctx = c != NULL ? c->ctx : NULL;
+  ble_frag_t* rx = c != NULL ? c->rx : NULL;
   unlock();
-  if (taken && c->rx != NULL) {  // the host task only joins frames
-    len = sys_ble_frag_rx(c->rx, c->uuid, data, len);
-    data = c->rx->buf;
+  if (cb != NULL && rx != NULL) {  // the host task only joins frames
+    len = sys_ble_frag_rx(rx, uuid, data, len);
+    data = rx->buf;
   }
-  if (taken && len > 0) {
+  if (cb != NULL && len > 0) {
     cb(ctx, data, len);
   }
   lock();
   g_ble.mute = false;
   unlock();
-  return taken ? 0 : BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+  return cb != NULL ? 0 : BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+}
+
+uint32_t sys_ble_char_name(uint16_t uuid, char* out, uint32_t cap) {
+  U_MUTEX_GUARD(g_ble_lock);
+  const ble_char_t* c = find_char(uuid, NULL);
+  const uint32_t len = c != NULL && c->name != NULL ? (uint32_t)strlen(c->name) : 0;
+  const uint32_t n = len < cap ? len : cap;
+  if (n > 0) {
+    memcpy(out, c->name, n);
+  }
+  return n;
 }
 
 void sys_ble_on_connect(uint16_t conn, uint16_t mtu) {
@@ -680,7 +767,8 @@ static err_h add_boot_svc(ble_svc_t* s) {
     return err;
   }
   s->def = defs;  // NimBLE keeps pointing at it
-  mark_registered(s);
+  mark_compiled(s);
+  s->registered = true;
   return NULL;
 }
 
