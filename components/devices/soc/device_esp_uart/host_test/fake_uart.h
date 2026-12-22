@@ -1,0 +1,34 @@
+/**
+ * @file fake_uart.h
+ * @brief A UART controller for host tests: the bytes that went on its line, what it hears, a line that stands still.
+ */
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "driver/uart.h"
+
+typedef struct {
+  bool installed;
+  QueueHandle_t events;
+  uint8_t line[8192];  /**< What went on the line, in order */
+  uint32_t line_len;
+  uint32_t writes;     /**< Calls that put bytes on the line */
+  uint32_t fifo;       /**< Free bytes of the TX FIFO: refilled by uart_wait_tx_done */
+  bool stuck;          /**< CTS holds the line: the FIFO never empties */
+  uint32_t tx_free;    /**< Free bytes of the driver's TX buffer (uart_write_bytes) */
+  uint8_t in[2048];    /**< What it heard and nobody read */
+  uint32_t in_len;
+  int baud;
+} fake_uart_t;
+
+/** @brief The TX FIFO of the chip. */
+#define FAKE_UART_FIFO 128u
+
+extern fake_uart_t g_uart[SOC_UART_NUM];
+
+/** @brief Forgets what went on the line, and lets it go. The installed driver stays. */
+void fake_uart_clear(uart_port_t port);
+/** @brief The line brings `len` bytes, then a pause: they wait in the driver, and it says so. */
+void fake_uart_hears(uart_port_t port, const uint8_t* data, uint32_t len);

@@ -1,0 +1,5 @@
+{
+  "sources":  ["link_txq.c"],
+  "includes": [".", "../utils"],
+  "deps":     ["mem"]
+}

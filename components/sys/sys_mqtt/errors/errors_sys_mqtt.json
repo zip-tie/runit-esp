@@ -39,7 +39,7 @@
       "hint": "Another task may be holding the transmission socket."
     },
     "ERR_MQTT_NO_MEM": {
-      "message": "Failed to allocate memory for MQTT mutex or ringbuffer",
+      "message": "Not enough memory for the MQTT mutex, send queue or worker task",
       "hint": "Check FreeRTOS heap availability."
     },
     "ERR_MQTT_PROVIDER_FULL": {

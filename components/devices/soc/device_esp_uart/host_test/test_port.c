@@ -1,0 +1,228 @@
+/**
+ * @file test_port.c
+ * @brief The way out of a UART port (device_esp_uart.md, sys_uart_contract.md "TX queue"): a frame on a framed and on a
+ *        raw line, the order of urgent sends, room and SPARE, and a port that is reset, removed or not made.
+ *
+ * Controller 1 is fake_uart.c's; the port's pin is a tgpio's. While CTS holds the line (`stuck`) the TX task stays with
+ * the frame it has, and what is sent then waits in the port's queue.
+ */
+#include "../../../../sys/sys_io_contract/host_test/iotest.h"
+
+#include "fake_uart.h"
+#include "kconfig/device_esp_uart.h"
+#include "sys_uart_codec.h"
+#include "sys_uart_contract.h"
+
+#define ESP_UART 0x004Du
+#define GPIO     1
+#define PORT     2
+#define UART     1
+
+/** @brief The port's CREATE config, as device_esp_uart.c has it: 16 B on the wire. */
+typedef struct __attribute__((packed)) {
+  uint8_t uart_num;
+  uint8_t mode;
+  uint32_t baud;
+  uint8_t parity;
+  uint8_t stop_bits;
+  sys_io_pin_t pins[4];
+} port_cfg_t;
+
+_Static_assert(sizeof(port_cfg_t) == 16, "the port's create struct");
+
+static err_h create_port(uint8_t mode) {
+  const port_cfg_t cfg = {.uart_num = UART, .mode = mode, .baud = 115200, .stop_bits = 1,
+                          .pins = {pin_of(GPIO, 3), SYS_IO_PIN_NONE, SYS_IO_PIN_NONE, SYS_IO_PIN_NONE}};
+  return create_raw(PORT, ESP_UART, 0, &cfg, sizeof cfg);
+}
+
+static void make_port(uint8_t mode) {
+  TEST_ASSERT_NULL(create_port(mode));
+  host_idle();
+}
+
+void setUp(void) {
+  dev_setup();
+  io_reset();
+  fake_uart_clear(UART);
+  mk_gpio(GPIO, TGPIO_TYPE_ID, (tgpio_cfg_t){.count = 8});
+}
+
+void tearDown(void) {
+  g_uart[UART].stuck = false;
+  host_ms(200);
+  dev_teardown();
+}
+
+/** @brief SEND_FRAME of `len` bytes, the first of them `first`. */
+static err_h send(uint8_t first, uint32_t len, uint8_t flags, uint16_t wait_ms) {
+  uint8_t bytes[600] = {first};
+  const sys_uart_send_frame_t args = {.frame = {.data = bytes, .len = len}, .wait_ms = wait_ms, .flags = flags};
+  return sys_device_write(PORT, CONTRACT_UART_OP_SEND_FRAME, &args, sizeof args);
+}
+
+static void assert_busy(err_h e) {
+  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected ERR_UART_BUSY");
+  TEST_ASSERT_TRUE(has_tag(e, ERR_UART_BUSY));
+  err_free(e);
+}
+
+/** @brief CTS holds the line with one frame on it: every send from now on stays in the queue. */
+static void hold_line(void) {
+  g_uart[UART].stuck = true;
+  TEST_ASSERT_NULL(send('h', 1, 0, 0));
+  host_idle();
+}
+
+/* ---- the line --------------------------------------------------------------------------------------------------- */
+
+void test_framed_port_sends_cobs_and_crc_between_zeros(void) {
+  make_port(SYS_UART_MODE_FRAMED);
+  const sys_uart_send_frame_t args = {.frame = {.data = (const uint8_t*)"123456789", .len = 9}};
+
+  TEST_ASSERT_NULL(sys_device_write(PORT, CONTRACT_UART_OP_SEND_FRAME, &args, sizeof args));
+  host_ms(5);
+
+  /* the CRC16-CCITT check value 0x29B1, low byte first */
+  const uint8_t want[] = {0x00, 0x0C, '1', '2', '3', '4', '5', '6', '7', '8', '9', 0xB1, 0x29, 0x00};
+  TEST_ASSERT_EQUAL_UINT32(sizeof want, g_uart[UART].line_len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_uart[UART].line, sizeof want);
+}
+
+void test_raw_port_sends_the_bytes_as_they_are(void) {
+  make_port(SYS_UART_MODE_RAW);
+  const uint8_t bytes[] = {0x00, 0xFF, 0x0A, 0x00};
+  const sys_uart_send_frame_t args = {.frame = {.data = bytes, .len = sizeof bytes}};
+
+  TEST_ASSERT_NULL(sys_device_write(PORT, CONTRACT_UART_OP_SEND_FRAME, &args, sizeof args));
+  host_ms(5);
+
+  TEST_ASSERT_EQUAL_UINT32(sizeof bytes, g_uart[UART].line_len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, g_uart[UART].line, sizeof bytes);
+}
+
+void test_long_frame_goes_whole_as_the_fifo_takes_it(void) {
+  make_port(SYS_UART_MODE_RAW);
+
+  TEST_ASSERT_NULL(send('a', CMD_FRAME_MAX, 0, 0));
+  host_ms(20);
+
+  TEST_ASSERT_EQUAL_UINT32(512, g_uart[UART].line_len);
+  TEST_ASSERT_EQUAL_UINT32(4, g_uart[UART].writes); /* 128 at a time */
+}
+
+void test_frame_the_line_brings_back_is_received(void) {
+  make_port(SYS_UART_MODE_FRAMED);
+  TEST_ASSERT_NULL(send('a', 40, 0, 0));
+  host_ms(5);
+
+  fake_uart_hears(UART, g_uart[UART].line, g_uart[UART].line_len);
+  host_ms(5);
+
+  uint8_t got[64];
+  cmd_out_t out = {.data = got, .cap = sizeof got};
+  const sys_uart_receive_t key = {.wait_ms = 0};
+  TEST_ASSERT_NULL(sys_device_call(PORT, CMD_DIR_READ, CONTRACT_UART_OP_RECEIVE,
+                                   (cmd_in_t){.data = (const uint8_t*)&key, .len = sizeof key}, &out));
+  TEST_ASSERT_EQUAL_UINT32(40, out.len);
+  TEST_ASSERT_EQUAL_UINT8('a', got[0]);
+}
+
+/* ---- the queue -------------------------------------------------------------------------------------------------- */
+
+void test_urgent_frame_goes_before_the_queued_ones(void) {
+  make_port(SYS_UART_MODE_RAW);
+  hold_line();
+  TEST_ASSERT_NULL(send('a', 1, 0, 0));
+  TEST_ASSERT_NULL(send('b', 1, 0, 0));
+  TEST_ASSERT_NULL(send('X', 1, CMD_SEND_URGENT, 0));
+
+  g_uart[UART].stuck = false;
+  host_ms(100);
+
+  TEST_ASSERT_EQUAL_UINT32(4, g_uart[UART].line_len);
+  TEST_ASSERT_EQUAL_MEMORY("hXab", g_uart[UART].line, 4);
+}
+
+void test_spare_frames_leave_half_of_the_queue(void) {
+  make_port(SYS_UART_MODE_RAW);
+  hold_line();
+  uint32_t spare = 0;
+  err_h e = NULL;
+  while ((e = send('t', 248, CMD_SEND_SPARE | CMD_SEND_NOWAIT, 0)) == NULL) { /* 256 bytes each */
+    spare++;
+  }
+  assert_busy(e);
+
+  TEST_ASSERT_EQUAL_UINT32(CONFIG_ESP_UART_TX_QUEUE / 2 / 256, spare);
+  TEST_ASSERT_NULL(send('a', 248, 0, 0));
+}
+
+void test_send_waits_for_room_as_long_as_it_says(void) {
+  make_port(SYS_UART_MODE_RAW);
+  hold_line();
+  err_h e = NULL;
+  while ((e = send('f', 512, 0, 0)) == NULL) {
+  }
+  assert_busy(e);
+  const TickType_t start = xTaskGetTickCount();
+
+  assert_busy(send('a', 512, 0, 70));
+
+  TEST_ASSERT_EQUAL_UINT32(70, xTaskGetTickCount() - start);
+}
+
+/* ---- reset, remove, a create that fails -------------------------------------------------------------------------- */
+
+void test_reset_drops_what_is_queued(void) {
+  make_port(SYS_UART_MODE_RAW);
+  hold_line();
+  TEST_ASSERT_NULL(send('a', 1, 0, 0));
+  TEST_ASSERT_NULL(send('X', 1, CMD_SEND_URGENT, 0));
+
+  TEST_ASSERT_NULL(op_write(PORT, CONTRACT_SYS_DEVICE_OP_RESET));
+  g_uart[UART].stuck = false;
+  host_ms(200);
+
+  TEST_ASSERT_EQUAL_UINT32(1, g_uart[UART].line_len); /* the one on the line already */
+}
+
+void test_remove_ends_a_port_that_has_nothing_to_send(void) {
+  TEST_ASSERT_NO_LEAK({
+    make_port(SYS_UART_MODE_FRAMED);
+    TEST_ASSERT_NULL(op_write(PORT, CONTRACT_SYS_DEVICE_OP_REMOVE));
+    host_ms(5);
+  });
+  TEST_ASSERT_FALSE(g_uart[UART].installed);
+}
+
+void test_remove_ends_a_port_whose_line_stands_still(void) {
+  TEST_ASSERT_NO_LEAK({
+    make_port(SYS_UART_MODE_FRAMED);
+    hold_line();
+    TEST_ASSERT_NULL(send('a', 100, 0, 0));
+    TEST_ASSERT_NULL(op_write(PORT, CONTRACT_SYS_DEVICE_OP_REMOVE));
+    host_ms(5);
+  });
+  TEST_ASSERT_FALSE(g_uart[UART].installed);
+}
+
+void test_port_without_memory_gives_back_what_it_made(void) {
+  bool made = false;
+  uint32_t failed = 0;
+  for (int after = 0; !made; after++) { /* every allocation of create() fails once */
+    const size_t before = host_heap_in_use(0);
+    host_heap_fail_after(after);
+    const err_h e = create_port(SYS_UART_MODE_FRAMED);
+    host_heap_fail_after(-1);
+    made = e == NULL;
+    err_free(e);
+    host_ms(200);
+    if (!made) {
+      failed++;
+      TEST_ASSERT_EQUAL_size_t(before, host_heap_in_use(0));
+      TEST_ASSERT_FALSE(g_uart[UART].installed);
+    }
+  }
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(8, failed); /* the TX queue's five, the RX ring's two, the tasks */
+}

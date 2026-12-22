@@ -1,14 +1,16 @@
 /**
  * @file sys_ble_internal.h
  * @brief The state and the calls shared by the sources of sys_ble (not for the other modules): the registry (sys_ble.c),
- *        NimBLE (sys_ble_stack.c), the central link (sys_ble_central.c) and the router.
+ *        NimBLE (sys_ble_stack.c), the central link (sys_ble_central.c), the way out of both links (sys_ble_tx.c) and
+ *        the router.
  */
 #pragma once
 
 #include "freertos/FreeRTOS.h"
-#include "freertos/ringbuf.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "host/ble_gatt.h"
+#include "link_txq.h"
 #include "sys_ble.h"
 #include "sys_ble_router.h"
 
@@ -24,11 +26,11 @@ typedef struct {
 typedef struct ble_char {
   uint16_t uuid;
   uint8_t flags;          // SYS_BLE_CHR_*
-  uint16_t tx_size;       // its TX buffer's bytes
+  uint16_t tx_size;       // the bytes of its TX queue's normal lane
   char* name;             // NULL = none
   uint16_t val_handle;    // set by NimBLE when its service is registered
   bool subscribed;        // the client takes its notifications
-  RingbufHandle_t tx;     // NULL = no TX
+  link_txq_h tx;          // NULL = no TX
   ble_frag_t* rx;         // framed and written by the peer
   sys_ble_rx_f cb;        // the hook, NULL = none
   void* ctx;
@@ -72,6 +74,27 @@ extern SemaphoreHandle_t g_ble_calls;
 /** @brief Wakes the BLE task (sys_ble.c). */
 extern SemaphoreHandle_t g_ble_wake;
 
+/** @brief Takes g_ble_lock. */
+static inline void lock(void) {
+  xSemaphoreTake(g_ble_lock, portMAX_DELAY);
+}
+
+/** @brief Gives g_ble_lock back. */
+static inline void unlock(void) {
+  xSemaphoreGive(g_ble_lock);
+}
+
+/**
+ * @brief The ticks left until `at`.
+ * @param[in] pending Whether something is due at all
+ * @param[in] at      The tick it is due at
+ * @return 0 when `at` has passed, portMAX_DELAY when nothing is due (`pending` false), else the ticks left.
+ */
+static inline TickType_t until(bool pending, TickType_t at) {
+  const TickType_t left = at - xTaskGetTickCount();
+  return !pending ? portMAX_DELAY : (int32_t)left > 0 ? left : 0;
+}
+
 /* sys_ble.c: the router's reads and shared helpers */
 
 /**
@@ -101,6 +124,71 @@ uint32_t sys_ble_frag_rx(ble_frag_t* rx, uint16_t uuid, const uint8_t* data, uin
 /** @brief Wakes the BLE task. */
 void sys_ble_wake(void);
 
+/* sys_ble_tx.c: the way out of both links */
+
+/** @brief The bytes in front of a notification's or a write's value in a packet: its opcode and handle. */
+#define SYS_BLE_ATT_HDR 3u
+
+/** @brief Where the BLE task sends an item: the connection, the value handle and how to send it. */
+typedef struct {
+  uint16_t conn;
+  uint16_t val_handle;
+  uint16_t room;  // a packet's bytes: the MTU less SYS_BLE_ATT_HDR
+  bool indicate;
+  bool framed;
+} ble_out_t;
+
+/** @brief A link of the BLE task: how its packets go to NimBLE (BLE task only). */
+typedef struct {
+  int (*write)(const ble_out_t* o, const uint8_t* pkt, uint32_t len);  // NimBLE's code; BLE_HS_ENOMEM: try again
+  bool (*alive)(uint16_t conn);  // whether `conn` is still the link's; called under g_ble_lock
+  bool err_reported;             // the current failure streak is reported already
+} ble_link_t;
+
+/**
+ * @brief Finds the queue an item goes to; called under g_ble_lock.
+ * @param[in,out] uuid The characteristic the sender names; the link's own when it has only one. For the errors
+ * @param[out]    tx   Its queue; left NULL when nobody is there to send to: the item is dropped
+ * @return NULL, or why it cannot be sent at all.
+ */
+typedef err_h (*ble_find_f)(uint16_t* uuid, link_txq_h* tx);
+
+/**
+ * @brief Makes the TX queue of a characteristic or of the central link.
+ * @param[in] bytes  Size of its normal lane (SYS_BLE_TX_BYTES)
+ * @param[in] framed It carries frames: an urgent lane is made too, for two of the longest
+ * @return The queue, NULL when out of memory.
+ */
+link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed);
+
+/**
+ * @brief Queues one item on a link and wakes the BLE task: sys_ble_send and sys_ble_central_send.
+ * @param[in] find    Finds the queue, again each time a sender that waits looks for room
+ * @param[in] uuid    The characteristic, for `find` and the errors
+ * @param[in] data    The item; an empty one is dropped
+ * @param[in] flags   CMD_SEND_*
+ * @param[in] wait_ms How long to wait for room; not with CMD_SEND_NOWAIT or CMD_SEND_SPARE
+ * @return NULL, `find`'s error, ERR_BLE_TOO_LONG or ERR_BLE_TX_FULL.
+ */
+MUST_USE err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms);
+
+/**
+ * @brief Takes the next item of a queue for sys_ble_tx_packets (BLE task, under g_ble_lock). Its bytes are copied, so
+ * the queue may go while they are sent.
+ * @param[in] tx The queue
+ * @return The item's length, 0 when nothing is queued.
+ */
+uint32_t sys_ble_tx_take(link_txq_h tx);
+
+/**
+ * @brief Sends the item taken last as packets, each with the fragment header when the way is framed (BLE task). The
+ * rest of the item is dropped when a packet cannot go.
+ * @param[in,out] link The link
+ * @param[in]     o    Where it goes
+ * @param[in]     len  The item's length (sys_ble_tx_take)
+ */
+void sys_ble_tx_packets(ble_link_t* link, const ble_out_t* o, uint32_t len);
+
 /* sys_ble_central.c: central link and scan */
 
 /**
@@ -117,8 +205,14 @@ void sys_ble_central_on_sync(uint8_t own_addr_type, uint16_t adv_service);
  */
 TickType_t sys_ble_central_wait(void);
 
-/** @brief Runs the central link's step on the BLE task: starts a due (re)connect, then sends the queued frames. */
+/** @brief Runs the central link's step on the BLE task: starts a due (re)connect. */
 void sys_ble_central_step(void);
+
+/**
+ * @brief Sends the central link's next queued frame (BLE task).
+ * @return false when none was ready to go.
+ */
+bool sys_ble_central_send_next(void);
 
 /**
  * @brief Starts a scan for boards with the service (sys_ble_scan_read gives the result). Cancels a connect attempt in

@@ -1,6 +1,6 @@
 # provider_mqtt
 
-One MQTT channel (a publish topic and a subscribe filter) as a provider. The connection, the queues and the topic matching belong to `sys_mqtt`.
+One MQTT channel (a publish topic and a subscribe filter) as a provider. The connection, the send queue and the topic matching belong to `sys_mqtt`.
 
 ## Logic
 
@@ -14,10 +14,10 @@ One MQTT channel (a publish topic and a subscribe filter) as a provider. The con
 
 1. Create opens the link channel.
 2. An incoming message goes out of the provider's port.
-3. Port input is sent through the link (urgent first), waiting a bounded time unless no-wait. Anything not taken is lost.
+3. Port input is sent through the link (urgent first, spare limited to half), waiting a bounded time unless no-wait. Anything not taken is lost.
 4. Remove closes the channel.
 
 ## Constraints
 
-- The driver is a channel over the MQTT link of the sys layer. The connection and the queues stay in the link.
+- The driver is a channel over the MQTT link of the sys layer. The connection and the send queue stay in the link.
 - The echo filter is the provider's, because only the provider reads the session header.

@@ -13,6 +13,7 @@
 
 #include "cmd.h"
 #include "errors.h"
+#include "link_txq.h"
 #include "sys_ble_errors.h"
 
 #ifdef __cplusplus
@@ -31,8 +32,8 @@ extern "C" {
 #define SYS_BLE_CHR_NOTIFY   (1u << 2)  //@alias Notify @description Out as notifications
 #define SYS_BLE_CHR_FRAMED   (1u << 3)  //@alias Framed @description Fragment header on every packet (SYS_BLE_FRAG_*)
 
-/** The bytes of a TX buffer that holds `items` frames of CMD_FRAME_MAX (a no-split ring buffer keeps 8 B in front of each). */
-#define SYS_BLE_TX_BYTES(items) ((CMD_FRAME_MAX + 8u) * (items))
+/** The bytes of a TX buffer for `items` frames of CMD_FRAME_MAX: at least 2, or the longest do not fit (link_txq.h). */
+#define SYS_BLE_TX_BYTES(items) LINK_TXQ_BYTES(items, CMD_FRAME_MAX)
 
 /* Fragment header of a framed characteristic: the first byte of every packet. A frame in one packet has 0xC0. */
 //#ref-defines ble_frag @alias Fragment header @prefix SYS_BLE_FRAG_
@@ -72,7 +73,10 @@ MUST_USE err_h sys_ble_service_create(uint16_t uuid, bool primary);
 MUST_USE err_h sys_ble_service_remove(uint16_t uuid);
 /** @brief The board's own service: no change, no removal from now on (its characteristics must be made first). */
 MUST_USE err_h sys_ble_service_lock(uint16_t uuid);
-/** @param tx Its TX buffer in bytes (SYS_BLE_TX_BYTES), 0 = none; needs NOTIFY or INDICATE. `name`: its user description, or NULL. */
+/**
+ * @param tx Its TX buffer in bytes (SYS_BLE_TX_BYTES), 0 = none; needs NOTIFY or INDICATE. A framed one has a second
+ * buffer, for the urgent frames. `name`: its user description, or NULL.
+ */
 MUST_USE err_h sys_ble_char_create(uint16_t svc, uint16_t uuid, uint8_t flags, uint16_t tx, const char* name);
 MUST_USE err_h sys_ble_char_remove(uint16_t uuid);
 /** @brief Puts the staged changes live: at once, or CONFIG_SYS_BLE_APPLY_DELAY_MS later on the BLE task with a client. */
@@ -91,12 +95,13 @@ MUST_USE err_h sys_ble_hook(uint16_t uuid, sys_ble_rx_f cb, void* ctx, bool* fra
 
 /**
  * @brief Queues one item for the client: a frame on a framed characteristic (split into packets by the BLE task), else
- * bytes sent as notifications of the MTU less 3. No client: dropped, NULL. Items keep their order (CMD_SEND_URGENT
- * goes in turn); CMD_SEND_SPARE is refused while the buffer is half full.
+ * bytes sent as notifications of the MTU less 3. No client: dropped, NULL. CMD_SEND_URGENT goes before the other items
+ * of a framed characteristic, in turn on one that is not; CMD_SEND_SPARE is refused when it would take more than half
+ * of the buffer.
  * @param[in] uuid    The characteristic
  * @param[in] data    The item, 1..min(its buffer's largest item, CMD_FRAME_MAX) bytes
  * @param[in] flags   CMD_SEND_*
- * @param[in] wait_ms How long to wait for room
+ * @param[in] wait_ms How long to wait for room; not with CMD_SEND_NOWAIT or CMD_SEND_SPARE
  * @return ERR_BLE_NOT_FOUND, ERR_BLE_NO_TX, ERR_BLE_TOO_LONG, ERR_BLE_TX_FULL
  */
 MUST_USE err_h sys_ble_send(uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms);
@@ -120,7 +125,9 @@ void sys_ble_central_close(void* ctx);
 
 /**
  * @brief Queues one framed packet for the connected BLE central peer (split into ATT Write-Without-Response packets on
- * the BLE task). Not connected / not subscribed: dropped, NULL.
+ * the BLE task), its flags as on a framed characteristic of sys_ble_send. Not connected / not subscribed: dropped,
+ * NULL.
+ * @return ERR_BLE_TOO_LONG, ERR_BLE_TX_FULL
  */
 MUST_USE err_h sys_ble_central_send(cmd_in_t data, uint8_t flags, uint32_t wait_ms);
 

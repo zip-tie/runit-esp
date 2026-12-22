@@ -52,8 +52,7 @@ static void ble_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t
                    uint32_t len) {
   (void)from;
   const provider_ble_t* me = SYS_DATA_PROVIDER_OF(self, provider_ble_t);
-  const uint32_t wait_ms = (flags & CMD_SEND_NOWAIT) ? 0u : CONFIG_PROVIDER_BLE_SEND_WAIT_MS;
-  err_free(sys_ble_send(me->chr, (cmd_in_t){.data = data, .len = len}, flags, wait_ms));
+  err_free(sys_ble_send(me->chr, (cmd_in_t){.data = data, .len = len}, flags, CONFIG_PROVIDER_BLE_SEND_WAIT_MS));
 }
 
 /**

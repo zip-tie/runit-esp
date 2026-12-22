@@ -6,6 +6,6 @@ idf_component_register(
          "router/sys_mqtt_router.c"
     INCLUDE_DIRS "." "errors" "router"
     REQUIRES errors utils freertos cmd router
-    PRIV_REQUIRES time mem esp_ringbuf board_id sys_wifi sys_tcp
+    PRIV_REQUIRES time mem link_txq board_id sys_wifi sys_tcp
     WHOLE_ARCHIVE
 )

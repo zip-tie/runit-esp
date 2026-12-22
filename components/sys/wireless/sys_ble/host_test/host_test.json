@@ -1,6 +1,6 @@
 {
-  "sources": ["sys_ble.c", "router/sys_ble_router.c"],
+  "sources": ["sys_ble.c", "sys_ble_central.c", "sys_ble_tx.c", "router/sys_ble_router.c"],
   "includes": [".", "errors", "internal", "router", "host_test"],
-  "deps": ["router"],
-  "support": ["fake_ble_stack.c"]
+  "deps": ["router", "link_txq"],
+  "support": ["fake_ble_stack.c", "fake_nimble.c"]
 }

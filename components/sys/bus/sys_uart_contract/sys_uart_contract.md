@@ -1,6 +1,6 @@
 # sys_uart_contract
 
-The UART contract that every port implements, the client a driver uses to subscribe, and the line, which covers framing and the TX queue. A port is a device. This module creates no port and knows no provider.
+The UART contract that every port implements, the client a driver uses to subscribe, and the framing of a line. A port is a device. This module creates no port and knows no provider.
 
 ## Logic
 
@@ -8,12 +8,12 @@ The UART contract that every port implements, the client a driver uses to subscr
   - a link between boards (a session over the UART provider)
   - the way to a device (a subscribed driver)
   - a raw port read by the app or a stream
-  The console is a provider of its own that reuses the line's framing and queue.
+  The console is a provider of its own that reuses the line's framing.
 - Line modes:
   - framed: COBS with a CRC16, zero-delimited. Anything that does not decode and pass the CRC (boot text, noise, cut frames) is dropped silently.
   - raw: messages split at a pause in the line.
   - raw line: messages split at a line feed.
-- TX queue: one copy per send. Urgent frames have their own ring and are written first. Spare sends are refused past half the ring. No-wait sends never wait.
+- Sending: a port copies the frame into its transmit queue (`link_txq`), which gives the send flags their meaning. The port's TX task frames it as it takes it, so a sender never waits for the CRC or the encoding.
 - One reader at a time: a subscribed device, a C hook (a provider adapter), or a receive/transact call in progress. With no reader, messages wait in the port queue, and the oldest goes when it is full. Readers that compete are refused, and a reader can release only what it holds.
 - Send is refused on a port held by a subscriber (except from that subscriber) and on a framed port held by a hook, because raw bytes would break the frames. A C frame send is never refused.
 - An RX overflow is published as a notify event. A CRC failure is not an event.

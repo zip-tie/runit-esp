@@ -1,7 +1,8 @@
 /**
  * @file sys_ble.c
  * @brief The BLE registry (sys_ble): the staged GATT table, the hooks of the characteristics, the NimBLE events and the
- *        BLE task. The NimBLE calls are in sys_ble_stack.c, the outgoing central link in sys_ble_central.c.
+ *        BLE task. The NimBLE calls are in sys_ble_stack.c, the outgoing central link in sys_ble_central.c, the TX
+ *        queues and packets of both links in sys_ble_tx.c.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -13,9 +14,7 @@
 
 ERR_MODULE_DEFINE(MODULE_ID_BLE, ERR_SYS_BLE_MAP)
 
-#define ATT_HDR        3u   // a notification's opcode and handle
-#define SEND_POLL_MS   2u   // sys_ble_send: poll interval while the TX buffer is full
-#define NOMEM_RETRY_MS 10u  // NimBLE out of buffers: the packet again
+#define TX_ROUNDS 16u  // items of each link the BLE task sends before it looks at its other work
 
 /** @brief The BLE state: the staged services, the connection, the pending apply. Guarded by g_ble_lock. */
 ble_t g_ble = {.mtu = BLE_ATT_MTU_DFLT};
@@ -30,21 +29,6 @@ U_MUTEX_DEFINE(g_ble_calls);
 U_BINARY_SEM_DEFINE(g_ble_wake);
 /** @brief The BLE task: its stack and TCB (CONFIG_SYS_BLE_TASK_STACK); started by sys_ble_start. */
 U_TASK_DEFINE(ble_task_h, CONFIG_SYS_BLE_TASK_STACK);
-
-/** @brief The item the BLE task is sending (BLE task only). */
-static uint8_t s_item[CMD_FRAME_MAX];
-/** @brief One packet of s_item (BLE task only). */
-static uint8_t s_pkt[BLE_ATT_MTU_MAX];
-
-/** @brief Takes g_ble_lock. */
-static void lock(void) {
-  xSemaphoreTake(g_ble_lock, portMAX_DELAY);
-}
-
-/** @brief Gives g_ble_lock back. */
-static void unlock(void) {
-  xSemaphoreGive(g_ble_lock);
-}
 
 void sys_ble_wake(void) {
   xSemaphoreGive(g_ble_wake);
@@ -98,13 +82,11 @@ static ble_char_t* find_char(uint16_t uuid, ble_svc_t** svc) {
 }
 
 /**
- * @brief Frees a characteristic: its TX ring buffer, its frame buffer and its name.
+ * @brief Frees a characteristic: its TX queue, its frame buffer and its name.
  * @param[in] c The characteristic, unlinked from its service already
  */
 static void free_char(ble_char_t* c) {
-  if (c->tx != NULL) {
-    vRingbufferDelete(c->tx);
-  }
+  link_txq_free(c->tx);
   free(c->rx);
   free(c->name);
   free(c);
@@ -250,11 +232,11 @@ err_h sys_ble_service_remove(uint16_t uuid) {
 }
 
 /**
- * @brief Makes a characteristic with its TX ring buffer, its name and, when it is framed and written by the peer, its
+ * @brief Makes a characteristic with its TX queue, its name and, when it is framed and written by the peer, its
  * frame buffer.
  * @param[in] uuid  The characteristic UUID
  * @param[in] flags SYS_BLE_CHR_*
- * @param[in] tx    Its TX buffer in bytes; 0 = none
+ * @param[in] tx    The bytes of its TX queue's normal lane; 0 = no TX
  * @param[in] name  Its user description, copied; NULL or "" = none
  * @return The characteristic, NULL when out of memory.
  */
@@ -270,7 +252,7 @@ static ble_char_t* new_char(uint16_t uuid, uint8_t flags, uint16_t tx, const cha
     ok = c->name != NULL;
   }
   if (ok && tx > 0) {
-    c->tx = xRingbufferCreate(tx, RINGBUF_TYPE_NOSPLIT);
+    c->tx = sys_ble_tx_create(tx, (flags & SYS_BLE_CHR_FRAMED) != 0);
     ok = c->tx != NULL;
   }
   if (ok && (flags & SYS_BLE_CHR_FRAMED) && (flags & SYS_BLE_CHR_WRITE)) {
@@ -471,123 +453,45 @@ static err_h sync(void) {
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief Whether a frame that may be lost (CMD_SEND_SPARE) is refused: the TX buffer holds frames of CMD_FRAME_MAX, and
- * half of them are kept for what may not be lost. Counted in frames: the free bytes of a no-split buffer are only the
- * longest run it has, which a half-used ring has less than half of.
- * @param[in] c The characteristic, with a TX buffer
- * @return true when the spare frame is refused.
+ * @brief sys_ble_send's queue: the characteristic's, when a client is connected (ble_find_f, under g_ble_lock).
+ * @param[in]  uuid The characteristic
+ * @param[out] tx   Its queue; NULL without a client
+ * @return ERR_BLE_NOT_FOUND, ERR_BLE_NO_TX
  */
-static bool spare_refused(const ble_char_t* c) {
-  const uint32_t frames = c->tx_size / (CMD_FRAME_MAX + 8u);
-  UBaseType_t waiting = 0;
-  vRingbufferGetInfo(c->tx, NULL, NULL, NULL, NULL, &waiting);
-  return (waiting + 1u) * 2u > frames;
-}
-
-err_h sys_ble_send(uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms) {
-  const TickType_t start = xTaskGetTickCount();
-  while (data.len > 0) {
-    err_h err = NULL;
-    bool full = false;
-    lock();
-    ble_char_t* c = find_char(uuid, NULL);
-    if (!g_ble.connected) {
-      data.len = 0;  // nobody to send to
-    } else if (c == NULL) {
-      err = ERR_NEW(ERR_BLE_NOT_FOUND, .uuid = uuid);
-    } else if (c->tx == NULL) {
-      err = ERR_NEW(ERR_BLE_NO_TX, .uuid = uuid);
-    } else {
-      size_t max = xRingbufferGetMaxItemSize(c->tx);
-      max = max < CMD_FRAME_MAX ? max : CMD_FRAME_MAX;
-      if (data.len > max) {
-        err = ERR_NEW(ERR_BLE_TOO_LONG, .uuid = uuid, .len = (uint16_t)data.len, .max = (uint16_t)max);
-      } else if ((flags & CMD_SEND_SPARE) && spare_refused(c)) {
-        err = ERR_NEW(ERR_BLE_TX_FULL, .uuid = uuid, .len = (uint16_t)data.len);  // half kept for the answers
-      } else {
-        full = xRingbufferSend(c->tx, data.data, data.len, NO_WAIT) != pdTRUE;
-      }
-    }
-    unlock();
-    ERR_TRY(err);
-    ERR_CHECK(!full || xTaskGetTickCount() - start < MSEC(wait_ms), ERR_BLE_TX_FULL, .uuid = uuid,
-              .len = (uint16_t)data.len);
-    wake();
-    if (!full) {
-      return NULL;
-    }
-    vTaskDelay(MSEC(SEND_POLL_MS));
+static err_h find_tx(uint16_t* uuid, link_txq_h* tx) {
+  if (!g_ble.connected) {
+    return NULL;
   }
+  const ble_char_t* c = find_char(*uuid, NULL);
+  ERR_CHECK(c != NULL, ERR_BLE_NOT_FOUND, .uuid = *uuid);
+  ERR_CHECK(c->tx != NULL, ERR_BLE_NO_TX, .uuid = *uuid);
+  *tx = c->tx;
   return NULL;
 }
 
-/** @brief Where the BLE task sends an item: the connection, the value handle and how to send it (BLE task only). */
-typedef struct {
-  uint16_t conn;
-  uint16_t val_handle;
-  uint16_t room;  // a packet's bytes: the MTU less the ATT header
-  bool indicate;
-  bool framed;
-} out_t;
-
-/** @brief Whether the current notify failure streak has been reported already (BLE task only). */
-static bool s_notify_err_reported;
-
-/**
- * @brief Sends one packet of s_pkt; again while NimBLE has no buffer and the link is the same.
- * @param[in] o   Where it goes
- * @param[in] len The packet's bytes, fragment header included
- * @return true when NimBLE took it; false when it cannot go (the link changed, or NimBLE refused it).
- */
-static bool send_packet(const out_t* o, uint32_t len) {
-  int rc;
-  while ((rc = sys_ble_stack_notify(o->conn, o->val_handle, s_pkt, len, o->indicate)) == BLE_HS_ENOMEM) {
-    vTaskDelay(MSEC(NOMEM_RETRY_MS));
-    lock();
-    const bool same = g_ble.connected && g_ble.conn == o->conn;
-    unlock();
-    if (!same) {
-      s_notify_err_reported = false;
-      return false;
-    }
-  }
-  if (rc == 0 || rc == BLE_HS_ENOTCONN) {
-    s_notify_err_reported = false;
-  } else if (!s_notify_err_reported) {
-    // Report once per failure streak: err_report pushes back onto BLE TX and must not self-amplify into a tight loop.
-    s_notify_err_reported = true;
-    err_report(ERR_NEW(ERR_BLE_STACK, .rc = rc));
-  }
-  return rc == 0;
+err_h sys_ble_send(uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms) {
+  return sys_ble_tx_send(find_tx, uuid, data, flags, wait_ms);
 }
 
-/**
- * @brief Sends the item in s_item as packets: each with the fragment header on a framed characteristic.
- * @param[in] o   Where it goes
- * @param[in] len The item's length in bytes
- */
-static void send_item(const out_t* o, uint32_t len) {
-  const uint32_t hdr = o->framed ? 1u : 0u;
-  const uint32_t chunk = o->room - hdr;
-  uint8_t count = 0;
-  for (uint32_t off = 0; off < len; count++) {
-    const uint32_t n = len - off < chunk ? len - off : chunk;
-    s_pkt[0] = (uint8_t)((off == 0 ? SYS_BLE_FRAG_FIRST : 0u) | (off + n == len ? SYS_BLE_FRAG_LAST : 0u) |
-                         (count & SYS_BLE_FRAG_COUNT_MASK));
-    memcpy(s_pkt + hdr, s_item + off, n);
-    if (!send_packet(o, n + hdr)) {
-      return;
-    }
-    off += n;
-  }
+/** @brief The client's link: a packet is a notification or an indication (ble_link_t). */
+static int client_write(const ble_out_t* o, const uint8_t* pkt, uint32_t len) {
+  return sys_ble_stack_notify(o->conn, o->val_handle, pkt, len, o->indicate);
 }
 
+/** @brief Whether `conn` is still the client's (ble_link_t, under g_ble_lock). */
+static bool client_alive(uint16_t conn) {
+  return g_ble.connected && g_ble.conn == conn;
+}
+
+/** @brief The client's link (BLE task only). */
+static ble_link_t s_client = {.write = client_write, .alive = client_alive};
+
 /**
- * @brief Takes one queued item of a subscribed characteristic into s_item. The caller holds g_ble_lock.
+ * @brief Takes one queued item of a subscribed characteristic. The caller holds g_ble_lock.
  * @param[out] o Where the item goes; written when one is taken
  * @return The item's length, 0 when none is ready.
  */
-static uint32_t take_item(out_t* o) {
+static uint32_t take_item(ble_out_t* o) {
   if (!g_ble.connected) {
     return 0;
   }
@@ -598,17 +502,14 @@ static uint32_t take_item(out_t* o) {
       if (!s->registered || c->adding || c->removing || c->tx == NULL || c->val_handle == 0 || !c->subscribed) {
         continue;
       }
-      size_t size = 0;
-      void* item = xRingbufferReceive(c->tx, &size, NO_WAIT);
-      if (item != NULL) {
-        memcpy(s_item, item, size);  // at most CMD_FRAME_MAX: sys_ble_send
-        vRingbufferReturnItem(c->tx, item);
-        *o = (out_t){.conn = g_ble.conn,
-                     .val_handle = c->val_handle,
-                     .room = (uint16_t)(g_ble.mtu - ATT_HDR),
-                     .indicate = (c->flags & SYS_BLE_CHR_INDICATE) != 0,
-                     .framed = (c->flags & SYS_BLE_CHR_FRAMED) != 0};
-        return (uint32_t)size;
+      const uint32_t len = sys_ble_tx_take(c->tx);
+      if (len > 0) {
+        *o = (ble_out_t){.conn = g_ble.conn,
+                         .val_handle = c->val_handle,
+                         .room = (uint16_t)(g_ble.mtu - SYS_BLE_ATT_HDR),
+                         .indicate = (c->flags & SYS_BLE_CHR_INDICATE) != 0,
+                         .framed = (c->flags & SYS_BLE_CHR_FRAMED) != 0};
+        return len;
       }
     }
   }
@@ -616,14 +517,18 @@ static uint32_t take_item(out_t* o) {
 }
 
 /**
- * @brief The ticks left until `at`.
- * @param[in] pending Whether something is due at all
- * @param[in] at      The tick it is due at
- * @return 0 when `at` has passed, portMAX_DELAY when nothing is due (`pending` false), else the ticks left.
+ * @brief Sends the client's next queued item (BLE task).
+ * @return false when none was ready to go.
  */
-static TickType_t until(bool pending, TickType_t at) {
-  const TickType_t left = at - xTaskGetTickCount();
-  return !pending ? portMAX_DELAY : (int32_t)left > 0 ? left : 0;
+static bool send_next(void) {
+  ble_out_t o;
+  lock();
+  const uint32_t len = take_item(&o);
+  unlock();
+  if (len > 0) {
+    sys_ble_tx_packets(&s_client, &o, len);
+  }
+  return len > 0;
 }
 
 void sys_ble_task(void* arg) {
@@ -654,22 +559,18 @@ void sys_ble_task(void* arg) {
       sys_ble_disconnect();
     }
 
-    out_t o;
-    uint32_t len;
-    uint32_t burst = 0;
-    do {
-      lock();
-      len = take_item(&o);
-      unlock();
-      if (len > 0) {
-        send_item(&o, len);
-        if ((++burst & 15u) == 0u) {
-          vTaskDelay(1);  // let IDLE0 feed task_wdt during sustained TX bursts
-        }
-      }
-    } while (len > 0);
-
     sys_ble_central_step();
+
+    // Both links in turn, and not to the end: a busy one holds up neither the other link nor the table.
+    bool more = true;
+    for (uint32_t n = 0; more && n < TX_ROUNDS; n++) {
+      const bool sent = send_next();
+      more = sys_ble_central_send_next() || sent;
+    }
+    if (more) {
+      vTaskDelay(1);  // let IDLE0 feed task_wdt during sustained TX bursts
+      sys_ble_wake();
+    }
   }
 }
 
@@ -744,7 +645,9 @@ void sys_ble_on_disconnect(void) {
     ble_char_t* c;
     LL_FOREACH(s->chars, c) {
       c->subscribed = false;
-      u_ringbuf_clear(c->tx);
+      if (c->tx != NULL) {
+        link_txq_clear(c->tx);
+      }
       if (c->rx != NULL) {
         c->rx->active = false;
       }

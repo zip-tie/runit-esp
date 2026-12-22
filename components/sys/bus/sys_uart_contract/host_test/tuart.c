@@ -4,7 +4,7 @@
  */
 #include "sys_uart_contract.h"
 
-SYS_DEVICE_TYPE_DECLARE(TUART, 0x7F11)
+SYS_DEVICE_TYPE_DECLARE(TUART, 0x7F71)
 
 typedef struct {
   uint8_t id;

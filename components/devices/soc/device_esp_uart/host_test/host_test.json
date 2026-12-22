@@ -1,0 +1,6 @@
+{
+  "sources":  ["device_esp_uart.c"],
+  "includes": ["host_test"],
+  "deps":     ["sys_io_contract", "sys_uart_contract", "link_txq"],
+  "support":  ["fake_uart.c"]
+}

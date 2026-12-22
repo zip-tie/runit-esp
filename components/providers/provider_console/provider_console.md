@@ -12,5 +12,5 @@ The board's console (UART0 plus USB-Serial-JTAG) as a single wired, framed syste
 
 1. Created once at boot as a system provider, before the GPIO device, so the console pins are reserved first.
 2. RX: each valid frame goes out of the provider's port whole.
-3. TX: the port input queues the frame (urgent first, spare limited to half), waiting a bounded time unless no-wait. A frame that is not taken is dropped.
+3. TX: the port input queues the frame (`link_txq`: urgent first, spare limited to half), waiting a bounded time unless no-wait. A frame that is not taken is dropped. The TX task frames it and writes it out.
 4. Remove: after it returns, the RX task never sends out of the port again.

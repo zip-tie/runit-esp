@@ -7,7 +7,7 @@
 
 #include "sys_uart_contract.h"
 
-#define TUART_TYPE_ID 0x7F11u
+#define TUART_TYPE_ID 0x7F71u
 #define TUSER_TYPE_ID 0x7F12u
 
 extern uint32_t tuart_sub_calls;

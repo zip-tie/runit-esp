@@ -1,6 +1,6 @@
 /**
  * @file fake_ble_stack.h
- * @brief Controls and spies for fake sys_ble_stack and sys_ble_central in sys_ble host tests.
+ * @brief Controls and spies for the fake sys_ble_stack in sys_ble host tests.
  */
 #pragma once
 
@@ -16,8 +16,8 @@ typedef struct {
   int terminate_calls;
   int notify_calls;
   int notify_nomem_once;
-  int scan_start_calls;
-  uint16_t last_scan_ms;
+  int notify_rc;             /**< What a notification gives; 0: taken */
+  void (*on_notify)(void);   /**< Called at every notification, on the BLE task; NULL: nothing */
   uint16_t next_handle;
   uint8_t notify_pkts[16][64];
   uint32_t notify_lens[16];

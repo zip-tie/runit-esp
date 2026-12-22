@@ -4,7 +4,7 @@
  * broker, and channels: a pair of topics under a number, what comes in on one handed to its reader, what is sent on
  * one queued and published by the worker. provider_mqtt makes a channel of each MQTT provider; sys_mqtt_link_publish
  * sends on any topic without one. The MQTT client is the link's: nothing else reaches it. The worker's stack is made
- * by the first connect, the send queues when the link is first online: a board that never starts MQTT holds neither.
+ * by the first connect, the send queue when the link is first online: a board that never starts MQTT holds neither.
  */
 #ifndef SYS_MQTT_LINK_H
 #define SYS_MQTT_LINK_H
@@ -140,12 +140,13 @@ void sys_mqtt_link_close(uint8_t id);
 
 /**
  * @brief Queues a message on channel `id`'s publish topic (CMD_SEND_URGENT: before the others). No room: it waits up to
- * `wait_ms` (CMD_SEND_NOWAIT: not at all), then ERR_BUSY. Before the link is first online: ERR_MQTT_NOT_CONNECTED.
+ * `wait_ms` (CMD_SEND_NOWAIT: not at all), then ERR_BUSY. CMD_SEND_SPARE: ERR_BUSY at once when it would take the queue
+ * past half. Before the link is first online: ERR_MQTT_NOT_CONNECTED.
  * A channel with no publish topic, or a "/+" one with no peer yet, drops the message and returns NULL.
  * @param id      The channel's ID.
  * @param data    The payload.
  * @param len     Payload length in bytes, 1..SYS_MQTT_MAX_MSG_SIZE.
- * @param flags   CMD_SEND_URGENT and/or CMD_SEND_NOWAIT, or 0.
+ * @param flags   CMD_SEND_* (link_txq.h), or 0.
  * @param wait_ms How long to wait for room in the queue [ms].
  * @return NULL on success, ERR_MQTT_BAD_ARG for an empty payload, ERR_MQTT_BUFFER_FULL for a payload longer than
  * SYS_MQTT_MAX_MSG_SIZE, ERR_MQTT_NOT_CONNECTED, or ERR_BUSY.
@@ -158,7 +159,7 @@ err_h sys_mqtt_link_send(uint8_t id, const uint8_t *data, uint32_t len, uint8_t 
  * @param topic   The topic to publish on; it must not contain a wildcard.
  * @param data    The payload.
  * @param len     Payload length in bytes, 1..SYS_MQTT_MAX_MSG_SIZE.
- * @param flags   CMD_SEND_URGENT and/or CMD_SEND_NOWAIT, or 0.
+ * @param flags   CMD_SEND_* (link_txq.h), or 0.
  * @param wait_ms How long to wait for room in the queue [ms].
  * @return NULL on success, ERR_MQTT_BAD_ARG for an empty topic or one ending in "/+", ERR_MQTT_BAD_TOPIC for another
  * wildcard, ERR_MQTT_TOPIC_TOO_LONG, or the errors of sys_mqtt_link_send for the payload.

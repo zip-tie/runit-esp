@@ -14,9 +14,6 @@
 
 #define TAG __FILE_NAME__
 
-#define ATT_HDR                 3u
-#define SEND_POLL_MS            2u
-#define NOMEM_RETRY_MS          10u
 #define SCAN_DEFAULT_MS         3000u
 #define SCAN_MAX_MS             10000u
 #define SCAN_MAX_PEERS          16u
@@ -75,40 +72,11 @@ static struct {
   uint16_t telem_end;
   uint16_t telem_cccd;
   uint8_t disc_prev_kind;  // 1 = session, 2 = telem
-  uint16_t tx_size;
-  RingbufHandle_t tx;
+  link_txq_h tx;
   ble_frag_t rx;  // host task only
   sys_ble_rx_f cb;
   void* ctx;
 } s_cl = {.mtu = BLE_ATT_MTU_DFLT};
-
-/** @brief The item the BLE task is sending on the central link (BLE task only). */
-static uint8_t s_cl_item[CMD_FRAME_MAX];
-/** @brief One packet of s_cl_item (BLE task only). */
-static uint8_t s_cl_pkt[BLE_ATT_MTU_MAX];
-/** @brief Whether the current central send failure streak has been reported (BLE task only). */
-static bool s_cl_tx_err_reported;
-
-/** @brief Takes g_ble_lock. */
-static void lock(void) {
-  xSemaphoreTake(g_ble_lock, portMAX_DELAY);
-}
-
-/** @brief Gives g_ble_lock back. */
-static void unlock(void) {
-  xSemaphoreGive(g_ble_lock);
-}
-
-/**
- * @brief The ticks left until `at`.
- * @param[in] pending Whether something is due at all
- * @param[in] at      The tick it is due at
- * @return 0 when `at` has passed, portMAX_DELAY when nothing is due (`pending` false), else the ticks left.
- */
-static TickType_t until(bool pending, TickType_t at) {
-  const TickType_t left = at - xTaskGetTickCount();
-  return !pending ? portMAX_DELAY : (int32_t)left > 0 ? left : 0;
-}
 
 void sys_ble_central_on_sync(uint8_t own_addr_type, uint16_t adv_service) {
   lock();
@@ -626,7 +594,7 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
       s_cl.mtu = BLE_ATT_MTU_DFLT;
       s_cl.rx.active = false;
       if (s_cl.tx != NULL) {
-        u_ringbuf_clear(s_cl.tx);
+        link_txq_clear(s_cl.tx);
       }
       if (s_cl.wanted && !s_cl.scanning) {
         s_cl.reconnect_pending = true;
@@ -703,7 +671,7 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
 err_h sys_ble_central_open(uint8_t addr_type, const uint8_t addr[6], uint16_t svc, uint16_t chr, uint16_t telem,
                            uint16_t tx_bytes, sys_ble_rx_f cb, void* ctx) {
   ERR_CHECK(addr != NULL && svc != 0 && chr != 0 && tx_bytes > 0 && cb != NULL, ERR_BAD_ARG);
-  RingbufHandle_t tx = xRingbufferCreate(tx_bytes, RINGBUF_TYPE_NOSPLIT);
+  link_txq_h tx = sys_ble_tx_create(tx_bytes, true);
   SYS_BLE_CHECK_MEM(tx != NULL, chr, tx_bytes);
 
   lock();
@@ -715,7 +683,6 @@ err_h sys_ble_central_open(uint8_t addr_type, const uint8_t addr[6], uint16_t sv
     s_cl.svc_uuid = svc;
     s_cl.chr_uuid = chr;
     s_cl.telem_uuid = telem;
-    s_cl.tx_size = tx_bytes;
     s_cl.tx = tx;
     s_cl.cb = cb;
     s_cl.ctx = ctx;
@@ -728,7 +695,7 @@ err_h sys_ble_central_open(uint8_t addr_type, const uint8_t addr[6], uint16_t sv
   }
   unlock();
   if (busy) {
-    vRingbufferDelete(tx);
+    link_txq_free(tx);
     return ERR_NEW(ERR_BLE_HOOK, .uuid = chr);
   }
   sys_ble_wake();
@@ -744,7 +711,7 @@ void sys_ble_central_close(void* ctx) {
   const bool was_conn = s_cl.connected;
   const uint16_t conn = s_cl.conn;
   const bool was_connecting = s_cl.connecting;
-  RingbufHandle_t tx = s_cl.tx;
+  link_txq_h tx = s_cl.tx;
   s_cl.wanted = false;
   s_cl.connecting = false;
   s_cl.ready = false;
@@ -765,55 +732,23 @@ void sys_ble_central_close(void* ctx) {
   if (was_conn) {
     (void)ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
   }
-  if (tx != NULL) {
-    vRingbufferDelete(tx);
-  }
+  link_txq_free(tx);
 }
 
 /**
- * @brief Whether a frame that may be lost (CMD_SEND_SPARE) is refused on the central link's TX buffer: half of its
- * frames are kept for what may not be lost (the same rule as sys_ble_send).
- * @return true when the spare frame is refused.
+ * @brief sys_ble_central_send's queue, when the link is ready (ble_find_f, under g_ble_lock).
+ * @param[out] uuid The peer's session characteristic
+ * @param[out] tx   The link's queue; NULL while it is not connected and subscribed
+ * @return NULL.
  */
-static bool spare_refused(void) {
-  const uint32_t frames = s_cl.tx_size / (CMD_FRAME_MAX + 8u);
-  UBaseType_t waiting = 0;
-  vRingbufferGetInfo(s_cl.tx, NULL, NULL, NULL, NULL, &waiting);
-  return (waiting + 1u) * 2u > frames;
+static err_h find_tx(uint16_t* uuid, link_txq_h* tx) {
+  *uuid = s_cl.chr_uuid;
+  *tx = s_cl.ready ? s_cl.tx : NULL;
+  return NULL;
 }
 
 err_h sys_ble_central_send(cmd_in_t data, uint8_t flags, uint32_t wait_ms) {
-  const TickType_t start = xTaskGetTickCount();
-  while (data.len > 0) {
-    err_h err = NULL;
-    bool full = false;
-    uint16_t uuid = 0;
-    lock();
-    uuid = s_cl.chr_uuid;
-    if (!s_cl.ready || s_cl.tx == NULL) {
-      data.len = 0;  // not connected/subscribed: dropped
-    } else {
-      size_t max = xRingbufferGetMaxItemSize(s_cl.tx);
-      max = max < CMD_FRAME_MAX ? max : CMD_FRAME_MAX;
-      if (data.len > max) {
-        err = ERR_NEW(ERR_BLE_TOO_LONG, .uuid = uuid, .len = (uint16_t)data.len, .max = (uint16_t)max);
-      } else if ((flags & CMD_SEND_SPARE) && spare_refused()) {
-        err = ERR_NEW(ERR_BLE_TX_FULL, .uuid = uuid, .len = (uint16_t)data.len);
-      } else {
-        full = xRingbufferSend(s_cl.tx, data.data, data.len, NO_WAIT) != pdTRUE;
-      }
-    }
-    unlock();
-    ERR_TRY(err);
-    ERR_CHECK(!full || xTaskGetTickCount() - start < MSEC(wait_ms), ERR_BLE_TX_FULL, .uuid = uuid,
-              .len = (uint16_t)data.len);
-    sys_ble_wake();
-    if (!full) {
-      return NULL;
-    }
-    vTaskDelay(MSEC(SEND_POLL_MS));
-  }
-  return NULL;
+  return sys_ble_tx_send(find_tx, 0, data, flags, wait_ms);
 }
 
 TickType_t sys_ble_central_wait(void) {
@@ -824,59 +759,37 @@ TickType_t sys_ble_central_wait(void) {
   return w;
 }
 
-/**
- * @brief Writes one packet of s_cl_pkt to the peer without a response; again while NimBLE has no buffer and the link is
- * the same (BLE task only).
- * @param[in] conn       The connection handle
- * @param[in] val_handle The value handle of the session characteristic
- * @param[in] len        The packet's bytes, fragment header included
- * @return true when NimBLE took it; false when it cannot go.
- */
-static bool central_write_pkt(uint16_t conn, uint16_t val_handle, uint32_t len) {
-  int rc;
-  while ((rc = ble_gattc_write_no_rsp_flat(conn, val_handle, s_cl_pkt, (uint16_t)len)) == BLE_HS_ENOMEM) {
-    vTaskDelay(MSEC(NOMEM_RETRY_MS));
-    lock();
-    const bool same = s_cl.connected && s_cl.ready && s_cl.conn == conn;
-    unlock();
-    if (!same) {
-      s_cl_tx_err_reported = false;
-      return false;
-    }
-  }
-  if (rc == 0 || rc == BLE_HS_ENOTCONN) {
-    s_cl_tx_err_reported = false;
-  } else if (!s_cl_tx_err_reported) {
-    s_cl_tx_err_reported = true;
-    err_report(ERR_NEW(ERR_BLE_STACK, .rc = rc));
-  }
-  return rc == 0;
+/** @brief The central link: a packet is a write without a response (ble_link_t). */
+static int peer_write(const ble_out_t* o, const uint8_t* pkt, uint32_t len) {
+  return ble_gattc_write_no_rsp_flat(o->conn, o->val_handle, pkt, (uint16_t)len);
 }
 
-/**
- * @brief Sends the item in s_cl_item as framed packets to the peer (BLE task only).
- * @param[in] conn       The connection handle
- * @param[in] val_handle The value handle of the session characteristic
- * @param[in] room       A packet's bytes: the MTU less the ATT header
- * @param[in] len        The item's length in bytes
- */
-static void central_send_item(uint16_t conn, uint16_t val_handle, uint16_t room, uint32_t len) {
-  const uint32_t chunk = room - 1u;
-  uint8_t count = 0;
-  for (uint32_t off = 0; off < len; count++) {
-    const uint32_t n = len - off < chunk ? len - off : chunk;
-    s_cl_pkt[0] = (uint8_t)((off == 0 ? SYS_BLE_FRAG_FIRST : 0u) | (off + n == len ? SYS_BLE_FRAG_LAST : 0u) |
-                            (count & SYS_BLE_FRAG_COUNT_MASK));
-    memcpy(s_cl_pkt + 1u, s_cl_item + off, n);
-    if (!central_write_pkt(conn, val_handle, n + 1u)) {
-      return;
-    }
-    off += n;
+/** @brief Whether `conn` is still the peer's, and ready (ble_link_t, under g_ble_lock). */
+static bool peer_alive(uint16_t conn) {
+  return s_cl.connected && s_cl.ready && s_cl.conn == conn;
+}
+
+/** @brief The central link (BLE task only). */
+static ble_link_t s_peer = {.write = peer_write, .alive = peer_alive};
+
+bool sys_ble_central_send_next(void) {
+  ble_out_t o = {.framed = true};
+  uint32_t len = 0;
+  lock();
+  if (s_cl.ready && s_cl.connected && s_cl.tx != NULL && s_cl.session_val != 0) {
+    len = sys_ble_tx_take(s_cl.tx);
+    o.conn = s_cl.conn;
+    o.val_handle = s_cl.session_val;
+    o.room = (uint16_t)(s_cl.mtu - SYS_BLE_ATT_HDR);
   }
+  unlock();
+  if (len > 0) {
+    sys_ble_tx_packets(&s_peer, &o, len);
+  }
+  return len > 0;
 }
 
 void sys_ble_central_step(void) {
-  // 1. Start (re)connect when due.
   lock();
   const bool start_conn = s_cl.synced && s_cl.wanted && !s_cl.connected && !s_cl.connecting && !s_cl.scanning &&
                           s_cl.reconnect_pending && until(true, s_cl.reconnect_at) == 0;
@@ -909,36 +822,6 @@ void sys_ble_central_step(void) {
         s_cl.reconnect_at = xTaskGetTickCount() + MSEC(CENTRAL_RECONNECT_MS);
       }
       unlock();
-    }
-  }
-
-  // 2. Drain queued TX frames onto the central link.
-  uint32_t burst = 0;
-  while (true) {
-    uint32_t len = 0;
-    uint16_t conn = 0;
-    uint16_t val_handle = 0;
-    uint16_t room = 0;
-    lock();
-    if (s_cl.ready && s_cl.connected && s_cl.tx != NULL && s_cl.session_val != 0) {
-      size_t size = 0;
-      void* item = xRingbufferReceive(s_cl.tx, &size, NO_WAIT);
-      if (item != NULL) {
-        memcpy(s_cl_item, item, size);
-        vRingbufferReturnItem(s_cl.tx, item);
-        len = (uint32_t)size;
-        conn = s_cl.conn;
-        val_handle = s_cl.session_val;
-        room = (uint16_t)(s_cl.mtu - ATT_HDR);
-      }
-    }
-    unlock();
-    if (len == 0) {
-      break;
-    }
-    central_send_item(conn, val_handle, room, len);
-    if ((++burst & 15u) == 0u) {
-      vTaskDelay(1);
     }
   }
 }

@@ -2,10 +2,10 @@
 # its router. No provider is made here (provider_ble). WHOLE_ARCHIVE: the router registers itself (ROUTER_MODULE_REGISTER)
 # from a source nothing else references.
 idf_component_register(
-    SRCS "sys_ble.c" "sys_ble_stack.c" "sys_ble_central.c" "router/sys_ble_router.c"
+    SRCS "sys_ble.c" "sys_ble_stack.c" "sys_ble_central.c" "sys_ble_tx.c" "router/sys_ble_router.c"
     INCLUDE_DIRS "." "errors" "router"
     PRIV_INCLUDE_DIRS "internal"
-    REQUIRES errors cmd router
-    PRIV_REQUIRES bt utils log esp_ringbuf board_id sys_event sys_session
+    REQUIRES errors cmd router link_txq
+    PRIV_REQUIRES bt utils log board_id sys_event sys_session
     WHOLE_ARCHIVE
 )

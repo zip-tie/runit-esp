@@ -3,7 +3,8 @@
 The MCU's UART controller as a port device implementing the UART contract. A port is made with any controller, line mode, rate and pins: a link to another board, the way to a device, or a raw port.
 
 ## Logic
-- Each port has its own receive ring and two tasks, one reading and one sending; they live as long as the port.
+- Each port has its own receive ring, its own transmit queue (`link_txq`, with an urgent lane) and two tasks, one reading and one sending; they live as long as the port.
+- The sending task copies a frame out of the queue before it writes it, so the queue has room again while a slow line is still busy with the frame.
 - Receive splits the stream into messages by the line mode: framed (a zero ends a candidate; one longer than any frame is dropped there), raw line (a line feed ends it, a carriage return before it is dropped) or raw. A full-size chunk is a message too.
 - Each message goes to the current reader (a subscribed device's op, or a C hook), otherwise into the port's queue. Flushing drops what came in so far, in the queue and in the reader task.
 - An overflow is published as an event.

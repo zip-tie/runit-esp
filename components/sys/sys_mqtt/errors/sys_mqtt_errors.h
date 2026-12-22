@@ -27,7 +27,7 @@
   X(M, ERR_MQTT_PROTOCOL,       7,  ERR_SEV_HIGH,   { uint8_t packet_type; }) /* malformed packet or bad length */    \
   X(M, ERR_MQTT_TRANSPORT,      8,  ERR_SEV_HIGH,   { int32_t code; }) /* send or receive failed (-errno) */          \
   X(M, ERR_MQTT_MUTEX_TIMEOUT,  9,  ERR_SEV_HIGH,   { uint32_t wait_ms; }) /* failed to acquire TX mutex */           \
-  X(M, ERR_MQTT_NO_MEM,         10, ERR_SEV_HIGH,   {}) /* failed to create a FreeRTOS mutex, ringbuffer or task */   \
+  X(M, ERR_MQTT_NO_MEM,         10, ERR_SEV_HIGH,   {}) /* no memory for the mutex, the send queue or the task */     \
   X(M, ERR_MQTT_PROVIDER_FULL,  11, ERR_SEV_MEDIUM, { uint8_t count; }) /* all provider slots are taken */            \
   X(M, ERR_MQTT_TOPIC_TOO_LONG, 13, ERR_SEV_MEDIUM, { uint16_t len; uint16_t max_len; })                              \
   X(M, ERR_MQTT_BAD_TOPIC,      14, ERR_SEV_MEDIUM, {}) /* a wildcard where the topic cannot have one */              \
