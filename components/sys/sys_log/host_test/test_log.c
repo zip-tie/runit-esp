@@ -22,6 +22,7 @@
 
 #include "host_freertos.h"
 #include "host_log.h"
+#include "host_err.h"
 #include "host_test.h"
 
 #define MOD_LOGS   DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_LOG)
@@ -94,12 +95,6 @@ static err_h route_log(uint8_t dir, uint8_t op, const void* args, uint32_t len) 
   return e;
 }
 
-static void assert_root(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_root_tag(e));
-  err_free(e);
-}
-
 void setUp(void) {
   if (!s_inited) {
     TEST_ASSERT_NULL(data_matrix_register(&s_log_sink.port));
@@ -162,13 +157,13 @@ void test_config_defaults_validation_and_router(void) {
   TEST_ASSERT_EQUAL((esp_log_level_t)CONFIG_LOG_MAXIMUM_LEVEL, esp_log_level_get("*"));
 
   /* Invalid configs rejected without changing current settings. */
-  assert_root(ERR_BAD_ARG, sys_log_set(NULL));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_log_set(NULL));
   sys_log_cfg_t bad = {.level = CONFIG_LOG_MAXIMUM_LEVEL + 1, .mirror_serial = 0, .trace_errors = 1};
-  assert_root(ERR_RANGE, route_log(CMD_DIR_WRITE, LOG_OP_CONFIG, &bad, sizeof bad));
+  TEST_ASSERT_ERR_ROOT(ERR_RANGE, route_log(CMD_DIR_WRITE, LOG_OP_CONFIG, &bad, sizeof bad));
   bad = (sys_log_cfg_t){.level = 2, .mirror_serial = 2, .trace_errors = 1};
-  assert_root(ERR_BAD_ARG, route_log(CMD_DIR_WRITE, LOG_OP_CONFIG, &bad, sizeof bad));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, route_log(CMD_DIR_WRITE, LOG_OP_CONFIG, &bad, sizeof bad));
   bad = (sys_log_cfg_t){.level = 2, .mirror_serial = 0, .trace_errors = 2};
-  assert_root(ERR_BAD_ARG, route_log(CMD_DIR_WRITE, LOG_OP_CONFIG, &bad, sizeof bad));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, route_log(CMD_DIR_WRITE, LOG_OP_CONFIG, &bad, sizeof bad));
 
   sys_log_get(&cfg);
   TEST_ASSERT_EQUAL_UINT8(CONFIG_LOG_MAXIMUM_LEVEL, cfg.level);

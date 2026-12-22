@@ -21,6 +21,7 @@
 #include "sys_actions_router.h"
 
 #include "host_freertos.h"
+#include "host_err.h"
 #include "host_test.h"
 
 #define APP_A  0xF0u
@@ -108,12 +109,6 @@ static uint8_t queue_act(uint8_t src, uint8_t dir, uint8_t op, const void* paylo
   return s_peer.status;
 }
 
-static void assert_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-  err_free(e);
-}
-
 void setUp(void) {
   fake_nvs_reset();
   TEST_ASSERT_NULL(nvs_store_init(CONFIG_SYS_ACTIONS_PARTITION));
@@ -138,12 +133,12 @@ void test_draft_upload_ownership_validation_and_abort(void) {
   const uint32_t crc = crc32_ieee(0, img, sizeof img);
 
   /* Direct C validation of draft bounds. */
-  assert_tag(ERR_ACTION_BAD_ID, sys_actions_record_begin(SYS_ACTIONS_ID_NONE, sizeof img));
-  assert_tag(ERR_ACTION_EMPTY, sys_actions_record_begin(REC(1), 0));
-  assert_tag(ERR_ACTION_TOO_BIG, sys_actions_record_begin(REC(1), CONFIG_SYS_ACTIONS_MAX_BYTES + 1));
-  assert_tag(ERR_ACTION_NO_DRAFT, sys_actions_record_write(0, img, sizeof img));
-  assert_tag(ERR_BAD_ARG, sys_actions_record_write(0, NULL, 1));
-  assert_tag(ERR_ACTION_NO_DRAFT, sys_actions_record_commit(crc));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_BAD_ID, sys_actions_record_begin(SYS_ACTIONS_ID_NONE, sizeof img));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_EMPTY, sys_actions_record_begin(REC(1), 0));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_TOO_BIG, sys_actions_record_begin(REC(1), CONFIG_SYS_ACTIONS_MAX_BYTES + 1));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_NO_DRAFT, sys_actions_record_write(0, img, sizeof img));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_actions_record_write(0, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_NO_DRAFT, sys_actions_record_commit(crc));
 
   /* APP_A begins, writes in two chunks, commits via router_queue. */
   const sys_actions_begin_args_t beg = {.id = REC(1), .len = sizeof img};
@@ -244,8 +239,8 @@ void test_draft_upload_ownership_validation_and_abort(void) {
 
 void test_run_run_all_depth_limit_and_request(void) {
   /* Outside router task -> ERR_ACTION_WRONG_TASK. */
-  assert_tag(ERR_ACTION_WRONG_TASK, sys_actions_run(REC(1), false));
-  assert_tag(ERR_ACTION_BAD_ID, sys_actions_request(SYS_ACTIONS_ID_NONE, false));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_WRONG_TASK, sys_actions_run(REC(1), false));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_BAD_ID, sys_actions_request(SYS_ACTIONS_ID_NONE, false));
 
   /* Record with LOG(1), FAIL, LOG(2), FAIL, LOG(3). */
   const uint8_t rec[] = {

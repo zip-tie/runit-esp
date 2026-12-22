@@ -4,6 +4,7 @@
  *        passing on any other failure; prepare_input's pull-up, and its plain input where the pin has none; the level
  *        and voltage reads.
  */
+#include "host_err.h"
 #include "iotest.h"
 
 void setUp(void) {
@@ -63,7 +64,7 @@ void test_release_resets_and_is_fine_without_reset(void) {
 
 void test_get_level(void) {
   bool level = true;
-  assert_err(ERR_BAD_ARG, sys_io_get_level(pin_of(3, 1), NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_io_get_level(pin_of(3, 1), NULL));
   tgpio_pins[3][1] = (tgpio_pin_t){.mode = SYS_IO_MODE_INPUT, .level = 0};
   TEST_ASSERT_NULL(sys_io_get_level(pin_of(3, 1), &level));
   TEST_ASSERT_FALSE(level);
@@ -86,7 +87,7 @@ void test_get_level(void) {
 
 void test_get_voltage(void) {
   int32_t mV = 99;
-  assert_err(ERR_BAD_ARG, sys_io_get_voltage(pin_of(3, 1), NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_io_get_voltage(pin_of(3, 1), NULL));
   tgpio_pins[3][1] = (tgpio_pin_t){.mode = SYS_IO_MODE_ADC, .mV = -1234567};
   TEST_ASSERT_NULL(sys_io_get_voltage(pin_of(3, 1), &mV));
   TEST_ASSERT_EQUAL_INT32(-1234567, mV);

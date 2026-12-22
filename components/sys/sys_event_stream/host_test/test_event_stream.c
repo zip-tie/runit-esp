@@ -19,6 +19,7 @@
 #include "sys_session_events.h"
 
 #include "host_freertos.h"
+#include "host_err.h"
 #include "host_test.h"
 
 /* A test module with non-notify (EDGE, DATA) and notify (FAULT) events. */
@@ -58,12 +59,6 @@ static sink_t s_req;
 
 static sys_event_key_t key(uint32_t tag, uint16_t source, uint16_t channel) {
   return (sys_event_key_t){.tag = tag, .source = source, .channel = channel};
-}
-
-static void assert_err_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected an error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_root_tag(e));
-  err_free(e);
 }
 
 static void pub_edge(uint16_t source, uint16_t channel, int32_t v) {
@@ -166,7 +161,7 @@ void test_stream_listener_runs_before_other_inline_listeners(void) {
 
 void test_follow_refuses_owner_zero(void) {
   const sys_event_key_t k = key(EVSTEST_EV_EDGE, 1, 1);
-  assert_err_tag(ERR_BAD_ARG, sys_event_stream_follow(0, &k));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_event_stream_follow(0, &k));
   pub_edge(1, 1, 42);
   TEST_ASSERT_EQUAL_UINT32(0, s_a.calls);
 }
@@ -233,7 +228,7 @@ void test_table_limit_idempotent_refollow_and_slot_reuse(void) {
   TEST_ASSERT_EQUAL_HEX32(ERR_FULL, err_tag(e));
   TEST_ASSERT_EQUAL_UINT16(CONFIG_SYS_EVENT_STREAM_FOLLOW_MAX, ERR_DATA(e, ERR_FULL)->max);
   err_free(e);
-  assert_err_tag(ERR_FULL, sys_event_stream_follow(APP2, &first));
+  TEST_ASSERT_ERR_ROOT(ERR_FULL, sys_event_stream_follow(APP2, &first));
 
   /* Unfollowing frees a slot; another owner can now follow the same key. */
   sys_event_stream_unfollow(APP, &first);
@@ -344,11 +339,11 @@ void test_router_refuses_without_origin(void) {
   memcpy(f + 3, &k, sizeof k);
   uint8_t ans[64];
   cmd_out_t out = {.data = ans, .cap = sizeof ans};
-  assert_err_tag(ERR_BAD_ARG, router_route((cmd_in_t){f, sizeof f}, &out));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, router_route((cmd_in_t){f, sizeof f}, &out));
 
   f[2] = EVENT_STREAM_OP_UNFOLLOW;
   out.len = 0;
-  assert_err_tag(ERR_BAD_ARG, router_route((cmd_in_t){f, sizeof f}, &out));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, router_route((cmd_in_t){f, sizeof f}, &out));
 }
 
 void test_router_follow_and_unfollow_through_queue(void) {

@@ -11,6 +11,7 @@
 #include "sys_ble.h"
 #include "sys_ble_internal.h"
 
+#include "host_err.h"
 #include "host_test.h"
 
 #define SVC     0xFFE0
@@ -82,12 +83,6 @@ static err_h send(uint8_t first, uint32_t len, uint8_t flags, uint32_t wait_ms) 
   return sys_ble_central_send((cmd_in_t){bytes, len}, flags, wait_ms);
 }
 
-static void assert_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-  err_free(e);
-}
-
 /* ---- the link --------------------------------------------------------------------------------------------------- */
 
 void test_open_connects_and_subscribes_the_session_then_the_telemetry(void) {
@@ -141,12 +136,12 @@ void test_lost_link_is_told_and_made_again(void) {
 void test_second_open_is_refused_and_keeps_nothing(void) {
   TEST_ASSERT_NULL(open_link());
 
-  TEST_ASSERT_NO_LEAK(assert_tag(ERR_BLE_HOOK, open_link()));
+  TEST_ASSERT_NO_LEAK(TEST_ASSERT_ERR_IS(ERR_BLE_HOOK, open_link()));
 }
 
 void test_open_without_memory_leaves_the_link_free(void) {
   host_heap_fail_after(0);
-  assert_tag(ERR_BLE_UUID, open_link()); /* ERR_NO_MEM in the characteristic's context */
+  TEST_ASSERT_ERR_IS(ERR_BLE_UUID, open_link()); /* ERR_NO_MEM in the characteristic's context */
   host_heap_fail_after(-1);
 
   TEST_ASSERT_NULL(open_link());

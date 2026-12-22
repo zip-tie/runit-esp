@@ -16,6 +16,7 @@
 #include "sys_ble.h"
 #include "sys_ble_internal.h"
 
+#include "host_err.h"
 #include "host_test.h"
 
 #define SVC    0x1800
@@ -82,12 +83,6 @@ static err_h send(uint16_t uuid, uint8_t first, uint32_t len, uint8_t flags, uin
   return sys_ble_send(uuid, (cmd_in_t){bytes, len}, flags, wait_ms);
 }
 
-static void assert_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-  err_free(e);
-}
-
 static void fill(uint16_t uuid) {
   for (int i = 0; i < 4; i++) {
     TEST_ASSERT_NULL(send(uuid, 'f', 512, 0, 0));
@@ -133,7 +128,7 @@ void test_spare_items_take_half_of_the_bytes_however_many_they_are(void) {
     TEST_ASSERT_NULL(send(FRAMED, 't', 32, CMD_SEND_SPARE | CMD_SEND_NOWAIT, 0));
   }
 
-  assert_tag(ERR_BLE_TX_FULL, send(FRAMED, 't', 32, CMD_SEND_SPARE | CMD_SEND_NOWAIT, 0));
+  TEST_ASSERT_ERR_IS(ERR_BLE_TX_FULL, send(FRAMED, 't', 32, CMD_SEND_SPARE | CMD_SEND_NOWAIT, 0));
 
   TEST_ASSERT_NULL(send(FRAMED, 'a', 512, 0, 0)); /* the answers have the other half */
   TEST_ASSERT_NULL(send(FRAMED, 'a', 512, 0, 0));
@@ -143,8 +138,8 @@ void test_send_fails_at_once_when_full_with_nowait_or_spare(void) {
   fill(FRAMED);
   const TickType_t start = xTaskGetTickCount();
 
-  assert_tag(ERR_BLE_TX_FULL, send(FRAMED, 'a', 4, CMD_SEND_NOWAIT, 100));
-  assert_tag(ERR_BLE_TX_FULL, send(FRAMED, 't', 4, CMD_SEND_SPARE, 100));
+  TEST_ASSERT_ERR_IS(ERR_BLE_TX_FULL, send(FRAMED, 'a', 4, CMD_SEND_NOWAIT, 100));
+  TEST_ASSERT_ERR_IS(ERR_BLE_TX_FULL, send(FRAMED, 't', 4, CMD_SEND_SPARE, 100));
 
   TEST_ASSERT_EQUAL_UINT32(0, xTaskGetTickCount() - start);
 }
@@ -153,7 +148,7 @@ void test_send_gives_up_after_its_wait(void) {
   fill(FRAMED);
   const TickType_t start = xTaskGetTickCount();
 
-  assert_tag(ERR_BLE_TX_FULL, send(FRAMED, 'a', 4, 0, 50));
+  TEST_ASSERT_ERR_IS(ERR_BLE_TX_FULL, send(FRAMED, 'a', 4, 0, 50));
 
   TEST_ASSERT_EQUAL_UINT32(50, xTaskGetTickCount() - start);
 }
@@ -195,8 +190,8 @@ void test_send_refuses_an_item_longer_than_a_frame(void) {
 /* ---- nobody to send to ------------------------------------------------------------------------------------------ */
 
 void test_send_names_a_characteristic_that_cannot_send(void) {
-  assert_tag(ERR_BLE_NOT_FOUND, send(0x2FFF, 'a', 4, 0, 0));
-  assert_tag(ERR_BLE_NO_TX, send(NO_OUT, 'a', 4, 0, 0));
+  TEST_ASSERT_ERR_IS(ERR_BLE_NOT_FOUND, send(0x2FFF, 'a', 4, 0, 0));
+  TEST_ASSERT_ERR_IS(ERR_BLE_NO_TX, send(NO_OUT, 'a', 4, 0, 0));
 }
 
 void test_send_without_a_client_drops_the_item(void) {

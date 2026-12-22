@@ -5,6 +5,7 @@
  *        and an answer that does not fit; an op of the contract in the wrong direction or unknown refused; a driver's
  *        own op with its args; the router reached through router_route.
  */
+#include "host_err.h"
 #include "provtest.h"
 
 #include "router.h"
@@ -137,8 +138,8 @@ void test_list_that_does_not_fit_is_out_full(void) {
   const uint32_t whole = 1 + 3 * (s_kept + 1);
   TEST_ASSERT_NULL(call_cap(CMD_DIR_READ, 0, OP_LIST, NULL, 0, whole));
   TEST_ASSERT_EQUAL_UINT32(whole, s_ans_len);
-  assert_err(ERR_CMD_OUT_FULL, call_cap(CMD_DIR_READ, 0, OP_LIST, NULL, 0, whole - 1));
-  assert_err(ERR_CMD_OUT_FULL, call_cap(CMD_DIR_READ, 0, OP_LIST, NULL, 0, 0));
+  TEST_ASSERT_ERR_ONLY(ERR_CMD_OUT_FULL, call_cap(CMD_DIR_READ, 0, OP_LIST, NULL, 0, whole - 1));
+  TEST_ASSERT_ERR_ONLY(ERR_CMD_OUT_FULL, call_cap(CMD_DIR_READ, 0, OP_LIST, NULL, 0, 0));
 }
 
 void test_a_contract_op_in_the_wrong_direction_or_unknown_is_refused(void) {

@@ -41,7 +41,8 @@ A test that still passes when the logic is broken is worse than no test.
   a timeout, a failed allocation (`host_heap_fail_after`), malformed input from the wire.
 - **Assert outcomes, precisely.** `TEST_ASSERT_EQUAL` with the exact value, not `TEST_ASSERT_TRUE(x != 0)`. Compare
   memory with `TEST_ASSERT_EQUAL_MEMORY`, check that nothing leaks with `TEST_ASSERT_NO_LEAK`, and that an error was
-  reported with `TEST_ASSERT_LOGGED`.
+  reported with `TEST_ASSERT_LOGGED`. A returned error is checked with `TEST_ASSERT_ERR_IS` and the others of
+  `host_err.h`, not with a helper of the file's own.
 - **Expected failures are tested too.** Code that must assert or restart is run in `HOST_EXPECT_FAIL` or
   `HOST_EXPECT_RESTART`.
 - **Fakes only at the platform boundary.** Firmware modules are tested together with the real modules they use. A fake

@@ -5,6 +5,7 @@
  *        create() fails (unsubscribe, unlock, reset; no reset with `keep` or for a peripheral), a claim refused part
  *        way, and the drive and fast drive of a claimed pin.
  */
+#include "host_err.h"
 #include "iotest.h"
 
 void setUp(void) {
@@ -34,12 +35,6 @@ static void assert_flags(uint8_t id, bool used, bool locked, bool subscribed) {
   TEST_ASSERT_EQUAL_MESSAGE(locked, p->locked, "locked");
   TEST_ASSERT_EQUAL_MESSAGE(subscribed, p->subscribed, "subscribed");
   TEST_ASSERT_FALSE(p->keep);
-}
-
-/** @brief Asserts `e`'s chain has `tag`, and frees it. */
-static void assert_has(uint32_t tag, err_h e) {
-  TEST_ASSERT_TRUE_MESSAGE(has_tag(e, tag), "tag not in the chain");
-  err_free(e);
 }
 
 void test_a_claim_of_no_pin_does_nothing(void) {
@@ -94,8 +89,8 @@ void test_claim_subscribes_the_pin_s_event_to_the_owner_s_op(void) {
 }
 
 void test_claim_refuses_an_event_op_not_its_own_and_undoes_the_rest(void) {
-  assert_has(ERR_BAD_ARG, create_user(10, ucfg(TU_CLAIM, pin_of(3, 2), SYS_IO_MODE_INPUT, IO_EV_RISING,
-                                                CONTRACT_IO_OP_LEVEL)));
+  TEST_ASSERT_ERR_HAS(ERR_BAD_ARG, create_user(10, ucfg(TU_CLAIM, pin_of(3, 2), SYS_IO_MODE_INPUT, IO_EV_RISING,
+                                                        CONTRACT_IO_OP_LEVEL)));
   TEST_ASSERT_FALSE(exists(10));
   TEST_ASSERT_EQUAL_STRING("M3.2=0 K3.2 U3.2 R3.2 ", tgpio_trace);
   TEST_ASSERT_EQUAL_HEX64(0, locked_of(3));
@@ -104,8 +99,8 @@ void test_claim_refuses_an_event_op_not_its_own_and_undoes_the_rest(void) {
 
 void test_claim_refuses_the_event_contract_s_on_event_op(void) {
   // sys_device_event_subscribe_op takes ON_EVENT; a claim takes only the owner's own ops
-  assert_has(ERR_BAD_ARG, create_user(10, ucfg(TU_CLAIM, pin_of(3, 2), SYS_IO_MODE_INPUT, IO_EV_RISING,
-                                                CONTRACT_EVENT_OP_ON_EVENT)));
+  TEST_ASSERT_ERR_HAS(ERR_BAD_ARG, create_user(10, ucfg(TU_CLAIM, pin_of(3, 2), SYS_IO_MODE_INPUT, IO_EV_RISING,
+                                                        CONTRACT_EVENT_OP_ON_EVENT)));
   TEST_ASSERT_FALSE(exists(10));
   TEST_ASSERT_EQUAL_HEX64(0, locked_of(3));
 }
@@ -135,8 +130,9 @@ void test_claim_input_is_plain_without_a_pull_up_and_needs_no_event(void) {
 }
 
 void test_claim_input_refuses_an_event_op_not_its_own(void) {
-  assert_has(ERR_BAD_ARG, create_user(10, ucfg(TU_INPUT, pin_of(3, 2), SYS_IO_INTR_MODE_RISING_EDGE, IO_EV_RISING,
-                                                CONTRACT_IO_OP_LEVEL)));
+  TEST_ASSERT_ERR_HAS(ERR_BAD_ARG,
+                      create_user(10, ucfg(TU_INPUT, pin_of(3, 2), SYS_IO_INTR_MODE_RISING_EDGE, IO_EV_RISING,
+                                           CONTRACT_IO_OP_LEVEL)));
   TEST_ASSERT_EQUAL_STRING("M3.2=1 R3.2 ", tgpio_trace);  // never armed nor locked
   TEST_ASSERT_EQUAL_HEX64(0, locked_of(3));
 }
@@ -186,7 +182,7 @@ void test_keep_leaves_the_pin_as_it_is(void) {
 void test_a_failed_create_undoes_the_claim(void) {
   tuser_cfg_t cfg = ucfg(TU_CLAIM, pin_of(3, 2), SYS_IO_MODE_INPUT, IO_EV_RISING, EDGE);
   cfg.fail = 1;
-  assert_has(ERR_T_LOW, create_user(10, cfg));
+  TEST_ASSERT_ERR_HAS(ERR_T_LOW, create_user(10, cfg));
   TEST_ASSERT_EQUAL_STRING("M3.2=0 K3.2 U3.2 R3.2 ", tgpio_trace);
   TEST_ASSERT_EQUAL_HEX64(0, locked_of(3));
   TEST_ASSERT_NULL(create_user(10, ucfg(TU_CLAIM, pin_of(3, 5), SYS_IO_MODE_INPUT, 0, 0)));
@@ -195,19 +191,19 @@ void test_a_failed_create_undoes_the_claim(void) {
 }
 
 void test_a_claim_on_a_device_not_there_does_nothing(void) {
-  assert_has(ERR_DEV_NOT_FOUND, create_user(10, ucfg(TU_OUTPUT, pin_of(7, 1), 1, 0, 0)));
-  assert_has(ERR_DEV_NOT_FOUND, create_user(10, ucfg(TU_INPUT, pin_of(7, 1), 1, 0, 0)));
-  assert_has(ERR_DEV_NOT_FOUND, create_user(10, ucfg(TU_PERIPHERAL, pin_of(7, 1), 0, 0, 0)));
+  TEST_ASSERT_ERR_HAS(ERR_DEV_NOT_FOUND, create_user(10, ucfg(TU_OUTPUT, pin_of(7, 1), 1, 0, 0)));
+  TEST_ASSERT_ERR_HAS(ERR_DEV_NOT_FOUND, create_user(10, ucfg(TU_INPUT, pin_of(7, 1), 1, 0, 0)));
+  TEST_ASSERT_ERR_HAS(ERR_DEV_NOT_FOUND, create_user(10, ucfg(TU_PERIPHERAL, pin_of(7, 1), 0, 0, 0)));
   TEST_ASSERT_EQUAL_STRING("", tgpio_trace);
 }
 
 void test_a_claim_of_a_pin_another_owns_leaves_it_to_its_owner(void) {
   TEST_ASSERT_NULL(create_user(10, ucfg(TU_OUTPUT, pin_of(3, 2), 1, 0, 0)));
   tgpio_trace[0] = '\0';
-  assert_has(ERR_DEV_PIN_LOCKED, create_user(11, ucfg(TU_CLAIM, pin_of(3, 2), SYS_IO_MODE_INPUT, 0, 0)));
-  assert_has(ERR_DEV_PIN_LOCKED, create_user(11, ucfg(TU_OUTPUT, pin_of(3, 2), 0, 0, 0)));
-  assert_has(ERR_DEV_PIN_LOCKED, create_user(11, ucfg(TU_INPUT, pin_of(3, 2), 1, 0, 0)));
-  assert_has(ERR_DEV_PIN_LOCKED, create_user(11, ucfg(TU_PERIPHERAL, pin_of(3, 2), 0, 0, 0)));
+  TEST_ASSERT_ERR_HAS(ERR_DEV_PIN_LOCKED, create_user(11, ucfg(TU_CLAIM, pin_of(3, 2), SYS_IO_MODE_INPUT, 0, 0)));
+  TEST_ASSERT_ERR_HAS(ERR_DEV_PIN_LOCKED, create_user(11, ucfg(TU_OUTPUT, pin_of(3, 2), 0, 0, 0)));
+  TEST_ASSERT_ERR_HAS(ERR_DEV_PIN_LOCKED, create_user(11, ucfg(TU_INPUT, pin_of(3, 2), 1, 0, 0)));
+  TEST_ASSERT_ERR_HAS(ERR_DEV_PIN_LOCKED, create_user(11, ucfg(TU_PERIPHERAL, pin_of(3, 2), 0, 0, 0)));
   TEST_ASSERT_EQUAL_STRING("", tgpio_trace);  // nothing written, nothing undone
   TEST_ASSERT_EQUAL_HEX64(1u << 2, locked_of(3));
   TEST_ASSERT_EQUAL_UINT8(SYS_IO_MODE_OUTPUT_PUSH_PULL, tgpio_pins[3][2].mode);
@@ -222,14 +218,15 @@ void test_a_pin_without_mode_or_reset(void) {
   TEST_ASSERT_EQUAL_STRING("K4.1 L4.1=1 U4.1 ", tgpio_trace);
   TEST_ASSERT_EQUAL_UINT32(0, s_reported);
   tgpio_trace[0] = '\0';
-  assert_has(ERR_DEV_UNKNOWN_OP, create_user(10, ucfg(TU_INPUT, pin_of(4, 1), 1, 0, 0)));  // an input needs MODE
+  TEST_ASSERT_ERR_HAS(ERR_DEV_UNKNOWN_OP,
+                      create_user(10, ucfg(TU_INPUT, pin_of(4, 1), 1, 0, 0)));  // an input needs MODE
   TEST_ASSERT_EQUAL_STRING("", tgpio_trace);
 }
 
 void test_a_failed_release_step_is_the_removal_s_error(void) {
   TEST_ASSERT_NULL(create_user(10, ucfg(TU_OUTPUT, pin_of(3, 6), 1, 0, 0)));
   tgpio_trace[0] = '\0';
-  assert_has(ERR_T_LOW, op_write(10, CONTRACT_SYS_DEVICE_OP_REMOVE));
+  TEST_ASSERT_ERR_HAS(ERR_T_LOW, op_write(10, CONTRACT_SYS_DEVICE_OP_REMOVE));
   TEST_ASSERT_EQUAL_STRING("U3.6 R3.6 ", tgpio_trace);
   TEST_ASSERT_FALSE(exists(10));
   TEST_ASSERT_EQUAL_HEX64(0, locked_of(3));

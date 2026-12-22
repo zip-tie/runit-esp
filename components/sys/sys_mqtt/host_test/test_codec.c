@@ -7,13 +7,8 @@
 
 #include "sys_mqtt_codec.h"
 
+#include "host_err.h"
 #include "host_test.h"
-
-static void assert_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-  err_free(e);
-}
 
 void test_connect_without_credentials(void) {
   uint8_t buf[64];
@@ -57,16 +52,16 @@ void test_connect_password_without_username_is_not_sent(void) {
 void test_connect_refuses_bad_arguments(void) {
   uint8_t buf[64];
   size_t len = 0;
-  assert_tag(ERR_MQTT_BAD_ARG, sys_mqtt_codec_build_connect(buf, sizeof buf, NULL, NULL, NULL, 60, true, &len));
-  assert_tag(ERR_MQTT_BAD_ARG, sys_mqtt_codec_build_connect(buf, sizeof buf, "", NULL, NULL, 60, false, &len));
-  assert_tag(ERR_MQTT_BAD_ARG, sys_mqtt_codec_build_connect(NULL, sizeof buf, "n", NULL, NULL, 60, true, &len));
+  TEST_ASSERT_ERR_IS(ERR_MQTT_BAD_ARG, sys_mqtt_codec_build_connect(buf, sizeof buf, NULL, NULL, NULL, 60, true, &len));
+  TEST_ASSERT_ERR_IS(ERR_MQTT_BAD_ARG, sys_mqtt_codec_build_connect(buf, sizeof buf, "", NULL, NULL, 60, false, &len));
+  TEST_ASSERT_ERR_IS(ERR_MQTT_BAD_ARG, sys_mqtt_codec_build_connect(NULL, sizeof buf, "n", NULL, NULL, 60, true, &len));
 }
 
 void test_connect_buffer_one_byte_short(void) {
   uint8_t buf[32];
   memset(buf, 0xAA, sizeof buf);
   size_t len = 0;
-  assert_tag(ERR_MQTT_BUFFER_FULL, sys_mqtt_codec_build_connect(buf, 27, "node1", "bob", "pw", 60, true, &len));
+  TEST_ASSERT_ERR_IS(ERR_MQTT_BUFFER_FULL, sys_mqtt_codec_build_connect(buf, 27, "node1", "bob", "pw", 60, true, &len));
   TEST_ASSERT_EQUAL_HEX8(0xAA, buf[27]);
   TEST_ASSERT_NULL(sys_mqtt_codec_build_connect(buf, 28, "node1", "bob", "pw", 60, true, &len));
   TEST_ASSERT_EQUAL_UINT(28, len);

@@ -6,6 +6,7 @@
  * Controller 1 is fake_uart.c's; the port's pin is a tgpio's. While CTS holds the line (`stuck`) the TX task stays with
  * the frame it has, and what is sent then waits in the port's queue.
  */
+#include "host_err.h"
 #include "../../../../sys/sys_io_contract/host_test/iotest.h"
 
 #include "fake_uart.h"
@@ -59,12 +60,6 @@ static err_h send(uint8_t first, uint32_t len, uint8_t flags, uint16_t wait_ms) 
   uint8_t bytes[600] = {first};
   const sys_uart_send_frame_t args = {.frame = {.data = bytes, .len = len}, .wait_ms = wait_ms, .flags = flags};
   return sys_device_write(PORT, CONTRACT_UART_OP_SEND_FRAME, &args, sizeof args);
-}
-
-static void assert_busy(err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected ERR_UART_BUSY");
-  TEST_ASSERT_TRUE(has_tag(e, ERR_UART_BUSY));
-  err_free(e);
 }
 
 /** @brief CTS holds the line with one frame on it: every send from now on stays in the queue. */
@@ -152,7 +147,7 @@ void test_spare_frames_leave_half_of_the_queue(void) {
   while ((e = send('t', 248, CMD_SEND_SPARE | CMD_SEND_NOWAIT, 0)) == NULL) { /* 256 bytes each */
     spare++;
   }
-  assert_busy(e);
+  TEST_ASSERT_ERR_HAS(ERR_UART_BUSY, e);
 
   TEST_ASSERT_EQUAL_UINT32(CONFIG_ESP_UART_TX_QUEUE / 2 / 256, spare);
   TEST_ASSERT_NULL(send('a', 248, 0, 0));
@@ -164,10 +159,10 @@ void test_send_waits_for_room_as_long_as_it_says(void) {
   err_h e = NULL;
   while ((e = send('f', 512, 0, 0)) == NULL) {
   }
-  assert_busy(e);
+  TEST_ASSERT_ERR_HAS(ERR_UART_BUSY, e);
   const TickType_t start = xTaskGetTickCount();
 
-  assert_busy(send('a', 512, 0, 70));
+  TEST_ASSERT_ERR_HAS(ERR_UART_BUSY, send('a', 512, 0, 70));
 
   TEST_ASSERT_EQUAL_UINT32(70, xTaskGetTickCount() - start);
 }

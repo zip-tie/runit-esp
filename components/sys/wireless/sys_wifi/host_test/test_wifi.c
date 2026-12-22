@@ -12,13 +12,8 @@
 #include "sys_wifi.h"
 #include "sys_wifi_router.h"
 
+#include "host_err.h"
 #include "host_test.h"
-
-static void assert_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-  err_free(e);
-}
 
 void setUp(void) {
   fake_wifi_reset();
@@ -30,32 +25,32 @@ void tearDown(void) {
 }
 
 void test_configure_validation_and_text_getters(void) {
-  assert_tag(ERR_WIFI_BAD_ARG, sys_wifi_configure(NULL, "pw"));
-  assert_tag(ERR_WIFI_BAD_ARG, sys_wifi_configure("net", NULL));
-  assert_tag(ERR_WIFI_BAD_ARG, sys_wifi_configure("", "pw"));
+  TEST_ASSERT_ERR_IS(ERR_WIFI_BAD_ARG, sys_wifi_configure(NULL, "pw"));
+  TEST_ASSERT_ERR_IS(ERR_WIFI_BAD_ARG, sys_wifi_configure("net", NULL));
+  TEST_ASSERT_ERR_IS(ERR_WIFI_BAD_ARG, sys_wifi_configure("", "pw"));
 
   char long_ssid[SYS_WIFI_SSID_MAX + 2];
   memset(long_ssid, 'a', SYS_WIFI_SSID_MAX);
   long_ssid[SYS_WIFI_SSID_MAX] = '\0';
-  assert_tag(ERR_WIFI_BAD_ARG, sys_wifi_configure(long_ssid, "pw"));
+  TEST_ASSERT_ERR_IS(ERR_WIFI_BAD_ARG, sys_wifi_configure(long_ssid, "pw"));
 
   char long_pw[SYS_WIFI_PASSWORD_MAX + 2];
   memset(long_pw, 'b', SYS_WIFI_PASSWORD_MAX);
   long_pw[SYS_WIFI_PASSWORD_MAX] = '\0';
-  assert_tag(ERR_WIFI_BAD_ARG, sys_wifi_configure("net", long_pw));
+  TEST_ASSERT_ERR_IS(ERR_WIFI_BAD_ARG, sys_wifi_configure("net", long_pw));
 
   /* Connect before any SSID is configured -> ERR_WIFI_BAD_STATE (only on fresh boot before SSID set). */
   TEST_ASSERT_NULL(sys_wifi_configure("MyNet", "secret123"));
 
   char buf[4];
-  assert_tag(ERR_WIFI_BAD_ARG, sys_wifi_get_ssid(NULL, sizeof buf));
-  assert_tag(ERR_WIFI_BUF_TOO_SMALL, sys_wifi_get_ssid(buf, sizeof buf));
+  TEST_ASSERT_ERR_IS(ERR_WIFI_BAD_ARG, sys_wifi_get_ssid(NULL, sizeof buf));
+  TEST_ASSERT_ERR_IS(ERR_WIFI_BUF_TOO_SMALL, sys_wifi_get_ssid(buf, sizeof buf));
   char ssid[SYS_WIFI_SSID_MAX];
   TEST_ASSERT_NULL(sys_wifi_get_ssid(ssid, sizeof ssid));
   TEST_ASSERT_EQUAL_STRING("MyNet", ssid);
 
   char ip[SYS_WIFI_IP_MAX];
-  assert_tag(ERR_WIFI_BAD_ARG, sys_wifi_get_ip(NULL, sizeof ip));
+  TEST_ASSERT_ERR_IS(ERR_WIFI_BAD_ARG, sys_wifi_get_ip(NULL, sizeof ip));
   TEST_ASSERT_NULL(sys_wifi_get_ip(ip, sizeof ip));
   TEST_ASSERT_EQUAL_STRING("", ip);
 }

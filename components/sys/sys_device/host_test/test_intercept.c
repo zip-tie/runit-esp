@@ -4,6 +4,7 @@
  *        may change what goes on or refuse it; its `done` is told how a call it let through ended. Interceptors are set
  *        at boot and stay: this file sets TI's in its first setUp.
  */
+#include "host_err.h"
 #include "devtest.h"
 
 /** @brief What the interceptor of TI does: a value over 100 goes on as 100, 999 is refused. */
@@ -219,8 +220,8 @@ void test_an_interceptor_runs_with_no_lock_so_it_may_call_the_device_itself(void
 }
 
 void test_set_interceptor_refuses_no_function_and_a_second_one_of_a_contract(void) {
-  assert_err(ERR_BAD_ARG, sys_device_set_interceptor(0x1Au, NULL, NULL));
-  assert_err(ERR_BAD_ARG, sys_device_set_interceptor(TI_ID, take, done));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_set_interceptor(0x1Au, NULL, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_set_interceptor(TI_ID, take, done));
 }
 
 void test_set_interceptor_takes_up_to_its_limit_and_one_without_done_works(void) {
@@ -231,7 +232,7 @@ void test_set_interceptor_takes_up_to_its_limit_and_one_without_done_works(void)
     if (e == NULL) {
       added++;
       if (1u + added < CONFIG_SYS_DEVICE_INTERCEPTORS) { /* not full: a second one of it is the refusal */
-        assert_err(ERR_BAD_ARG, sys_device_set_interceptor(contract, filler, NULL));
+        TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_set_interceptor(contract, filler, NULL));
       }
     }
   }

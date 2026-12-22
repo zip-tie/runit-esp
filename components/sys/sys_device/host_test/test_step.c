@@ -4,6 +4,7 @@
  *        one device of one generation; a step only when the device takes it now, a delivery waiting for the lock and
  *        running on a suspended device when its op is ALWAYS.
  */
+#include "host_err.h"
 #include "devtest.h"
 
 void setUp(void) {
@@ -129,9 +130,9 @@ void test_a_step_refuses_a_bad_id_generation_0_and_an_op_not_the_devices_own(voi
   TEST_ASSERT_EQUAL_HEX32(ERR_DEV_BAD_ID, err_tag(e));
   TEST_ASSERT_EQUAL_UINT8(SYS_DEVICE_COUNT, ERR_DATA(e, ERR_DEV_BAD_ID)->id);
   err_free(e);
-  assert_err(ERR_BAD_ARG, sys_device_step(3, 0, OWN_TDEV_OP_TICK));
-  assert_err(ERR_BAD_ARG, sys_device_step(3, gen, TC_OP_HOLD));
-  assert_err(ERR_BAD_ARG, sys_device_step(3, gen, CONTRACT_SYS_DEVICE_OP_RESET));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_step(3, 0, OWN_TDEV_OP_TICK));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_step(3, gen, TC_OP_HOLD));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_step(3, gen, CONTRACT_SYS_DEVICE_OP_RESET));
   TEST_ASSERT_EQUAL_STRING("C3 ", tspy_trace);
 }
 
@@ -216,9 +217,9 @@ void test_a_delivery_refuses_a_bad_id_generation_0_and_a_registry_op(void) {
   TEST_ASSERT_EQUAL_HEX32(ERR_DEV_BAD_ID, err_tag(e));
   TEST_ASSERT_EQUAL_UINT8(SYS_DEVICE_COUNT, ERR_DATA(e, ERR_DEV_BAD_ID)->id);
   err_free(e);
-  assert_err(ERR_BAD_ARG, sys_device_deliver(3, 0, OWN_TDEV_OP_PLAIN, NULL, 0));
-  assert_err(ERR_BAD_ARG, sys_device_deliver(3, gen, CONTRACT_SYS_DEVICE_OP_REMOVE, NULL, 0));
-  assert_err(ERR_BAD_ARG, sys_device_deliver(3, gen, CONTRACT_SYS_DEVICE_OP_RESET, NULL, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_deliver(3, 0, OWN_TDEV_OP_PLAIN, NULL, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_deliver(3, gen, CONTRACT_SYS_DEVICE_OP_REMOVE, NULL, 0));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_deliver(3, gen, CONTRACT_SYS_DEVICE_OP_RESET, NULL, 0));
   TEST_ASSERT_TRUE(exists(3));
   TEST_ASSERT_EQUAL_STRING("C3 ", tspy_trace);
 }

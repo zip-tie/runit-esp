@@ -123,16 +123,6 @@ static inline void io_reset(void) {
   tgpio_fast_half = false;
 }
 
-/** @brief Finds `tag` in `e`'s chain (bounded by ERR_CHAIN_MAX): whether it is there. */
-static inline bool has_tag(err_h e, uint32_t tag) {
-  for (uint32_t i = 0; e != NULL && i < ERR_CHAIN_MAX; i++, e = err_cause(e)) {
-    if (err_tag(e) == tag) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /** @brief Gives the first error of `tag` in `e`'s chain (still owned by `e`), failing when it isn't there. */
 static inline err_h find_tag(err_h e, uint32_t tag) {
   for (uint32_t i = 0; e != NULL && i < ERR_CHAIN_MAX; i++, e = err_cause(e)) {

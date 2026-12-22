@@ -3,6 +3,7 @@
  * @brief sys_power_usb_pd_list_options(): its argument checks, the options a device answers copied up to the caller's
  *        room, an answer that is not whole options, and the device's error passed on.
  */
+#include "host_err.h"
 #include "pdtest.h"
 
 #define MAX SYS_POWER_USB_PD_OPTIONS_MAX
@@ -38,9 +39,9 @@ static void assert_got(uint32_t n) {
 void test_refuses_null_and_too_many(void) {
   mk_pd(5);
   uint8_t count = 0xAB;
-  assert_err(ERR_BAD_ARG, sys_power_usb_pd_list_options(5, NULL, 1, &count));
-  assert_err(ERR_BAD_ARG, sys_power_usb_pd_list_options(5, s_got, 1, NULL));
-  assert_err(ERR_BAD_ARG, sys_power_usb_pd_list_options(5, s_got, MAX + 1, &count));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_power_usb_pd_list_options(5, NULL, 1, &count));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_power_usb_pd_list_options(5, s_got, 1, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_power_usb_pd_list_options(5, s_got, MAX + 1, &count));
   TEST_ASSERT_EQUAL_UINT32(0, tpd_reads);
   TEST_ASSERT_EQUAL_HEX8(0xAB, count);
   assert_got(0);

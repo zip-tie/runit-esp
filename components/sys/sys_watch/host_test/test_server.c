@@ -4,6 +4,7 @@
  *        and router ops, periodic and on-change triggers, CRC change detection, max_silence, single error reporting,
  *        oversized-answer self-removal, replacement and SESSION_EV_GONE cleanup.
  */
+#include "host_err.h"
 #include "../../sys_session/host_test/sesstest.h"
 
 #include "kconfig/sys_watch.h"
@@ -72,12 +73,6 @@ static const uint8_t k_write_val[] = {WT_KEY, CMD_DIR_WRITE, WT_OP_VAL};
 static mod_t* s_watch_sink;
 static mod_t* s_req_sink;
 
-static void assert_root(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_root_tag(e));
-  err_free(e);
-}
-
 void setUp(void) {
   sess_setup();
   s_val_len = 2;
@@ -104,18 +99,18 @@ void test_add_validation_and_table_limit(void) {
   sys_watch_head_t bad = ok;
 
   bad.id = 0;
-  assert_root(ERR_BAD_ARG, sys_watch_add(&bad, rd, CLIENT));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_watch_add(&bad, rd, CLIENT));
   bad = ok;
   bad.period = 0;
-  assert_root(ERR_BAD_ARG, sys_watch_add(&bad, rd, CLIENT));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_watch_add(&bad, rd, CLIENT));
   bad = ok;
   bad.trigger = SYS_WATCH_ON_CHANGE + 1;
-  assert_root(ERR_BAD_ARG, sys_watch_add(&bad, rd, CLIENT));
-  assert_root(ERR_BAD_ARG, sys_watch_add(&ok, (cmd_in_t){k_read_val, 1}, CLIENT));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_watch_add(&bad, rd, CLIENT));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_watch_add(&ok, (cmd_in_t){k_read_val, 1}, CLIENT));
   static const uint8_t big[SYS_WATCH_READ_MAX + 1] = {WT_KEY, CMD_DIR_READ};
-  assert_root(ERR_BAD_ARG, sys_watch_add(&ok, (cmd_in_t){big, sizeof big}, CLIENT));
-  assert_root(ERR_BAD_ARG, sys_watch_add(&ok, rd, CMD_SRC_NONE));
-  assert_root(ERR_BAD_ARG, sys_watch_add(&ok, rd, CMD_SRC_CLIENT_LAST + 1));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_watch_add(&ok, (cmd_in_t){big, sizeof big}, CLIENT));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_watch_add(&ok, rd, CMD_SRC_NONE));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_watch_add(&ok, rd, CMD_SRC_CLIENT_LAST + 1));
 
   err_h e = sys_watch_add(&ok, (cmd_in_t){k_write_val, sizeof k_write_val}, CLIENT);
   TEST_ASSERT_EQUAL_HEX32(ERR_WATCH_NOT_READ, err_tag(e));
@@ -249,9 +244,9 @@ void test_remove_and_session_gone(void) {
   TEST_ASSERT_NULL(sys_watch_add(&h2, rd, CLIENT));
   TEST_ASSERT_NULL(sys_watch_add(&h1, rd, PEER));
 
-  assert_root(ERR_WATCH_NOT_FOUND, sys_watch_remove(CLIENT, 0));
-  assert_root(ERR_WATCH_NOT_FOUND, sys_watch_remove(CMD_SRC_ALL, 1));
-  assert_root(ERR_WATCH_NOT_FOUND, sys_watch_remove(PEER, 2));
+  TEST_ASSERT_ERR_ROOT(ERR_WATCH_NOT_FOUND, sys_watch_remove(CLIENT, 0));
+  TEST_ASSERT_ERR_ROOT(ERR_WATCH_NOT_FOUND, sys_watch_remove(CMD_SRC_ALL, 1));
+  TEST_ASSERT_ERR_ROOT(ERR_WATCH_NOT_FOUND, sys_watch_remove(PEER, 2));
   TEST_ASSERT_NULL(sys_watch_remove(CLIENT, 1));
 
   sys_watch_info_t list[CONFIG_SYS_WATCH_MAX];
@@ -292,11 +287,11 @@ void test_router_add_list_remove_and_origin_guards(void) {
   memcpy(req + 3, add_p, sizeof add_p);
   uint8_t ans[64];
   cmd_out_t out = {.data = ans, .cap = sizeof ans};
-  assert_root(ERR_BAD_ARG, router_route((cmd_in_t){req, sizeof req}, &out));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, router_route((cmd_in_t){req, sizeof req}, &out));
 
   const uint8_t rm_req[] = {MODULE_ID_WATCH, CMD_DIR_WRITE, WATCH_OP_REMOVE, 3};
   out.len = 0;
-  assert_root(ERR_WATCH_NOT_FOUND, router_route((cmd_in_t){rm_req, sizeof rm_req}, &out));
+  TEST_ASSERT_ERR_ROOT(ERR_WATCH_NOT_FOUND, router_route((cmd_in_t){rm_req, sizeof rm_req}, &out));
 
   /* Through router_queue: ADD, LIST, REMOVE. */
   TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_OK, queue_watch(CLIENT, CMD_DIR_WRITE, WATCH_OP_ADD, add_p, sizeof add_p));

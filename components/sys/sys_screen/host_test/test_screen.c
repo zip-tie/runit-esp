@@ -13,6 +13,7 @@
 #include "sys_screen_interface.h"
 
 #include "host_freertos.h"
+#include "host_err.h"
 #include "host_test.h"
 
 ERR_MODULE_DEFINE(MODULE_ID_RENDER, ERR_SYS_RENDER_MAP)
@@ -124,16 +125,6 @@ const sys_screen_driver_t sys_screen_driver = {
     .show = fake_show,
 };
 
-static void assert_tag_keep(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-}
-
-static void assert_tag(uint32_t want, err_h e) {
-  assert_tag_keep(want, e);
-  err_free(e);
-}
-
 static int alive_objects(void) {
   int n = 0;
   for (int i = 0; i < s_obj_n; i++) {
@@ -204,14 +195,14 @@ void test_add_makes_a_tree_in_the_engine(void) {
 
 void test_ids_are_1_to_max(void) {
   err_h e = new_screen(0);
-  assert_tag_keep(ERR_SCREEN_ID_OUT_OF_RANGE, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_ID_OUT_OF_RANGE, err_tag(e));
   TEST_ASSERT_EQUAL_UINT8(0, ERR_DATA(e, ERR_SCREEN_ID_OUT_OF_RANGE)->id);
   TEST_ASSERT_EQUAL_UINT8(MAX, ERR_DATA(e, ERR_SCREEN_ID_OUT_OF_RANGE)->max);
   err_free(e);
-  assert_tag(ERR_SCREEN_ID_OUT_OF_RANGE, new_screen(MAX + 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_ID_OUT_OF_RANGE, new_screen(MAX + 1));
   TEST_ASSERT_NULL(new_screen(MAX));
-  assert_tag(ERR_SCREEN_ID_OUT_OF_RANGE, sys_screen_add(0, SYS_SCREEN_TYPE_LABEL, MAX));
-  assert_tag(ERR_SCREEN_ID_OUT_OF_RANGE, sys_screen_remove(MAX + 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_ID_OUT_OF_RANGE, sys_screen_add(0, SYS_SCREEN_TYPE_LABEL, MAX));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_ID_OUT_OF_RANGE, sys_screen_remove(MAX + 1));
   TEST_ASSERT_EQUAL_INT(1, alive_objects());
 }
 
@@ -220,7 +211,7 @@ void test_add_takes_only_a_type(void) {
   const uint8_t bad[] = {SYS_SCREEN_TYPE_LAST + 1, 0xFF};
   for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
     err_h e = sys_screen_add(2, bad[i], 1);
-    assert_tag_keep(ERR_SCREEN_TYPE_UNKNOWN, e);
+    TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_TYPE_UNKNOWN, err_tag(e));
     TEST_ASSERT_EQUAL_UINT8(bad[i], ERR_DATA(e, ERR_SCREEN_TYPE_UNKNOWN)->type);
     err_free(e);
   }
@@ -231,10 +222,10 @@ void test_a_taken_id_is_refused(void) {
   TEST_ASSERT_NULL(new_screen(1));
   TEST_ASSERT_NULL(sys_screen_add(2, SYS_SCREEN_TYPE_LABEL, 1));
   err_h e = new_screen(2);
-  assert_tag_keep(ERR_SCREEN_ID_TAKEN, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_ID_TAKEN, err_tag(e));
   TEST_ASSERT_EQUAL_UINT8(2, ERR_DATA(e, ERR_SCREEN_ID_TAKEN)->id);
   err_free(e);
-  assert_tag(ERR_SCREEN_ID_TAKEN, sys_screen_add(1, SYS_SCREEN_TYPE_LABEL, 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_ID_TAKEN, sys_screen_add(1, SYS_SCREEN_TYPE_LABEL, 1));
   TEST_ASSERT_EQUAL_INT(2, s_obj_n);
 }
 
@@ -243,7 +234,7 @@ void test_a_widgets_parent_exists_first_so_no_object_is_its_own(void) {
   const uint8_t bad[] = {9, 2, SYS_SCREEN_ID_NONE, MAX + 1};
   for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
     err_h e = sys_screen_add(2, SYS_SCREEN_TYPE_LABEL, bad[i]);
-    assert_tag_keep(ERR_SCREEN_PARENT, e);
+    TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_PARENT, err_tag(e));
     TEST_ASSERT_EQUAL_UINT8(bad[i], ERR_DATA(e, ERR_SCREEN_PARENT)->parent);
     err_free(e);
   }
@@ -253,7 +244,7 @@ void test_a_widgets_parent_exists_first_so_no_object_is_its_own(void) {
 void test_a_screen_has_no_parent(void) {
   TEST_ASSERT_NULL(new_screen(1));
   err_h e = sys_screen_add(2, SYS_SCREEN_TYPE_SCREEN, 1);
-  assert_tag_keep(ERR_SCREEN_PARENT, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_PARENT, err_tag(e));
   TEST_ASSERT_EQUAL_UINT8(1, ERR_DATA(e, ERR_SCREEN_PARENT)->parent);
   err_free(e);
   TEST_ASSERT_EQUAL_INT(1, s_obj_n);
@@ -261,11 +252,11 @@ void test_a_screen_has_no_parent(void) {
 
 void test_a_pool_below_its_reserve_makes_nothing(void) {
   s_pool_full = true;
-  assert_tag(ERR_RENDER_POOL_BELOW_RESERVE, new_screen(1));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_POOL_BELOW_RESERVE, new_screen(1));
   s_pool_full = false;
   TEST_ASSERT_NULL(new_screen(1));
   s_pool_full = true;
-  assert_tag(ERR_RENDER_POOL_BELOW_RESERVE, sys_screen_add(2, SYS_SCREEN_TYPE_LABEL, 1));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_POOL_BELOW_RESERVE, sys_screen_add(2, SYS_SCREEN_TYPE_LABEL, 1));
   TEST_ASSERT_EQUAL_INT(1, s_obj_n);
 }
 
@@ -273,7 +264,7 @@ void test_an_engine_that_makes_nothing_leaves_the_table_as_it_was(void) {
   s_create_fails = true;
   for (unsigned id = 1; id <= 3; id++) {
     err_h e = new_screen((uint8_t)id);
-    assert_tag_keep(ERR_SCREEN_CREATE_FAILED, e);
+    TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_CREATE_FAILED, err_tag(e));
     TEST_ASSERT_EQUAL_UINT8(id, ERR_DATA(e, ERR_SCREEN_CREATE_FAILED)->id);
     err_free(e);
   }
@@ -282,7 +273,7 @@ void test_an_engine_that_makes_nothing_leaves_the_table_as_it_was(void) {
     TEST_ASSERT_NULL(new_screen((uint8_t)id));
   }
   s_create_fails = true;
-  assert_tag(ERR_SCREEN_CREATE_FAILED, sys_screen_add(10, SYS_SCREEN_TYPE_LABEL, 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_CREATE_FAILED, sys_screen_add(10, SYS_SCREEN_TYPE_LABEL, 1));
   s_create_fails = false;
   TEST_ASSERT_NULL(sys_screen_add(10, SYS_SCREEN_TYPE_LABEL, 1));
 }
@@ -302,7 +293,7 @@ void test_remove_of_a_widget_takes_everything_inside_it(void) {
   TEST_ASSERT_NULL(sys_screen_remove(2));
   TEST_ASSERT_EQUAL_INT(1, alive_objects());
   TEST_ASSERT_NULL(sys_screen_add(4, SYS_SCREEN_TYPE_LABEL, 1));
-  assert_tag(ERR_SCREEN_PARENT, sys_screen_add(5, SYS_SCREEN_TYPE_LABEL, 3));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PARENT, sys_screen_add(5, SYS_SCREEN_TYPE_LABEL, 3));
 }
 
 void test_remove_of_a_screen_takes_all_of_it(void) {
@@ -312,7 +303,7 @@ void test_remove_of_a_screen_takes_all_of_it(void) {
   TEST_ASSERT_EQUAL_INT(1, alive_objects());
   for (uint8_t id = 1; id <= 4; id++) {
     err_h e = sys_screen_remove(id);
-    assert_tag_keep(ERR_SCREEN_NO_OBJECT, e);
+    TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_NO_OBJECT, err_tag(e));
     TEST_ASSERT_EQUAL_UINT8(id, ERR_DATA(e, ERR_SCREEN_NO_OBJECT)->id);
     err_free(e);
   }
@@ -374,7 +365,7 @@ void test_a_text_up_to_text_max_and_the_pool_asked_for_its_copy(void) {
   memset(text, 'x', sizeof text);
   TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_TEXT, text, CONFIG_SYS_SCREEN_TEXT_MAX));
   err_h e = sys_screen_set(3, SYS_SCREEN_PROP_TEXT, text, sizeof text);
-  assert_tag_keep(ERR_SCREEN_PROP_LEN, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_PROP_LEN, err_tag(e));
   TEST_ASSERT_EQUAL_UINT16(CONFIG_SYS_SCREEN_TEXT_MAX + 1, ERR_DATA(e, ERR_SCREEN_PROP_LEN)->len);
   TEST_ASSERT_EQUAL_UINT16(CONFIG_SYS_SCREEN_TEXT_MAX, ERR_DATA(e, ERR_SCREEN_PROP_LEN)->need);
   err_free(e);
@@ -387,7 +378,7 @@ void test_a_fixed_value_takes_its_size_exactly(void) {
   const uint32_t lens[] = {0, 3, 5};
   for (unsigned i = 0; i < ARRAY_LEN(lens); i++) {
     err_h e = sys_screen_set(4, SYS_SCREEN_PROP_VALUE, five, lens[i]);
-    assert_tag_keep(ERR_SCREEN_PROP_LEN, e);
+    TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_PROP_LEN, err_tag(e));
     TEST_ASSERT_EQUAL_UINT16(lens[i], ERR_DATA(e, ERR_SCREEN_PROP_LEN)->len);
     TEST_ASSERT_EQUAL_UINT16(4, ERR_DATA(e, ERR_SCREEN_PROP_LEN)->need);
     err_free(e);
@@ -412,7 +403,7 @@ void test_only_a_property_of_the_widgets_type(void) {
   };
   for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
     err_h e = sys_screen_set(bad[i].id, bad[i].prop, four, sizeof four);
-    assert_tag_keep(ERR_SCREEN_PROP_UNKNOWN, e);
+    TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_PROP_UNKNOWN, err_tag(e));
     TEST_ASSERT_EQUAL_UINT8(bad[i].prop, ERR_DATA(e, ERR_SCREEN_PROP_UNKNOWN)->prop);
     err_free(e);
   }
@@ -453,7 +444,7 @@ void test_colours_and_the_font_on_the_types_that_have_them(void) {
   };
   for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
     const uint32_t sz = bad[i].prop == SYS_SCREEN_PROP_FONT ? 1u : sizeof red;
-    assert_tag(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(bad[i].id, bad[i].prop, red, sz));
+    TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(bad[i].id, bad[i].prop, red, sz));
   }
   TEST_ASSERT_EQUAL_INT(ARRAY_LEN(good) + 1, s_set_n);
 }
@@ -482,7 +473,7 @@ void test_the_arc_the_led_and_the_chart_show_a_value_in_their_colour(void) {
       {4, SYS_SCREEN_PROP_TEXT_COLOR},
   };
   for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
-    assert_tag(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(bad[i].id, bad[i].prop, red, sizeof red));
+    TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(bad[i].id, bad[i].prop, red, sizeof red));
   }
   TEST_ASSERT_EQUAL_INT(12, s_set_n);
 }
@@ -500,12 +491,12 @@ void test_a_range_is_two_i32_of_a_bar_an_arc_and_a_chart(void) {
     TEST_ASSERT_EQUAL_HEX8_ARRAY(range, s_set_data, sizeof range);
     TEST_ASSERT_EQUAL_UINT32(0, s_pool_need);
   }
-  assert_tag(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(7, SYS_SCREEN_PROP_RANGE, range, sizeof range));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(7, SYS_SCREEN_PROP_RANGE, range, sizeof range));
   err_h e = sys_screen_set(4, SYS_SCREEN_PROP_RANGE, range, 4);
-  assert_tag_keep(ERR_SCREEN_PROP_LEN, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_PROP_LEN, err_tag(e));
   TEST_ASSERT_EQUAL_UINT16(8, ERR_DATA(e, ERR_SCREEN_PROP_LEN)->need);
   err_free(e);
-  assert_tag(ERR_SCREEN_PROP_LEN, sys_screen_set(4, SYS_SCREEN_PROP_RANGE, NULL, 0));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_LEN, sys_screen_set(4, SYS_SCREEN_PROP_RANGE, NULL, 0));
   TEST_ASSERT_EQUAL_INT(3, s_set_n);
 }
 
@@ -516,9 +507,9 @@ void test_a_charts_points_ask_the_pool_for_theirs(void) {
   TEST_ASSERT_EQUAL_UINT32(300u * 4u, s_pool_need);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(points, s_set_data, sizeof points);
   s_pool_full = true;
-  assert_tag(ERR_RENDER_POOL_BELOW_RESERVE, sys_screen_set(4, SYS_SCREEN_PROP_POINTS, points, sizeof points));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_POOL_BELOW_RESERVE, sys_screen_set(4, SYS_SCREEN_PROP_POINTS, points, sizeof points));
   s_pool_full = false;
-  assert_tag(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(2, SYS_SCREEN_PROP_POINTS, points, sizeof points));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(2, SYS_SCREEN_PROP_POINTS, points, sizeof points));
   TEST_ASSERT_EQUAL_INT(1, s_set_n);
 }
 
@@ -531,8 +522,8 @@ void test_a_containers_corners_and_border(void) {
   TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_BORDER_WIDTH, width, sizeof width));
   TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_RADIUS, NULL, 0));
   const uint8_t negative[] = {0xFF, 0xFF};
-  assert_tag(ERR_SCREEN_PROP_VALUE, sys_screen_set(2, SYS_SCREEN_PROP_BORDER_WIDTH, negative, sizeof negative));
-  assert_tag(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(3, SYS_SCREEN_PROP_RADIUS, round, sizeof round));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_VALUE, sys_screen_set(2, SYS_SCREEN_PROP_BORDER_WIDTH, negative, sizeof negative));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(3, SYS_SCREEN_PROP_RADIUS, round, sizeof round));
   TEST_ASSERT_EQUAL_INT(3, s_set_n);
 }
 
@@ -542,7 +533,7 @@ void test_a_number_past_its_max_is_refused(void) {
   TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_TEXT_COLOR, white, sizeof white));
   const uint8_t past[] = {0x00, 0x00, 0x00, 0x01};
   err_h e = sys_screen_set(3, SYS_SCREEN_PROP_TEXT_COLOR, past, sizeof past);
-  assert_tag_keep(ERR_SCREEN_PROP_VALUE, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_PROP_VALUE, err_tag(e));
   TEST_ASSERT_EQUAL_HEX32(0x01000000u, ERR_DATA(e, ERR_SCREEN_PROP_VALUE)->value);
   TEST_ASSERT_EQUAL_HEX32(0xFFFFFFu, ERR_DATA(e, ERR_SCREEN_PROP_VALUE)->max);
   err_free(e);
@@ -550,7 +541,7 @@ void test_a_number_past_its_max_is_refused(void) {
   TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_FONT, &first, 1));
   const uint8_t font = SYS_SCREEN_FONT_LAST + 1;
   e = sys_screen_set(3, SYS_SCREEN_PROP_FONT, &font, 1);
-  assert_tag_keep(ERR_SCREEN_PROP_VALUE, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_PROP_VALUE, err_tag(e));
   TEST_ASSERT_EQUAL_UINT32(SYS_SCREEN_FONT_LAST, ERR_DATA(e, ERR_SCREEN_PROP_VALUE)->max);
   err_free(e);
   TEST_ASSERT_EQUAL_INT(2, s_set_n);
@@ -558,11 +549,11 @@ void test_a_number_past_its_max_is_refused(void) {
 
 void test_set_of_no_widget_or_without_data(void) {
   make_widgets();
-  assert_tag(ERR_SCREEN_NO_OBJECT, sys_screen_set(9, SYS_SCREEN_PROP_TEXT, "a", 1));
-  assert_tag(ERR_SCREEN_ID_OUT_OF_RANGE, sys_screen_set(0, SYS_SCREEN_PROP_TEXT, "a", 1));
-  assert_tag(ERR_NULL_PTR, sys_screen_set(3, SYS_SCREEN_PROP_TEXT, NULL, 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_NO_OBJECT, sys_screen_set(9, SYS_SCREEN_PROP_TEXT, "a", 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_ID_OUT_OF_RANGE, sys_screen_set(0, SYS_SCREEN_PROP_TEXT, "a", 1));
+  TEST_ASSERT_ERR_IS(ERR_NULL_PTR, sys_screen_set(3, SYS_SCREEN_PROP_TEXT, NULL, 1));
   s_pool_full = true;
-  assert_tag(ERR_RENDER_POOL_BELOW_RESERVE, sys_screen_set(3, SYS_SCREEN_PROP_TEXT, "a", 1));
+  TEST_ASSERT_ERR_IS(ERR_RENDER_POOL_BELOW_RESERVE, sys_screen_set(3, SYS_SCREEN_PROP_TEXT, "a", 1));
   TEST_ASSERT_EQUAL_INT(0, s_set_n);
 }
 
@@ -587,9 +578,9 @@ void test_resettable_properties_accept_zero_bytes(void) {
     TEST_ASSERT_EQUAL_UINT32(0, s_set_len);
     TEST_ASSERT_EQUAL_UINT32(0, s_pool_need);
   }
-  assert_tag(ERR_SCREEN_PROP_LEN, sys_screen_set(2, SYS_SCREEN_PROP_X, NULL, 0));
-  assert_tag(ERR_SCREEN_PROP_LEN, sys_screen_set(2, SYS_SCREEN_PROP_Y, NULL, 0));
-  assert_tag(ERR_SCREEN_PROP_LEN, sys_screen_set(4, SYS_SCREEN_PROP_VALUE, NULL, 0));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_LEN, sys_screen_set(2, SYS_SCREEN_PROP_X, NULL, 0));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_LEN, sys_screen_set(2, SYS_SCREEN_PROP_Y, NULL, 0));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_LEN, sys_screen_set(4, SYS_SCREEN_PROP_VALUE, NULL, 0));
   TEST_ASSERT_EQUAL_INT(ARRAY_LEN(resettable), s_set_n);
 }
 
@@ -599,11 +590,11 @@ void test_show_loads_a_screen_only(void) {
   TEST_ASSERT_NULL(sys_screen_show(10));
   TEST_ASSERT_EQUAL_INT(4, s_shown);
   err_h e = sys_screen_show(3);
-  assert_tag_keep(ERR_SCREEN_NOT_A_SCREEN, e);
+  TEST_ASSERT_EQUAL_HEX32(ERR_SCREEN_NOT_A_SCREEN, err_tag(e));
   TEST_ASSERT_EQUAL_UINT8(3, ERR_DATA(e, ERR_SCREEN_NOT_A_SCREEN)->id);
   err_free(e);
-  assert_tag(ERR_SCREEN_NO_OBJECT, sys_screen_show(9));
-  assert_tag(ERR_SCREEN_ID_OUT_OF_RANGE, sys_screen_show(MAX + 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_NO_OBJECT, sys_screen_show(9));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_ID_OUT_OF_RANGE, sys_screen_show(MAX + 1));
   TEST_ASSERT_EQUAL_INT(4, s_shown);
 }
 
@@ -621,7 +612,7 @@ void test_shown_is_the_last_screen_shown_while_it_exists(void) {
   TEST_ASSERT_EQUAL_UINT8(1, shown_id());
   TEST_ASSERT_NULL(sys_screen_show(10));
   TEST_ASSERT_EQUAL_UINT8(10, shown_id());
-  assert_tag(ERR_SCREEN_NOT_A_SCREEN, sys_screen_show(3));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_NOT_A_SCREEN, sys_screen_show(3));
   TEST_ASSERT_EQUAL_UINT8(10, shown_id());
   TEST_ASSERT_NULL(sys_screen_remove(1));
   TEST_ASSERT_EQUAL_UINT8(10, shown_id());
@@ -631,5 +622,5 @@ void test_shown_is_the_last_screen_shown_while_it_exists(void) {
   TEST_ASSERT_NULL(sys_screen_show(10));
   render_reset();
   TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_ID_NONE, shown_id());
-  assert_tag(ERR_NULL_PTR, sys_screen_shown(NULL));
+  TEST_ASSERT_ERR_IS(ERR_NULL_PTR, sys_screen_shown(NULL));
 }

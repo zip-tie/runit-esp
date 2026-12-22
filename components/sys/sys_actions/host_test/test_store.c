@@ -14,18 +14,13 @@
 #include "sys_actions.h"
 #include "sys_actions_errors.h"
 
+#include "host_err.h"
 #include "host_test.h"
 
 #define REC(n) SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_USER, (n))
 
 static const uint8_t k_one[] = {3, 0, 0x10, 0x01, 0x02};
 static const uint8_t k_two[] = {3, 0, 0x10, 0x01, 0x02, 4, 0, 0x20, 0x01, 0x03, 0x04};
-
-static void assert_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_tag(e));
-  err_free(e);
-}
 
 void setUp(void) {
   fake_nvs_reset();
@@ -60,22 +55,22 @@ void test_init_installs_onboard_records_and_set_skips_identical_write(void) {
 }
 
 void test_set_validates_args_and_frame_boundaries(void) {
-  assert_tag(ERR_ACTION_BAD_ID, sys_actions_set(SYS_ACTIONS_ID_NONE, k_one, sizeof k_one));
-  assert_tag(ERR_BAD_ARG, sys_actions_set(REC(1), NULL, sizeof k_one));
-  assert_tag(ERR_ACTION_EMPTY, sys_actions_set(REC(1), k_one, 0));
-  assert_tag(ERR_ACTION_TOO_BIG, sys_actions_set(REC(1), k_one, CONFIG_SYS_ACTIONS_MAX_BYTES + 1));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_BAD_ID, sys_actions_set(SYS_ACTIONS_ID_NONE, k_one, sizeof k_one));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_actions_set(REC(1), NULL, sizeof k_one));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_EMPTY, sys_actions_set(REC(1), k_one, 0));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_TOO_BIG, sys_actions_set(REC(1), k_one, CONFIG_SYS_ACTIONS_MAX_BYTES + 1));
 
   /* Malformed frames: 1-byte tail, zero length, length past end, length > CMD_DATA_MAX. */
   const uint8_t trunc_len[] = {3};
-  assert_tag(ERR_ACTION_BAD_FRAME, sys_actions_set(REC(1), trunc_len, sizeof trunc_len));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_BAD_FRAME, sys_actions_set(REC(1), trunc_len, sizeof trunc_len));
   const uint8_t zero_len[] = {0, 0};
-  assert_tag(ERR_ACTION_BAD_FRAME, sys_actions_set(REC(1), zero_len, sizeof zero_len));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_BAD_FRAME, sys_actions_set(REC(1), zero_len, sizeof zero_len));
   const uint8_t past_end[] = {4, 0, 1, 2, 3};
-  assert_tag(ERR_ACTION_BAD_FRAME, sys_actions_set(REC(1), past_end, sizeof past_end));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_BAD_FRAME, sys_actions_set(REC(1), past_end, sizeof past_end));
   uint8_t too_big[2 + CMD_DATA_MAX + 1];
   const uint16_t big_len = CMD_DATA_MAX + 1;
   memcpy(too_big, &big_len, 2);
-  assert_tag(ERR_ACTION_BAD_FRAME, sys_actions_set(REC(1), too_big, sizeof too_big));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_BAD_FRAME, sys_actions_set(REC(1), too_big, sizeof too_big));
 
   /* Boundary valid frames: 1-byte payload and exact CMD_DATA_MAX payload. */
   const uint8_t min_frame[] = {1, 0, 0x42};
@@ -109,7 +104,7 @@ static err_h on_dump(const uint8_t* frame, uint16_t len, bool last, void* ctx) {
 void test_info_read_dump_and_copy(void) {
   TEST_ASSERT_NULL(sys_actions_set(REC(2), k_two, sizeof k_two));
 
-  assert_tag(ERR_BAD_ARG, sys_actions_info(REC(2), NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_actions_info(REC(2), NULL));
   sys_actions_info_t info = {0};
   TEST_ASSERT_NULL(sys_actions_info(REC(2), &info));
   TEST_ASSERT_EQUAL_UINT16(sizeof k_two, info.bytes);
@@ -119,8 +114,8 @@ void test_info_read_dump_and_copy(void) {
   /* Read slices, exact end, past end, NULL args. */
   uint8_t buf[16];
   uint32_t got = 0;
-  assert_tag(ERR_BAD_ARG, sys_actions_read(REC(2), 0, NULL, sizeof buf, &got));
-  assert_tag(ERR_BAD_ARG, sys_actions_read(REC(2), 0, buf, sizeof buf, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_actions_read(REC(2), 0, NULL, sizeof buf, &got));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_actions_read(REC(2), 0, buf, sizeof buf, NULL));
   TEST_ASSERT_NULL(sys_actions_read(REC(2), 0, buf, 5, &got));
   TEST_ASSERT_EQUAL_UINT32(5, got);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(k_two, buf, 5);
@@ -129,10 +124,10 @@ void test_info_read_dump_and_copy(void) {
   TEST_ASSERT_EQUAL_HEX8_ARRAY(k_two + 5, buf, sizeof k_two - 5u);
   TEST_ASSERT_NULL(sys_actions_read(REC(2), sizeof k_two, buf, sizeof buf, &got));
   TEST_ASSERT_EQUAL_UINT32(0, got);
-  assert_tag(ERR_BAD_OFFSET, sys_actions_read(REC(2), sizeof k_two + 1, buf, sizeof buf, &got));
+  TEST_ASSERT_ERR_IS(ERR_BAD_OFFSET, sys_actions_read(REC(2), sizeof k_two + 1, buf, sizeof buf, &got));
 
   /* Dump delivers every frame with `last` on the final one; stops on callback error. */
-  assert_tag(ERR_BAD_ARG, sys_actions_dump(REC(2), NULL, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_actions_dump(REC(2), NULL, NULL));
   dump_ctx_t d = {0};
   TEST_ASSERT_NULL(sys_actions_dump(REC(2), on_dump, &d));
   TEST_ASSERT_EQUAL_UINT32(2, d.calls);
@@ -144,7 +139,7 @@ void test_info_read_dump_and_copy(void) {
   TEST_ASSERT_TRUE(d.lasts[1]);
 
   d = (dump_ctx_t){.fail_first = true};
-  assert_tag(ERR_BAD_ARG, sys_actions_dump(REC(2), on_dump, &d));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_actions_dump(REC(2), on_dump, &d));
   TEST_ASSERT_EQUAL_UINT32(1, d.calls);
 
   /* Copy duplicates to another ID. */
@@ -174,9 +169,9 @@ void test_list_sorting_filtering_remove_and_remove_all(void) {
   uint32_t ids[4];
   uint16_t count = 0;
   uint16_t total = 0;
-  assert_tag(ERR_BAD_ARG, sys_actions_list(0, NULL, 4, &count, &total));
-  assert_tag(ERR_BAD_ARG, sys_actions_list(0, ids, 4, NULL, &total));
-  assert_tag(ERR_BAD_ARG, sys_actions_list(0, ids, 0, &count, &total));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_actions_list(0, NULL, 4, &count, &total));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_actions_list(0, ids, 4, NULL, &total));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_actions_list(0, ids, 0, &count, &total));
 
   /* cap == 1 must work and return the smallest ID. */
   TEST_ASSERT_NULL(sys_actions_list(0, ids, 1, &count, &total));
@@ -199,8 +194,8 @@ void test_list_sorting_filtering_remove_and_remove_all(void) {
   TEST_ASSERT_EQUAL_HEX32(hex_id, ids[2]);
 
   TEST_ASSERT_NULL(sys_actions_remove(REC(5)));
-  assert_tag(ERR_ACTION_NOT_FOUND, sys_actions_remove(REC(5)));
-  assert_tag(ERR_ACTION_BAD_ID, sys_actions_remove(SYS_ACTIONS_ID_NONE));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_NOT_FOUND, sys_actions_remove(REC(5)));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_BAD_ID, sys_actions_remove(SYS_ACTIONS_ID_NONE));
 
   /* remove_all clears > 8 records across multiple passes. */
   TEST_ASSERT_NULL(sys_actions_remove_all());
@@ -218,7 +213,7 @@ void test_wrong_firmware_version_and_corrupt_blob(void) {
   TEST_ASSERT_NULL(nvs_store_set(ns, "a00000042", wrong_ver, sizeof wrong_ver));
 
   const uint32_t id = 0x42u;
-  assert_tag(ERR_ACTION_FIRMWARE, sys_actions_copy(id, REC(99)));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_FIRMWARE, sys_actions_copy(id, REC(99)));
   uint8_t buf[16];
   uint32_t got = 0;
   TEST_ASSERT_NULL(sys_actions_read(id, 0, buf, sizeof buf, &got));
@@ -227,5 +222,5 @@ void test_wrong_firmware_version_and_corrupt_blob(void) {
   /* Corrupt blob <= 2 bytes fails load with ERR_ACTION_BAD_FRAME. */
   const uint8_t tiny[2] = {1, 0};
   TEST_ASSERT_NULL(nvs_store_set(ns, "a00000043", tiny, sizeof tiny));
-  assert_tag(ERR_ACTION_BAD_FRAME, sys_actions_read(0x43u, 0, buf, sizeof buf, &got));
+  TEST_ASSERT_ERR_IS(ERR_ACTION_BAD_FRAME, sys_actions_read(0x43u, 0, buf, sizeof buf, &got));
 }

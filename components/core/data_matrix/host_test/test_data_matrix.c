@@ -6,6 +6,7 @@
  * Probe ports keep what their input got (dmtest.h); every test unregisters them, and the switch must then hold no
  * link. Places are the table's, taken from the lowest free one: the tests count on that only where they say so.
  */
+#include "host_err.h"
 #include "dmtest.h"
 
 void setUp(void) {
@@ -19,7 +20,7 @@ void tearDown(void) {
 /* ---- registering ------------------------------------------------------------------------------------------------ */
 
 void test_data_matrix_register_of_null_is_bad_arg(void) {
-  assert_err(ERR_BAD_ARG, data_matrix_register(NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_register(NULL));
 }
 
 void test_data_matrix_register_takes_the_lowest_free_place(void) {
@@ -41,7 +42,7 @@ void test_data_matrix_register_of_a_name_already_registered_is_bad_arg_and_keeps
   s_p[1].port.id = 0x0123;
   s_p[1].port.place = 7;
 
-  assert_err(ERR_BAD_ARG, data_matrix_register(&s_p[1].port));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_register(&s_p[1].port));
 
   TEST_ASSERT_EQUAL_UINT8(7, s_p[1].port.place); /* the refused port is not touched */
   TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[2].port, 0x0123, 0, (const uint8_t*)"x", 1));
@@ -53,7 +54,7 @@ void test_data_matrix_register_of_a_name_already_registered_is_bad_arg_and_keeps
 void test_data_matrix_register_of_the_same_port_twice_is_bad_arg(void) {
   reg(0);
 
-  assert_err(ERR_BAD_ARG, data_matrix_register(&s_p[0].port));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_register(&s_p[0].port));
 
   TEST_ASSERT_EQUAL_UINT8(0, s_p[0].port.place);
 }
@@ -85,7 +86,7 @@ void test_data_matrix_register_past_the_last_place_is_full_until_a_place_is_free
   err_h e = data_matrix_register(&s_p[CONFIG_DATA_MATRIX_PORTS].port);
   TEST_ASSERT_EQUAL_HEX32(ERR_FULL, err_tag(e));
   TEST_ASSERT_EQUAL_UINT32(CONFIG_DATA_MATRIX_PORTS, ERR_DATA(e, ERR_FULL)->max);
-  assert_err(ERR_FULL, e);
+  TEST_ASSERT_ERR_ONLY(ERR_FULL, e);
 
   TEST_ASSERT_NULL(data_matrix_unregister(&s_p[5].port));
   reg(CONFIG_DATA_MATRIX_PORTS);
@@ -95,7 +96,7 @@ void test_data_matrix_register_past_the_last_place_is_full_until_a_place_is_free
 /* ---- unregistering ---------------------------------------------------------------------------------------------- */
 
 void test_data_matrix_unregister_of_null_is_bad_arg(void) {
-  assert_err(ERR_BAD_ARG, data_matrix_unregister(NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_unregister(NULL));
 }
 
 void test_data_matrix_unregister_of_a_port_never_registered_is_bad_arg_and_leaves_the_one_at_its_place(void) {
@@ -104,7 +105,7 @@ void test_data_matrix_unregister_of_a_port_never_registered_is_bad_arg_and_leave
   link_ok(pid(0), pid(2));
   s_p[3].port.id = pid(0); /* even with the registered one's name */
 
-  assert_err(ERR_BAD_ARG, data_matrix_unregister(&s_p[3].port));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_unregister(&s_p[3].port));
 
   TEST_ASSERT_TRUE(data_matrix_linked(&s_p[0].port));
   TEST_ASSERT_EQUAL_UINT32(1, data_matrix_links(NULL, 0));
@@ -114,13 +115,13 @@ void test_data_matrix_unregister_twice_is_bad_arg_the_second_time(void) {
   reg(0);
   TEST_ASSERT_NULL(data_matrix_unregister(&s_p[0].port));
 
-  assert_err(ERR_BAD_ARG, data_matrix_unregister(&s_p[0].port));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_unregister(&s_p[0].port));
 }
 
 void test_data_matrix_unregister_of_a_port_whose_place_is_out_of_the_table_is_bad_arg(void) {
   s_p[0].port.place = 0xFF;
 
-  assert_err(ERR_BAD_ARG, data_matrix_unregister(&s_p[0].port));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_unregister(&s_p[0].port));
 }
 
 void test_data_matrix_unregister_frees_the_name(void) {
@@ -181,7 +182,7 @@ void test_data_matrix_a_port_at_the_place_of_an_unregistered_one_has_none_of_its
 /* ---- connecting ------------------------------------------------------------------------------------------------- */
 
 void test_data_matrix_connect_of_null_is_bad_arg(void) {
-  assert_err(ERR_BAD_ARG, data_matrix_connect(NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_connect(NULL));
 }
 
 void test_data_matrix_connect_of_an_unknown_port_on_either_side_is_bad_arg(void) {
@@ -189,8 +190,8 @@ void test_data_matrix_connect_of_an_unknown_port_on_either_side_is_bad_arg(void)
   const data_matrix_link_t no_from = {.from = pid(1), .to = pid(0)};
   const data_matrix_link_t no_to = {.from = pid(0), .to = pid(1)};
 
-  assert_err(ERR_BAD_ARG, data_matrix_connect(&no_from));
-  assert_err(ERR_BAD_ARG, data_matrix_connect(&no_to));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_connect(&no_from));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_connect(&no_to));
 
   TEST_ASSERT_EQUAL_UINT32(0, data_matrix_links(NULL, 0));
 }
@@ -199,7 +200,7 @@ void test_data_matrix_connect_of_a_port_to_itself_is_bad_arg(void) {
   reg(0);
   const data_matrix_link_t self = {.from = pid(0), .to = pid(0)};
 
-  assert_err(ERR_BAD_ARG, data_matrix_connect(&self));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_connect(&self));
 
   TEST_ASSERT_FALSE(data_matrix_linked(&s_p[0].port));
 }
@@ -210,7 +211,7 @@ void test_data_matrix_connect_to_a_port_with_no_input_is_bad_arg_but_from_it_is_
   reg(1);
   const data_matrix_link_t to_mute = {.from = pid(0), .to = pid(1)};
 
-  assert_err(ERR_BAD_ARG, data_matrix_connect(&to_mute));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_connect(&to_mute));
   link_ok(pid(1), pid(0));
 
   TEST_ASSERT_EQUAL_UINT32(1, data_matrix_links(NULL, 0));
@@ -242,7 +243,7 @@ void test_data_matrix_connect_past_the_targets_of_a_port_is_full_but_a_link_alre
   err_h e = data_matrix_connect(&more);
   TEST_ASSERT_EQUAL_HEX32(ERR_FULL, err_tag(e));
   TEST_ASSERT_EQUAL_UINT32(CONFIG_DATA_MATRIX_TARGETS, ERR_DATA(e, ERR_FULL)->max);
-  assert_err(ERR_FULL, e);
+  TEST_ASSERT_ERR_ONLY(ERR_FULL, e);
   link_ok(pid(0), pid(CONFIG_DATA_MATRIX_TARGETS)); /* the last one again: there, not full */
   link_ok(pid(CONFIG_DATA_MATRIX_TARGETS + 1), pid(1)); /* another port's targets are its own */
 
@@ -255,7 +256,7 @@ void test_data_matrix_connect_past_the_targets_of_a_port_is_full_but_a_link_alre
 /* ---- disconnecting ---------------------------------------------------------------------------------------------- */
 
 void test_data_matrix_disconnect_of_null_is_bad_arg(void) {
-  assert_err(ERR_BAD_ARG, data_matrix_disconnect(NULL));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_disconnect(NULL));
 }
 
 void test_data_matrix_disconnect_takes_out_that_link_only_wherever_it_is_among_the_targets(void) {

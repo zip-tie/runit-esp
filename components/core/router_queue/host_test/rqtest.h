@@ -210,14 +210,6 @@ static void sink(err_h chain, const cmd_req_t* cmd) {
   }
 }
 
-/** @brief Asserts an error's tag and that it is one node, and frees it. */
-static inline void assert_tag_free(uint32_t tag, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "no error");
-  TEST_ASSERT_EQUAL_HEX32(tag, err_tag(e));
-  TEST_ASSERT_NULL(err_cause(e));
-  err_free(e);
-}
-
 /* ---- records ---------------------------------------------------------------------------------------------------- */
 
 /**

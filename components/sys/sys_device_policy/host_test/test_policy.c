@@ -5,6 +5,7 @@
  *        validation and router ops, built-in SUSPEND/RESET responses, stored action execution and self-loop guard,
  *        critical safe-state deduplication, importance NONE and ERR_REMOTE walk stops, and response-failure guard.
  */
+#include "host_err.h"
 #include "../../sys_device/host_test/devtest.h"
 
 #include "fake_nvs.h"
@@ -118,16 +119,16 @@ void test_created_gives_default_policy_and_removed_checks_generation(void) {
 void test_set_get_validation_and_router_roundtrip(void) {
   mk(2);
   const sys_device_error_policy_t bad_imp = {.importance = SYS_DEVICE_IMPORTANCE_CRITICAL + 1};
-  assert_err(ERR_RANGE, sys_device_policy_set(2, &bad_imp));
+  TEST_ASSERT_ERR_IS(ERR_RANGE, sys_device_policy_set(2, &bad_imp));
 
   const sys_device_error_policy_t bad_resp = {.importance = SYS_DEVICE_IMPORTANCE_MEDIUM,
                                               .actions = {0, 0, 0xFF000099u, 0}};
-  assert_err(ERR_BAD_ARG, sys_device_policy_set(2, &bad_resp));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_device_policy_set(2, &bad_resp));
 
   const sys_device_error_policy_t valid = {.importance = SYS_DEVICE_IMPORTANCE_HIGH,
                                            .actions = {0, SYS_DEVICE_RESPONSE_RESET, SYS_DEVICE_RESPONSE_SUSPEND, 0}};
-  assert_err(ERR_DEV_NOT_FOUND, sys_device_policy_set(9, &valid));
-  assert_err(ERR_DEV_NOT_FOUND, sys_device_policy_set(SYS_DEVICE_COUNT, &valid));
+  TEST_ASSERT_ERR_IS(ERR_DEV_NOT_FOUND, sys_device_policy_set(9, &valid));
+  TEST_ASSERT_ERR_IS(ERR_DEV_NOT_FOUND, sys_device_policy_set(SYS_DEVICE_COUNT, &valid));
 
   /* Router write + read roundtrip and missing device error. */
   uint8_t wr[3 + sizeof(sys_device_policy_entry_t)] = {MODULE_ID_POLICY, CMD_DIR_WRITE, POLICY_OP_POLICY};

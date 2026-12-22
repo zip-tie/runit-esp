@@ -3,6 +3,7 @@
  * @brief Subscriptions (sys_event.md "Logic"): what a subscription is refused for, the table's room and its first
  *        slot, handles that never name a listener that came after them, and unsubscribing.
  */
+#include "host_err.h"
 #include "evtest.h"
 
 void setUp(void) {
@@ -23,10 +24,10 @@ static void ping(void) {
 void test_subscribe_without_a_function_a_handle_or_a_known_run_is_bad_arg(void) {
   uint16_t h = 0x7777;
 
-  assert_err(ERR_BAD_ARG, sys_event_subscribe(ANY_KEY, NULL, &s_a, SYS_EVENT_RUN_INLINE, &h));
-  assert_err(ERR_BAD_ARG, sys_event_subscribe(ANY_KEY, probe_fn, &s_a, SYS_EVENT_RUN_INLINE, NULL));
-  assert_err(ERR_BAD_ARG, sys_event_subscribe(ANY_KEY, probe_fn, &s_a,
-                                              SYS_EVENT_RUN_QUEUED_IN(SYS_EVENT_LANE_COUNT), &h));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_event_subscribe(ANY_KEY, NULL, &s_a, SYS_EVENT_RUN_INLINE, &h));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_event_subscribe(ANY_KEY, probe_fn, &s_a, SYS_EVENT_RUN_INLINE, NULL));
+  TEST_ASSERT_ERR_IS(ERR_BAD_ARG, sys_event_subscribe(ANY_KEY, probe_fn, &s_a,
+                                                      SYS_EVENT_RUN_QUEUED_IN(SYS_EVENT_LANE_COUNT), &h));
 
   TEST_ASSERT_EQUAL_HEX16(0x7777, h); /* no handle given */
   ping();
@@ -192,7 +193,7 @@ void test_unsubscribe_of_a_stale_handle_leaves_the_listener_now_in_its_slot(void
   unsub(old);
   sub(ANY_KEY, &s_b, SYS_EVENT_RUN_FIRST); /* the same slot: the first */
 
-  assert_err(ERR_EVENT_NOT_FOUND, sys_event_unsubscribe(old));
+  TEST_ASSERT_ERR_IS(ERR_EVENT_NOT_FOUND, sys_event_unsubscribe(old));
 
   ping();
   TEST_ASSERT_EQUAL_STRING("B", s_order);

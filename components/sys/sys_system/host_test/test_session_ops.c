@@ -3,6 +3,7 @@
  * @brief Host tests of sys_system dead-man, BYE and TIME broadcast (sys_system.c, router/sys_system_router.c),
  *        with real sys_session and router_queue (sesstest.h).
  */
+#include "host_err.h"
 #include "../../sys_session/host_test/sesstest.h"
 
 #include "board_time.h"
@@ -51,12 +52,6 @@ static uint8_t queue_sys(uint8_t src, uint8_t dir, uint8_t op, const void* paylo
     *body_len = bl;
   }
   return (s_peer_ans->data[0] & CMD_TYPE_STATUS) != 0 ? ROUTER_STATUS_ERROR : ROUTER_STATUS_OK;
-}
-
-static void assert_root_tag(uint32_t want, err_h e) {
-  TEST_ASSERT_NOT_NULL_MESSAGE(e, "expected error");
-  TEST_ASSERT_EQUAL_HEX32(want, err_root_tag(e));
-  err_free(e);
 }
 
 void setUp(void) {
@@ -121,9 +116,9 @@ void test_session_gone_with_safety_triggers_deadman_safe_state_and_urgent_stop(v
 
 void test_deadman_and_bye_refused_without_session_origin(void) {
   const sys_system_deadman_t dm = {.timeout_ms = 500};
-  assert_root_tag(ERR_BAD_ARG, route(CMD_DIR_READ, SYS_OP_DEADMAN, NULL, 0));
-  assert_root_tag(ERR_BAD_ARG, route(CMD_DIR_WRITE, SYS_OP_DEADMAN, &dm, sizeof dm));
-  assert_root_tag(ERR_BAD_ARG, route(CMD_DIR_WRITE, SYS_OP_BYE, NULL, 0));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, route(CMD_DIR_READ, SYS_OP_DEADMAN, NULL, 0));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, route(CMD_DIR_WRITE, SYS_OP_DEADMAN, &dm, sizeof dm));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, route(CMD_DIR_WRITE, SYS_OP_BYE, NULL, 0));
 
   TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, queue_sys(CMD_SRC_NONE, CMD_DIR_READ, SYS_OP_DEADMAN, NULL, 0, NULL, 0));
   TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, queue_sys(CMD_SRC_SELF, CMD_DIR_READ, SYS_OP_DEADMAN, NULL, 0, NULL, 0));
@@ -198,7 +193,7 @@ void test_time_write_failure_returns_bad_arg(void) {
   fake_board_time_fail_set(true);
   const sys_system_time_t tm = {.unix_ms = 1700000000000ULL};
 
-  assert_root_tag(ERR_BAD_ARG, route(CMD_DIR_WRITE, SYS_OP_TIME, &tm, sizeof tm));
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, route(CMD_DIR_WRITE, SYS_OP_TIME, &tm, sizeof tm));
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 }
 
