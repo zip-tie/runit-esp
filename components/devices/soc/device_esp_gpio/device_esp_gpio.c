@@ -311,25 +311,27 @@ static err_h configure_pin(const gpio_t* c, uint8_t pin, uint8_t mode) {
  * @return The first failure of the steps, or NULL.
  */
 static err_h release_pin(uint8_t pin) {
-  esp_gpio_lock();
-  esp_gpio_pin_t* p = esp_gpio_pin(pin);
-  if (p == NULL) {
-    esp_gpio_unlock();
-    return NULL;
-  }
-  const bool was_adc = p->pin_mode == SYS_IO_MODE_ADC;
-  const adc_cali_handle_t cali = was_adc ? p->hw.adc.cali_handle : NULL;
+  bool was_adc = false;
+  adc_cali_handle_t cali = NULL;
   err_h err = NULL;
-  // Under the lock: the PWM pools are shared by every PWM pin, and the ISR reads the slot until it is cleared.
-  if (p->pin_mode == SYS_IO_MODE_PWM) {
-    ERR_KEEP_FIRST(err, esp_gpio_pwm_release(p));
+  {
+    U_MUTEX_GUARD(gpio_mutex);
+    esp_gpio_pin_t* p = esp_gpio_pin(pin);
+    if (p == NULL) {
+      return NULL;
+    }
+    was_adc = p->pin_mode == SYS_IO_MODE_ADC;
+    cali = was_adc ? p->hw.adc.cali_handle : NULL;
+    // Under the lock: the PWM pools are shared by every PWM pin, and the ISR reads the slot until it is cleared.
+    if (p->pin_mode == SYS_IO_MODE_PWM) {
+      ERR_KEEP_FIRST(err, esp_gpio_pwm_release(p));
+    }
+    if (is_digital(p->pin_mode) && p->intr.mode != SYS_IO_INTR_DISABLE) {
+      ERR_KEEP_FIRST(err, ERR_ESP(gpio_isr_handler_remove((gpio_num_t)pin)));
+    }
+    s_gpio.configured &= ~(1ULL << pin);
+    memset(p, 0, sizeof(*p));
   }
-  if (is_digital(p->pin_mode) && p->intr.mode != SYS_IO_INTR_DISABLE) {
-    ERR_KEEP_FIRST(err, ERR_ESP(gpio_isr_handler_remove((gpio_num_t)pin)));
-  }
-  s_gpio.configured &= ~(1ULL << pin);
-  memset(p, 0, sizeof(*p));
-  esp_gpio_unlock();
 
   ERR_KEEP_FIRST(err, ERR_ESP(gpio_reset_pin((gpio_num_t)pin)));
   if (was_adc) {
@@ -401,14 +403,10 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_RESET) {
  */
 static err_h drive(const gpio_t* c, uint8_t pin, int level) {
   esp_gpio_pin_t* p;
-  esp_gpio_lock();
-  err_h err = pin_in_mode(c, pin, is_digital_output, &p);
-  if (err == NULL) {
-    const int to = level == LEVEL_TOGGLE ? gpio_get_level((gpio_num_t)pin) == 0 : level;
-    err = ERR_ESP(gpio_set_level((gpio_num_t)pin, (uint32_t)to));
-  }
-  esp_gpio_unlock();
-  return err;
+  U_MUTEX_GUARD(gpio_mutex);
+  ERR_TRY(pin_in_mode(c, pin, is_digital_output, &p));
+  const int to = level == LEVEL_TOGGLE ? gpio_get_level((gpio_num_t)pin) == 0 : level;
+  return ERR_ESP(gpio_set_level((gpio_num_t)pin, (uint32_t)to));
 }
 
 /**
@@ -432,12 +430,9 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_LEVEL) {
 OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
-  esp_gpio_lock();
-  err_h err = pin_in_mode(c, args->pin, is_digital, &p);
-  const bool level = err == NULL && gpio_get_level((gpio_num_t)args->pin) != 0;
-  esp_gpio_unlock();
-  ERR_TRY(err);
-  return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = level);
+  U_MUTEX_GUARD(gpio_mutex);
+  ERR_TRY(pin_in_mode(c, args->pin, is_digital, &p));
+  return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = gpio_get_level((gpio_num_t)args->pin) != 0);
 }
 
 /**
@@ -477,10 +472,8 @@ static void IRAM_ATTR fast_high_isr(void* ctx) {
 OP_DECLARE_READ(CONTRACT_IO, OP_FAST_DRIVE) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
-  esp_gpio_lock();
-  err_h err = pin_in_mode(c, args->pin, is_digital_output, &p);
-  esp_gpio_unlock();
-  ERR_TRY(err);
+  U_MUTEX_GUARD(gpio_mutex);
+  ERR_TRY(pin_in_mode(c, args->pin, is_digital_output, &p));
   return CMD_REPLY(CONTRACT_IO, OP_FAST_DRIVE, .set_low = fast_low_isr, .set_high = fast_high_isr,
                    .ctx = (void*)(uintptr_t)args->pin);
 }
@@ -494,12 +487,9 @@ OP_DECLARE_READ(CONTRACT_IO, OP_FAST_DRIVE) {
 OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGE) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
-  esp_gpio_lock();
-  err_h err = pin_in_mode(c, args->pin, is_adc, &p);
-  const int32_t mV = err == NULL ? p->hw.adc.last_mV : 0;
-  esp_gpio_unlock();
-  ERR_TRY(err);
-  return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = mV);
+  U_MUTEX_GUARD(gpio_mutex);
+  ERR_TRY(pin_in_mode(c, args->pin, is_adc, &p));
+  return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = p->hw.adc.last_mV);
 }
 
 /* ---- Pin interrupts ---- */
@@ -595,19 +585,13 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
   ERR_CHECK(args->cfg.mode <= SYS_IO_INTR_ADC_WINDOW_INSIDE && args->cfg.debounce <= 1, ERR_BAD_ARG);
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
-  esp_gpio_lock();
-  err_h err = pin_configured(c, args->pin, &p);
-  if (err == NULL) {
-    if (p->pin_mode == SYS_IO_MODE_ADC) {
-      err = arm_adc(c, p, &args->cfg);
-    } else if (is_digital(p->pin_mode)) {
-      err = arm_digital(c, p, &args->cfg);
-    } else {
-      err = ERR_NEW(ERR_IO_WRONG_MODE, .id = c->id, .pin = args->pin, .mode = p->pin_mode);
-    }
+  U_MUTEX_GUARD(gpio_mutex);
+  ERR_TRY(pin_configured(c, args->pin, &p));
+  if (p->pin_mode == SYS_IO_MODE_ADC) {
+    return arm_adc(c, p, &args->cfg);
   }
-  esp_gpio_unlock();
-  return err;
+  ERR_CHECK(is_digital(p->pin_mode), ERR_IO_WRONG_MODE, .id = c->id, .pin = args->pin, .mode = p->pin_mode);
+  return arm_digital(c, p, &args->cfg);
 }
 
 /**
@@ -620,13 +604,9 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_PWM_FREQ) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   ERR_CHECK_RANGE(args->frequency_Hz, ESP_GPIO_PWM_FREQ_MIN_HZ, ESP_GPIO_PWM_FREQ_MAX_HZ);
   esp_gpio_pin_t* p;
-  esp_gpio_lock();
-  err_h err = pin_in_mode(c, args->pin, is_pwm, &p);
-  if (err == NULL) {
-    err = esp_gpio_pwm_set_frequency(p, args->frequency_Hz);
-  }
-  esp_gpio_unlock();
-  return err;
+  U_MUTEX_GUARD(gpio_mutex);
+  ERR_TRY(pin_in_mode(c, args->pin, is_pwm, &p));
+  return esp_gpio_pwm_set_frequency(p, args->frequency_Hz);
 }
 
 /**
@@ -639,13 +619,9 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_PWM_DUTY) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   ERR_CHECK_RANGE(args->duty, 0, IO_PWM_DUTY_MAX);
   esp_gpio_pin_t* p;
-  esp_gpio_lock();
-  err_h err = pin_in_mode(c, args->pin, is_pwm, &p);
-  if (err == NULL) {
-    err = esp_gpio_pwm_set_duty(p, (uint16_t)args->duty);
-  }
-  esp_gpio_unlock();
-  return err;
+  U_MUTEX_GUARD(gpio_mutex);
+  ERR_TRY(pin_in_mode(c, args->pin, is_pwm, &p));
+  return esp_gpio_pwm_set_duty(p, (uint16_t)args->duty);
 }
 
 /*******************************************************************************
@@ -683,7 +659,7 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET) {
  */
 static err_h suspend(gpio_t* c) {
   err_h err = NULL;
-  esp_gpio_lock();
+  U_MUTEX_GUARD(gpio_mutex);
   for (uint8_t pin = 0; pin < GPIO_NUM_MAX; pin++) {
     esp_gpio_pin_t* p = esp_gpio_pin(pin);
     if (p == NULL || p->suspended) {
@@ -703,7 +679,6 @@ static err_h suspend(gpio_t* c) {
       ERR_KEEP_FIRST(err, ERR_ESP(gpio_set_level((gpio_num_t)pin, p->pin_mode != SYS_IO_MODE_OUTPUT_PUSH_PULL)));
     }
   }
-  esp_gpio_unlock();
   return err;
 }
 
@@ -715,7 +690,7 @@ static err_h suspend(gpio_t* c) {
  */
 static err_h resume(gpio_t* c) {
   err_h err = NULL;
-  esp_gpio_lock();
+  U_MUTEX_GUARD(gpio_mutex);
   for (uint8_t pin = 0; pin < GPIO_NUM_MAX; pin++) {
     esp_gpio_pin_t* p = esp_gpio_pin(pin);
     if (p == NULL || !p->suspended) {
@@ -728,7 +703,6 @@ static err_h resume(gpio_t* c) {
     }
     ERR_KEEP_FIRST(err, step);
   }
-  esp_gpio_unlock();
   return err;
 }
 

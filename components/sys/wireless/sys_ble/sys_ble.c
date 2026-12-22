@@ -133,7 +133,7 @@ static void tell_hooks(void) {
     sys_ble_rx_f cb = NULL;
     void* ctx = NULL;
     bool up = false;
-    xSemaphoreTake(g_ble_calls, portMAX_DELAY);
+    U_MUTEX_GUARD(g_ble_calls);
     lock();
     ble_svc_t* s;
     LL_FOREACH(g_ble.services, s) {
@@ -149,13 +149,10 @@ static void tell_hooks(void) {
       }
     }
     unlock();
-    if (cb != NULL) {
-      cb(ctx, NULL, up ? 1u : 0u);
-    }
-    xSemaphoreGive(g_ble_calls);
     if (cb == NULL) {
       return;
     }
+    cb(ctx, NULL, up ? 1u : 0u);
   }
 }
 
@@ -191,42 +188,33 @@ err_h sys_ble_hook(uint16_t uuid, sys_ble_rx_f cb, void* ctx, bool* framed) {
 
 err_h sys_ble_service_create(uint16_t uuid, bool primary) {
   ERR_CHECK(uuid != 0, ERR_BAD_ARG);
-  lock();
-  const bool taken = find_svc(uuid) != NULL;
-  ble_svc_t* s = taken ? NULL : calloc(1, sizeof(*s));
-  if (s != NULL) {
-    s->uuid = uuid;
-    s->primary = primary;
-    LL_APPEND(g_ble.services, s);
-  }
-  unlock();
-  ERR_CHECK(!taken, ERR_BLE_UUID_TAKEN, .uuid = uuid);
+  U_MUTEX_GUARD(g_ble_lock);
+  ERR_CHECK(find_svc(uuid) == NULL, ERR_BLE_UUID_TAKEN, .uuid = uuid);
+  ble_svc_t* s = calloc(1, sizeof(*s));
   SYS_BLE_CHECK_MEM(s != NULL, uuid, sizeof(*s));
+  s->uuid = uuid;
+  s->primary = primary;
+  LL_APPEND(g_ble.services, s);
   return NULL;
 }
 
 err_h sys_ble_service_lock(uint16_t uuid) {
-  lock();
+  U_MUTEX_GUARD(g_ble_lock);
   ble_svc_t* s = find_svc(uuid);
-  if (s != NULL) {
-    s->locked = true;
-  }
-  unlock();
   ERR_CHECK(s != NULL, ERR_BLE_NOT_FOUND, .uuid = uuid);
+  s->locked = true;
   return NULL;
 }
 
 // Its characteristics' hooks hear down at once; NimBLE drops it at the next sync.
 err_h sys_ble_service_remove(uint16_t uuid) {
-  lock();
-  ble_svc_t* s = find_svc(uuid);
-  const bool locked = s != NULL && s->locked;
-  if (s != NULL && !locked) {
+  {
+    U_MUTEX_GUARD(g_ble_lock);
+    ble_svc_t* s = find_svc(uuid);
+    ERR_CHECK(s != NULL, ERR_BLE_NOT_FOUND, .uuid = uuid);
+    ERR_CHECK(!s->locked, ERR_BLE_SVC_LOCKED, .uuid = uuid);
     s->removing = true;
   }
-  unlock();
-  ERR_CHECK(s != NULL, ERR_BLE_NOT_FOUND, .uuid = uuid);
-  ERR_CHECK(!locked, ERR_BLE_SVC_LOCKED, .uuid = uuid);
   tell_hooks();
   return NULL;
 }
@@ -292,18 +280,15 @@ err_h sys_ble_char_create(uint16_t svc, uint16_t uuid, uint8_t flags, uint16_t t
 
 // Its hook hears down at once; NimBLE points at it until its service is rebuilt: freed at the next sync.
 err_h sys_ble_char_remove(uint16_t uuid) {
-  lock();
-  ble_svc_t* s = NULL;
-  ble_char_t* c = find_char(uuid, &s);
-  const uint16_t svc = s != NULL ? s->uuid : 0;
-  const bool locked = c != NULL && s->locked;
-  if (c != NULL && !locked) {
+  {
+    U_MUTEX_GUARD(g_ble_lock);
+    ble_svc_t* s = NULL;
+    ble_char_t* c = find_char(uuid, &s);
+    ERR_CHECK(c != NULL, ERR_BLE_NOT_FOUND, .uuid = uuid);
+    ERR_CHECK(!s->locked, ERR_BLE_SVC_LOCKED, .uuid = s->uuid);
     c->removing = true;
     s->dirty = true;
   }
-  unlock();
-  ERR_CHECK(c != NULL, ERR_BLE_NOT_FOUND, .uuid = uuid);
-  ERR_CHECK(!locked, ERR_BLE_SVC_LOCKED, .uuid = svc);
   tell_hooks();
   return NULL;
 }
@@ -329,9 +314,8 @@ void sys_ble_disconnect(void) {
 }
 
 err_h sys_ble_status(sys_ble_status_t* out) {
-  lock();
+  U_MUTEX_GUARD(g_ble_lock);
   *out = (sys_ble_status_t){.connected = g_ble.connected, .mtu = g_ble.mtu};
-  unlock();
   return NULL;
 }
 
@@ -339,7 +323,7 @@ err_h sys_ble_list(cmd_out_t* out) {
   const uint8_t none = 0;
   ERR_TRY(cmd_append(out, &none, sizeof(none)));
   err_h err = NULL;
-  lock();
+  U_MUTEX_GUARD(g_ble_lock);
   ble_svc_t* s;
   LL_FOREACH(g_ble.services, s) {
     if (s->removing || err != NULL) {
@@ -365,7 +349,6 @@ err_h sys_ble_list(cmd_out_t* out) {
       out->data[count_at] += err == NULL ? 1u : 0u;
     }
   }
-  unlock();
   return err;
 }
 
@@ -602,7 +585,7 @@ uint32_t sys_ble_frag_rx(ble_frag_t* rx, uint16_t uuid, const uint8_t* data, uin
 }
 
 int sys_ble_on_write(ble_char_t* c, const uint8_t* data, uint32_t len) {
-  xSemaphoreTake(g_ble_calls, portMAX_DELAY);
+  U_MUTEX_GUARD(g_ble_calls);
   lock();
   const bool taken = !c->removing && c->cb != NULL;
   const sys_ble_rx_f cb = c->cb;
@@ -618,7 +601,6 @@ int sys_ble_on_write(ble_char_t* c, const uint8_t* data, uint32_t len) {
   lock();
   g_ble.mute = false;
   unlock();
-  xSemaphoreGive(g_ble_calls);
   return taken ? 0 : BLE_ATT_ERR_WRITE_NOT_PERMITTED;
 }
 
@@ -658,9 +640,8 @@ void sys_ble_on_disconnect(void) {
 }
 
 void sys_ble_on_mtu(uint16_t mtu) {
-  lock();
+  U_MUTEX_GUARD(g_ble_lock);
   g_ble.mtu = mtu;
-  unlock();
 }
 
 void sys_ble_on_subscribe(uint16_t val_handle, bool subscribed) {
