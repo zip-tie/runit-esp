@@ -12,6 +12,7 @@
 #include "kconfig/router_queue.h"
 #include "router_queue.h"
 #include "router_queue_internal.h"
+#include "utils.h"
 
 /** @brief A waited call's own limit past its timeout: the timer's tick and the answer's way. */
 #define WAIT_MARGIN_MS 50u
@@ -61,7 +62,7 @@ typedef enum {
  */
 static bool take_call(take_e by, data_matrix_port_id_t to, uint32_t key, call_t* out) {
   bool found = false;
-  portENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   for (uint32_t i = 0; i < CONFIG_ROUTER_CALLS && !found; i++) {
     call_t* c = &s_call.calls[i];
     found = c->used && (by == BY_SEQ  ? c->seq == key && c->to == to
@@ -72,7 +73,6 @@ static bool take_call(take_e by, data_matrix_port_id_t to, uint32_t key, call_t*
       c->used = false;
     }
   }
-  portEXIT_CRITICAL(&s_lock);
   return found;
 }
 
@@ -175,15 +175,16 @@ static err_h call_out(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags, uin
   call.req_len = (uint8_t)(req.len < sizeof(call.req) ? req.len : sizeof(call.req));
   memcpy(call.req, req.data, call.req_len);
   bool kept = false;
-  portENTER_CRITICAL(&s_lock);
-  for (uint32_t i = 0; i < CONFIG_ROUTER_CALLS && !kept; i++) {
-    if (!s_call.calls[i].used) {
-      call.seq = ++s_call.seq;
-      s_call.calls[i] = call;
-      kept = true;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    for (uint32_t i = 0; i < CONFIG_ROUTER_CALLS && !kept; i++) {
+      if (!s_call.calls[i].used) {
+        call.seq = ++s_call.seq;
+        s_call.calls[i] = call;
+        kept = true;
+      }
     }
   }
-  portEXIT_CRITICAL(&s_lock);
   ERR_CHECK(kept, ERR_FULL, .max = CONFIG_ROUTER_CALLS);
   *seq = call.seq;
 

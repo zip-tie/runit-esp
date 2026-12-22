@@ -56,16 +56,6 @@ static sys_device_slot_t s_slots[SYS_DEVICE_COUNT];
  * waits, allocates or builds an error inside; taken after the lock of a slot. */
 static portMUX_TYPE s_table_lock = portMUX_INITIALIZER_UNLOCKED;
 
-/** @brief Enters the table's critical section (s_table_lock). */
-static void table_lock(void) {
-  portENTER_CRITICAL(&s_table_lock);
-}
-
-/** @brief Leaves the table's critical section (s_table_lock). */
-static void table_unlock(void) {
-  portEXIT_CRITICAL(&s_table_lock);
-}
-
 /**
  * @brief Creates the mutex of every slot. Runs as a constructor, before app_main, like the static objects of utils.h
  * (U_MUTEX_DEFINE).
@@ -205,13 +195,12 @@ bool sys_device_slot_begin_remove(uint8_t id, uint64_t* users) {
     return false;
   }
   sys_device_slot_t* s = &s_slots[id];
-  table_lock();
+  U_CRITICAL_GUARD(&s_table_lock);
   *users = s->used_by;
   const bool free_of_users = (s->flags & F_INSTALLED) != 0u && s->used_by == 0;
   if (free_of_users) {
     flags_set(s, F_REMOVING, 0u);  // with the check, in one critical section with sys_device_slot_use
   }
-  table_unlock();
   return free_of_users;
 }
 
@@ -219,14 +208,13 @@ err_h sys_device_slot_uninstall(uint8_t id) {
   ERR_CHECK(id < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = id);
   sys_device_slot_t* s = &s_slots[id];
   ERR_CHECK(held_by_me(s), ERR_DEV_NOT_LOCKED, .id = id);
-  table_lock();
+  U_CRITICAL_GUARD(&s_table_lock);
   for (uint64_t m = s->uses; m != 0; m &= m - 1) {  // the devices this one used are free of it
     s_slots[__builtin_ctzll(m)].used_by &= ~(1ULL << id);
   }
   flags_set(s, 0u, UINT8_MAX);  // first: a reader without the lock stops taking the slot
   // The device's fields; the slot's stay. `in_flight` is 0 (drained) and `flags` cleared just now: not in the memset.
   memset(&s->type, 0, offsetof(sys_device_slot_t, in_flight) - offsetof(sys_device_slot_t, type));
-  table_unlock();
   return NULL;
 }
 
@@ -317,14 +305,17 @@ err_h sys_device_slot_use(uint8_t user, uint8_t dep) {
   ERR_CHECK(user < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = user);
   ERR_CHECK(held_by_me(&s_slots[user]), ERR_DEV_NOT_LOCKED, .id = user);
   ERR_CHECK(dep < SYS_DEVICE_COUNT && dep != user, ERR_DEV_NOT_FOUND, .id = dep);
-  table_lock();
-  const bool exists = (flags_of(dep) & (F_INSTALLED | F_REMOVING)) == F_INSTALLED;
-  const bool cycle = exists && uses_reach(dep, user);
-  if (exists && !cycle) {
-    s_slots[user].uses |= 1ULL << dep;
-    s_slots[dep].used_by |= 1ULL << user;
+  bool exists = false;
+  bool cycle = false;
+  {
+    U_CRITICAL_GUARD(&s_table_lock);
+    exists = (flags_of(dep) & (F_INSTALLED | F_REMOVING)) == F_INSTALLED;
+    cycle = exists && uses_reach(dep, user);
+    if (exists && !cycle) {
+      s_slots[user].uses |= 1ULL << dep;
+      s_slots[dep].used_by |= 1ULL << user;
+    }
   }
-  table_unlock();
   ERR_CHECK(exists, ERR_DEV_NOT_FOUND, .id = dep);
   ERR_CHECK(!cycle, ERR_DEV_CYCLE, .id = user, .dep = dep);
   return NULL;
@@ -334,8 +325,6 @@ uint64_t sys_device_slot_used_by(uint8_t id) {
   if (id >= SYS_DEVICE_COUNT) {
     return 0;
   }
-  table_lock();
-  const uint64_t mask = s_slots[id].used_by;
-  table_unlock();
-  return mask;
+  U_CRITICAL_GUARD(&s_table_lock);
+  return s_slots[id].used_by;
 }

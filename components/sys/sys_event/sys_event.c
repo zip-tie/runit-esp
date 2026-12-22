@@ -141,12 +141,14 @@ static void run_listeners(const sys_event_t* e, bool inline_call) {
       continue;
     }
     sub_t sub;
-    portENTER_CRITICAL(&s_lock);
-    const bool hit = sub_matches(&s_event.subs[i], e, inline_call);
-    if (hit) {
-      sub = s_event.subs[i];
+    bool hit = false;
+    {
+      U_CRITICAL_GUARD(&s_lock);
+      hit = sub_matches(&s_event.subs[i], e, inline_call);
+      if (hit) {
+        sub = s_event.subs[i];
+      }
     }
-    portEXIT_CRITICAL(&s_lock);
     if (!hit) {
       continue;
     }
@@ -165,11 +167,10 @@ static void run_listeners(const sys_event_t* e, bool inline_call) {
  */
 static bool any_queued_listener(const sys_event_t* e) {
   bool any = false;
-  portENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   for (uint32_t i = 0; i < CONFIG_SYS_EVENT_MAX_SUBS && !any; i++) {
     any = !free_slot(i) && sub_matches(&s_event.subs[i], e, false);
   }
-  portEXIT_CRITICAL(&s_lock);
   return any;
 }
 
@@ -341,22 +342,23 @@ err_h sys_event_subscribe(sys_event_key_t filter, sys_event_handler_f fn, void* 
   const bool first = run == SYS_EVENT_RUN_FIRST;
   const uint32_t end = first ? 1u : CONFIG_SYS_EVENT_MAX_SUBS;
   bool added = false;
-  portENTER_CRITICAL(&s_lock);
-  for (uint32_t i = first ? 0u : 1u; i < end && !added; i++) {
-    if (s_event.subs[i].fn == NULL) {
-      sub_t* slot = &s_event.subs[i];
-      slot->filter = sub.filter;
-      slot->ctx = sub.ctx;
-      slot->inline_call = sub.inline_call;
-      slot->lane = sub.lane;
-      slot->gen = slot->gen == UINT8_MAX ? 1u : (uint8_t)(slot->gen + 1u);  // never 0
-      sub.gen = slot->gen;
-      __atomic_store_n(&slot->fn, sub.fn, __ATOMIC_RELAXED);  // last; read without the lock (free_slot)
-      *handle = HANDLE(sub.gen, i);
-      added = true;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    for (uint32_t i = first ? 0u : 1u; i < end && !added; i++) {
+      if (s_event.subs[i].fn == NULL) {
+        sub_t* slot = &s_event.subs[i];
+        slot->filter = sub.filter;
+        slot->ctx = sub.ctx;
+        slot->inline_call = sub.inline_call;
+        slot->lane = sub.lane;
+        slot->gen = slot->gen == UINT8_MAX ? 1u : (uint8_t)(slot->gen + 1u);  // never 0
+        sub.gen = slot->gen;
+        __atomic_store_n(&slot->fn, sub.fn, __ATOMIC_RELAXED);  // last; read without the lock (free_slot)
+        *handle = HANDLE(sub.gen, i);
+        added = true;
+      }
     }
   }
-  portEXIT_CRITICAL(&s_lock);
   ERR_CHECK(added, ERR_FULL, .max = first ? 1u : CONFIG_SYS_EVENT_MAX_SUBS);
   return NULL;
 }
@@ -364,12 +366,15 @@ err_h sys_event_subscribe(sys_event_key_t filter, sys_event_handler_f fn, void* 
 err_h sys_event_unsubscribe(uint16_t handle) {
   const uint8_t slot = HANDLE_SLOT(handle);
   bool found = false;
-  portENTER_CRITICAL(&s_lock);
-  if (slot < CONFIG_SYS_EVENT_MAX_SUBS && s_event.subs[slot].fn != NULL && s_event.subs[slot].gen == HANDLE_GEN(handle)) {
-    __atomic_store_n(&s_event.subs[slot].fn, NULL, __ATOMIC_RELAXED);  // `gen` stays: the next listener of the slot gets another handle
-    found = true;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    if (slot < CONFIG_SYS_EVENT_MAX_SUBS && s_event.subs[slot].fn != NULL &&
+        s_event.subs[slot].gen == HANDLE_GEN(handle)) {
+      // `gen` stays: the next listener of the slot gets another handle
+      __atomic_store_n(&s_event.subs[slot].fn, NULL, __ATOMIC_RELAXED);
+      found = true;
+    }
   }
-  portEXIT_CRITICAL(&s_lock);
   ERR_CHECK(found, ERR_EVENT_NOT_FOUND, .id = handle);
   return NULL;
 }

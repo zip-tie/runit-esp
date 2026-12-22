@@ -46,12 +46,11 @@ bool sys_device_policy_get(uint8_t id, sys_device_error_policy_t* out) {
   if (id >= SYS_DEVICE_COUNT) {
     return false;
   }
-  taskENTER_CRITICAL(&s_mux);
+  U_CRITICAL_GUARD(&s_mux);
   const bool present = s_pol.e[id].present;
   if (present) {
     *out = s_pol.e[id].policy;
   }
-  taskEXIT_CRITICAL(&s_mux);
   return present;
 }
 
@@ -72,12 +71,11 @@ err_h sys_device_policy_set(uint8_t id, const sys_device_error_policy_t* p) {
   }
   bool present = false;
   if (id < SYS_DEVICE_COUNT) {
-    taskENTER_CRITICAL(&s_mux);
+    U_CRITICAL_GUARD(&s_mux);
     present = s_pol.e[id].present;
     if (present) {
       s_pol.e[id].policy = *p;
     }
-    taskEXIT_CRITICAL(&s_mux);
   }
   ERR_CHECK(present, ERR_DEV_NOT_FOUND, .id = id);
   return NULL;
@@ -104,7 +102,7 @@ static err_h on_device(const sys_event_t* event, void* ctx) {
   const bool created = event->key.tag == SYS_DEVICE_EV_CREATED;
   const uint8_t gen = created ? SYS_EVENT_DATA(event, SYS_DEVICE_EV_CREATED)->gen
                               : SYS_EVENT_DATA(event, SYS_DEVICE_EV_REMOVED)->gen;
-  taskENTER_CRITICAL(&s_mux);
+  U_CRITICAL_GUARD(&s_mux);
   if (created) {
     s_pol.e[id].present = true;
     s_pol.e[id].gen = gen;
@@ -112,7 +110,6 @@ static err_h on_device(const sys_event_t* event, void* ctx) {
   } else if (s_pol.e[id].gen == gen) {
     s_pol.e[id].present = false;  // a REMOVED of an earlier device with this ID leaves the one that is there
   }
-  taskEXIT_CRITICAL(&s_mux);
   return NULL;
 }
 

@@ -14,6 +14,7 @@
 #include "freertos/FreeRTOS.h"
 #include "kconfig/board_id.h"
 #include "nvs_store.h"
+#include "utils.h"
 
 #define PARTITION "nvs"
 #define NAMESPACE "board_id"
@@ -108,9 +109,8 @@ uint8_t board_id(void) {
 }
 
 void board_name(char out[BOARD_NAME_SIZE]) {
-  portENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   memcpy(out, s_board.name, BOARD_NAME_SIZE);
-  portEXIT_CRITICAL(&s_lock);
 }
 
 err_h board_id_save(uint8_t id, const char* name) {
@@ -135,10 +135,9 @@ bool board_id_pending(void) {
 }
 
 void board_id_apply(void) {
-  portENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   s_board.id = s_board.saved;
   memcpy(s_board.name, s_board.saved_name, BOARD_NAME_SIZE);
-  portEXIT_CRITICAL(&s_lock);
 }
 
 uint32_t board_boot_id(void) {

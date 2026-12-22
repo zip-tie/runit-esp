@@ -95,21 +95,22 @@ static void timer_task(void* arg) {
     void* ctx = NULL;
     TickType_t wait = portMAX_DELAY;
     const TickType_t now = xTaskGetTickCount();
-    taskENTER_CRITICAL(&s_lock);
-    board_timer_t* t = longest_due(lane, now, &wait);
-    if (t != NULL) {
-      fn = t->fn;
-      ctx = t->ctx;
-      if (t->period == 0) {
-        list_remove(t);
-      } else {
-        t->due += t->period;
-        if (due(now, t->due)) {
-          t->due = now + t->period;  // late: the missed periods are skipped, not run in a burst
+    {
+      U_CRITICAL_GUARD(&s_lock);
+      board_timer_t* t = longest_due(lane, now, &wait);
+      if (t != NULL) {
+        fn = t->fn;
+        ctx = t->ctx;
+        if (t->period == 0) {
+          list_remove(t);
+        } else {
+          t->due += t->period;
+          if (due(now, t->due)) {
+            t->due = now + t->period;  // late: the missed periods are skipped, not run in a burst
+          }
         }
       }
     }
-    taskEXIT_CRITICAL(&s_lock);
     if (fn != NULL) {
       fn(ctx);
       continue;
@@ -129,19 +130,20 @@ static void arm(board_timer_t* t, uint32_t period, uint32_t after) {
   const TickType_t now = xTaskGetTickCount();
   lane_t* lane = &s_lanes[t->safety];
   bool start_task = false;
-  taskENTER_CRITICAL(&s_lock);
-  if (!t->running) {
-    t->next = lane->running;
-    lane->running = t;
-    t->running = true;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    if (!t->running) {
+      t->next = lane->running;
+      lane->running = t;
+      t->running = true;
+    }
+    t->period = period;
+    t->due = now + after;
+    if (!lane->claimed) {
+      lane->claimed = true;
+      start_task = true;
+    }
   }
-  t->period = period;
-  t->due = now + after;
-  if (!lane->claimed) {
-    lane->claimed = true;
-    start_task = true;
-  }
-  taskEXIT_CRITICAL(&s_lock);
   if (start_task && t->safety) {
     U_TASK_START(board_timer_safety_task_h, timer_task, lane, CONFIG_BOARD_TIMER_SAFETY_TASK_PRIO);
   } else if (start_task) {
@@ -164,9 +166,11 @@ void board_timer_init_safety(board_timer_t* t, board_timer_f fn, void* ctx) {
 void board_timer_start(board_timer_t* t, uint32_t period_ms) {
   TickType_t period = MSEC(period_ms);
   period = period > 0 ? period : 1;
-  taskENTER_CRITICAL(&s_lock);
-  const bool same = t->running && t->period == period;
-  taskEXIT_CRITICAL(&s_lock);
+  bool same = false;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    same = t->running && t->period == period;
+  }
   if (!same) {
     arm(t, period, period);
   }
@@ -177,9 +181,8 @@ void board_timer_once(board_timer_t* t, uint32_t after_ms) {
 }
 
 void board_timer_stop(board_timer_t* t) {
-  taskENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   if (t->running) {
     list_remove(t);
   }
-  taskEXIT_CRITICAL(&s_lock);
 }

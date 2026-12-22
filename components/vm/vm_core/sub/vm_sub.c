@@ -449,14 +449,16 @@ static void walk(vm_obj_h o, uint8_t depth) {
  * Every object is sent in full at the next sample (the table starts empty).
  */
 static void take_pending(void) {
-  portENTER_CRITICAL(&s_mux);
-  bool pending = s_list.pending;
-  if (pending) {
-    memcpy(s_list.subscribed_ids, s_list.pending_ids, (size_t)s_list.pending_count * sizeof(uint16_t));
-    s_list.sub_count = s_list.pending_count;
-    s_list.pending = false;
+  bool pending = false;
+  {
+    U_CRITICAL_GUARD(&s_mux);
+    pending = s_list.pending;
+    if (pending) {
+      memcpy(s_list.subscribed_ids, s_list.pending_ids, (size_t)s_list.pending_count * sizeof(uint16_t));
+      s_list.sub_count = s_list.pending_count;
+      s_list.pending = false;
+    }
   }
-  portEXIT_CRITICAL(&s_mux);
   if (pending) track_clear();
 }
 
@@ -491,11 +493,12 @@ err_h vm_sub_subscribe(const uint16_t* ids, uint16_t count) {
   ERR_CHECK_RANGE(count, 0, CONFIG_VM_SUB_MAX_SUBSCRIBERS);
   if (count) ERR_CHECK(ids != NULL, ERR_NULL_PTR);
 
-  portENTER_CRITICAL(&s_mux);
-  if (count) memcpy(s_list.pending_ids, ids, (size_t)count * sizeof(uint16_t));
-  s_list.pending_count = count;
-  s_list.pending = true;
-  portEXIT_CRITICAL(&s_mux);
+  {
+    U_CRITICAL_GUARD(&s_mux);
+    if (count) memcpy(s_list.pending_ids, ids, (size_t)count * sizeof(uint16_t));
+    s_list.pending_count = count;
+    s_list.pending = true;
+  }
   ESP_LOGD(TAG, "subscribed to %u objects", (unsigned)count);
 
   /* A running program sends the snapshot after its next pass. A stopped one
@@ -516,11 +519,12 @@ void vm_sub_scan(void) {
 }
 
 void vm_sub_reset(void) {
-  portENTER_CRITICAL(&s_mux);
-  s_list.pending = false;
-  s_list.pending_count = 0;
-  s_list.sub_count = 0;
-  portEXIT_CRITICAL(&s_mux);
+  {
+    U_CRITICAL_GUARD(&s_mux);
+    s_list.pending = false;
+    s_list.pending_count = 0;
+    s_list.sub_count = 0;
+  }
   track_clear();
   ESP_LOGD(TAG, "subscriptions cleared");
 }

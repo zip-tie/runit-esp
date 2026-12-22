@@ -129,13 +129,15 @@ static session_t* of_port(data_matrix_port_id_t port) {
  * ------------------------------------------------------------------------- */
 
 err_h sys_session_port(uint8_t peer, uint8_t module, data_matrix_port_id_t* port) {
-  portENTER_CRITICAL(&s_lock);
-  session_t* s = open_with(peer);
-  const data_matrix_port_t* p = s != NULL ? sub_port(s, module) : NULL;
-  if (p != NULL) {
-    *port = p->id;
+  const data_matrix_port_t* p = NULL;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    session_t* s = open_with(peer);
+    p = s != NULL ? sub_port(s, module) : NULL;
+    if (p != NULL) {
+      *port = p->id;
+    }
   }
-  portEXIT_CRITICAL(&s_lock);
   ERR_CHECK(p != NULL, ERR_SESSION_NO_ROUTE, .dst = peer);
   return NULL;
 }
@@ -155,27 +157,29 @@ err_h sys_session_request_wait(uint8_t peer, cmd_in_t req, uint8_t flags, uint32
 }
 
 bool sys_session_peer(data_matrix_port_id_t port, uint8_t* peer) {
-  portENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   const session_t* s = of_port(port);
   const bool open = s != NULL && s->open;
   if (open) {
     *peer = s->peer;
   }
-  portEXIT_CRITICAL(&s_lock);
   return open;
 }
 
 bool sys_session_wired(uint8_t board) {
-  portENTER_CRITICAL(&s_lock);
-  const session_t* s = open_with(board);
-  const uint8_t provider = s != NULL ? s->provider : 0u;
-  portEXIT_CRITICAL(&s_lock);
+  const session_t* s = NULL;
+  uint8_t provider = 0u;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    s = open_with(board);
+    provider = s != NULL ? s->provider : 0u;
+  }
   return s != NULL && (sys_data_provider_state(provider) & SYS_DATA_PROVIDER_STATE_WIRED) != 0;
 }
 
 uint8_t sys_session_list(sys_session_info_t out[CONFIG_SYS_SESSION_MAX]) {
   uint8_t count = 0;
-  portENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   FOR_EACH_SESSION(s) {
     if (s->used) {
       out[count++] = (sys_session_info_t){
@@ -189,7 +193,6 @@ uint8_t sys_session_list(sys_session_info_t out[CONFIG_SYS_SESSION_MAX]) {
       };
     }
   }
-  portEXIT_CRITICAL(&s_lock);
   return count;
 }
 
@@ -236,10 +239,12 @@ err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except) 
   memcpy(frame, &hdr, CMD_HEAD);
   memcpy(frame + CMD_HEAD, req.data + 1, req.len - 1u);
   FOR_EACH_SESSION(s) {
-    portENTER_CRITICAL(&s_lock);
-    const bool send = s->used && s->open && s->peer >= CMD_SRC_BOARD_FIRST && s->peer <= CMD_SRC_BOARD_LAST &&
-                      s->peer != except;
-    portEXIT_CRITICAL(&s_lock);
+    bool send = false;
+    {
+      U_CRITICAL_GUARD(&s_lock);
+      send = s->used && s->open && s->peer >= CMD_SRC_BOARD_FIRST && s->peer <= CMD_SRC_BOARD_LAST &&
+             s->peer != except;
+    }
     if (send) {
       data_matrix_send(&s->line, CMD_SEND_NOWAIT | (flags & CMD_SEND_URGENT), frame, sizeof(frame));
     }
@@ -262,13 +267,18 @@ err_h sys_session_broadcast(cmd_in_t req, uint8_t flags) {
  * @param[in] renamed One side took another id and nothing was lost: GONE without the safety flag
  */
 static void end_session(session_t* s, bool silent, bool renamed) {
-  portENTER_CRITICAL(&s_lock);
-  const bool was_open = s->open;
-  const uint8_t peer = s->peer;
-  const uint8_t safety = s->safety && !renamed ? 1u : 0u;
-  const uint8_t provider = s->provider;
-  s->open = false;
-  portEXIT_CRITICAL(&s_lock);
+  bool was_open = false;
+  uint8_t peer = CMD_SRC_NONE;
+  uint8_t safety = 0u;
+  uint8_t provider = 0u;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    was_open = s->open;
+    peer = s->peer;
+    safety = s->safety && !renamed ? 1u : 0u;
+    provider = s->provider;
+    s->open = false;
+  }
   if (was_open) {
     router_request_fail_to(SYS_SESSION_PORT(provider, MODULE_ID_ROUTER));
     err_report(SYS_EVENT_PUBLISH(SESSION_EV_GONE, peer, 0, .safety = safety, .provider = provider, .silent = silent));
@@ -302,13 +312,18 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
   const bool board = src <= CMD_SRC_BOARD_LAST;  // CMD_SRC_NONE too: a board with no id given
   const bool client = src >= CMD_SRC_CLIENT_FIRST && src <= CMD_SRC_CLIENT_LAST;
 
-  portENTER_CRITICAL(&s_lock);
-  const session_t* same = src != CMD_SRC_NONE ? open_with(src) : NULL;
-  const bool bad = !(board || client) || (src != CMD_SRC_NONE && src == board_id());  // nobody's, or this board's
-  const bool twice = same != NULL && same != s;                                      // another open session has it
-  const bool restarted = s->open && s->hello.boot_id != hello.boot_id;
-  const bool renamed = s->open && !restarted && s->peer != src;  // the same start of the peer, under another id
-  portEXIT_CRITICAL(&s_lock);
+  bool bad = false;
+  bool twice = false;
+  bool restarted = false;
+  bool renamed = false;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    const session_t* same = src != CMD_SRC_NONE ? open_with(src) : NULL;
+    bad = !(board || client) || (src != CMD_SRC_NONE && src == board_id());  // nobody's, or this board's
+    twice = same != NULL && same != s;                                       // another open session has it
+    restarted = s->open && s->hello.boot_id != hello.boot_id;
+    renamed = s->open && !restarted && s->peer != src;  // the same start of the peer, under another id
+  }
   if (bad || twice) {
     err_report(ERR_NEW(ERR_SESSION_ID_TAKEN, .board = src));
     return;
@@ -317,17 +332,19 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
     end_session(s, false, renamed);  // what it had here is gone
   }
 
-  portENTER_CRITICAL(&s_lock);
-  const bool was_open = s->open;
-  s->open = true;
-  s->peer = src;
-  s->hello = hello;
-  s->rx_ms = uptime_ms();
-  if (!was_open) {  // a new peer: the dead-man a peer before it set (DEADMAN, BYE) was that peer's
-    s->deadman_ms = s->attach_ms;
-    s->safety = s->attach_safety;
+  bool was_open = false;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    was_open = s->open;
+    s->open = true;
+    s->peer = src;
+    s->hello = hello;
+    s->rx_ms = uptime_ms();
+    if (!was_open) {  // a new peer: the dead-man a peer before it set (DEADMAN, BYE) was that peer's
+      s->deadman_ms = s->attach_ms;
+      s->safety = s->attach_safety;
+    }
   }
-  portEXIT_CRITICAL(&s_lock);
   if (!was_open) {
     err_report(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, src, 0));
   }
@@ -371,17 +388,23 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
     send_hello(s);
     return;
   }
-  portENTER_CRITICAL(&s_lock);
-  const bool used = s->used;
-  const bool open = s->open;
-  const uint8_t peer = s->peer;
-  // A session with no dead-man of its own sends nothing by itself: it answers the peer's keepalive, so the peer's
-  // dead-man hears it (a board wired below another one, its console's session; one with a dead-man pings by itself
-  // and answers none: no ping-pong).
-  const bool answer_ping = op == SYS_SESSION_PING && s->deadman_ms == 0u;
-  s->rx_ms = uptime_ms();  // every frame of the peer is its sign of life
-  data_matrix_port_t* port = sub_port(s, kind == CMD_PUSH ? hdr.key : MODULE_ID_ROUTER);
-  portEXIT_CRITICAL(&s_lock);
+  bool used = false;
+  bool open = false;
+  uint8_t peer = CMD_SRC_NONE;
+  bool answer_ping = false;
+  data_matrix_port_t* port = NULL;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    used = s->used;
+    open = s->open;
+    peer = s->peer;
+    // A session with no dead-man of its own sends nothing by itself: it answers the peer's keepalive, so the peer's
+    // dead-man hears it (a board wired below another one, its console's session; one with a dead-man pings by itself
+    // and answers none: no ping-pong).
+    answer_ping = op == SYS_SESSION_PING && s->deadman_ms == 0u;
+    s->rx_ms = uptime_ms();  // every frame of the peer is its sign of life
+    port = sub_port(s, kind == CMD_PUSH ? hdr.key : MODULE_ID_ROUTER);
+  }
   if (!used) {
     return;
   }
@@ -430,13 +453,16 @@ static void sub_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t
   cmd_hdr_t hdr;
   memcpy(&hdr, frame, CMD_HEAD);
   const bool push = CMD_KIND_OF(hdr.type) == CMD_PUSH;
-  portENTER_CRITICAL(&s_lock);
-  session_t* s = of_port(self->id);
-  const bool open = s != NULL && s->open;
-  if (open && push) {
-    hdr.seq = s->push_seq[hdr.type & ROUTER_FLAG_URGENT]++;
+  session_t* s = NULL;
+  bool open = false;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    s = of_port(self->id);
+    open = s != NULL && s->open;
+    if (open && push) {
+      hdr.seq = s->push_seq[hdr.type & ROUTER_FLAG_URGENT]++;
+    }
   }
-  portEXIT_CRITICAL(&s_lock);
   if (!open) {
     return;
   }
@@ -462,9 +488,11 @@ static err_h link_provider(const session_t* s);
  */
 static err_h on_provider_event(const sys_event_t* event, void* ctx) {
   (void)ctx;
-  portENTER_CRITICAL(&s_lock);
-  session_t* s = event->key.source <= PROVIDER_MAX ? on_provider((uint8_t)event->key.source) : NULL;
-  portEXIT_CRITICAL(&s_lock);
+  session_t* s = NULL;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    s = event->key.source <= PROVIDER_MAX ? on_provider((uint8_t)event->key.source) : NULL;
+  }
   if (s == NULL) {
     return NULL;
   }
@@ -489,11 +517,15 @@ static err_h on_provider_event(const sys_event_t* event, void* ctx) {
  */
 static void renamed_self(void) {
   FOR_EACH_SESSION(s) {
-    portENTER_CRITICAL(&s_lock);
-    const bool open = s->used && s->open;
-    const uint8_t peer = s->peer;
-    const uint8_t provider = s->provider;
-    portEXIT_CRITICAL(&s_lock);
+    bool open = false;
+    uint8_t peer = CMD_SRC_NONE;
+    uint8_t provider = 0u;
+    {
+      U_CRITICAL_GUARD(&s_lock);
+      open = s->used && s->open;
+      peer = s->peer;
+      provider = s->provider;
+    }
     if (!open) {
       continue;  // its repeated hello says the new id
     }
@@ -532,20 +564,21 @@ static void on_tick(void* arg) {
     // The provider's DOWN is an event, and a full queue drops it: its state says the same.
     const bool down = (sys_data_provider_state(s->provider) & SYS_DATA_PROVIDER_STATE_UP) == 0;
     bool silent = false;
-    portENTER_CRITICAL(&s_lock);
-    board = s->role != 0u;
-    if (s->used && s->open) {
-      const int32_t silent_ms = (int32_t)(now - s->rx_ms);  // below 0: a frame came since `now` was read
-      silent = s->deadman_ms > 0 && silent_ms > (int32_t)s->deadman_ms && !s_state.grace;
-      end = silent || down;
-      ping = s->deadman_ms > 0 && !end && now - s->ping_ms >= s->deadman_ms / 3u;
-    } else if (s->used) {
-      hello = now - s->ping_ms >= HELLO_RETRY_MS;  // the peer on it may have started after this board
+    {
+      U_CRITICAL_GUARD(&s_lock);
+      board = s->role != 0u;
+      if (s->used && s->open) {
+        const int32_t silent_ms = (int32_t)(now - s->rx_ms);  // below 0: a frame came since `now` was read
+        silent = s->deadman_ms > 0 && silent_ms > (int32_t)s->deadman_ms && !s_state.grace;
+        end = silent || down;
+        ping = s->deadman_ms > 0 && !end && now - s->ping_ms >= s->deadman_ms / 3u;
+      } else if (s->used) {
+        hello = now - s->ping_ms >= HELLO_RETRY_MS;  // the peer on it may have started after this board
+      }
+      if (ping || hello) {
+        s->ping_ms = now;
+      }
     }
-    if (ping || hello) {
-      s->ping_ms = now;
-    }
-    portEXIT_CRITICAL(&s_lock);
     if (end) {
       end_session(s, silent, false);
     } else if (ping) {
@@ -687,24 +720,25 @@ err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, uint8_t flags, c
   session_t* at = NULL;
   bool same = false;
   bool attached = false;
-  portENTER_CRITICAL(&s_lock);
-  const session_t* was = on_provider(provider);
-  if (was != NULL) {
-    attached = true;
-    same = was->attach_safety == safety && was->role == role && was->attach_ms == deadman_ms && was->port_count == n;
-    for (uint32_t i = 0; same && i < n; i++) {
-      same = (uint8_t)was->ports[i].id == modules[i];
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    const session_t* was = on_provider(provider);
+    if (was != NULL) {
+      attached = true;
+      same = was->attach_safety == safety && was->role == role && was->attach_ms == deadman_ms && was->port_count == n;
+      for (uint32_t i = 0; same && i < n; i++) {
+        same = (uint8_t)was->ports[i].id == modules[i];
+      }
+    }
+    FOR_EACH_SESSION(s) {
+      if (!attached && at == NULL && !s->used) {
+        at = s;
+        at->used = true;  // taken; its ports are not registered yet, so nothing reaches it
+        at->open = false;
+        at->provider = provider;
+      }
     }
   }
-  FOR_EACH_SESSION(s) {
-    if (!attached && at == NULL && !s->used) {
-      at = s;
-      at->used = true;  // taken; its ports are not registered yet, so nothing reaches it
-      at->open = false;
-      at->provider = provider;
-    }
-  }
-  portEXIT_CRITICAL(&s_lock);
   if (same) {
     return NULL;  // a stored record that attaches runs at every start
   }
@@ -730,9 +764,8 @@ err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, uint8_t flags, c
   }
   if (err != NULL) {
     unregister_ports(at);
-    portENTER_CRITICAL(&s_lock);
+    U_CRITICAL_GUARD(&s_lock);
     at->used = false;
-    portEXIT_CRITICAL(&s_lock);
     return err;
   }
   if (state & SYS_DATA_PROVIDER_STATE_UP) {
@@ -742,50 +775,54 @@ err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, uint8_t flags, c
 }
 
 err_h sys_session_detach(uint8_t provider) {
-  portENTER_CRITICAL(&s_lock);
-  session_t* s = on_provider(provider);
-  portEXIT_CRITICAL(&s_lock);
+  session_t* s = NULL;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    s = on_provider(provider);
+  }
   if (s != NULL) {
     end_session(s, false, false);
     unregister_ports(s);
-    portENTER_CRITICAL(&s_lock);
+    U_CRITICAL_GUARD(&s_lock);
     s->used = false;
-    portEXIT_CRITICAL(&s_lock);
   }
   return NULL;
 }
 
 err_h sys_session_deadman_set(uint8_t peer, uint32_t ms, bool safety) {
   ERR_CHECK(deadman_ok(ms), ERR_BAD_ARG);
-  portENTER_CRITICAL(&s_lock);
-  session_t* s = open_with(peer);
-  if (s != NULL) {
-    s->safety = safety && ms > 0;
-    s->deadman_ms = (uint16_t)ms;
-    s->rx_ms = uptime_ms();
+  session_t* s = NULL;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    s = open_with(peer);
+    if (s != NULL) {
+      s->safety = safety && ms > 0;
+      s->deadman_ms = (uint16_t)ms;
+      s->rx_ms = uptime_ms();
+    }
   }
-  portEXIT_CRITICAL(&s_lock);
   ERR_CHECK(s != NULL, ERR_SESSION_NO_ROUTE, .dst = peer);
   return NULL;
 }
 
 err_h sys_session_leave(uint8_t peer) {
-  portENTER_CRITICAL(&s_lock);
-  session_t* s = open_with(peer);
-  const uint8_t provider = s != NULL ? s->provider : 0u;
-  if (s != NULL) {
-    s->safety = false;
-    s->deadman_ms = 0;
+  session_t* s = NULL;
+  uint8_t provider = 0u;
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    s = open_with(peer);
+    provider = s != NULL ? s->provider : 0u;
+    if (s != NULL) {
+      s->safety = false;
+      s->deadman_ms = 0;
+    }
   }
-  portEXIT_CRITICAL(&s_lock);
   ERR_CHECK(s != NULL, ERR_SESSION_NO_ROUTE, .dst = peer);
   return SYS_EVENT_PUBLISH(SESSION_EV_LEFT, peer, 0, .provider = provider);
 }
 
 uint32_t sys_session_deadman_get(uint8_t peer) {
-  portENTER_CRITICAL(&s_lock);
+  U_CRITICAL_GUARD(&s_lock);
   const session_t* s = open_with(peer);
-  const uint32_t ms = s != NULL ? s->deadman_ms : 0u;
-  portEXIT_CRITICAL(&s_lock);
-  return ms;
+  return s != NULL ? s->deadman_ms : 0u;
 }

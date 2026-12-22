@@ -868,7 +868,7 @@ static err_h rx_in(testdev_t* c, const uint8_t* data, uint32_t len) {
     c->hook(c->hook_ctx, data, len);
     return NULL;
   }
-  portENTER_CRITICAL(&c->rx_lock);
+  U_CRITICAL_GUARD(&c->rx_lock);
   if (c->rx_count == TESTDEV_UART_QUEUE) {
     c->rx_head = (uint8_t)((c->rx_head + 1u) % TESTDEV_UART_QUEUE);
     c->rx_count--;
@@ -877,7 +877,6 @@ static err_h rx_in(testdev_t* c, const uint8_t* data, uint32_t len) {
   m->len = (uint8_t)len;
   memcpy(m->data, data, len);
   c->rx_count++;
-  portEXIT_CRITICAL(&c->rx_lock);
   return NULL;
 }
 
@@ -886,9 +885,8 @@ static err_h rx_in(testdev_t* c, const uint8_t* data, uint32_t len) {
  * @param[in,out] c Driver context.
  */
 static void rx_flush(testdev_t* c) {
-  portENTER_CRITICAL(&c->rx_lock);
+  U_CRITICAL_GUARD(&c->rx_lock);
   c->rx_head = c->rx_count = 0;
-  portEXIT_CRITICAL(&c->rx_lock);
 }
 
 /**
@@ -914,14 +912,16 @@ static err_h tx_out(testdev_t* c, const uint8_t* data, uint32_t len, uint16_t wa
  */
 static err_h rx_pop(testdev_t* c, cmd_out_t* out) {
   tmsg_t m;
-  portENTER_CRITICAL(&c->rx_lock);
-  const bool any = c->rx_count != 0;
-  if (any) {
-    m = c->rx[c->rx_head];
-    c->rx_head = (uint8_t)((c->rx_head + 1u) % TESTDEV_UART_QUEUE);
-    c->rx_count--;
+  bool any = false;
+  {
+    U_CRITICAL_GUARD(&c->rx_lock);
+    any = c->rx_count != 0;
+    if (any) {
+      m = c->rx[c->rx_head];
+      c->rx_head = (uint8_t)((c->rx_head + 1u) % TESTDEV_UART_QUEUE);
+      c->rx_count--;
+    }
   }
-  portEXIT_CRITICAL(&c->rx_lock);
   return any ? cmd_reply(out, m.data, m.len) : NULL;  // none came: an empty answer
 }
 

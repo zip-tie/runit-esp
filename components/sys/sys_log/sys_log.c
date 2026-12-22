@@ -140,7 +140,7 @@ static sys_log_cfg_t read_cfg(void) {
 static size_t join_part(char* line, size_t len) {
   const TaskHandle_t me = xTaskGetCurrentTaskHandle();
   const bool start = line[len - 1u] != '\n' && len < PART_MAX;
-  portENTER_CRITICAL(&s_log.lock);
+  U_CRITICAL_GUARD(&s_log.lock);
   if (start) {
     memcpy(s_log.part.text, line, len);
     s_log.part.len = (uint8_t)len;
@@ -154,7 +154,6 @@ static size_t join_part(char* line, size_t len) {
     }
     s_log.part.task = NULL;
   }
-  portEXIT_CRITICAL(&s_log.lock);
   return len;
 }
 
@@ -232,14 +231,15 @@ void sys_log_report(err_h chain, const cmd_req_t* cmd) {
   if (len == 0) {
     return;
   }
-  portENTER_CRITICAL(&s_log.lock);
-  memcpy(s_history[s_log.history_next].bytes, record, len);
-  s_history[s_log.history_next].len = (uint8_t)len;
-  s_log.history_next = (s_log.history_next + 1u) % CONFIG_SYS_LOG_ERRORS_KEPT;
-  if (s_log.history_count < CONFIG_SYS_LOG_ERRORS_KEPT) {
-    s_log.history_count++;
+  {
+    U_CRITICAL_GUARD(&s_log.lock);
+    memcpy(s_history[s_log.history_next].bytes, record, len);
+    s_history[s_log.history_next].len = (uint8_t)len;
+    s_log.history_next = (s_log.history_next + 1u) % CONFIG_SYS_LOG_ERRORS_KEPT;
+    if (s_log.history_count < CONFIG_SYS_LOG_ERRORS_KEPT) {
+      s_log.history_count++;
+    }
   }
-  portEXIT_CRITICAL(&s_log.lock);
   if (!s_sending) {
     push(&s_errors, CMD_SEND_URGENT, packet, len);
   }
@@ -247,7 +247,7 @@ void sys_log_report(err_h chain, const cmd_req_t* cmd) {
 
 uint32_t sys_log_error_get(uint32_t index, uint8_t* out, uint32_t* total) {
   uint32_t len = 0;
-  portENTER_CRITICAL(&s_log.lock);
+  U_CRITICAL_GUARD(&s_log.lock);
   *total = s_log.history_count;
   if (index < s_log.history_count) {
     const uint32_t n = CONFIG_SYS_LOG_ERRORS_KEPT;
@@ -255,6 +255,5 @@ uint32_t sys_log_error_get(uint32_t index, uint8_t* out, uint32_t* total) {
     len = s_history[at].len;
     memcpy(out, s_history[at].bytes, len);
   }
-  portEXIT_CRITICAL(&s_log.lock);
   return len;
 }
