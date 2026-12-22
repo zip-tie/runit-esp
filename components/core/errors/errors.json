@@ -7170,8 +7170,8 @@
       "id": 56,
       "name": "WIFI",
       "symbol": "MODULE_ID_WIFI",
-      "source_file": "components/sys/sys_wifi/errors/sys_wifi_errors.h",
-      "texts_file": "components/sys/sys_wifi/errors/errors_sys_wifi.json",
+      "source_file": "components/sys/wireless/sys_wifi/errors/sys_wifi_errors.h",
+      "texts_file": "components/sys/wireless/sys_wifi/errors/errors_sys_wifi.json",
       "tags": [
         {
           "code": 1,
@@ -7518,8 +7518,8 @@
       "id": 58,
       "name": "TCP",
       "symbol": "MODULE_ID_TCP",
-      "source_file": "components/sys/sys_tcp/errors/sys_tcp_errors.h",
-      "texts_file": "components/sys/sys_tcp/errors/errors_sys_tcp.json",
+      "source_file": "components/sys/wireless/sys_tcp/errors/sys_tcp_errors.h",
+      "texts_file": "components/sys/wireless/sys_tcp/errors/errors_sys_tcp.json",
       "tags": [
         {
           "code": 1,

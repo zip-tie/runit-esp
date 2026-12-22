@@ -3,7 +3,7 @@
   "includes": ["connectivity", ".", "host_test/fake", "../../providers/provider_ble", "../../providers/provider_console",
                "../../providers/provider_mqtt", "../../core/link_txq", "../../sys/wireless/sys_ble",
                "../../sys/wireless/sys_ble/errors",
-               "../../sys/sys_wifi", "../../sys/sys_wifi/errors",
+               "../../sys/wireless/sys_wifi", "../../sys/wireless/sys_wifi/errors",
                "../../sys/sys_mqtt", "../../sys/sys_mqtt/errors",
                "../../sys/sys_data_provider", "../../sys/sys_data_provider/driver", "../../sys/sys_data_provider/errors",
                "../../sys/sys_session", "../../sys/sys_session/errors", "../../sys/sys_device_remote", "../../sys/sys_log",

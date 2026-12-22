@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../schemas/contract.schema.json",
+  "$schema": "../../../../../schemas/contract.schema.json",
   "schemaVersion": 3,
   "kind": "service-definition",
   "scope": "system",
