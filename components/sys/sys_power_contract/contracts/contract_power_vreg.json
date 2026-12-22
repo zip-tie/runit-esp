@@ -11,7 +11,7 @@
     {
       "id": "ENABLE",
       "op": 0,
-      "symbol": "VREG_OP_ENABLE",
+      "symbol": "CONTRACT_VREG_OP_ENABLE",
       "label": "Enable",
       "description": "Switches the regulator output on or off.",
       "write": {
@@ -44,7 +44,7 @@
     {
       "id": "VOLTAGE",
       "op": 1,
-      "symbol": "VREG_OP_VOLTAGE",
+      "symbol": "CONTRACT_VREG_OP_VOLTAGE",
       "label": "Output voltage",
       "description": "Sets the wanted output voltage; the output follows when it is enabled.",
       "write": {
@@ -71,7 +71,7 @@
     {
       "id": "CURRENT",
       "op": 2,
-      "symbol": "VREG_OP_CURRENT",
+      "symbol": "CONTRACT_VREG_OP_CURRENT",
       "label": "Current limit",
       "description": "Sets the wanted output current limit.",
       "write": {

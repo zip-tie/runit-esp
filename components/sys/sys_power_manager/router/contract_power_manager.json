@@ -13,7 +13,7 @@
     {
       "id": "CONFIG",
       "op": 1,
-      "symbol": "SYS_PWRM_OP_CONFIG",
+      "symbol": "PWRM_OP_CONFIG",
       "record": "SYS_ACTIONS_ID_POWER_CFG",
       "label": "Power manager configuration",
       "description": "Sets how the power budget works: disabled, strict (total system power), or margin (total system power + margin), and the power source on a board without source pins.",
@@ -102,7 +102,7 @@
     {
       "id": "PSU",
       "op": 3,
-      "symbol": "SYS_PWRM_OP_PSU",
+      "symbol": "PWRM_OP_PSU",
       "record": "SYS_ACTIONS_ID_POWER_PSU",
       "label": "Set external supply limits",
       "description": "Sets the maximum voltage and current of an external power supply.",
@@ -169,7 +169,7 @@
     {
       "id": "BATTERY",
       "op": 4,
-      "symbol": "SYS_PWRM_OP_BATTERY",
+      "symbol": "PWRM_OP_BATTERY",
       "record": "SYS_ACTIONS_ID_POWER_BATTERY",
       "label": "Set battery parameters",
       "description": "Sets the cell chemistry, the number of cells in series and the low and critical charge thresholds.",
@@ -291,7 +291,7 @@
     {
       "id": "STATUS",
       "op": 7,
-      "symbol": "SYS_PWRM_OP_STATUS",
+      "symbol": "PWRM_OP_STATUS",
       "label": "Read power status",
       "description": "Returns the active source, the power budget state, the input voltage readings and the battery state.",
       "read": {
@@ -444,7 +444,7 @@
     {
       "id": "PD",
       "op": 8,
-      "symbol": "SYS_PWRM_OP_PD",
+      "symbol": "PWRM_OP_PD",
       "record": "SYS_ACTIONS_ID_POWER_PD",
       "label": "USB-PD request",
       "description": "What to ask the USB-PD charger for on a USB source: its highest offer, or a set voltage at the most current offered there. A fixed profile below the set voltage raises PD_FIXED.",
@@ -515,7 +515,7 @@
     {
       "id": "MATRIX",
       "op": 9,
-      "symbol": "SYS_PWRM_OP_MATRIX",
+      "symbol": "PWRM_OP_MATRIX",
       "record": "SYS_ACTIONS_ID_POWER_RESPONSES",
       "label": "Response matrix",
       "description": "The response to each power event, for the board and for each rail: a row per target (0xFF the board, else the rail's device ID). The write matches the rows by target; a target left out keeps its row.",
@@ -582,7 +582,7 @@
     {
       "id": "LAYOUT",
       "op": 2,
-      "symbol": "SYS_PWRM_OP_LAYOUT",
+      "symbol": "PWRM_OP_LAYOUT",
       "label": "Board's power layout",
       "description": "The board's input and limits, from its profile; refused once a rail is added.",
       "write": {
@@ -695,7 +695,7 @@
     {
       "id": "RAIL",
       "op": 5,
-      "symbol": "SYS_PWRM_OP_RAIL",
+      "symbol": "PWRM_OP_RAIL",
       "label": "Add a rail",
       "description": "Adds a regulator rail under the budget, from the board's profile; it stays until the board restarts.",
       "write": {
@@ -745,7 +745,7 @@
     {
       "id": "RAIL_REMOVE",
       "op": 6,
-      "symbol": "SYS_PWRM_OP_RAIL_REMOVE",
+      "symbol": "PWRM_OP_RAIL_REMOVE",
       "label": "Remove a rail",
       "description": "Removes a regulator rail (load) from the power manager at runtime.",
       "write": {
@@ -768,7 +768,7 @@
     {
       "id": "STOP",
       "op": 10,
-      "symbol": "SYS_PWRM_OP_STOP",
+      "symbol": "PWRM_OP_STOP",
       "label": "Stop power manager",
       "description": "Stops the power manager task, unsubscribes events, and releases rails until the next LAYOUT.",
       "write": {}

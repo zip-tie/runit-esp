@@ -10,8 +10,8 @@ Usage: python tools/descriptors/generate_firmware.py [--check] [--out DIR]
 import re
 from pathlib import Path
 
-from _blocks import struct_sizes
 from _common import BUNDLE, COMPONENTS_DIR, ROOT, fail, publish, read, rel, schema_ref
+from _structs import C_SCALARS, Struct, strip_comments, struct, struct_sizes
 from generate_enums import evaluate
 
 OUT = BUNDLE / "common" / "firmware.json"
@@ -20,32 +20,11 @@ SCHEMA_VERSION = 1
 # 32-bit ESP target (Xtensa LX7 / LX6): pointer size is 4 bytes (VM_PTR_32 == 1, VM_PTR_SHIFT == 2).
 TARGET_POINTER_SIZE = 4
 
-# C scalar type -> (wire type name, byte width, natural alignment on 32-bit target).
-C_SCALARS = {
-    "uint8_t": ("u8", 1, 1),
-    "int8_t": ("i8", 1, 1),
-    "uint16_t": ("u16", 2, 2),
-    "int16_t": ("i16", 2, 2),
-    "uint32_t": ("u32", 4, 4),
-    "int32_t": ("i32", 4, 4),
-    "uint64_t": ("u64", 8, 8),
-    "int64_t": ("i64", 8, 8),
-    "float": ("f32", 4, 4),
-    "char": ("string", 1, 1),
-    "bool": ("u8", 1, 1),
-}
-
 ARG_KIND = {
     "VM_EXPR_ARG_NONE": "none",
     "VM_EXPR_ARG_INPUT": "input",
     "VM_EXPR_ARG_CONST": "const",
 }
-
-COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
-
-
-def strip_comments(text: str) -> str:
-    return COMMENT_RE.sub("", text)
 
 
 def read_rel(path_str: str) -> tuple[Path, str]:
@@ -88,74 +67,30 @@ def extract_static_assert_size(path_str: str, type_name: str, env: dict[str, int
     return evaluate(m.group(1).strip(), env or {}, f"{path_str}: sizeof({type_name})")
 
 
-def parse_struct(path_str: str, struct_name: str, env: dict[str, int] | None = None,
-                 nested: dict[str, list[dict]] | None = None) -> dict:
-    """Parses `typedef struct [__attribute__((packed)) | __packed] { ... } <struct_name>;` and computes offsets."""
-    _, text = read_rel(path_str)
-    pattern = re.compile(
-        rf"typedef\s+struct(?P<attrs>[^{{;]*)\{{(?P<body>[^{{}}]*)\}}\s*{re.escape(struct_name)}\s*;",
-        re.DOTALL,
-    )
-    m = pattern.search(text)
-    if not m:
-        fail(f"{path_str}: typedef struct {struct_name} not found")
-    attrs = m.group("attrs")
-    packed = "packed" in attrs
-    body = strip_comments(m.group("body"))
-
+def struct_fields(sdef: Struct, base: int = 0) -> list[dict]:
+    """The fields of a struct, those of a struct in it in its place."""
     fields = []
-    offset = 0
-    max_align = 1
-    for stmt in body.split(";"):
-        stmt = stmt.strip()
-        if not stmt:
+    for m in sdef.members:
+        if m.struct is not None:
+            if m.count is not None:
+                fail(f"{sdef.path}: {m.name}: an array of structs has no field of its own to publish")
+            fields += struct_fields(m.struct, base + m.offset)
             continue
-        # Flexible array member (e.g. `vm_expr_k_t consts[]`): zero-size trailing marker in sizeof().
-        if re.fullmatch(r"[A-Za-z_]\w*\s+[A-Za-z_]\w*\[\s*\]", stmt):
-            continue
-        fm = re.fullmatch(r"(?P<ctype>[A-Za-z_]\w*)\s+(?P<name>[A-Za-z_]\w*)(?:\[(?P<count>[^\]]+)\])?", stmt)
-        if not fm:
-            fail(f"{path_str}: {struct_name}: cannot parse field `{stmt}`")
-        ctype, fname, count_expr = fm.group("ctype"), fm.group("name"), fm.group("count")
-        count = evaluate(count_expr.strip(), env or {}, f"{path_str}: {struct_name}.{fname}") if count_expr else None
+        kind = C_SCALARS[m.ctype][0]
+        if m.count is None:
+            kind = "u8" if m.ctype == "char" else kind
+        elif m.ctype == "uint8_t":
+            kind = "bytes"
+        fields.append({"name": m.name, "type": kind, "offset": base + m.offset, "size": m.size,
+                       **({} if m.count is None else {"count": m.count})})
+    return fields
 
-        if nested and ctype in nested and count is None:
-            for nf in nested[ctype]:
-                fields.append({
-                    "name": nf["name"],
-                    "type": nf["type"],
-                    "offset": offset + nf["offset"],
-                    "size": nf["size"],
-                    **({"count": nf["count"]} if "count" in nf else {}),
-                })
-            offset += sum(nf["size"] for nf in nested[ctype])
-            continue
 
-        if ctype not in C_SCALARS:
-            fail(f"{path_str}: {struct_name}.{fname}: unsupported field type `{ctype}`")
-        wire_type, width, align = C_SCALARS[ctype]
-        if not packed:
-            max_align = max(max_align, align)
-            if offset % align:
-                offset += align - (offset % align)
-        if count is not None:
-            field_size = width * count
-            if ctype == "uint8_t":
-                entry = {"name": fname, "type": "bytes", "offset": offset, "size": field_size, "count": count}
-            elif ctype == "char":
-                entry = {"name": fname, "type": "string", "offset": offset, "size": field_size, "count": count}
-            else:
-                entry = {"name": fname, "type": wire_type, "offset": offset, "size": field_size, "count": count}
-        else:
-            field_size = width
-            entry = {"name": fname, "type": "u8" if ctype == "char" else wire_type, "offset": offset, "size": field_size}
-        fields.append(entry)
-        offset += field_size
-
-    if not packed and offset % max_align:
-        offset += max_align - (offset % max_align)
-
-    return {"size": offset, "packed": packed, "source_file": path_str, "fields": fields}
+def parse_struct(name: str) -> dict:
+    sdef = struct(name)
+    if sdef is None:
+        fail(f"generate_firmware.py: typedef struct {name} not found")
+    return {"size": sdef.size, "packed": sdef.packed, "source_file": sdef.path, "fields": struct_fields(sdef)}
 
 
 def extract_expr_op_table(path_str: str, table_name: str, prefix: str) -> dict[str, dict]:
@@ -268,9 +203,7 @@ def extract_lvgl() -> dict:
 
 
 def extract_ble_scan_row() -> dict:
-    path_str = "components/sys/wireless/sys_ble/sys_ble_central.c"
-    scan_name_max = extract_int_define(path_str, "SCAN_NAME_MAX")
-    sdef = parse_struct(path_str, "scan_peer_t", env={"SCAN_NAME_MAX": scan_name_max})
+    sdef = parse_struct("scan_peer_t")
     sdef["packed"] = True  # serialized byte-by-byte on the wire (1 + 6 + 1 + SCAN_NAME_MAX)
     return sdef
 
@@ -325,13 +258,6 @@ def build_firmware() -> dict:
         "VM_WIRE_HEAD_TYPE_MASK": extract_int_define("components/vm/vm_core/loader/vm_wire.h", "VM_WIRE_HEAD_TYPE_MASK"),
     }
 
-    vm_wire_head = parse_struct("components/vm/vm_core/loader/vm_wire.h", "vm_wire_head_t")
-    vm_wire_obj = parse_struct(
-        "components/vm/vm_core/loader/vm_wire.h",
-        "vm_wire_obj_t",
-        nested={"vm_wire_head_t": vm_wire_head["fields"]},
-    )
-
     structs = {
         "cmd_addressed_body_hdr": {
             "size": 4,
@@ -354,7 +280,7 @@ def build_firmware() -> dict:
                 {"name": "op", "type": "u16", "offset": 3, "size": 2},
             ],
         },
-        "cmd_hdr_t": parse_struct("components/core/cmd/cmd.h", "cmd_hdr_t"),
+        "cmd_hdr_t": parse_struct("cmd_hdr_t"),
         "cmd_service_body_hdr": {
             "size": 2,
             "packed": True,
@@ -374,7 +300,7 @@ def build_firmware() -> dict:
                 {"name": "op", "type": "u8", "offset": 2, "size": 1},
             ],
         },
-        "err_record_cmd_t": parse_struct("components/core/errors/err_record.h", "err_record_cmd_t"),
+        "err_record_cmd_t": parse_struct("err_record_cmd_t"),
         "err_record_node_hdr": {
             "size": 5,
             "packed": True,
@@ -414,8 +340,8 @@ def build_firmware() -> dict:
             ],
         },
         "sys_ble_scan_row_t": extract_ble_scan_row(),
-        "sys_io_pin_t": parse_struct("components/sys/sys_io_contract/sys_io_contract.h", "sys_io_pin_t"),
-        "sys_session_hello_t": parse_struct("components/sys/sys_session/sys_session.h", "sys_session_hello_t"),
+        "sys_io_pin_t": parse_struct("sys_io_pin_t"),
+        "sys_session_hello_t": parse_struct("sys_session_hello_t"),
         "sys_watch_entry_hdr": {
             "size": 3,
             "packed": True,
@@ -436,12 +362,8 @@ def build_firmware() -> dict:
             "packed": False,
             "source_file": "components/vm/vm_core/block/vm_block.h",
         },
-        "vm_block_device_data_t": parse_struct(
-            "components/vm/vm_blocks/device-contract/vm_block_device.h",
-            "vm_block_device_data_t",
-            env={"VM_DEV_FIELDS_MAX": vm_dev_fields_max},
-        ),
-        "vm_expr_code_t": parse_struct("components/vm/vm_blocks/core/expr_core/vm_expr_core.h", "vm_expr_code_t"),
+        "vm_block_device_data_t": parse_struct("vm_block_device_data_t"),
+        "vm_expr_code_t": parse_struct("vm_expr_code_t"),
         "vm_index_t": {
             "size": extract_static_assert_size("components/vm/vm_core/obj/vm_obj_access_core.h", "vm_index_t"),
             "packed": False,
@@ -456,15 +378,15 @@ def build_firmware() -> dict:
                 {"name": "count", "type": "u8", "offset": 1, "size": 1},
             ],
         },
-        "vm_wire_acc_t": parse_struct("components/vm/vm_core/loader/vm_wire.h", "vm_wire_acc_t"),
-        "vm_wire_block_t": parse_struct("components/vm/vm_core/loader/vm_wire.h", "vm_wire_block_t"),
-        "vm_wire_data_t": parse_struct("components/vm/vm_core/loader/vm_wire.h", "vm_wire_data_t"),
-        "vm_wire_idx_literal_t": parse_struct("components/vm/vm_core/loader/vm_wire.h", "vm_wire_idx_literal_t"),
-        "vm_wire_idx_name_t": parse_struct("components/vm/vm_core/loader/vm_wire.h", "vm_wire_idx_name_t"),
-        "vm_wire_idx_ref_t": parse_struct("components/vm/vm_core/loader/vm_wire.h", "vm_wire_idx_ref_t"),
-        "vm_wire_obj_t": vm_wire_obj,
-        "vm_wire_open_t": parse_struct("components/vm/vm_core/loader/vm_wire.h", "vm_wire_open_t"),
-        "vm_wire_sub_t": parse_struct("components/vm/vm_core/loader/vm_wire.h", "vm_wire_sub_t"),
+        "vm_wire_acc_t": parse_struct("vm_wire_acc_t"),
+        "vm_wire_block_t": parse_struct("vm_wire_block_t"),
+        "vm_wire_data_t": parse_struct("vm_wire_data_t"),
+        "vm_wire_idx_literal_t": parse_struct("vm_wire_idx_literal_t"),
+        "vm_wire_idx_name_t": parse_struct("vm_wire_idx_name_t"),
+        "vm_wire_idx_ref_t": parse_struct("vm_wire_idx_ref_t"),
+        "vm_wire_obj_t": parse_struct("vm_wire_obj_t"),
+        "vm_wire_open_t": parse_struct("vm_wire_open_t"),
+        "vm_wire_sub_t": parse_struct("vm_wire_sub_t"),
     }
 
     # Cross-check parsed struct sizes against _Static_asserts in the same C file.

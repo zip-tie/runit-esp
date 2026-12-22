@@ -1,5 +1,5 @@
 """Regenerates enums.json, limits.json and errors.json, collects the bundle, then checks everything against the schemas
-and the references between descriptors (crosscheck.py).
+and the references between descriptors and to the C op tables (crosscheck.py).
 
   python tools/descriptors/sync.py                 regenerate (errors.json in git, the bundle in dist/descriptors)
   python tools/descriptors/sync.py --check         CI: change nothing in git, fail when errors.json is out of date

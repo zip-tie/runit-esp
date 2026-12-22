@@ -11,7 +11,7 @@
     {
       "id": "SOURCE",
       "op": 0,
-      "symbol": "SUPPLY_OP_SOURCE",
+      "symbol": "CONTRACT_SUPPLY_OP_SOURCE",
       "label": "Source",
       "description": "Which source feeds the load: the write switches, the read answers the one that is on.",
       "read": {

@@ -2,10 +2,9 @@
 import re
 
 from _common import COMPONENTS_DIR, read, rel, sources
+from _structs import struct_sizes
 
 BLOCK_TYPE_H = COMPONENTS_DIR / "vm" / "vm_core" / "block" / "vm_block.h"
-ASSERT_RE = re.compile(r"_Static_assert\s*\((.*?),\s*\"", re.DOTALL)
-SIZEOF_RE = re.compile(r"sizeof\s*\(\s*(\w+)\s*\)\s*==\s*(\d+)")
 BLOCK_TYPE_RE = re.compile(r"VM_(DEVICE_BLOCK|BLOCK_TYPE)_DEFINE\s*\(\s*(VM_BLK_\w+)\s*,\s*(\d+)\s*,(.*?)\);", re.DOTALL)
 STATE_LEN_RE = re.compile(r"\.state_len\s*=\s*(?:sizeof\s*\(\s*(\w+)\s*\)|(\d+))")
 
@@ -17,15 +16,6 @@ def block_numbers():
         numbers.update({name: int(value) for _, name, value, _ in BLOCK_TYPE_RE.findall(read(path))})
     limit = re.search(r"#define\s+VM_BLOCK_TYPES_MAX\s+(\d+)", read(BLOCK_TYPE_H))
     return numbers, int(limit.group(1)) if limit else 64
-
-
-def struct_sizes():
-    """{type name: bytes} of every `sizeof(T) == N` a _Static_assert under components/ pins down."""
-    sizes = {}
-    for path in sources(".c", ".h"):
-        for condition in ASSERT_RE.findall(read(path)):
-            sizes.update({name: int(size) for name, size in SIZEOF_RE.findall(condition)})
-    return sizes
 
 
 def state_lengths():

@@ -149,7 +149,7 @@
 
     "command": {
       "type": "object",
-      "required": ["id"],
+      "required": ["id", "op", "symbol"],
       "description": "A command of the contract: its read and / or write side.",
       "anyOf": [{"required": ["read"]}, {"required": ["write"]}],
       "properties": {
@@ -160,7 +160,7 @@
         "op": {
           "type": "integer",
           "minimum": 0,
-          "description": "Numeric op code of the command in the firmware (e.g. 1 for TOGGLE). Optional when commands are numbered in order."
+          "description": "Numeric op code of the command in the firmware (e.g. 1 for TOGGLE)."
         },
         "urgent": {
           "type": "boolean",
@@ -177,7 +177,7 @@
         },
         "symbol": {
           "type": "string",
-          "description": "Optional C symbol of the command in the firmware (e.g. 'CONTRACT_IO_OP_LEVEL')."
+          "description": "C symbol of the command in the firmware (e.g. 'CONTRACT_IO_OP_LEVEL'): the row of the op table that sync compares it with."
         },
         "pin_scoped": {
           "type": "boolean",

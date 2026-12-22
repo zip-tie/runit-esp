@@ -764,7 +764,7 @@
 
     "command": {
       "type": "object",
-      "required": ["id", "label"],
+      "required": ["id", "op", "symbol", "label"],
       "description": "A command of the device's driver (RPC): its read and / or write side.",
       "anyOf": [{"required": ["read"]}, {"required": ["write"]}],
       "properties": {
@@ -792,7 +792,7 @@
         },
         "symbol": {
           "type": "string",
-          "description": "Optional C symbol of the command in the firmware (e.g. 'OWN_SERVO_OP_HOME')."
+          "description": "C symbol of the command in the firmware (e.g. 'OWN_SERVO_OP_HOME'): the row of the op table that sync compares it with."
         },
         "pin_scoped": {
           "type": "boolean",

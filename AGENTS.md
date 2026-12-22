@@ -45,7 +45,8 @@ The firmware of runIT on ESP-IDF v6.1 (ESP32-S3 and ESP32). These rules hold for
 ## Descriptors
 
 - A contract, device, provider, VM block or error map has a JSON descriptor next to its code (`schemas/`). The descriptor follows
-  the code in the same change: op numbers, argument structs, field offsets and the message of every error tag.
+  the code in the same change: op numbers, argument structs, field offsets and the message of every error tag. `sync` compares
+  the commands, the configs and the device types with the C code, and fails when they differ.
 - After changing a descriptor, a schema, a `//#ref-*` enum or define group, a `#@limit` option or an error map, run
   `tools/descriptors/sync.sh` (or `sync.ps1`). Commit the updated `errors.json`, and leave `sync --check` green.
 - A new error tag gets its message and hint in the module's `errors_<module>.json`. A tag that no code raises is removed from
