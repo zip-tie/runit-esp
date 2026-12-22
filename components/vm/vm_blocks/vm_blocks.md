@@ -16,6 +16,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
 - Each block registers itself with a fixed number. Logic blocks use the low numbers and device blocks the high ones. There is no central list, and numbers never change.
 - The pin shape and the state size are enforced at load, before the block's own check. Block bodies never check them again.
 - Each block has a descriptor that is published to the app.
+- A block of one device type takes the op numbers and argument types from the table its driver publishes, so the two cannot differ.
 
 ## Device blocks
 

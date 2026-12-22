@@ -3,8 +3,8 @@
  * @brief DC motor: a brushed DC motor on one channel of a motor driver (any device with the HBRIDGE contract: the
  * DRV8962), type 0x004B.
  *
- * The whole device is this file: nothing includes it, the rest of the firmware reaches it by its ID, its own ops (0xFFxx)
- * and its own events (module SYS_EVENT_MODULE_TYPE(DC_MOTOR_TYPE)).
+ * The whole device is this file: the rest of the firmware reaches it by its ID, its own ops (0xFFxx,
+ * device_dc_motor_ops.h) and its own events (module SYS_EVENT_MODULE_TYPE(DC_MOTOR_TYPE)).
  *
  * The motor is what a program drives: a speed in percent that it reaches along a ramp, never in one jump; through zero
  * when the direction changes (a pause there spares the gearbox); with a dead zone round zero, a speed where the motor
@@ -16,6 +16,7 @@
  * anything else is min_pct + |speed| x (max_pct - min_pct), scaled by the trim, never over max_pct.
  */
 #include "board_time.h"
+#include "device_dc_motor_ops.h"
 #include "sys_device_driver.h"
 #include "sys_device_timer.h"
 #include "sys_event.h"
@@ -36,47 +37,6 @@ SYS_DEVICE_TYPE_DECLARE(DC_MOTOR, 0x004B)  // DC_MOTOR_TYPE: also the module of 
 SYS_DEVICE_OWN_EVENTS(DC_MOTOR)
 
 /*******************************************************************************
- * OWN_DC_MOTOR : own operations (0xFFxx)
- *   OP_SPEED (RW), OP_OUTPUT (R), OP_STOP (W), OP_BRAKE (W), OP_COAST (W),
- *   OP_SETTINGS (RW), OP_CURRENT (R), OP_STALLED (R), OP_TICK (W, LOCAL)
- ******************************************************************************/
-
-/** @brief SPEED's value, both sides. */
-typedef struct __attribute__((packed)) {
-  int16_t speed_x10;  /**< Tenths of a percent: -1000 (full reverse) .. 1000 (full forward) */
-} dc_motor_speed_t;
-
-/** @brief The settings that change live: CREATE takes them after the bridge and the channel, SETTINGS reads and
- * writes them with the same names. */
-typedef struct __attribute__((packed)) {
-  uint8_t invert;             /**< 1 = forward and reverse swapped (instead of swapping the wires) */
-  uint8_t stop_mode;          /**< What 0 does: dc_motor_stop_e */
-  uint8_t max_pct;            /**< Highest drive, 1..100 % (a 6 V motor on 12 V: 50) */
-  uint8_t min_pct;            /**< Drive where the motor starts turning, 0..60 %: any speed past the dead zone starts
-                                   here */
-  uint8_t deadzone_pct;       /**< A speed under it is 0, 0..20 % (joystick or slider noise) */
-  int8_t trim_pct;            /**< Drive scaled by 100 + trim percent, -20..20 (match the motor to its pair) */
-  uint16_t ramp_up_ms;        /**< 0 to full speed, 0..10000 ms (0 = at once) */
-  uint16_t ramp_down_ms;      /**< Full speed to 0, 0..10000 ms (0 = at once) */
-  uint16_t reverse_pause_ms;  /**< Stopped this long between the directions, 0..2000 ms */
-  uint16_t stall_mA;          /**< A current at or over it for stall_ms is a stall: the motor stops (0 = not watched) */
-  uint16_t stall_ms;          /**< How long the stall current lasts before the motor stops, 50..5000 ms */
-} dc_motor_settings_t;
-
-#define OWN_DC_MOTOR_OPERATIONS(X, P)                                    \
-  X(P, OP_SPEED,    0x00, cmd_none_t, dc_motor_speed_t,    0)            \
-  X(P, OP_OUTPUT,   0x01, cmd_none_t, int32_t,             0)            \
-  X(P, OP_STOP,     0x02, cmd_none_t, cmd_none_t,          0)            \
-  X(P, OP_BRAKE,    0x03, cmd_none_t, cmd_none_t,          0)            \
-  X(P, OP_COAST,    0x04, cmd_none_t, cmd_none_t,          0)            \
-  X(P, OP_SETTINGS, 0x05, cmd_none_t, dc_motor_settings_t, 0)            \
-  X(P, OP_CURRENT,  0x06, cmd_none_t, int32_t,             0)            \
-  X(P, OP_STALLED,  0x07, cmd_none_t, uint8_t,             0)            \
-  X(P, OP_TICK,     0x08, cmd_none_t, cmd_none_t,          SYS_DEVICE_OP_LOCAL)
-
-SYS_DEVICE_OWN_DECLARE(OWN_DC_MOTOR)
-
-/*******************************************************************************
  * DC_MOTOR : limits & config
  ******************************************************************************/
 //#ref-enum @alias DC Motor Stop
@@ -85,8 +45,7 @@ typedef enum {
   DC_MOTOR_STOP_COAST = 1,  //@alias Coast @description Releases the motor: rolls to a stop
 } dc_motor_stop_e;
 
-/** @brief The limits of the speed and the settings, checked by check_settings and OP_SPEED (the field docs give the ranges). */
-#define DC_MOTOR_SPEED_MAX        1000  // tenths of a percent: 100 %
+/** @brief The limits of the settings, checked by check_settings (the field docs give the ranges). */
 #define DC_MOTOR_MIN_PCT_MAX      60
 #define DC_MOTOR_DEADZONE_PCT_MAX 20
 #define DC_MOTOR_TRIM_PCT_MAX     20

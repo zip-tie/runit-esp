@@ -4,7 +4,8 @@
  * The registry allocates the driver's struct zeroed, calls create() with the device's ID, and keeps nothing of the
  * driver in it: the driver stores its own ID if it needs it. The calls other code makes are in sys_device.h.
  *
- * A driver is one source, written in this order:
+ * A driver is one source. Its own ops are a table in it (SYS_DEVICE_OWN_DECLARE, sys_device.h), or in its one public
+ * header, device_<name>_ops.h, when a VM block runs them (device.cmake). It is written in this order:
  *   SYS_DEVICE_TYPE_DECLARE(PCA9685, 0x0041)     // its type ID, once: PCA9685_TYPE
  *   typedef struct { ... } pca_t;                // its struct
  *   #define SYS_DEVICE_CTX pca_t                 // every handler's body sees it as `c`
@@ -67,20 +68,6 @@ extern "C" {
 /* A read handler answers with CMD_REPLY (cmd_table.h), its value from the table:
  *   return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = mV);
  *   return CMD_REPLY(CONTRACT_IO, OP_LOCKED, c->pins.locked); */
-
-/**
- * @brief A device's own ops (0xFFxx), written like a contract: one table P_OPERATIONS(X, P) of rows
- * X(P, OP_NAME, n, key_t, value_t, flags) in the driver's source, P the driver's prefix (OWN_<DEVICE>). Gives
- * P_<OP_NAME> = SYS_DEVICE_OWN_OP(n), P_FLAGS_<OP_NAME>, P_key_<OP_NAME>_t and P_value_<OP_NAME>_t, so an own op has
- * the handlers, the rows and the answer of a contract's (OP_DECLARE_READ, OP_DECLARE_WRITE, OP_DECLARE_WRITE_TAIL,
- * OP_ENTRY*, CMD_REPLY) and its flags come from the table: an op the timers' task calls is LOCAL there, not in a row
- * someone may forget.
- * @usage #define OWN_DC_MOTOR_OPERATIONS(X, P)                             \
- *          X(P, OP_SPEED, 0x00, cmd_none_t, dc_motor_speed_t, 0)           \
- *          X(P, OP_TICK,  0x08, cmd_none_t, cmd_none_t, SYS_DEVICE_OP_LOCAL)
- *        SYS_DEVICE_OWN_DECLARE(OWN_DC_MOTOR)  // OWN_DC_MOTOR_OP_SPEED = 0xFF00, OWN_DC_MOTOR_value_OP_SPEED_t, ...
- */
-#define SYS_DEVICE_OWN_DECLARE(P) SYS_DEVICE__TABLE(P, SYS_DEVICE_CONTRACT_OWN)
 
 /**
  * @brief A device type's own events: one table P_EVENTS(X, P) of rows X(P, NAME, code, flags, { payload }) in the

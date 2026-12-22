@@ -2,6 +2,7 @@
  * @file vm_block_servo.c
  * @brief The servo device block (VM_BLK_SERVO): the servo device's own operations, on the shared engine.
  */
+#include "device_servo_ops.h"
 #include "vm_block_device.h"
 
 /*
@@ -12,7 +13,7 @@
  *
  *  VM_BLK_SERVO -- the servo device's own operations (device_servo.md). A servo has no contract, so this block is the
  *  servo's own: the same engine as the contract blocks (vm_block_device.h), the table of its ops.
- *  The operation is in the state (`op`, OWN_SERVO_OP_*); `device_id` is the servo.
+ *  The operation is in the state (`op`, OWN_SERVO_OP_*, device_servo_ops.h); `device_id` is the servo.
  *
  *  Operation (op)        Input                                   Kind
  *  TARGET                position (float)                        CHANGE
@@ -29,12 +30,8 @@
  *  where it is, sent once when the block is not enabled.
  */
 
-/* The servo's own ops: its driver is one source nothing includes, so the numbers are its table's (OWN_SERVO_OPERATIONS,
- * device_servo.c), checked against it by the app's tests. TARGET's and TRIM's value is one i16. */
-#define OWN_SERVO_OP_HOME    SYS_DEVICE_OWN_OP(0x00)
-#define OWN_SERVO_OP_TRIM    SYS_DEVICE_OWN_OP(0x01)
-#define OWN_SERVO_OP_TARGET  SYS_DEVICE_OWN_OP(0x02)
-#define OWN_SERVO_OP_RELEASE SYS_DEVICE_OWN_OP(0x04)
+_Static_assert(sizeof(OWN_SERVO_value_OP_TARGET_t) == sizeof(int16_t), "the servo block's position field is an i16");
+_Static_assert(sizeof(OWN_SERVO_value_OP_TRIM_t) == sizeof(int16_t), "the servo block's trim field is an i16");
 
 /** @brief The servo operations the block runs: TARGET and TRIM (CHANGE), HOME and RELEASE (EDGE). */
 static const vm_dev_op_t k_ops[] = {
