@@ -15,8 +15,8 @@ menu "sys_system"
         default 60
         range 5 3600
         help
-          A board sends its time on every open session this often (and when a
-          client sets it, and when a peer is reached), so the clocks of the
-          boards that talk follow it.
+          The board whose clock a client set sends it on every open board
+          session this often (and at once, and when a board is reached), so
+          the clocks of the boards linked with it follow it.
 
 endmenu

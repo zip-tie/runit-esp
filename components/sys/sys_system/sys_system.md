@@ -1,6 +1,6 @@
 # sys_system
 
-The board's system commands and the two things they control: the safe state and the dead-man. It also shares the root board's clock with every other board.
+The board's system commands and the two things they control: the safe state and the dead-man. It also keeps the clocks of linked boards together.
 
 ## Logic
 
@@ -18,7 +18,11 @@ The board's system commands and the two things they control: the safe state and 
 - Leaving is all or nothing: turn the switch off and resume every device. If one fails to resume, or a new entry comes meanwhile, the board stays in the safe state with every device suspended. Otherwise clear the note and publish SAFE_LEFT. The VM stays stopped until it is started again explicitly.
 - An entry whose sweep has not run yet cannot be left.
 - Dead-man: each session has its own, set at attach or by command. A session with the safety flag that ends requests the safe state and broadcasts STOP to every other board. BYE is a client leaving on purpose, and it turns the dead-man off.
-- Time: a board whose clock a client has set sends it to every other board session (never back to the sender, never to clients) when a board is reached and periodically. Event timestamps can then be compared across boards. Nothing is sent while the clock has never been set.
+- Time: event timestamps can be compared across boards, because one board gives its clock to the others: the one a client set last.
+  - It sends the time to every open board session at once, when a board is reached, and periodically. Clients never get it.
+  - A board that takes a time from another board stops giving its own. Two boards therefore never keep setting each other's clock.
+  - A time from another board is passed on only by a board that had none, once and not back to the sender. It so reaches a board further away and never goes round a ring.
+  - A board with no clock asks each board it reaches for the time. One that lost its power gets it back with no client.
 - Commands: ping (uptime), stop, restart (shortly after the answer), dead-man, bye, time, safe state query and leave, task list with stack margins.
 
 ## Constraints

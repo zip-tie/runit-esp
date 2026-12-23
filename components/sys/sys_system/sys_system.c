@@ -9,6 +9,7 @@
 
 #include "board_time.h"
 #include "board_timer.h"
+#include "err_record.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "kconfig/sys_system.h"
@@ -40,9 +41,10 @@ static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
 /** @brief System runtime state: the safe state and the timers. */
 static struct {
-  board_timer_t time_timer;      /**< Periodic timer broadcasting this board's clock on open board sessions */
+  board_timer_t time_timer;      /**< Periodic timer: a clock a client gave goes on every open board session */
   board_timer_t restart_timer;   /**< One-shot timer for delayed RESTART */
   board_timer_t finish_timer;    /**< One-shot timer: the devices the sweep left at work are tried again */
+  bool time_given;               /**< A client or this board itself set the clock, no other board: it is sent on (atomic) */
   /* The safe state, under s_lock. The latch itself is the registry's (sys_device_safe_set), changed under s_lock too. */
   uint8_t safe_reason;           /**< sys_safe_reason_e of the last entry, or 0 */
   TickType_t safe_since;         /**< Tick of the last entry */
@@ -243,44 +245,6 @@ static void broadcast(const uint8_t* req, uint32_t len, uint8_t flags, uint8_t e
   err_report(sys_session_broadcast_except((cmd_in_t){req, len}, flags, except));
 }
 
-void sys_system_broadcast_time_except(uint8_t except) {
-  const uint64_t unix_ms = board_time_unix_ms();
-  if (unix_ms == 0) {
-    return;
-  }
-  uint8_t req[3 + sizeof(unix_ms)] = {MODULE_ID_SYS, CMD_DIR_WRITE, SYS_OP_TIME};
-  memcpy(req + 3, &unix_ms, sizeof(unix_ms));
-  broadcast(req, sizeof(req), 0, except);
-}
-
-void sys_system_broadcast_time(void) {
-  sys_system_broadcast_time_except(CMD_SRC_NONE);
-}
-
-/**
- * @brief Periodic timer callback: broadcasts this board's wall-clock time to open board sessions.
- * @param[in] arg Unused.
- */
-static void on_time_tick(void* arg) {
-  (void)arg;
-  sys_system_broadcast_time();
-}
-
-/**
- * @brief Event callback for SESSION_EV_REACHED: broadcasts current wall-clock time when a board session comes up.
- * @param[in] event Session event.
- * @param[in] ctx   Unused.
- * @return NULL.
- */
-static err_h on_reached(const sys_event_t* event, void* ctx) {
-  (void)ctx;
-  const uint8_t peer = (uint8_t)event->key.source;
-  if (peer >= CMD_SRC_BOARD_FIRST && peer <= CMD_SRC_BOARD_LAST) {
-    sys_system_broadcast_time();
-  }
-  return NULL;
-}
-
 /**
  * @brief Event callback for SESSION_EV_GONE: requests the safe state and broadcasts urgent STOP when a safety session ends.
  * @param[in] event Session event.
@@ -293,6 +257,98 @@ static err_h on_gone(const sys_event_t* event, void* ctx) {
     sys_system_request_safe_state(SYS_SAFE_DEADMAN, SYS_DEVICE_ID_NONE);
     const uint8_t req[] = {MODULE_ID_SYS, CMD_DIR_WRITE, SYS_OP_STOP};
     broadcast(req, sizeof(req), ROUTER_FLAG_URGENT, CMD_SRC_NONE);
+  }
+  return NULL;
+}
+
+/* ----------------------------------------------------------------------------
+ * The clock: one board, the one a client set last, gives it to the others
+ * ------------------------------------------------------------------------- */
+
+/**
+ * @brief Sends this board's clock on every open board session except `except`. Nothing while it was never set.
+ * @param[in] except Peer source ID to skip, or CMD_SRC_NONE.
+ */
+static void send_time(uint8_t except) {
+  const uint64_t unix_ms = board_time_unix_ms();
+  if (unix_ms == 0) {
+    return;
+  }
+  uint8_t req[3 + sizeof(unix_ms)] = {MODULE_ID_SYS, CMD_DIR_WRITE, SYS_OP_TIME};
+  memcpy(req + 3, &unix_ms, sizeof(unix_ms));
+  broadcast(req, sizeof(req), 0, except);
+}
+
+err_h sys_system_time_set(uint64_t unix_ms, uint8_t from) {
+  const bool first = !board_time_is_set();
+  ERR_CHECK(board_time_set(unix_ms), ERR_BAD_ARG);
+  const bool given = from > CMD_SRC_BOARD_LAST;  // CMD_SRC_NONE may be a board no id was given to
+  __atomic_store_n(&s_sys.time_given, given, __ATOMIC_RELAXED);
+  if (given || first) {
+    send_time(from);
+  }
+  return NULL;
+}
+
+/** @brief Whether this board gives its clock to the others. */
+static bool gives_time(void) {
+  return __atomic_load_n(&s_sys.time_given, __ATOMIC_RELAXED);
+}
+
+/**
+ * @brief The clock of a board that was asked for it (on_reached): taken when it has one and this board still has none.
+ * @param[in] ctx    The board.
+ * @param[in] cmd    Unused.
+ * @param[in] status router_status_e.
+ * @param[in] data   The answer, or the error record.
+ * @param[in] len    Its bytes.
+ * @return NULL; else the call's error, or the clock's.
+ */
+static err_h on_time_answer(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+  (void)cmd;
+  if (status != ROUTER_STATUS_OK) {
+    err_h chain = NULL;
+    err_free(err_record_parse(data, len, &chain));
+    return chain;
+  }
+  sys_system_time_t answer;
+  ERR_CHECK(len == sizeof(answer), ERR_BAD_ARG);
+  memcpy(&answer, data, sizeof(answer));
+  if (answer.unix_ms == 0 || board_time_is_set()) {
+    return NULL;
+  }
+  return sys_system_time_set(answer.unix_ms, (uint8_t)(uintptr_t)ctx);
+}
+
+/**
+ * @brief Periodic timer callback: a board that gives its clock sends it to open board sessions.
+ * @param[in] arg Unused.
+ */
+static void on_time_tick(void* arg) {
+  (void)arg;
+  if (gives_time()) {
+    send_time(CMD_SRC_NONE);
+  }
+}
+
+/**
+ * @brief Event callback for SESSION_EV_REACHED of a board: a board that gives its clock sends it, one that has none
+ * asks the board it reached.
+ * @param[in] event Session event.
+ * @param[in] ctx   Unused.
+ * @return NULL, or the error of a question that could not go out.
+ */
+static err_h on_reached(const sys_event_t* event, void* ctx) {
+  (void)ctx;
+  const uint8_t peer = (uint8_t)event->key.source;
+  if (peer < CMD_SRC_BOARD_FIRST || peer > CMD_SRC_BOARD_LAST) {
+    return NULL;
+  }
+  if (gives_time()) {
+    send_time(CMD_SRC_NONE);
+  } else if (!board_time_is_set()) {
+    static const uint8_t k_req[] = {MODULE_ID_SYS, CMD_DIR_READ, SYS_OP_TIME};
+    return sys_session_request(peer, (cmd_in_t){k_req, sizeof(k_req)}, 0, 0, on_time_answer, (void*)(uintptr_t)peer);
   }
   return NULL;
 }

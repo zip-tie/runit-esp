@@ -66,9 +66,7 @@ ROUTER_READ(SYS, OP_TIME) {
 }
 
 ROUTER_WRITE(SYS, OP_TIME) {
-  ERR_CHECK(board_time_set(args->unix_ms), ERR_BAD_ARG);
-  sys_system_broadcast_time_except(router_origin_or(CMD_SRC_NONE));  // every other board, never back to sender
-  return NULL;
+  return sys_system_time_set(args->unix_ms, router_origin_or(CMD_SRC_SELF));
 }
 
 ROUTER_READ(SYS, OP_SAFE) {

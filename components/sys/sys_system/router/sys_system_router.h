@@ -26,7 +26,7 @@ typedef struct __attribute__((packed)) {
 
 /** @brief TIME value */
 typedef struct __attribute__((packed)) {
-  uint64_t unix_ms;  /**< UTC, milliseconds since 1970-01-01; read: 0 = no client set it since the power came on */
+  uint64_t unix_ms;  /**< UTC, milliseconds since 1970-01-01; read: 0 = nobody set it since the power came on */
 } sys_system_time_t;
 
 /** @brief SAFE answer */
@@ -46,7 +46,7 @@ typedef struct __attribute__((packed)) {
  * @brief The table, once: X(P, OP_NAME, op code, key_t, value_t, flags) (cmd_table.h). Sides: PING R (the uptime in
  * ms), STOP W (the safe state, reason STOP; a dead-man's end sends it on every open session), RESTART W (the board
  * restarts RESTART_DELAY_MS after the answer), DEADMAN RW, BYE W (the client leaves on purpose: the dead-man is
- * disarmed), TIME RW (a time it is given goes on every open session), SAFE R, SAFE_LEAVE W (every device resumed),
+ * disarmed), TIME RW (a time a client gives it goes on every open board session), SAFE R, SAFE_LEAVE W (every device resumed),
  * TASKS R (every task's least free stack: [u8 count][sys_system_task_t ...]).
  */
 #define SYS_OPERATIONS(X, P)                                               \
