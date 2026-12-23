@@ -360,7 +360,7 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief The line's receive callback: the session's own control frames (HELLO, NO_SESSION, PING), or a
+ * @brief The line's receive callback: the session's own control frames (HELLO, NO_SESSION, PING, PONG), or a
  * command, answer or PUSH sent out of the sub-port of its module.
  * @param[in] self The line port
  * @param[in] from The sender's port (unused)
@@ -391,18 +391,13 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
   bool used = false;
   bool open = false;
   uint8_t peer = CMD_SRC_NONE;
-  bool answer_ping = false;
   data_matrix_port_t* port = NULL;
   {
     U_CRITICAL_GUARD(&s_lock);
     used = s->used;
     open = s->open;
     peer = s->peer;
-    // A session with no dead-man of its own sends nothing by itself: it answers the peer's keepalive, so the peer's
-    // dead-man hears it (a board wired below another one, its console's session; one with a dead-man pings by itself
-    // and answers none: no ping-pong).
-    answer_ping = op == SYS_SESSION_PING && s->deadman_ms == 0u;
-    s->rx_ms = uptime_ms();  // every frame of the peer is its sign of life
+    s->rx_ms = uptime_ms();  // every frame of the peer is its sign of life, its PONG too
     port = sub_port(s, kind == CMD_PUSH ? hdr.key : MODULE_ID_ROUTER);
   }
   if (!used) {
@@ -412,8 +407,10 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
     start_over(s);
     return;
   }
-  if (answer_ping) {
-    send_control(s, SYS_SESSION_PING, NULL, 0);
+  if (op == SYS_SESSION_PING) {
+    // Always, whatever this side's own dead-man: the peer's may be much shorter than a third of it. A PONG is answered
+    // by nothing, so there is no ping-pong.
+    send_control(s, SYS_SESSION_PONG, NULL, 0);
     return;
   }
   // A command or an answer is the peer's own: one in another's name is dropped (a PUSH may be a board's behind it).
