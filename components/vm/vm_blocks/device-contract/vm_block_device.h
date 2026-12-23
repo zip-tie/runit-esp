@@ -117,6 +117,8 @@ typedef struct vm_dev_contract_t {
 #define VM_DEV_F_IDLE    (1u << 2)
 /** @brief Bit of the block's flags: a value held to its limit was reported; cleared on a pass with none held. */
 #define VM_DEV_F_HELD    (1u << 3)
+/** @brief Bit of the block's flags: `last` was sent before the program was started: a setting goes out again. */
+#define VM_DEV_F_RESEND  (1u << 4)
 
 /** @brief The state of a device block (its custom data): the device, the operation and the values last sent. */
 typedef struct __attribute__((aligned(4))) {

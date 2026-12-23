@@ -109,7 +109,7 @@ static void vm_blk_mqtt_send(vm_block_h b) {
   memcpy(&state, vm_block_get_custom_data(b), sizeof(state));
 
   const bool en = vm_block_is_enabled(b);
-  const bool rising = en && !(state.flags & VM_MQTT_SEND_F_PREV_EN);
+  const bool rising = en && (vm_block_first_run(b) || !(state.flags & VM_MQTT_SEND_F_PREV_EN));
   state.flags = (uint8_t)(en ? (state.flags | VM_MQTT_SEND_F_PREV_EN) : (state.flags & ~VM_MQTT_SEND_F_PREV_EN));
   memcpy(vm_block_get_custom_data(b), &state, sizeof(state));
 

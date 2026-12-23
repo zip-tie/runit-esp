@@ -28,18 +28,20 @@ The program runtime. It runs a program that the app compiles off the device and 
 
 ## Flow
 
-1. Load order: open (an empty program of a given size), objects, initial data and links, accessors, blocks one by one, then start. The first start checks that the program is complete.
+1. Load order: open (an empty program of a given size), objects, initial data and links, accessors, blocks one by one, then start. A start checks that the program is complete, and the first one after a load puts the retained values in. Going back to the start is a start too, whether a resume or a step then runs it.
 2. Fail closed: any failing load step discards the whole program and the upload starts again from open. A program is never rolled back piece by piece.
 3. While the program runs, adding is refused. Data writes become runtime overrides applied at the next pass start, and protected objects are refused. Open replaces the running program.
-4. A pass:
+4. A program that was stopped, or goes back to the start, starts from the beginning: its variables stay, events from before are dropped, and every block is told that it runs for the first time, so what fires once at a start fires and settings go out again. A stopped program takes no events and cannot be paused.
+5. A pass:
    - latch the clock
    - take this pass's events
    - apply the overrides
    - run the blocks in order (a span owner such as FOR runs its range)
    - run the sample hooks
    - hand over the retained values
-5. Safe state: the VM listens inline to the board's SAFE. It asks for a retain save and a stop, and never waits. A fault latch records the device until it is acknowledged. While the board is in the safe state, a start or a resume is refused.
-6. Actions requested by the program are queued to a router task, never run inside a pass.
+6. Safe state: the VM listens inline to the board's SAFE. It asks for a retain save and a stop, and never waits. A fault latch records the device until it is acknowledged. While the board is in the safe state, a start or a resume is refused.
+7. A command that needs the program to stand still (load, reset, back to the start) cancels the pass at the next block boundary and waits for it with a limit. When a block does not return in time, the command fails and changes nothing.
+8. Actions requested by the program are queued to a router task, never run inside a pass.
 
 ## Constraints
 

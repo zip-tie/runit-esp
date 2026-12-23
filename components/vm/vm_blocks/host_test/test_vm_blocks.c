@@ -32,8 +32,60 @@
 #include "core/show_screen/vm_block_show_screen.c"
 #include "core/switch/vm_block_switch.c"
 #include "core/timer/vm_block_timer.c"
+#include "device-contract/hbridge/vm_block_hbridge.c"
+#include "device-contract/vm_block_device.c"
+#include "sys_device_driver.h"
+#include "sys_system.h"
+#include "sys_system_events.h"
 #include "vm_expr_core.h"
 #include "vm_host.h"
+
+/* ---- a motor driver for the device blocks: it counts the drives and the coasts it gets ------------------------- */
+
+#define BRIDGE 5u
+
+typedef struct {
+  uint8_t id;
+} tbridge_t;
+static uint32_t s_drives, s_coasts;
+static uint32_t s_drive_ms;  // how long a DRIVE takes
+
+SYS_DEVICE_TYPE_DECLARE(TBRIDGE, 0x7F81)
+#define SYS_DEVICE_CTX tbridge_t
+OP_DECLARE_WRITE(CONTRACT_HBRIDGE, OP_DRIVE) {
+  s_drives++;
+  if (s_drive_ms != 0) {
+    vTaskDelay(pdMS_TO_TICKS(s_drive_ms));  // first-ok: the device takes this long to answer
+  }
+  return NULL;
+}
+OP_DECLARE_WRITE(CONTRACT_HBRIDGE, OP_COAST) {
+  s_coasts++;
+  return NULL;
+}
+static err_h tbridge_create(uint8_t id, tbridge_t* c, const cmd_none_t* cfg CMD_UNUSED) {
+  c->id = id;
+  return NULL;
+}
+static err_h tbridge_hook(tbridge_t* c CMD_UNUSED) {
+  return NULL;
+}
+static const sys_device_op_t k_tbridge[] = {
+    OP_ENTRY_W(CONTRACT_HBRIDGE, OP_DRIVE),
+    OP_ENTRY_W(CONTRACT_HBRIDGE, OP_COAST),
+};
+SYS_DEVICE_TYPE_DEFINE(TBRIDGE, cmd_none_t, tbridge_create, tbridge_hook, tbridge_hook, k_tbridge)
+#undef SYS_DEVICE_CTX
+
+static void mk_bridge(void) {
+  const uint8_t frame[SYS_DEVICE_CREATE_HDR] = {TBRIDGE_TYPE & 0xFFu, TBRIDGE_TYPE >> 8, 0};
+  s_drives = s_coasts = s_drive_ms = 0;
+  TEST_ASSERT_NULL(sys_device_write(BRIDGE, CONTRACT_SYS_DEVICE_OP_CREATE, frame, sizeof frame));
+}
+
+static void rm_bridge(void) {
+  TEST_ASSERT_NULL(sys_device_write(BRIDGE, CONTRACT_SYS_DEVICE_OP_REMOVE, NULL, 0));
+}
 
 /* ---- boundary fakes for ACTION and SHOW_SCREEN ----------------------------------------------------------------- */
 
@@ -1361,4 +1413,130 @@ void test_mqtt_json_string_field_copies_into_fixed_text_var(void) {
   vmh_pass();
   TEST_ASSERT_EQUAL_STRING("OK", (const char*)out->payload);
   TEST_ASSERT_EQUAL_UINT8(0u, out->payload[3]);
+}
+
+void test_on_event_does_not_pulse_for_an_event_from_before_the_start(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t value = vmh_i32(&p, 0), eno = vmh_b(&p, false);
+  static const vm_block_on_event_data_t filter = {
+      .tag = EVT_TAG(T_EV_MODULE, 3), .source = SYS_EVENT_ANY_SOURCE, .channel = SYS_EVENT_ANY_CHANNEL};
+  const vmh_blk_t b = {.type = VM_BLK_ON_EVENT, .nout = 1, .out = {value}, .state = &filter,
+                       .state_len = sizeof filter, .has_eno = true, .eno = eno};
+  vmh_block(&p, &b);
+  TEST_ASSERT_NULL(vmh_load(&p));
+  publish(3, 9, 22);
+  host_ms(10000);
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  publish(3, 9, 23);
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+}
+
+void test_action_with_no_enable_runs_at_every_start(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  static const vm_block_action_data_t d = {.action_id = 5};
+  const vmh_blk_t b = {.type = VM_BLK_ACTION, .state = &d, .state_len = sizeof d};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+  vmh_passes(2);
+  TEST_ASSERT_EQUAL_UINT32(1, s_actions);
+  vm_exec_request_stop();
+  host_ms(50);
+  TEST_ASSERT_EQUAL_INT(VM_RUN_STOPPED, vm_exec_mode());
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));
+  vmh_passes(2);
+  TEST_ASSERT_EQUAL_UINT32(2, s_actions);
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_NORMAL_MODE));  // another mode of the program that runs is no start
+  host_ms(100);
+  TEST_ASSERT_EQUAL_UINT32(2, s_actions);
+}
+
+/** @brief A HBRIDGE block that drives channel 0 at 50 %, and coasts it when `en` (0xFFFF: no enable) turns off. */
+static void drive_block(vmh_prog_t* p, uint16_t en, uint16_t eno) {
+  const float half = 50.0f;
+  static vm_block_device_data_t d;
+  d = (vm_block_device_data_t){.device_id = BRIDGE, .op = CONTRACT_HBRIDGE_OP_DRIVE, .dir = CMD_DIR_WRITE,
+                               .idle_op = en != 0xFFFFu ? CONTRACT_HBRIDGE_OP_COAST : 0};
+  memcpy(&d.k[1], &half, sizeof half);
+  vmh_blk_t b = {.type = VM_BLK_HBRIDGE, .state = &d, .state_len = sizeof d, .has_eno = true, .eno = eno};
+  if (en != 0xFFFFu) {
+    b.nen = 1;
+    b.en[0] = vmh_pin(p, en);
+  }
+  vmh_block(p, &b);
+}
+
+/** @brief The board's safe state stops the program; then it is started again, with no new load. */
+static void stop_and_start(void) {
+  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SYS_EV_SAFE, 0, SYS_SAFE_STOP));
+  host_ms(50);
+  TEST_ASSERT_EQUAL_INT(VM_RUN_STOPPED, vm_exec_mode());
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));
+}
+
+void test_a_device_setting_is_sent_again_at_every_start(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  mk_bridge();
+  const uint16_t eno = vmh_b(&p, false);
+  drive_block(&p, 0xFFFFu, eno);
+  vmh_start_scan(&p);
+  vmh_passes(3);
+  TEST_ASSERT_EQUAL_UINT32(1, s_drives);
+  stop_and_start();
+  vmh_passes(3);
+  TEST_ASSERT_EQUAL_UINT32(2, s_drives);
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+  rm_bridge();
+}
+
+void test_a_device_block_enabled_after_a_second_start_sends_its_setting(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  mk_bridge();
+  const uint16_t en = vmh_b(&p, true), eno = vmh_b(&p, false);
+  drive_block(&p, en, eno);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(1, s_drives);
+  stop_and_start();
+  TEST_ASSERT_NULL(vmh_write_b(en, false));
+  vmh_passes(2);
+  TEST_ASSERT_EQUAL_UINT32(1, s_coasts);  // what it does when it is not enabled, for what it sent before the stop
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  vmh_passes(2);
+  TEST_ASSERT_EQUAL_UINT32(2, s_drives);
+  rm_bridge();
+}
+
+void test_a_command_does_not_wait_for_ever_for_a_block_that_hangs(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  mk_bridge();
+  const uint16_t eno = vmh_b(&p, false);
+  drive_block(&p, 0xFFFFu, eno);
+  TEST_ASSERT_NULL(vmh_load(&p));
+  s_drive_ms = CONFIG_VM_EXEC_LOCK_TIMEOUT_MS + 2000;
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_NORMAL_MODE));
+  host_ms(100);
+  TEST_ASSERT_EQUAL_UINT32(1, s_drives);
+
+  const uint32_t before = host_now_ms();
+  err_h e = vmh_exec(VM_EXEC_RESET_TO_START);
+  TEST_ASSERT_UINT32_WITHIN(5, CONFIG_VM_EXEC_LOCK_TIMEOUT_MS, host_now_ms() - before);
+  const err_h busy = err_find(e, ERR_VM_EXEC_BUSY);
+  TEST_ASSERT_NOT_NULL(busy);
+  TEST_ASSERT_EQUAL_UINT16(0, ERR_DATA(busy, ERR_VM_EXEC_BUSY)->block_idx);
+  err_free(e);
+  TEST_ASSERT_EQUAL_INT(VM_RUN_RUNNING, vm_exec_mode());
+
+  host_ms(3000);  // the device answered: the program runs on, and the command works
+  s_drive_ms = 0;
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RESET_TO_START));
+  TEST_ASSERT_EQUAL_INT(VM_RUN_FROZEN, vm_exec_mode());
+  rm_bridge();
 }

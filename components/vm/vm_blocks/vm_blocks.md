@@ -22,8 +22,8 @@ The block palette: the block types the VM can run. The core knows no block. It l
 
 - Inputs are the op's argument fields in order. A field with no wire uses a constant from the state. The device does the range checks.
 - Kinds of op:
-  - change: a setting, sent on the first enabled pass and whenever an argument changes
-  - edge: sent once per rising enable
+  - change: a setting, sent on the first enabled pass after each start of the program and whenever an argument changes
+  - edge: sent once per rising enable; an enable that is on when the program starts counts as one
   - read: asked on every enabled pass and written to the outputs
 - While disabled, a block may send one idle op of the same contract (for example force low, brake or coast), using the address fields it last sent.
 - ENO is on while the device accepts the calls (for edge ops, a pulse). A failed call is reported and clears ENO.

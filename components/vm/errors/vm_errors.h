@@ -72,7 +72,8 @@
   X(M, ERR_VM_RETAIN_UNNAMED,           54, ERR_SEV_LOW,      { uint16_t obj_id; })                                                                                                                     \
   X(M, ERR_VM_RETAIN_TOO_BIG,           55, ERR_SEV_LOW,      { uint16_t obj_id; uint32_t need; uint32_t max; })                                                                                        \
   X(M, ERR_VM_RETAIN_MISMATCH,          56, ERR_SEV_LOW,      { uint16_t obj_id; uint8_t type; /*@enum-ref vm_obj_t_e*/ uint16_t size; })                                                               \
-  X(M, ERR_VM_RETAIN_CORRUPT,           57, ERR_SEV_MEDIUM,   { uint32_t offset; })
+  X(M, ERR_VM_RETAIN_CORRUPT,           57, ERR_SEV_MEDIUM,   { uint32_t offset; })                                                                                                                     \
+  X(M, ERR_VM_EXEC_BUSY,                58, ERR_SEV_MEDIUM,   { uint16_t block_idx; uint16_t ms; }) /* the running block did not return in time: the command changed nothing */
 
 ERR_TAGS_DECLARE(MODULE_ID_VM, ERR_VM_MAP)
 

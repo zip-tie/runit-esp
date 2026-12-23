@@ -145,8 +145,9 @@ bool vm_exec_cancelled(void);
 /**
  * @brief Acquire the exclusive, quiescent barrier used for program mutation.
  * @param out_previous Receives the mode to restore if the mutation fails.
- * @return NULL with the barrier held, or ERR_VM_EXEC_SELF_BARRIER when called
- *         by the task currently executing a pass.
+ * @return NULL with the barrier held, ERR_VM_EXEC_SELF_BARRIER when called
+ *         by the task currently executing a pass, or ERR_VM_EXEC_BUSY when the pass
+ *         did not end within CONFIG_VM_EXEC_LOCK_TIMEOUT_MS (nothing changed).
  */
 MUST_USE err_h vm_exec_program_lock(vm_run_mode_e* out_previous);
 

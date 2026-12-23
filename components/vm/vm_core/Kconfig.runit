@@ -38,6 +38,15 @@ menu "VM Configuration"
             help
                 Maximum duration in milliseconds a single block may execute before timing out.
 
+        config VM_EXEC_LOCK_TIMEOUT_MS
+            int "Wait for the running pass to end (ms)"
+            default 3000
+            range 100 60000
+            help
+                How long a load, a reset or a restart of the program waits for the block that runs now to
+                return, before it gives up with an error. Longer than the longest device call of a block
+                (a busy device, a device on another board).
+
         config VM_EVENT_DEPTH
             int "VM incoming event queue depth"
             default 30

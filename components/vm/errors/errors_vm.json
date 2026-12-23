@@ -340,6 +340,10 @@
       "message": "The program tried to stop itself from inside a block",
       "hint": "Stop the program with Stop, or from an event, not from a block of the program."
     },
+    "ERR_VM_EXEC_BUSY": {
+      "message": "The program did not stop within {ms}: block {block_idx} is still running",
+      "hint": "The block waits for a device that does not answer. Try again; check the device if it stays so."
+    },
     "ERR_VM_EXEC_FAULT_LATCHED": {
       "message": "The program is stopped by a critical error of {device_id} ({root_tag}): acknowledge it to start again",
       "hint": "Fix the device error, then acknowledge it and run again."

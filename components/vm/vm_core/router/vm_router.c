@@ -204,7 +204,9 @@ ROUTER_WRITE(VM, OP_EXEC) {
     return vm_retain_clear();
   }
   // In the safe state no program starts: it would drive the devices the moment they resume.
-  const bool starts = cmd == VM_EXEC_NORMAL_MODE || cmd == VM_EXEC_SCAN_MODE || cmd == VM_EXEC_BLOCK_MODE;
+  // Back to the start is one too: a RESUME runs it.
+  const bool starts = cmd == VM_EXEC_NORMAL_MODE || cmd == VM_EXEC_SCAN_MODE || cmd == VM_EXEC_BLOCK_MODE ||
+                      cmd == VM_EXEC_RESET_TO_START;
   ERR_CHECK(!(starts || cmd == VM_EXEC_RESUME) || !sys_device_safe(), ERR_DEV_SAFE_STATE, .id = SYS_DEVICE_ID_NONE);
   // A program starts only when every slot OPEN declared was uploaded; otherwise it is discarded.
   if (starts) {
