@@ -50,6 +50,7 @@ typedef struct __attribute__((packed)) {
   uint8_t safety;       /**< 1: its end is a safety event */
   uint32_t build_id;    /**< Its firmware's build, from its hello; 0 from a client */
   uint16_t deadman_ms;  /**< This board's dead-man's time of it: the silence that ends it; 0: none */
+  uint16_t open_seq;    /**< The number of its opening, counted over all sessions; 0: not open */
   uint8_t modules[SYS_SESSION_INFO_MODULES]; /**< The client's modules, as ATTACH listed them, then 0 */
 } sys_session_info_t;
 

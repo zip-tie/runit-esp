@@ -48,6 +48,7 @@ typedef struct {
 #define F_SYSTEM    0x04u /**< SYS_DEVICE_CREATE_SYSTEM: the board's own device, never removed */
 #define F_REMOTE    0x08u /**< On another board: `instance` is where, its calls go through the remote hook */
 #define F_REMOVING  0x10u /**< REMOVE found no user and goes on: no device can declare it uses this one */
+#define F_KEPT      0x20u /**< SYS_DEVICE_CREATE_KEEP: left by the REMOVE sweep */
 
 /** @brief The device table: one slot per device ID; zero at the start (.bss). */
 static sys_device_slot_t s_slots[SYS_DEVICE_COUNT];
@@ -140,6 +141,10 @@ bool sys_device_slot_is_system(uint8_t id) {
   return (flags_of(id) & (F_INSTALLED | F_SYSTEM)) == (F_INSTALLED | F_SYSTEM);
 }
 
+bool sys_device_slot_is_kept(uint8_t id) {
+  return (flags_of(id) & F_INSTALLED) != 0u && (flags_of(id) & (F_SYSTEM | F_KEPT)) != 0u;
+}
+
 bool sys_device_slot_is_remote(uint8_t id) {
   return (flags_of(id) & (F_INSTALLED | F_REMOTE)) == (F_INSTALLED | F_REMOTE);
 }
@@ -177,7 +182,7 @@ err_h sys_device_slot_begin_create(uint8_t id) {
   return NULL;
 }
 
-err_h sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, bool system, bool remote) {
+err_h sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, uint8_t flags, bool remote) {
   ERR_CHECK(id < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = id);
   sys_device_slot_t* s = &s_slots[id];
   ERR_CHECK(held_by_me(s), ERR_DEV_NOT_LOCKED, .id = id);
@@ -185,7 +190,10 @@ err_h sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* i
   s->type = type;
   s->instance = instance;
   // Last, with release: a reader without the lock takes the slot only now.
-  flags_set(s, (uint8_t)(F_INSTALLED | (system ? F_SYSTEM : 0u) | (remote ? F_REMOTE : 0u)), UINT8_MAX);
+  flags_set(s,
+            (uint8_t)(F_INSTALLED | ((flags & SYS_DEVICE_CREATE_SYSTEM) != 0u ? F_SYSTEM : 0u) |
+                      ((flags & SYS_DEVICE_CREATE_KEEP) != 0u ? F_KEPT : 0u) | (remote ? F_REMOTE : 0u)),
+            UINT8_MAX);
   return NULL;
 }
 

@@ -35,7 +35,7 @@
               "raw_type": "u8",
               "size": 1,
               "offset": 2,
-              "description": "Bit 0 (SYS_DEVICE_CREATE_SYSTEM): system device owned by the board",
+              "description": "Bit 0 (SYS_DEVICE_CREATE_SYSTEM): system device owned by the board; bit 1 (SYS_DEVICE_CREATE_KEEP): left by the REMOVE sweep",
               "bits": [
                 {
                   "bit": 0,

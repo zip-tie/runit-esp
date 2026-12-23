@@ -146,12 +146,21 @@
               "unit": "ms"
             },
             {
+              "id": "open_seq",
+              "label": "Opening",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 10,
+              "description": "The number of its opening, counted over all sessions of the board: another one is a new session; 0: not open"
+            },
+            {
               "id": "modules",
               "label": "Modules",
               "type": "string",
               "raw_type": "bytes",
               "size": 8,
-              "offset": 10,
+              "offset": 12,
               "description": "The modules a client has on it, a u8 each, as ATTACH listed them, then 0; a board has the same ones on every session"
             }
           ]

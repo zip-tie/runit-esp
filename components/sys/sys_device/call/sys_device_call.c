@@ -507,15 +507,15 @@ static uint32_t sweep_order(uint8_t* order) {
 }
 
 /**
- * @brief Whether the sweep of `op` leaves device `id` out: REMOVE leaves a board device, RESET a device whose type has
- * no RESET side.
+ * @brief Whether the sweep of `op` leaves device `id` out: REMOVE leaves a board device and one made to be kept, RESET
+ * a device whose type has no RESET side.
  * @param[in] id Device ID
  * @param[in] op CONTRACT_SYS_DEVICE_OP_SUSPEND, _RESUME, _RESET or _REMOVE
  * @return true when the device is skipped
  */
 static bool sweep_skips(uint8_t id, uint16_t op) {
   if (op == CONTRACT_SYS_DEVICE_OP_REMOVE) {
-    return sys_device_slot_is_system(id);
+    return sys_device_slot_is_kept(id);
   }
   if (op == CONTRACT_SYS_DEVICE_OP_RESET) {
     return sys_device_op_side(sys_device_type_op(id, op), CMD_DIR_WRITE) == NULL;
