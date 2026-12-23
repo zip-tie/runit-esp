@@ -14,10 +14,18 @@
 #include "sys_event.h"
 #include "utils.h"
 
-#define ADC_FRAME_SIZE_BYTES 256
-#define ADC_SAMPLE_RATE_HZ   20000
-#define ADC_IIR_ALPHA        0.1f
+#define ADC_SAMPLE_RATE_HZ   20000  // the least the ESP32 can do (SOC_ADC_SAMPLE_FREQ_THRES_LOW)
+#define ADC_READING_MS       10     // a new reading of every pin this often: a program runs 50 to 100 passes a second
 #define ADC_CHANNELS         SOC_ADC_CHANNEL_NUM(0)  // ADC1: 8 on ESP32, 10 on ESP32-S3
+/** @brief The samples of one reading, all the channels together, in bytes. */
+#define ADC_READING_BYTES    (ADC_SAMPLE_RATE_HZ / 1000 * ADC_READING_MS * SOC_ADC_DIGI_RESULT_BYTES)
+/** @brief What the driver hands over at once: a quarter of a reading, so every turn of the task finds some. */
+#define ADC_FRAME_BYTES      (ADC_READING_BYTES / 4)
+/** @brief What the driver keeps: two readings. When the task is late the driver drops the old samples (flush_pool). */
+#define ADC_POOL_BYTES       (2 * ADC_READING_BYTES)
+_Static_assert(ADC_SAMPLE_RATE_HZ >= SOC_ADC_SAMPLE_FREQ_THRES_LOW && ADC_SAMPLE_RATE_HZ <= SOC_ADC_SAMPLE_FREQ_THRES_HIGH,
+               "a rate the ADC can do");
+_Static_assert(ADC_FRAME_BYTES % SOC_ADC_DIGI_DATA_BYTES_PER_CONV == 0, "the driver takes whole conversions");
 
 /** @brief Guards the conversion: a rebuild (a device op) and a read (the task) never overlap. Never taken with the lock of
  * the pins held, nor the other way round. */
@@ -75,7 +83,8 @@ static err_h rebuild(uint16_t mask) {
           .atten = ADC_ATTEN_DB_12, .channel = ch, .unit = ADC_UNIT_1, .bit_width = SOC_ADC_DIGI_MAX_BITWIDTH};
     }
   }
-  const adc_continuous_handle_cfg_t handle_cfg = {.max_store_buf_size = 4096, .conv_frame_size = ADC_FRAME_SIZE_BYTES};
+  const adc_continuous_handle_cfg_t handle_cfg = {
+      .max_store_buf_size = ADC_POOL_BYTES, .conv_frame_size = ADC_FRAME_BYTES, .flags.flush_pool = true};
   ERR_TRY_ESP(adc_continuous_new_handle(&handle_cfg, &s_handle));
   const adc_continuous_config_t cfg = {
       .pattern_num = count,
@@ -101,23 +110,16 @@ err_h esp_gpio_adc_update_channels(void) {
 }
 
 /**
- * @brief Filters the new samples of one pin and turns the result into mV. Needs the lock of the pins held.
+ * @brief Turns the new samples of one pin into its reading: their average, in mV. Nothing of the samples before goes in,
+ * so a reading is never older than ADC_READING_MS. Needs the lock of the pins held.
  * @param[in,out] adc The pin's ADC state.
- * @param sum The sum of the new samples of its channel in this frame.
+ * @param sum The sum of the new samples of its channel.
  * @param count The number of those samples (not 0).
  */
-static void filter(esp_gpio_adc_t* adc, uint32_t sum, uint16_t count) {
-  const float average = (float)sum / count;
-  if (!adc->primed) {
-    // Seeded with the first average: from 0 the filter takes ~30 readings to settle, and a FALLING or window alert
-    // armed right after MODE would fire on that climb.
-    adc->raw_filtered = average;
-    adc->primed = true;
-  }
-  adc->raw_filtered = (ADC_IIR_ALPHA * average) + ((1.0f - ADC_IIR_ALPHA) * adc->raw_filtered);
+static void read_pin(esp_gpio_adc_t* adc, uint32_t sum, uint16_t count) {
   int mV = 0;
   // No caller to report to: a failed conversion keeps the last good reading.
-  if (adc_cali_raw_to_voltage(adc->cali_handle, (int)adc->raw_filtered, &mV) == ESP_OK) {
+  if (adc_cali_raw_to_voltage(adc->cali_handle, (int)((sum + count / 2u) / count), &mV) == ESP_OK) {
     adc->last_mV = (uint16_t)mV;
   }
 }
@@ -206,16 +208,19 @@ static err_h publish(uint8_t source, const due_t* d) {
   }
 }
 
+/** @brief The samples of one reading, summed per channel. */
+typedef struct {
+  uint32_t sum[ADC_CHANNELS];
+  uint16_t count[ADC_CHANNELS];
+} samples_t;
+
 /**
- * @brief Processes one frame of the conversion: summed per channel, then every ADC pin filtered and its thresholds
- * checked. The frame is skipped when the lock of the pins is not taken within 5 ms. The due events are published after
- * the lock is let go.
+ * @brief Adds one frame of the conversion to the samples.
+ * @param[in,out] s The samples.
  * @param frame The frame's bytes.
  * @param len The number of bytes in `frame`.
  */
-static void process(const uint8_t* frame, uint32_t len) {
-  uint32_t sums[ADC_CHANNELS] = {0};
-  uint16_t counts[ADC_CHANNELS] = {0};
+static void add_frame(samples_t* s, const uint8_t* frame, uint32_t len) {
   for (uint32_t i = 0; i < len; i += SOC_ADC_DIGI_RESULT_BYTES) {
     const adc_digi_output_data_t* d = (const adc_digi_output_data_t*)&frame[i];
 #if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S2
@@ -226,10 +231,37 @@ static void process(const uint8_t* frame, uint32_t len) {
     const uint32_t sample = d->type2.data;
 #endif
     if (ch < ADC_CHANNELS) {
-      sums[ch] += sample;
-      counts[ch]++;
+      s->sum[ch] += sample;
+      s->count[ch]++;
     }
   }
+}
+
+/**
+ * @brief Takes every frame the driver has: the samples since the last turn. At most a full pool, so it ends whatever the
+ * driver does.
+ * @param[out] s The samples, summed per channel; no counts when there is no conversion or no new frame.
+ */
+static void take_samples(samples_t* s) {
+  static uint8_t s_frame[ADC_FRAME_BYTES];  // the task's only: not on its stack
+  *s = (samples_t){0};
+  U_MUTEX_GUARD(adc_mutex);
+  for (uint32_t taken = 0; s_handle != NULL && taken < ADC_POOL_BYTES;) {
+    uint32_t len = 0;
+    if (adc_continuous_read(s_handle, s_frame, sizeof(s_frame), &len, 0) != ESP_OK || len == 0) {
+      return;
+    }
+    add_frame(s, s_frame, len);
+    taken += len;
+  }
+}
+
+/**
+ * @brief Gives every ADC pin its new reading and checks its thresholds. The samples are dropped when the lock of the pins
+ * is not taken within 5 ms. The due events are published after the lock is let go.
+ * @param s The samples.
+ */
+static void process(const samples_t* s) {
   due_t due[ADC_CHANNELS];  // one ADC1 channel per pin, so at most one event each
   uint8_t due_count = 0;
   if (!esp_gpio_try_lock(MSEC(5))) {
@@ -238,11 +270,11 @@ static void process(const uint8_t* frame, uint32_t len) {
   const uint8_t source = esp_gpio_device_id();
   for (uint8_t pin = 0; pin < GPIO_NUM_MAX; pin++) {
     esp_gpio_pin_t* p = esp_gpio_pin(pin);
-    if (p == NULL || p->pin_mode != SYS_IO_MODE_ADC || counts[p->hw.adc.channel] == 0) {
+    if (p == NULL || p->pin_mode != SYS_IO_MODE_ADC || s->count[p->hw.adc.channel] == 0) {
       continue;
     }
-    filter(&p->hw.adc, sums[p->hw.adc.channel], counts[p->hw.adc.channel]);
-    if (due_count < ADC_CHANNELS && check_thresholds(p, &due[due_count])) {
+    read_pin(&p->hw.adc, s->sum[p->hw.adc.channel], s->count[p->hw.adc.channel]);
+    if (check_thresholds(p, &due[due_count])) {
       due_count++;
     }
   }
@@ -254,26 +286,19 @@ static void process(const uint8_t* frame, uint32_t len) {
 }
 
 /**
- * @brief The ADC task: reads a frame of the conversion (waiting up to 10 ms), processes it, and sleeps 10 ms.
+ * @brief The task of the pins: every ADC_READING_MS it gives the ADC pins a new reading, and looks again at the switches
+ * whose last edge fell into the debounce window. It never waits with adc_mutex held, so a device op that changes the
+ * channels gets it.
  * @param arg Unused.
  */
 static void adc_task(void* arg) {
   (void)arg;
-  uint8_t frame[ADC_FRAME_SIZE_BYTES];
   while (1) {
-    uint32_t len = 0;
-    esp_err_t rc = ESP_OK;
-    {
-      U_MUTEX_GUARD(adc_mutex);
-      if (s_handle != NULL) {
-        rc = adc_continuous_read(s_handle, frame, sizeof(frame), &len, MSEC(10));
-      }
-    }
-    // INVALID_STATE: the driver's buffer overflowed (the task fell behind); the frame read is still good.
-    if ((rc == ESP_OK || rc == ESP_ERR_INVALID_STATE) && len > 0) {
-      process(frame, len);
-    }
-    vTaskDelay(MSEC(10));
+    vTaskDelay(MSEC(ADC_READING_MS));
+    samples_t samples;
+    take_samples(&samples);
+    process(&samples);
+    esp_gpio_settle_edges();
   }
 }
 

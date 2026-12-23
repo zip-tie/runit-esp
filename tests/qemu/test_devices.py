@@ -56,7 +56,7 @@ class DeviceTest(BoardTest):
         return self.board.device(device, IO_LEVEL, bytes([number]), READ)[1]
 
     def settles(self, value, read, delta):
-        """Waits until `read()` is near `value`: the firmware filters what an analog pin of the ESP reads."""
+        """Waits until `read()` is near `value`: an analog pin of the ESP has a new reading every 10 ms."""
         self.board.wait(f"a reading of {value}", lambda: abs(read() - value) <= delta, 5)
 
     def events(self):
@@ -89,6 +89,16 @@ class Pins(DeviceTest):
         self.board.set("0.level_4", 1)
         self.event(0x01, RISING, GPIO, 4)
 
+    def test_a_debounced_switch_ends_with_the_level_it_has(self):
+        self.board.device(GPIO, IO_MODE, bytes([4, MODE_INPUT_PULLUP]))
+        self.board.device(GPIO, IO_INTR, struct.pack("<BBB4H", 4, BOTH, 1, 0, 0, 0, 0))
+
+        self.board.set("0.level_4", 0)
+        self.board.set("0.level_4", 1)  # inside the 50 ms after the first edge, and no edge follows
+
+        self.event(0x01, FALLING, GPIO, 4)
+        self.event(0x01, RISING, GPIO, 4)
+
     def test_an_output_and_a_pwm_are_shown(self):
         self.board.device(GPIO, IO_MODE, bytes([5, IO_MODE_OUTPUT]))
         self.board.device(GPIO, IO_LEVEL, b"\5\1")
@@ -101,16 +111,26 @@ class Pins(DeviceTest):
         self.board.shown("0.duty_6", 250)
         self.board.device(GPIO, IO_LEVEL, b"\5\0")
         self.board.shown("0.level_5", 0)
+        self.board.device(GPIO, IO_PWM_DUTY, struct.pack("<BI", 6, 4095))
+        self.board.shown("0.duty_6", 1000)
 
     def test_an_analog_pin_reads_the_voltage_set_and_watches_a_window(self):
         self.board.device(GPIO, IO_MODE, bytes([7, MODE_ADC]))
+        self.board.set("0.mV_7", 1234)
+        self.settles(1234, lambda: self.voltage(7, GPIO), 3)
+        self.board.set("0.mV_7", 3000)
+        seen = set()
+        while 3000 not in {round(v, -1) for v in seen}:
+            seen.add(self.voltage(7, GPIO))
+        # One reading may hold samples from before and after the change; a filter would show many in between.
+        self.assertLessEqual(len({round(v, -1) for v in seen} - {1230, 3000}), 1)
         self.board.set("0.mV_7", 1234)
         self.settles(1234, lambda: self.voltage(7, GPIO), 3)
 
         self.board.device(GPIO, IO_INTR, struct.pack("<BBB4H", 7, WINDOW_OUTSIDE, 0, 2000, 500, 50, 2))
         self.board.set("0.mV_7", 2500)
 
-        self.assertGreater(self.event(0x01, 3, GPIO, 7), 2000)  # on its way up: the reading is filtered
+        self.assertAlmostEqual(2500, self.event(0x01, 3, GPIO, 7), delta=3)
 
 
 class Chips(DeviceTest):
