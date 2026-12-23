@@ -2,7 +2,7 @@
  * @file test_render.c
  * @brief Host tests of sys_render (sys_render.c, router/sys_render_router.c): install/reset validation and rollback,
  *        native geometry un-swapping, rotation, state transitions, flush/timeout/refusal handling, display events,
- *        pool_check, test_screen, and MODULE_ID_RENDER router ops.
+ *        pool_check, test_screen, and MODULE_ID_RENDER router ops; one draw buffer (the variant one_buffer).
  */
 #include <stdlib.h>
 #include <string.h>
@@ -79,6 +79,8 @@ static sys_render_display_cfg_t s_drv_cfg;
 static bool s_drv_init_fail;
 static bool s_drv_disp_fail;
 static uint32_t s_drv_pool_biggest = 65536u;
+/** @brief What the fake's test screen takes of the pool. */
+#define TEST_SCREEN_BYTES 5000u
 static bool s_drv_trigger_flush;
 static bool s_drv_trigger_wait;
 
@@ -162,6 +164,7 @@ const sys_render_driver_t sys_render_driver = {
     .invalidate_screen = drv_invalidate_screen,
     .pool_free_biggest = drv_pool_free_biggest,
     .draw_test_screen = drv_draw_test_screen,
+    .test_screen_bytes = TEST_SCREEN_BYTES,
 };
 
 /* ---- helpers --------------------------------------------------------------------------------------------------- */
@@ -268,6 +271,48 @@ void test_install_validation_and_rollback_on_alloc_or_engine_fail(void) {
   TEST_ASSERT_NULL(sys_render_get_install(&got));
   TEST_ASSERT_EQUAL_UINT8(1, got.display);
   TEST_ASSERT_EQUAL_UINT8(30, got.refresh_hz);
+}
+
+void test_the_engine_gets_as_many_buffers_as_configured(void) {
+  TEST_ASSERT_NULL(create_raw(1, DISP_TYPE, 0, NULL, 0));
+  const sys_render_install_t ok = valid_install(1);
+  TEST_ASSERT_NULL(sys_render_install(&ok));
+  TEST_ASSERT_EQUAL_INT(1 + CONFIG_SYS_RENDER_BUF_COUNT, s_mem_alloc_live);  // the pool and the buffers
+  TEST_ASSERT_NOT_NULL(s_drv_cfg.buf1);
+  TEST_ASSERT_EQUAL(CONFIG_SYS_RENDER_BUF_COUNT == 2, s_drv_cfg.buf2 != NULL);
+}
+
+void test_the_test_screen_is_drawn_only_when_the_pool_has_room_for_all_of_it(void) {
+  TEST_ASSERT_ERR_IS(ERR_RENDER_NOT_INSTALLED, sys_render_test_screen());
+  TEST_ASSERT_NULL(create_raw(1, DISP_TYPE, 0, NULL, 0));
+  const sys_render_install_t ok = valid_install(1);
+  TEST_ASSERT_NULL(sys_render_install(&ok));
+
+  s_drv_pool_biggest = TEST_SCREEN_BYTES + CONFIG_SYS_RENDER_POOL_RESERVE_BYTES - 1u;
+  TEST_ASSERT_ERR_IS(ERR_RENDER_POOL_BELOW_RESERVE, sys_render_test_screen());
+  TEST_ASSERT_EQUAL_INT(0, s_drv_test_screens);
+
+  s_drv_pool_biggest++;
+  TEST_ASSERT_NULL(sys_render_test_screen());
+  TEST_ASSERT_EQUAL_INT(1, s_drv_test_screens);
+}
+
+void test_an_end_that_came_after_its_timeout_does_not_end_the_next_flush(void) {
+  TEST_ASSERT_NULL(create_raw(1, DISP_TYPE, 0, NULL, 0));
+  const sys_render_install_t ok = valid_install(1);
+  TEST_ASSERT_NULL(sys_render_install(&ok));
+  TEST_ASSERT_NULL(sys_render_start());
+  host_idle();
+  tdisp_flush_complete_sync = false;
+
+  s_drv_trigger_flush = s_drv_trigger_wait = true;
+  (void)sys_render_task_step();
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_DISPLAY_FLUSH_TIMEOUT));
+  tdisp_last_done(tdisp_last_done_ctx);
+
+  s_drv_trigger_flush = s_drv_trigger_wait = true;  // this one's end does not come either
+  (void)sys_render_task_step();
+  TEST_ASSERT_EQUAL_UINT32(2, host_reports_with(ERR_DISPLAY_FLUSH_TIMEOUT));
 }
 
 void test_native_geometry_unswap_rotation_and_lifecycle_events(void) {

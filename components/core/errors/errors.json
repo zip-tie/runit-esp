@@ -2419,8 +2419,8 @@
               "unit": "ms"
             }
           ],
-          "description": "an accepted FLUSH did not end: the adapter resets the display",
-          "message": "{id} did not finish drawing within {timeout_ms}: it is restarted",
+          "description": "an accepted FLUSH did not end: the adapter then resets the display",
+          "message": "{id} did not finish drawing within {timeout_ms}",
           "hint": "Check the display's wiring and power."
         },
         {

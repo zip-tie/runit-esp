@@ -1,11 +1,10 @@
 /**
  * @file tspi_bus.c
- * @brief Fake SPI bus device driver (type 0x7F31) for sys_spi_contract host tests.
+ * @brief tspi (tspi_bus.h): the driver, and what it keeps for the tests.
  */
-#include <string.h>
+#include "tspi_bus.h"
 
 #include "sys_device_driver.h"
-#include "sys_spi_contract/sys_spi_contract.h"
 
 uint32_t tspi_attach_calls;
 uint32_t tspi_detach_calls;
@@ -23,6 +22,7 @@ typedef struct {
 } tspi_bus_t;
 
 SYS_DEVICE_TYPE_DECLARE(TSPI_BUS, 0x7F31)
+_Static_assert(TSPI_BUS_TYPE == TSPI_BUS_TYPE_ID, "tspi_bus.h names the type");
 #define SYS_DEVICE_CTX tspi_bus_t
 
 OP_DECLARE_WRITE(CONTRACT_SPI, OP_ATTACH) {
@@ -63,6 +63,7 @@ OP_DECLARE_WRITE(CONTRACT_SPI, OP_QUEUE_BATCH) {
   (void)c, (void)out;
   tspi_batch_calls++;
   tspi_last_batch = *args;
+  tspi_last_xfer = args->xfers[args->count - 1u];
   return NULL;
 }
 

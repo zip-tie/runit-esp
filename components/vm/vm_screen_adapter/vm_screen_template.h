@@ -90,12 +90,13 @@ bool vm_screen_value_changed(uint16_t obj_id, uint32_t from);
 void vm_screen_value_every_write(uint16_t obj_id);
 
 /**
- * @brief One value of object `obj_id`: its element `idx` (0 for a single value), or a text (STR) whole, `idx` ignored.
+ * @brief One value of object `obj_id`: its element `idx` (0 for a single value), or a text (STR) up to the zeros that
+ * fill its buffer, `idx` ignored.
  * Only from the VM's sample hook: the bytes are the program's, valid until the hook returns.
  * @param obj_id Object ID.
  * @param idx Element (see above).
  * @param[out] type vm_obj_t_e: a number (U8, U32, I32, F, B) or STR
- * @param[out] len  The bytes: one element, or a text's up to UINT8_MAX
+ * @param[out] len  The bytes: one element, or a text's (whole characters, up to UINT8_MAX)
  * @return The bytes (packed, little-endian), or NULL when there is no such value: no object of that ID, an element
  *         past the end, a type that holds none
  */

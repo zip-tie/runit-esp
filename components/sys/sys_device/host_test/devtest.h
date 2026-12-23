@@ -225,7 +225,8 @@ static inline tdev_cfg_t tcfg(uint8_t res, uint8_t use, uint8_t need, uint8_t ca
 
 /** @brief CREATE of `id`: [type][flags][cfg]. */
 static inline err_h create_raw(uint8_t id, uint16_t type, uint8_t flags, const void* cfg, uint32_t len) {
-  uint8_t frame[SYS_DEVICE_CREATE_HDR + 16];
+  uint8_t frame[SYS_DEVICE_CREATE_HDR + 64];
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(sizeof frame - SYS_DEVICE_CREATE_HDR, len);
   memcpy(frame, &type, sizeof type);
   frame[2] = flags;
   if (len > 0) {

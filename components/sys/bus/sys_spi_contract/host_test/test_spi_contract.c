@@ -7,20 +7,9 @@
 
 #include "host_err.h"
 #include "../../../sys_device/host_test/devtest.h"
-#include "sys_spi_contract/sys_spi_contract.h"
+#include "tspi_bus.h"
 
-#define BUS_TYPE 0x7F31u
-
-extern uint32_t tspi_attach_calls;
-extern uint32_t tspi_detach_calls;
-extern uint32_t tspi_xfer_calls;
-extern uint32_t tspi_queue_calls;
-extern uint32_t tspi_batch_calls;
-extern spi_attach_args_t tspi_last_attach;
-extern uint8_t tspi_last_cs;
-extern spi_xfer_t tspi_last_xfer;
-extern spi_batch_t tspi_last_batch;
-extern bool tspi_attach_fail;
+#define BUS_TYPE TSPI_BUS_TYPE_ID
 
 typedef struct __attribute__((packed)) {
   uint8_t bus;
@@ -53,16 +42,7 @@ SYS_DEVICE_TYPE_DEFINE(TSPI_CHIP, tspi_chip_cfg_t, tspi_chip_create, tspi_chip_h
 
 void setUp(void) {
   dev_setup();
-  tspi_attach_calls = 0;
-  tspi_detach_calls = 0;
-  tspi_xfer_calls = 0;
-  tspi_queue_calls = 0;
-  tspi_batch_calls = 0;
-  memset(&tspi_last_attach, 0, sizeof tspi_last_attach);
-  tspi_last_cs = 0;
-  memset(&tspi_last_xfer, 0, sizeof tspi_last_xfer);
-  memset(&tspi_last_batch, 0, sizeof tspi_last_batch);
-  tspi_attach_fail = false;
+  tspi_reset();
   s_chip_dev = NULL;
 }
 

@@ -33,7 +33,7 @@ typedef struct {
     uint16_t h;               /**< Native height of the panel, px */
     uint8_t format;           /**< sys_display_format_e */
     void *buf1;               /**< Render buffer */
-    void *buf2;               /**< Second render buffer */
+    void *buf2;               /**< Second render buffer, NULL: one buffer */
     uint32_t buf_bytes;       /**< Size of each buffer */
     uint32_t refresh_ms;      /**< Longest wait between two checks for something to draw */
     sys_render_flush_f flush; /**< Sends a window to the panel */
@@ -66,6 +66,8 @@ typedef struct sys_render_driver_s {
     uint32_t (*pool_free_biggest)(void);
     /** @brief Optional: draws a diagnostic test screen on the active display */
     void (*draw_test_screen)(void);
+    /** @brief The most draw_test_screen takes of the object pool, in bytes */
+    uint32_t test_screen_bytes;
 } sys_render_driver_t;
 
 /**

@@ -60,7 +60,8 @@ typedef struct {
     uint8_t rotation;                /**< sys_display_orientation_e */
     bool engine_up;                  /**< The engine's init worked: deinit is due */
     void *pool;                      /**< The engine's pool */
-    void *buf[CONFIG_SYS_RENDER_BUF_COUNT]; /**< The draw buffers */
+    void *buf[2];                    /**< The draw buffers; the second NULL when
+                                          CONFIG_SYS_RENDER_BUF_COUNT is 1 */
     void *display;                   /**< The engine's display */
     uint16_t sub[SUB_COUNT];         /**< Handles of the subscriptions */
     uint8_t subs;                    /**< How many subscriptions were made */
@@ -250,6 +251,7 @@ static void on_flush_done(void *ctx)
 static void on_flush(void *ctx, const display_window_t *w, const void *px, uint32_t len)
 {
     (void)ctx;
+    (void)xSemaphoreTake(s_flush_done, 0); /* an end that came after its timeout is not this flush's */
     err_h e = sys_display_flush(s.install.display, px, len, w, on_flush_done, NULL);
     s.flush_pending = (e == NULL);
     if (e == NULL) {
@@ -324,7 +326,6 @@ static err_h acquire(const sys_render_install_t *in, const panel_t *panel)
     }
 
     /* nothing is drawn before start: the engine's round runs only in RUNNING */
-    (void)xSemaphoreTake(s_flush_done, 0); /* a done left from before */
     const sys_render_display_cfg_t cfg = {.w = panel->width,
                                           .h = panel->height,
                                           .format = panel->format,
@@ -572,6 +573,7 @@ err_h sys_render_test_screen(void)
     U_RMUTEX_GUARD(s_lock);
     ERR_CHECK(s.state != SYS_RENDER_STATE_EMPTY, ERR_RENDER_NOT_INSTALLED);
     if (sys_render_driver.draw_test_screen != NULL) {
+        ERR_TRY(sys_render_pool_check(sys_render_driver.test_screen_bytes));
         sys_render_driver.draw_test_screen();
         sys_render_driver.invalidate_screen();
         wake_task();

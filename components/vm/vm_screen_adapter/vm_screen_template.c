@@ -91,9 +91,10 @@ const uint8_t *vm_screen_value(uint16_t obj_id, uint16_t idx, uint8_t *type, uin
   }
   *type = obj->head.d.obj_t;
   if (*type == VM_OBJ_STR) {
-    const uint16_t size = vm_obj_get_payload_size(obj);
-    *len = (uint8_t)(size > UINT8_MAX ? UINT8_MAX : size);
-    return vm_obj_get_payload_ptr(obj);
+    const uint8_t *text = vm_obj_get_payload_ptr(obj);
+    const uint32_t n = (uint32_t)strnlen((const char *)text, vm_obj_get_payload_size(obj));
+    *len = (uint8_t)vm_screen_utf8_fit(text, n, UINT8_MAX);
+    return text;
   }
   if (!vm_type_is_scalar(*type) || idx >= vm_obj_get_items_cnt(obj)) {
     return NULL;
