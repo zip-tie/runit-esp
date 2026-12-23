@@ -4,10 +4,11 @@
  * peer's id, channel 0. They run inline, on the context that noticed it (a driver's RX task, the board timers'
  * task, the caller of sys_session_detach): a listener drops what it keeps for that peer and never blocks.
  *
- *   REACHED - a session opened with the peer (its hello came)
- *   GONE    - the session with the peer ended (the dead-man's silence, the provider down, a new boot, NO_SESSION,
- *             detach); `safety` 1: it had the safety flag (sys_system's safe state answers it); `provider` its
- *             provider; `silent` 1: the dead-man's silence ended it (the peer is gone, its link may still be up)
+ *   REACHED - a session opened with the peer (each side has the other's hello)
+ *   GONE    - the open session with the peer ended (the dead-man's silence, the provider down, a new boot, the peer's
+ *             side ended, NO_SESSION, detach); `safety` 1: it had the safety flag (sys_system's safe state answers
+ *             it); `provider` its provider; `silent` 1: the dead-man's silence ended it (the peer is gone, its link
+ *             may still be up)
  *   LEFT    - the peer leaves on purpose (sys_session_leave, its BYE); `provider` its session's provider
  *   IDENTITY - this board took another id or name (board_id_apply): the source is its id now; a listener takes the
  *             name from board_name() (the BLE's advertisement, the MQTT client's name)

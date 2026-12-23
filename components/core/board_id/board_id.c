@@ -79,7 +79,8 @@ err_h board_id_init(void) {
   s_board.id = s_board.saved = CONFIG_BOARD_ID_DEFAULT;
   name_set(s_board.name, CONFIG_BOARD_NAME_DEFAULT);
   name_set(s_board.saved_name, CONFIG_BOARD_NAME_DEFAULT);
-  s_board.boot_id = board_id_port_random();
+  const uint32_t drawn = board_id_port_random();
+  s_board.boot_id = drawn != 0u ? drawn : 1u;  // 0 says "none" in a hello
   s_board.build_id = board_id_port_build();
   nvs_store_ns_t ns = 0;
   ERR_TRY(nvs_store_open(PARTITION, NAMESPACE, &ns));

@@ -29,11 +29,12 @@ _Static_assert(SYS_SESSION_DEADMAN_MAX_MS <= UINT16_MAX, "a session's dead-man i
 /** @brief One session: its provider, its peer once the hello came, its dead-man and its ports. */
 typedef struct {
   bool used;
-  bool open;                 // its peer's hello came
+  bool known;                // its peer's hello came: `peer` and `hello` are set
+  bool open;                 // known, and the peer has this board's hello too
   bool safety;               // its end is a safety event (sys_system's safe state)
   uint8_t role;              // SYS_SESSION_SLAVE, SYS_SESSION_MASTER or 0: a client
   uint8_t provider;
-  uint8_t peer;              // its id, the src of its hello (open)
+  uint8_t peer;              // its id, the src of its hello (known)
   uint8_t port_count;        // its sub-ports
   uint16_t deadman_ms;       // the silence that ends it, 0: never; a third of it the keepalive
   uint16_t attach_ms;        // the attach's dead-man and safety: each new session starts with them
@@ -41,13 +42,16 @@ typedef struct {
   uint32_t rx_ms;            // when its last frame came (uptime_ms)
   uint32_t ping_ms;          // when this board's last ping went (not open: its last hello)
   uint16_t push_seq[2];      // the next PUSH seq to its peer: [normal, urgent]
-  sys_session_hello_t hello; // the peer's
+  sys_session_hello_t hello; // the peer's (known)
   data_matrix_port_t line;   // linked both ways with its provider
   data_matrix_port_t ports[CONFIG_SYS_SESSION_PORTS];  // its sub-ports, named by their module
 } session_t;
 
 /** @brief Guards the fields that the sessions share between tasks; held for short sections only */
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
+
+/** @brief One hello at a time (send_hello): from the state it says to its place in the provider's queue */
+U_MUTEX_DEFINE(sys_session_hello_mutex);
 
 /** @brief The module's state: the session table, the board timer and the rows of slave and master sessions */
 static struct {
@@ -221,11 +225,19 @@ static void send_control(session_t* s, uint8_t op, const void* data, uint32_t le
 }
 
 /**
- * @brief Sends this board's hello (its boot and build ids) on a session's line.
+ * @brief Sends this board's hello on a session's line: its boot and build ids, whose hello it has and whether the
+ * session is open here. The timer and the line's task send it, one at a time: a hello older than the last one sent
+ * would tell the peer that this side lost the session.
  * @param[in] s The session
  */
 static void send_hello(session_t* s) {
-  const sys_session_hello_t me = {.boot_id = board_boot_id(), .build_id = board_build_id()};
+  sys_session_hello_t me = {.boot_id = board_boot_id(), .build_id = board_build_id()};
+  U_MUTEX_GUARD(sys_session_hello_mutex);
+  {
+    U_CRITICAL_GUARD(&s_lock);
+    me.peer_boot_id = s->known ? s->hello.boot_id : 0u;
+    me.open = s->open ? 1u : 0u;
+  }
   send_control(s, SYS_SESSION_HELLO, &me, sizeof(me));
 }
 
@@ -262,7 +274,8 @@ err_h sys_session_broadcast(cmd_in_t req, uint8_t flags) {
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief Ends a session's open state: fails the calls to its peer's commands and publishes GONE when it was open.
+ * @brief Ends what a session has of its peer: its hello, and when it was open the calls to the peer's commands fail and
+ * GONE is published.
  * @param[in] s The session
  * @param[in] silent The dead-man's silence ended it: the peer is gone, its link may still be up
  * @param[in] renamed One side took another id and nothing was lost: GONE without the safety flag
@@ -279,6 +292,7 @@ static void end_session(session_t* s, bool silent, bool renamed) {
     safety = s->safety && !renamed ? 1u : 0u;
     provider = s->provider;
     s->open = false;
+    s->known = false;
   }
   if (was_open) {
     router_request_fail_to(SYS_SESSION_PORT(provider, MODULE_ID_ROUTER));
@@ -287,18 +301,10 @@ static void end_session(session_t* s, bool silent, bool renamed) {
 }
 
 /**
- * @brief Answers a frame on a session that is not open here: NO_SESSION, then this board's hello, so the peer
- * says its hello again.
- * @param[in] s The session
- */
-static void start_over(session_t* s) {
-  send_control(s, SYS_SESSION_NO_SESSION, NULL, 0);
-  send_hello(s);
-}
-
-/**
- * @brief Handles a peer's hello: opens the session (or updates it) and answers it. A bad id, or one another
- * open session holds, is reported as ERR_SESSION_ID_TAKEN and nothing changes.
+ * @brief Handles a peer's hello, the same way for a board and a client. The session opens when the hello names this
+ * board's boot id: the peer has this board's hello, and this board has its. A hello that shows that the peer's side of
+ * an open session ended (another boot id, or this board's not named) ends it here first. Answered unless both sides are
+ * open. A bad id, or one another open session holds, is reported as ERR_SESSION_ID_TAKEN and not answered.
  * @param[in] s The session the hello came on
  * @param[in] src The peer's id, the frame's src
  * @param[in] body The hello's body
@@ -313,46 +319,59 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
   const bool board = src <= CMD_SRC_BOARD_LAST;  // CMD_SRC_NONE too: a board with no id given
   const bool client = src >= CMD_SRC_CLIENT_FIRST && src <= CMD_SRC_CLIENT_LAST;
 
-  bool bad = false;
-  bool twice = false;
-  bool restarted = false;
+  const bool heard = hello.peer_boot_id == board_boot_id();  // the peer has a hello of this start of the board
+
+  bool refused = false;
+  bool ended = false;
   bool renamed = false;
+  bool stale = false;
   {
     U_CRITICAL_GUARD(&s_lock);
     const session_t* same = src != CMD_SRC_NONE ? open_with(src) : NULL;
-    bad = !(board || client) || (src != CMD_SRC_NONE && src == board_id());  // nobody's, or this board's
-    twice = same != NULL && same != s;                                       // another open session has it
-    restarted = s->open && s->hello.boot_id != hello.boot_id;
-    renamed = s->open && !restarted && s->peer != src;  // the same start of the peer, under another id
+    refused = !(board || client) || (src != CMD_SRC_NONE && src == board_id()) ||  // nobody's, or this board's
+              (same != NULL && same != s);                                         // another open session has it
+    const bool same_boot = s->known && s->hello.boot_id == hello.boot_id;
+    renamed = s->open && same_boot && heard && s->peer != src;  // the same start of the peer, under another id
+    ended = s->open && (!same_boot || !heard || renamed);       // it restarted, or its side ended
+    // Open at the peer, and this side has nothing of it: it is a session that this side lost.
+    stale = heard && hello.open != 0u && !same_boot;
+    if (refused && !s->open) {
+      s->known = false;  // what it was before is not its id any more
+    }
   }
-  if (bad || twice) {
+  if (refused) {
     err_report(ERR_NEW(ERR_SESSION_ID_TAKEN, .board = src));
     return;
   }
-  if (restarted || renamed) {
+  if (ended || stale) {
     end_session(s, false, renamed);  // what it had here is gone
   }
+  if (stale) {
+    send_hello(s);  // names nobody: the peer ends its side, and both start over
+    return;
+  }
 
-  bool was_open = false;
+  bool opened = false;
+  bool answer = false;
   {
     U_CRITICAL_GUARD(&s_lock);
-    was_open = s->open;
-    s->open = true;
+    s->known = true;
     s->peer = src;
     s->hello = hello;
     s->rx_ms = uptime_ms();
-    if (!was_open) {  // a new peer: the dead-man a peer before it set (DEADMAN, BYE) was that peer's
+    opened = heard && !s->open;
+    if (opened) {  // a new session: the dead-man set in the one before it (DEADMAN, BYE) was that one's
+      s->open = true;
       s->deadman_ms = s->attach_ms;
       s->safety = s->attach_safety;
     }
+    answer = !s->open || hello.open == 0u;  // both open: nothing to say, so no hello is answered for ever
   }
-  // A client is answered every hello (it may have missed this board's); a board its first only, so two boards do not
-  // answer each other for ever. Before REACHED: its listeners send to the peer at once, and a peer that has not had this
-  // board's hello yet would answer that with NO_SESSION and end the session.
-  if (client || !was_open) {
+  // Before REACHED: its listeners send to the peer at once, and the peer takes nothing until it has this hello.
+  if (answer) {
     send_hello(s);
   }
-  if (!was_open) {
+  if (opened) {
     err_report(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, src, 0));
   }
 }
@@ -386,8 +405,7 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
     return;
   }
   if (op == SYS_SESSION_NO_SESSION) {
-    end_session(s, false, false);
-    send_hello(s);
+    end_session(s, false, false);  // the peer leaves: no answer, the timer says hello to whoever comes next
     return;
   }
   bool used = false;
@@ -406,7 +424,7 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
     return;
   }
   if (!open) {
-    start_over(s);
+    send_hello(s);  // the peer is open and this side is not: its answer says what is missing
     return;
   }
   if (op == SYS_SESSION_PING) {
@@ -561,13 +579,11 @@ static void on_tick(void* arg) {
     bool end = false;
     bool ping = false;
     bool hello = false;
-    bool board = false;
     // The provider's DOWN is an event, and a full queue drops it: its state says the same.
     const bool down = (sys_data_provider_state(s->provider) & SYS_DATA_PROVIDER_STATE_UP) == 0;
     bool silent = false;
     {
       U_CRITICAL_GUARD(&s_lock);
-      board = s->role != 0u;
       if (s->used && s->open) {
         const int32_t silent_ms = (int32_t)(now - s->rx_ms);  // below 0: a frame came since `now` was read
         silent = s->deadman_ms > 0 && silent_ms > (int32_t)s->deadman_ms && !s_state.grace;
@@ -584,11 +600,6 @@ static void on_tick(void* arg) {
       end_session(s, silent, false);
     } else if (ping) {
       send_control(s, SYS_SESSION_PING, NULL, 0);
-    } else if (hello && board) {
-      // A board answers only the first hello of a session, so one that still holds its side open (this side
-      // ended by the dead-man, attached again, or the cable was out) would never answer this one: NO_SESSION
-      // ends its side first.
-      start_over(s);
     } else if (hello) {
       send_hello(s);
     }
@@ -732,7 +743,7 @@ err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, uint8_t flags, c
       if (!attached && at == NULL && !s->used) {
         at = s;
         at->used = true;  // taken; its ports are not registered yet, so nothing reaches it
-        at->open = false;
+        at->open = at->known = false;
         at->provider = provider;
       }
     }

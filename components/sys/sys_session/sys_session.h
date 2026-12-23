@@ -1,11 +1,12 @@
 /**
  * @file sys_session.h
  * @brief Sessions (sys_session.md): a session is the peer of a framed provider, a board or a client, known by its
- * hello. It is ports of the data matrix: its port, linked both ways with its provider, and a sub-port per module
- * it shows (MODULE_ID_ROUTER: the commands; a stream's module). A frame from the line goes out of the sub-port of
- * its module (a REQUEST or an ANSWER: MODULE_ID_ROUTER, a PUSH: its key); what a sub-port takes goes onto the line
- * with this board's id as src when it has none and, on a PUSH, its seq. Its own are the hello, the ping and its pong,
- * NO_SESSION and the dead-man. No task, no queue: the sender's task and the board timers' task.
+ * hello, open once each side has the other's. It is ports of the data matrix: its port, linked both ways with its
+ * provider, and a sub-port per module it shows (MODULE_ID_ROUTER: the commands; a stream's module). A frame from the
+ * line goes out of the sub-port of its module (a REQUEST or an ANSWER: MODULE_ID_ROUTER, a PUSH: its key); what a
+ * sub-port takes goes onto the line with this board's id as src when it has none and, on a PUSH, its seq. Its own are
+ * the hello, the ping and its pong, NO_SESSION and the dead-man. No task, no queue: the sender's task and the board
+ * timers' task.
  * @usage ERR_TRY(sys_session_attach(provider, 0, 0, (const uint8_t[]){MODULE_ID_ROUTER}, 1));
  *        ERR_TRY(sys_session_port(peer, MODULE_ID_ROUTER, &port));
  */
@@ -36,19 +37,25 @@ extern "C" {
 /** @brief A control frame's op: the first byte after its header. */
 //#ref-enum @alias Control op
 typedef enum {
-  SYS_SESSION_HELLO = 1,       //@alias Hello @description Who I am (src, sys_session_hello_t): opens or updates a session
+  SYS_SESSION_HELLO = 1,       //@alias Hello @description Who I am, whose hello I have and whether the session is open here (src, sys_session_hello_t)
   SYS_SESSION_PING = 2,        //@alias Ping @description Nothing else to send: the session is alive
-  SYS_SESSION_NO_SESSION = 3,  //@alias No session @description A frame on a session that is not open here: send your hello again
+  SYS_SESSION_NO_SESSION = 3,  //@alias No session @description The sender leaves: the session ends at once, answered by nothing
   SYS_SESSION_PONG = 4,        //@alias Pong @description The answer to a ping: the peer's dead-man hears it
 } sys_session_control_e;
 
-/** @brief HELLO's body: who a board (or client) is, both ways when a session opens; its id is the header's src. */
+/**
+ * @brief HELLO's body, the same from both sides: who a board (or client) is (its id is the header's src), and what it
+ * has of the session. A side is open once it hears a hello that names its own boot id; a hello of a side not open is
+ * answered.
+ */
 typedef struct __attribute__((packed)) {
-  uint32_t boot_id;  /**< Random per boot: a new one ends the session first (the peer restarted) */
-  uint32_t build_id; /**< The firmware's build: the first 4 bytes of its ELF's SHA-256; 0 from a client */
+  uint32_t boot_id;      /**< Random per boot, never 0: a new one ends the session first (the peer restarted) */
+  uint32_t build_id;     /**< The firmware's build: the first 4 bytes of its ELF's SHA-256; 0 from a client */
+  uint32_t peer_boot_id; /**< The boot id of the receiver's hello that the sender has; 0: it has none */
+  uint8_t open;          /**< 1: the session is open at the sender */
 } sys_session_hello_t;
 
-_Static_assert(sizeof(sys_session_hello_t) == 8, "hello");
+_Static_assert(sizeof(sys_session_hello_t) == 13, "hello");
 
 /* ----------------------------------------------------------------------------
  * Ports, the dead-man
@@ -104,7 +111,7 @@ MUST_USE err_h sys_session_set_boards(const sys_session_sub_t* slave, uint32_t s
 
 /**
  * @brief Makes a provider's peer a session: registers its port and its sub-ports and links its port with the
- * provider both ways; when the provider is up, sends the hello. Until the peer's hello comes, only control frames
+ * provider both ways; when the provider is up, sends the hello. Until each side has the other's hello, only hellos
  * pass. Attaching the same way again does nothing, so a stored record can run at every start.
  * @param[in] provider   A framed provider (SYS_DATA_PROVIDER_STATE_FRAMED), id below 0x80.
  * @param[in] deadman_ms 0: no dead-man, the session never ends by silence; else its time,

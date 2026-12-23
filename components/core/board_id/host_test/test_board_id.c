@@ -185,6 +185,12 @@ void test_board_boot_id_is_the_random_number_of_the_boot(void) {
   TEST_ASSERT_EQUAL_HEX32(0x01020304, board_boot_id());
 }
 
+void test_board_boot_id_is_never_0(void) {
+  host_random_push(0);
+  boot();
+  TEST_ASSERT_EQUAL_HEX32(1, board_boot_id()); /* 0 is a hello's "none" */
+}
+
 void test_board_build_id_is_the_first_4_bytes_of_the_firmwares_sha256(void) {
   static const uint8_t sha[32] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66};
   memcpy(fake_app_desc.app_elf_sha256, sha, sizeof sha);

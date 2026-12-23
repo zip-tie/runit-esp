@@ -57,12 +57,16 @@ static inline void peer_send(uint8_t prov, uint32_t len) {
   peer_send_flags(prov, 0, len);
 }
 
-/** @brief The peer `src` on `prov`'s line says its hello. */
-static inline void hello_from(uint8_t prov, uint8_t src, uint32_t boot, uint32_t build) {
+/** @brief The peer `src` on `prov`'s line says hello `h`. */
+static inline void say_hello(uint8_t prov, uint8_t src, sys_session_hello_t h) {
   uint8_t body[1 + sizeof(sys_session_hello_t)] = {SYS_SESSION_HELLO};
-  const sys_session_hello_t h = {.boot_id = boot, .build_id = build};
   memcpy(body + 1, &h, sizeof h);
   peer_send(prov, frame(CMD_TYPE(CMD_CONTROL), src, MODULE_ID_SESSION, 0, body, sizeof body));
+}
+
+/** @brief The hello of a peer that has this board's and waits for the answer: it opens the session here. */
+static inline void hello_from(uint8_t prov, uint8_t src, uint32_t boot, uint32_t build) {
+  say_hello(prov, src, (sys_session_hello_t){.boot_id = boot, .build_id = build, .peer_boot_id = board_boot_id()});
 }
 
 /** @brief The peer `src` on `prov`'s line sends control op `op` with no body. */
@@ -92,8 +96,9 @@ static inline void assert_ctrl_out(uint32_t i, uint8_t prov, uint8_t op) {
   }
 }
 
-/** @brief Asserts that packet `i` is this board's hello on `prov`'s line: its boot and build ids. */
-static inline void assert_hello_out(uint32_t i, uint8_t prov) {
+/** @brief Asserts that packet `i` is this board's hello on `prov`'s line: its ids, the boot id of the peer's hello that
+ *         it names (0: none) and whether it says the session is open. */
+static inline void assert_hello_out(uint32_t i, uint8_t prov, uint32_t peer_boot, uint8_t open) {
   assert_ctrl_out(i, prov, SYS_SESSION_HELLO);
   const tprov_pkt_t* k = out_at(i);
   TEST_ASSERT_EQUAL_UINT16(CMD_HEAD + 1u + sizeof(sys_session_hello_t), k->len);
@@ -101,6 +106,8 @@ static inline void assert_hello_out(uint32_t i, uint8_t prov) {
   memcpy(&h, k->data + CMD_HEAD + 1, sizeof h);
   TEST_ASSERT_EQUAL_HEX32(board_boot_id(), h.boot_id);
   TEST_ASSERT_EQUAL_HEX32(board_build_id(), h.build_id);
+  TEST_ASSERT_EQUAL_HEX32_MESSAGE(peer_boot, h.peer_boot_id, "the peer's boot id");
+  TEST_ASSERT_EQUAL_UINT8_MESSAGE(open, h.open, "open");
 }
 
 /** @brief How many packets went onto `prov`'s line. */

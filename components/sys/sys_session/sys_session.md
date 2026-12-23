@@ -1,6 +1,6 @@
 # sys_session
 
-Sessions: the board's peers. A session is the peer behind a framed provider (a board or a client), known from its hello. It is a set of data matrix ports: the session port, linked both ways with the provider, plus one sub-port for each module it exposes.
+Sessions: the board's peers. A session is the peer behind a framed provider (a board or a client), known from its hello and open once each side has the other's. It is a set of data matrix ports: the session port, linked both ways with the provider, plus one sub-port for each module it exposes.
 
 ## Logic
 
@@ -26,19 +26,25 @@ Sessions: the board's peers. A session is the peer behind a framed provider (a b
 
 ## Flow
 
-1. When the provider is up, the board sends HELLO with its ID, a random boot ID and a build ID.
-2. The session opens when an acceptable hello from the peer arrives. It is answered first and "reached" is published after that, so the peer has this board's hello before anything the listeners send. A client gets an answer to every hello it sends. A board gets an answer only to its first hello, so two boards never answer each other forever.
-3. Before the session opens, only HELLO and NO_SESSION pass. Anything else is answered with NO_SESSION plus a hello, so a peer that missed a restart starts over at once.
-4. A new boot ID from the peer ends the session first, because the peer restarted. The same boot ID under a different ID ends it without the safety flag, because the peer was only renamed.
-5. A session ends when:
+The rules are the same on both sides, whoever they are: two boards, or a board and a client.
+
+1. When the provider is up, the board sends HELLO: its ID, a random boot ID, a build ID, the boot ID of the peer's hello it has (0: none) and whether the session is open here.
+2. A hello of the peer that does not name this board's boot ID makes the session half open: the peer is known, but it may not have heard this board. A hello that names it opens the session. Three hellos are enough to open both sides.
+3. A hello is answered unless the session is open on both sides, so whichever hello is lost, the next one brings it back, and two sides never answer each other forever. A side that opens answers first and publishes "reached" after that, so the peer has the hello before anything the listeners send.
+4. Until the session is open, only hellos pass. Anything else is answered with a hello, and the peer's answer to it opens this side.
+5. The peer's hello ends the open session first, when it shows that the peer's side of it is gone:
+   - a new boot ID: the peer restarted
+   - this board's boot ID not named: the peer ended its side (its dead-man ran out, it attached again)
+   The same boot ID under a different ID ends it without the safety flag, because the peer was only renamed.
+6. A peer that is open in a session this side has lost gets a hello that names nobody. It ends its side, and both open a new one: neither goes on counting on what the other dropped.
+7. A session also ends when:
    - its provider goes down or is removed
-   - the peer sends a new boot ID
-   - NO_SESSION arrives
+   - NO_SESSION arrives: the peer leaves, and it is not answered
    - it is detached
    - the dead-man runs out
-   Calls through the session fail, and "gone" is published. The session then waits, empty, for the next hello.
-6. A session that is not open repeats its hello every second. A board session sends NO_SESSION first, so a peer that still holds its side open resets it.
-7. A new board ID takes effect one tick after it is saved, so the answer to the write still goes out under the old ID. An identity event is published, and every session says hello with the new ID.
+   Calls through the session fail, and "gone" is published. A half-open session that ends publishes nothing, so a lost hello never enters the safe state.
+8. A session that is not open repeats its hello every second, with what it has of the peer.
+9. A new board ID takes effect one tick after it is saved, so the answer to the write still goes out under the old ID. An identity event is published, and every session says hello with the new ID.
 
 ## Dead-man
 
@@ -51,4 +57,5 @@ Sessions: the board's peers. A session is the peer behind a framed provider (a b
 
 ## Constraints
 
+- Frames of one line stay in order. Hellos go out one at a time, because one that is older than the last would tell the peer that this side lost the session.
 - Listeners to reached, gone and left run on whatever context noticed the change. They must drop what they hold for the peer and never block.

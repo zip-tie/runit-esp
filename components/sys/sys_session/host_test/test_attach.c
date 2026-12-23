@@ -93,7 +93,7 @@ void test_attach_on_an_up_provider_says_hello(void) {
   mk_line(3, FRAMED_UP);
   TEST_ASSERT_NULL(attach(3, 0, 0));
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
-  assert_hello_out(0, 3);
+  assert_hello_out(0, 3, 0, 0);
 }
 
 void test_the_same_attach_again_does_nothing_and_another_is_refused(void) {
