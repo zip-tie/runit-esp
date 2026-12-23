@@ -41,6 +41,11 @@ typedef struct {
     TickType_t at;
   } pd_req;                                                  /**< The last USB-PD request sent, and when */
   struct {
+    bool open;                                               /**< From the interceptor's first stage to its second */
+    uint8_t rail;                                            /**< The index of the rail it is for */
+    pwrm_rail_state_t undo;                                  /**< The rail before it, with the limit the regulator has now */
+  } write;                                                   /**< A client's write on its way to a regulator */
+  struct {
     bool ovp, low, critical, over;
   } latched;                                                 /**< The faults told, until they are over */
 } pwrm_state_t;
@@ -48,7 +53,10 @@ typedef struct {
 /** @brief The state: set by the start, zeroed by the stop. */
 extern pwrm_state_t g_pwrm;
 
-/** @brief Guards g_pwrm. Recursive: the manager's own write to a rail comes back through its interceptor. */
+/**
+ * @brief Guards g_pwrm. Recursive: the manager's own write to a rail comes back through its interceptor. Held while a
+ * client's write of a rail is on its way to the regulator too (vreg_take, vreg_settle).
+ */
 extern SemaphoreHandle_t sys_pwrm_mutex;
 
 /** @brief Whether `id` names a device: SYS_DEVICE_ID_NONE does not. */

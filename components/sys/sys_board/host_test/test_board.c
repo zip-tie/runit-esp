@@ -60,6 +60,16 @@ static void store_mark(uint32_t id, uint8_t mark) {
   TEST_ASSERT_NULL(sys_actions_set(id, img, sizeof img));
 }
 
+/** @brief Stores record `id` as bytes no frame fits in: ERR_ACTION_BAD_FRAME when it is read. */
+static void store_corrupt(uint32_t id) {
+  nvs_store_ns_t ns;
+  TEST_ASSERT_NULL(nvs_store_open(CONFIG_SYS_ACTIONS_PARTITION, "actions", &ns));
+  const uint8_t corrupt[] = {1, 0};
+  char key[10];
+  snprintf(key, sizeof key, "a%08lx", (unsigned long)id);
+  TEST_ASSERT_NULL(nvs_store_set(ns, key, corrupt, sizeof corrupt));
+}
+
 /** @brief A start of the board after a reset for `reason`. @return Whether it holds records back */
 static bool start_after(esp_reset_reason_t reason) {
   host_reset_reason_set(reason);
@@ -128,17 +138,29 @@ void test_boot_and_boot_project_skip_missing_and_replay_in_order(void) {
 }
 
 void test_boot_propagates_non_not_found_errors(void) {
-  nvs_store_ns_t ns;
-  TEST_ASSERT_NULL(nvs_store_open(CONFIG_SYS_ACTIONS_PARTITION, "actions", &ns));
-  const uint8_t corrupt[] = {1, 0};  // too short -> ERR_ACTION_BAD_FRAME
-  char key[10];
-  snprintf(key, sizeof key, "a%08lx", (unsigned long)SYS_ACTIONS_ID_WIFI);
-  TEST_ASSERT_NULL(nvs_store_set(ns, key, corrupt, sizeof corrupt));
+  store_corrupt(SYS_ACTIONS_ID_WIFI);
 
   err_h e = sys_board_boot_project();
   TEST_ASSERT_NOT_NULL(e);
   TEST_ASSERT_EQUAL_HEX32(ERR_ACTION_BAD_FRAME, err_tag(e));
   err_free(e);
+}
+
+void test_a_record_that_cannot_be_queued_holds_up_none_after_it(void) {
+  store_mark(SYS_ACTIONS_ID_MQTT, 0x22);
+  store_mark(SYS_ACTIONS_ID_LINKS, 0x23);
+  store_mark(SYS_ACTIONS_ID_PROJECT, 0x24);
+  store_corrupt(SYS_ACTIONS_ID_WIFI);
+
+  err_h e = sys_board_boot_project();
+  host_idle();
+
+  TEST_ASSERT_EQUAL_HEX32(ERR_ACTION_BAD_FRAME, err_tag(e));
+  err_free(e);
+  TEST_ASSERT_EQUAL_UINT32(3, s_mark_count);
+  TEST_ASSERT_EQUAL_HEX8(0x22, s_marks[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x23, s_marks[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x24, s_marks[2]);
 }
 
 void test_router_json_append_info_read_and_erase(void) {

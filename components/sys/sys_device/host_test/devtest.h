@@ -151,6 +151,7 @@ typedef struct {
   bool zeroed;        /**< create(): the struct came zeroed */
   uint16_t v;         /**< the value the op got */
   uint8_t ch;         /**< its channel */
+  bool unlocked;      /**< a tdev's has_op ran with nobody holding the device's lock */
 } tspy_seen_t;
 
 /** @brief The hooks and ops in the order they ran: "<letter><id> " each (C create, S suspend, R resume, X reset,

@@ -20,11 +20,10 @@ typedef struct {
   bool enabled;         /**< Its output is on */
 } pwrm_rail_state_t;
 
-/** @brief A registered rail: its configuration, its state, the state before the last change and its responses. */
+/** @brief A registered rail: its configuration, its state and its responses. */
 typedef struct {
   sys_power_rail_t cfg;                     /**< As RAIL gave it */
   pwrm_rail_state_t st;                     /**< Now */
-  pwrm_rail_state_t undo;                   /**< Before the last write, put back when the device refuses it */
   uint8_t responses[SYS_POWER_KIND_COUNT];  /**< sys_power_response_e per sys_power_kind_e */
 } pwrm_rail_t;
 

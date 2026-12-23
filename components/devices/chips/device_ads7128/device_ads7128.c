@@ -300,7 +300,11 @@ OP_DECLARE_EVENT(OWN_ADS7128, OP_ALERT) {
   err_h err = NULL;
   for (uint8_t round = 0; round < ALERT_ROUNDS; round++) {
     uint8_t raw[REG_EVENT_LOW_FLAG - REG_EVENT_FLAG + 1];
-    ERR_TRY(chip_read_block(c, REG_EVENT_FLAG, raw, sizeof(raw)));
+    const err_h lost = chip_read_block(c, REG_EVENT_FLAG, raw, sizeof(raw));
+    if (lost != NULL) {
+      ERR_KEEP_FIRST(err, lost);  // the error of a round before stays the first
+      return err;
+    }
     const uint8_t high = raw[REG_EVENT_HIGH_FLAG - REG_EVENT_FLAG];
     const uint8_t low = raw[REG_EVENT_LOW_FLAG - REG_EVENT_FLAG];
     const uint8_t pending = (uint8_t)((high | low) & c->armed);

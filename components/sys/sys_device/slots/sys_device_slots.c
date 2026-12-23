@@ -53,8 +53,8 @@ typedef struct {
 /** @brief The device table: one slot per device ID; zero at the start (.bss). */
 static sys_device_slot_t s_slots[SYS_DEVICE_COUNT];
 
-/* Guards `uses`, `used_by` and the setting of F_REMOVING. A critical section: a few bit operations, nothing that
- * waits, allocates or builds an error inside; taken after the lock of a slot. */
+/* Guards `uses`, `used_by`, the setting of F_REMOVING and what uninstall clears. A critical section: a few bit
+ * operations or a short copy, nothing that waits, allocates or builds an error inside; taken after the lock of a slot. */
 static portMUX_TYPE s_table_lock = portMUX_INITIALIZER_UNLOCKED;
 
 /**
@@ -147,6 +147,15 @@ bool sys_device_slot_is_kept(uint8_t id) {
 
 bool sys_device_slot_is_remote(uint8_t id) {
   return (flags_of(id) & (F_INSTALLED | F_REMOTE)) == (F_INSTALLED | F_REMOTE);
+}
+
+bool sys_device_slot_remote(uint8_t id, sys_device_remote_t* where) {
+  U_CRITICAL_GUARD(&s_table_lock);
+  const bool remote = sys_device_slot_is_remote(id);
+  if (remote) {
+    *where = *(const sys_device_remote_t*)s_slots[id].instance;
+  }
+  return remote;
 }
 
 const sys_device_type_t* sys_device_slot_type(uint8_t id) {

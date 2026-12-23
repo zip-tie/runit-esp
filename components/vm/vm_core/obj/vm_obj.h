@@ -101,7 +101,8 @@ typedef uint32_t vm_pass_t;
  */
 typedef struct vm_obj_t {
   vm_obj_head_t head;       /**< The object's head */
-  vm_pass_t     changed;    /**< The window its value last changed in (vm_obj_touch); 0: not since it was made */
+  vm_pass_t     changed;    /**< The window its value last changed in (vm_obj_touch), a heap object's first the one
+                                 it was made in; 0: not since the program was loaded */
   uint8_t       payload[];  /**< The payload items, then the tag if any */
 } vm_obj_t;
 

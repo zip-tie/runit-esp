@@ -23,7 +23,7 @@ ERR_MODULE_DEFINE(MODULE_ID_WATCH, ERR_SYS_WATCH_MAP)
 /* What the last entry sent was (watch_t.last). */
 #define LAST_NONE  0u  // nothing yet
 #define LAST_OK    1u  // an OK answer, `crc` its CRC (ON_CHANGE)
-#define LAST_ERROR 2u  // an error: the next ones are not sent until an OK goes
+#define LAST_ERROR 2u  // an error: the next ones are sent like a value that stays, after max_silence
 
 /** @brief One watch: its head, the read it runs, its owner, and the state of its last entry. */
 typedef struct {
@@ -90,7 +90,7 @@ static err_h on_read(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint
     const uint32_t crc = (ok && on_change) ? crc32_ieee(0, data, len) : 0u;
     const bool silent = w->head.max_silence != 0u && w->since_sent >= w->head.max_silence;
     const bool changed = w->last != LAST_OK || crc != w->crc;
-    const bool send = ok ? (!on_change || changed || silent) : w->last != LAST_ERROR;
+    const bool send = silent || (ok ? !on_change || changed : w->last != LAST_ERROR);
     if (send) {
       const uint8_t entry_head[SYS_WATCH_ENTRY_HEAD] = {w->owner, w->head.id, status};
       // None: an owner whose session shows no WATCH (the app's on BLE and MQTT), or with no session: the raw outputs only.

@@ -109,13 +109,14 @@ err_h sys_board_boot(void) {
 }
 
 err_h sys_board_boot_project(void) {
+  err_h err = NULL;
   if (s_held < HOLD_ALL) {
-    ERR_TRY(boot_record(SYS_ACTIONS_ID_WIFI));
-    ERR_TRY(boot_record(SYS_ACTIONS_ID_MQTT));
+    ERR_KEEP_FIRST(err, boot_record(SYS_ACTIONS_ID_WIFI));
+    ERR_KEEP_FIRST(err, boot_record(SYS_ACTIONS_ID_MQTT));
   }
-  if (s_held >= HOLD_PROJECT) {
-    return NULL;
+  if (s_held < HOLD_PROJECT) {
+    ERR_KEEP_FIRST(err, boot_record(SYS_ACTIONS_ID_LINKS));
+    ERR_KEEP_FIRST(err, boot_record(SYS_ACTIONS_ID_PROJECT));
   }
-  ERR_TRY(boot_record(SYS_ACTIONS_ID_LINKS));
-  return boot_record(SYS_ACTIONS_ID_PROJECT);
+  return err;
 }

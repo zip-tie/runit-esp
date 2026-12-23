@@ -12,7 +12,7 @@ Watches: read commands that run periodically on this board, with their answers p
 - A watch is removed when its owner removes it, when the owner's session ends, or by itself when its answer is too long for an entry. A watch whose owner has no session (MQTT) stays until it is removed.
 - An entry carries the owner, the watch ID, a status and either the answer or an error record. It goes to its owner's session, and to every raw output linked (the raw telemetry), which carries the entries of all owners and where each listener keeps its own. An owner whose session does not show the watch stream hears its entries only there.
 - Of the entries that other boards send to this one, the low watch IDs belong to its cached reads. The higher ones belong to watches a client added through this board, and they are passed on to the clients and the raw outputs. An entry for another owner is dropped.
-- An error is sent once, and the next error waits until an OK entry has been sent.
+- An error that stays is sent like a value that stays: once, then again after each maximum silence. A watch with no maximum silence sends it once, and the next error waits until an OK entry has been sent.
 
 ## Flow
 
@@ -26,7 +26,7 @@ Watches: read commands that run periodically on this board, with their answers p
 3. A read of an active slot returns the kept entry: its value, or its error wrapped as remote.
 4. The owner checks that entries keep arriving. With nothing new for three periods, the watch is added again and reads answer "stale" (or "no value"), so a lost watch is never served as fresh.
 5. After a write to that device, its cached reads are re-added. The confirmation comes after the write's answer, so every value taken from then on was read after the write.
-6. If the peer is gone, the slot goes back to adding. A slot that has not been read for a while is freed and its remote watch removed.
+6. If the peer is gone, the slot goes back to adding. A slot that has not been read for a while is freed. Its remote watch is removed when an add went out for it, answered or not.
 
 ## Constraints
 

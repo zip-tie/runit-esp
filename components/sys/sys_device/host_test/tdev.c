@@ -4,6 +4,7 @@
  *        uses and a call in create(). Each hook and op writes the spy (devtest.h) and fails as tspy_fail says.
  */
 #include "devtest.h"
+#include "sys_device_slots_internal.h"
 
 SYS_DEVICE_TYPE_DECLARE(TDEV, 0x7F01)
 _Static_assert(TDEV_TYPE == TDEV_TYPE_ID, "devtest.h names the type");
@@ -22,7 +23,8 @@ typedef struct {
 static void see(const tdev_t* c, uint16_t v, uint8_t ch) {
   tspy_seen[c->id] = (tspy_seen_t){.self = sys_device_self(), .caller = sys_device_caller(),
                                    .gen = sys_device_gen(c->id), .suspended = sys_device_self_suspended(),
-                                   .zeroed = tspy_seen[c->id].zeroed, .v = v, .ch = ch};
+                                   .zeroed = tspy_seen[c->id].zeroed, .v = v, .ch = ch,
+                                   .unlocked = tspy_seen[c->id].unlocked};
 }
 
 /** @brief A tdev's failure: ERR_T_LOW{a = id} when tspy_fail[id] has `what`. */
@@ -198,4 +200,12 @@ static const sys_device_op_t k_ops[] = {
     OP_ENTRY_W(OWN_TDEV, OP_USE),   OP_ENTRY_W(OWN_TDEV, OP_PLAIN),
 };
 
-SYS_DEVICE_TYPE_DEFINE(TDEV, tdev_cfg_t, create, suspend, resume, k_ops)
+static bool has_op(const tdev_t* c, uint16_t op) {
+  if (sys_device_slot_try_lock(c->id, op)) {
+    sys_device_slot_unlock(c->id);
+    tspy_seen[c->id].unlocked = true;
+  }
+  return true;
+}
+
+SYS_DEVICE_TYPE_DEFINE_HAS_OP(TDEV, tdev_cfg_t, create, suspend, resume, k_ops, has_op)

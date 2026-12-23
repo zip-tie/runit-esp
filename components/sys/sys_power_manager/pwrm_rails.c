@@ -77,7 +77,7 @@ err_h pwrm_on_device_reset(const sys_event_t* ev, void* ctx) {
   bool forgot = false;
   for (uint8_t i = 0; i < g_pwrm.rail_count; i++) {
     if (all || ev->key.source == g_pwrm.rails[i].cfg.vreg) {
-      g_pwrm.rails[i].st = g_pwrm.rails[i].undo = (pwrm_rail_state_t){0};
+      g_pwrm.rails[i].st = (pwrm_rail_state_t){0};
       forgot = true;
     }
   }
@@ -161,50 +161,61 @@ static bool is_own_call(void) {
 }
 
 /**
- * @brief Whether a call is one the budget is about: a client's write of a rail's output while the manager runs.
+ * @brief Whether a call is one the budget is about: a client's write of a regulator's output.
  * @param[in] dir cmd_dir_e
  * @param[in] op  The VREG op
  * @return true for ENABLE, VOLTAGE and CURRENT writes
  */
 static bool is_budgeted(uint8_t dir, uint16_t op) {
   const bool sets = op == CONTRACT_VREG_OP_ENABLE || op == CONTRACT_VREG_OP_VOLTAGE || op == CONTRACT_VREG_OP_CURRENT;
-  return g_pwrm.running && dir == CMD_DIR_WRITE && sets && !is_own_call();
+  return dir == CMD_DIR_WRITE && sets && !is_own_call();
 }
 
 /**
- * @brief Takes a decision's state for the rail, the one before kept as `undo`, shares the budget again when the rail
- * grows and gives the device its value. On an error the rail and the shares are put back.
+ * @brief Puts the rail a client's write was for back to its state before it (write.undo): the shares, then its user
+ * current, when the regulator has another one by now.
+ * @param[in] rail The rail
+ * @return The first error of the device writes
+ */
+static err_h roll_back(pwrm_rail_t* rail) {
+  rail->st = g_pwrm.write.undo;
+  err_h err = pwrm_limits_active(&g_pwrm.cfg) ? pwrm_rebalance() : NULL;
+  if (rail->st.user_mA != 0) {
+    ERR_KEEP_FIRST(err, apply_limit(rail, rail->st.user_mA));
+  }
+  return err;
+}
+
+/**
+ * @brief Takes a decision's state for the rail, shares the budget again when the rail grows and gives the device its
+ * value. On an error the rail and the shares are put back.
  * @param[in]  rail The rail
  * @param[in]  d    The decision, not a refusal
  * @param[out] out  The value for the device, when it is not the caller's
  * @return NULL, or the first error
  */
 static err_h commit(pwrm_rail_t* rail, const pwrm_decision_t* d, cmd_out_t* out) {
-  const pwrm_rail_state_t prev = rail->st;
-  rail->undo = prev;
   rail->st = d->next;
   err_h err = d->grows ? pwrm_rebalance() : NULL;
+  if (d->to_auto) {
+    g_pwrm.write.undo.applied_mA = rail->st.applied_mA;  // the regulator has its share by now
+  }
   if (err == NULL && d->rewrite) {
     const uint32_t share_mA = rail->st.applied_mA != 0 ? rail->st.applied_mA : g_pwrm.layout.max_mA;
     const uint32_t value = d->to_auto ? share_mA : d->value;
     err = cmd_reply(out, &value, sizeof(value));
   }
   if (err != NULL) {
-    const uint32_t programmed_mA = rail->st.applied_mA;
-    rail->st = prev;
-    if (d->grows) {
-      ERR_KEEP_FIRST(err, pwrm_rebalance());
-    }
-    if (d->to_auto && programmed_mA != prev.applied_mA) {  // the share was written before another rail failed
-      ERR_KEEP_FIRST(err, write_current(rail->cfg.vreg, prev.applied_mA));
-    }
+    ERR_KEEP_FIRST(err, roll_back(rail));
   }
   return err;
 }
 
 /**
  * @brief The interceptor's first stage for the regulator writes (sys_device_interceptor_f): holds a rail's ENABLE /
- * VOLTAGE / CURRENT to the budget. A write that is cut down or refused is told by LIMIT_REACHED.
+ * VOLTAGE / CURRENT to the budget. A write that is cut down or refused is told by LIMIT_REACHED. One that goes on to the
+ * regulator keeps sys_pwrm_mutex until vreg_settle, on the same task: no other write is decided on a state that this one
+ * may still take back.
  * @param[in]  id  The regulator's device ID
  * @param[in]  dir cmd_dir_e: only a write is held to it
  * @param[in]  op  The VREG op
@@ -228,40 +239,42 @@ static err_h vreg_take(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_ou
 
   const pwrm_budget_t b = pwrm_budget_now();
   const pwrm_decision_t d = pwrm_decide(&b, g_pwrm.rails, g_pwrm.rail_count, (uint8_t)i, op, value);
+  g_pwrm.write.undo = g_pwrm.rails[i].st;
   if (!d.refused && d.first_mA != 0) {
     ERR_TRY(write_current(id, d.first_mA));
+    g_pwrm.write.undo.applied_mA = d.first_mA;
   }
   if (d.refused || d.limited) {
     err_report(SYS_EVENT_PUBLISH(PWRM_EV_LIMIT_REACHED, id, 0, .device = id, .requested_mW = d.req_mW,
                                  .limit_mW = d.avail_mW));
   }
   ERR_CHECK(!d.refused, ERR_PWRM_BUDGET_EXCEEDED, .id = id, .requested_mW = d.req_mW, .available_mW = d.avail_mW);
-  return commit(&g_pwrm.rails[i], &d, out);
+  ERR_TRY(commit(&g_pwrm.rails[i], &d, out));
+  g_pwrm.write.rail = (uint8_t)i;
+  g_pwrm.write.open = true;
+  (void)xSemaphoreTakeRecursive(sys_pwrm_mutex, portMAX_DELAY);  // held already: vreg_settle gives it back
+  return NULL;
 }
 
 /**
- * @brief The interceptor's second stage for the regulator writes: when the device refused the write, the rail's state
- * goes back to its `undo` copy and the budget is shared again.
- * @param[in] id     The regulator's device ID
- * @param[in] dir    cmd_dir_e
- * @param[in] op     The VREG op
+ * @brief The interceptor's second stage for the regulator writes: when the device refused the write that vreg_take let
+ * through, the rail goes back to its state before it. Then the mutex vreg_take kept is given back.
+ * @param[in] id     The regulator's device ID (unused: one write is on its way at a time)
+ * @param[in] dir    cmd_dir_e (unused)
+ * @param[in] op     The VREG op (unused)
  * @param[in] passed The payload the device got (unused)
  * @param[in] err    The device's error; NULL: nothing to undo
  */
 static void vreg_settle(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t passed, err_h err) {
-  (void)passed;
-  if (err == NULL || !is_budgeted(dir, op)) {
-    return;
+  (void)id, (void)dir, (void)op, (void)passed;
+  if (!is_own_call() || !g_pwrm.write.open) {
+    return;  // not a client's write of a rail
   }
-  U_RMUTEX_GUARD(sys_pwrm_mutex);
-  const int i = pwrm_rail_index(id);
-  if (i < 0) {
-    return;
+  g_pwrm.write.open = false;
+  if (err != NULL) {
+    err_report(roll_back(&g_pwrm.rails[g_pwrm.write.rail]));
   }
-  g_pwrm.rails[i].st = g_pwrm.rails[i].undo;
-  if (pwrm_limits_active(&g_pwrm.cfg)) {
-    err_report(pwrm_rebalance());
-  }
+  (void)xSemaphoreGiveRecursive(sys_pwrm_mutex);
 }
 
 err_h pwrm_rails_intercept(void) {

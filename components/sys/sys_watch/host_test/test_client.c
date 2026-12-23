@@ -281,6 +281,20 @@ void test_staleness_write_invalidation_session_gone_and_idle_remove(void) {
   TEST_ASSERT_EQUAL_UINT8(2, out_at(0)->data[CMD_HEAD + 2]);
 }
 
+void test_an_idle_read_whose_add_was_not_answered_is_removed_on_its_board_too(void) {
+  uint8_t buf[8];
+  uint32_t len = 0;
+  const cmd_in_t rd = {k_rd, sizeof k_rd};
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  tprov_logged = 0;
+
+  host_ms(CONFIG_SYS_WATCH_IDLE_MS + 150u);
+
+  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
+  TEST_ASSERT_EQUAL_HEX8(WATCH_OP_REMOVE, out_at(0)->data[CMD_HEAD + 1]);
+  TEST_ASSERT_EQUAL_UINT8(1, out_at(0)->data[CMD_HEAD + 2]);
+}
+
 void test_client_table_limit(void) {
   uint8_t buf[8];
   uint32_t len = 0;

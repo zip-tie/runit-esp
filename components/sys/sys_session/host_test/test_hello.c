@@ -301,6 +301,28 @@ void test_a_new_boot_id_ends_the_session_first(void) {
   assert_hello_out(0, 3, 9, 1);
 }
 
+/** @brief A listener that takes the session off its line as soon as its peer is gone. */
+static void detach_on_gone(const sys_event_t* e) {
+  if (e->key.tag == SESSION_EV_GONE) {
+    TEST_ASSERT_NULL(sys_session_detach(3));
+  }
+}
+
+void test_a_hello_still_under_way_does_not_open_a_session_detached_meanwhile(void) {
+  attached(3, 0, 0);
+  hello_from(3, PEER, 1, 2);
+  host_events_clear(&s_sess_events);
+  s_sess_events.then = detach_on_gone;
+
+  hello_from(3, PEER, 9, 2);  // the peer restarted: the session ends, then would open again
+  s_sess_events.then = NULL;
+
+  TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
+  assert_gone(0, PEER, 0, 3, 0);
+  sys_session_info_t all[CONFIG_SYS_SESSION_MAX];
+  TEST_ASSERT_EQUAL_UINT8(0, sessions(all));
+}
+
 void test_a_new_id_with_the_same_boot_ends_it_without_safety(void) {
   attached(3, 0, SYS_SESSION_SAFETY);
   hello_from(3, PEER, 1, 2);

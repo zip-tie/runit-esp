@@ -41,10 +41,11 @@ MUST_USE err_h sys_board_boot_guard(void);
 MUST_USE err_h sys_board_boot(void);
 
 /**
- * @brief Queues a RUN_ALL of the stored project record (SYS_ACTIONS_ID_PROJECT) on the router so project settings
- * (such as USB-PD voltage) and project devices/start commands replay automatically at every boot, right after
- * sys_board_boot(). No record, or one held back (sys_board_boot_guard): nothing is queued.
- * @return NULL when queued or there is nothing to queue; the error of queueing it
+ * @brief Queues a RUN_ALL of each of the stored Wi-Fi, MQTT, links and project records on the router, in this order,
+ * so the network, the project's settings (such as USB-PD voltage) and its devices/start commands replay automatically
+ * at every boot, right after sys_board_boot(). No record, or one held back (sys_board_boot_guard): nothing is queued
+ * for it. One that cannot be queued holds up none after it.
+ * @return NULL when queued or there is nothing to queue; the first error of queueing one
  */
 MUST_USE err_h sys_board_boot_project(void);
 

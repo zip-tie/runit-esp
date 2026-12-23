@@ -21,8 +21,8 @@ void sys_device_set_remote(sys_device_remote_f fn) {
 
 uint8_t sys_device_find_remote(uint8_t board, uint8_t remote_id) {
   for (uint8_t i = 0; i < SYS_DEVICE_COUNT; i++) {
-    const sys_device_remote_t* r = sys_device_slot_is_remote(i) ? sys_device_slot_instance(i) : NULL;
-    if (r != NULL && r->board == board && r->remote_id == remote_id) {
+    sys_device_remote_t where;
+    if (sys_device_slot_remote(i, &where) && where.board == board && where.remote_id == remote_id) {
       return i;
     }
   }
@@ -30,12 +30,7 @@ uint8_t sys_device_find_remote(uint8_t board, uint8_t remote_id) {
 }
 
 bool sys_device_remote_of(uint8_t id, sys_device_remote_t* where) {
-  const sys_device_remote_t* r = sys_device_slot_is_remote(id) ? sys_device_slot_instance(id) : NULL;
-  if (r == NULL) {
-    return false;
-  }
-  *where = *r;
-  return true;
+  return sys_device_slot_remote(id, where);
 }
 
 err_h sys_device_remote_create(uint8_t id, cmd_in_t in) {

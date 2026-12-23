@@ -111,10 +111,10 @@ static err_h matrix_row_ptr(uint8_t target, uint8_t** out) {
 }
 
 err_h sys_power_manager_set_matrix(const sys_power_response_row_t* rows, uint8_t count) {
+  U_RMUTEX_GUARD(sys_pwrm_mutex);
   ERR_CHECK(g_pwrm.running, ERR_PWRM_NOT_READY);
   uint8_t* dst[1 + CONFIG_SYS_POWER_MANAGER_MAX_CONSUMERS];
   ERR_CHECK(count <= ARRAY_LEN(dst), ERR_CMD_BAD_LEN, .got = count, .need = (uint16_t)ARRAY_LEN(dst));
-  U_RMUTEX_GUARD(sys_pwrm_mutex);
   for (uint8_t i = 0; i < count; i++) {
     ERR_TRY(matrix_row_ptr(rows[i].target, &dst[i]));
     for (uint8_t k = 0; k < SYS_POWER_KIND_COUNT; k++) {
@@ -126,8 +126,8 @@ err_h sys_power_manager_set_matrix(const sys_power_response_row_t* rows, uint8_t
 }
 
 err_h sys_power_manager_get_matrix(sys_power_response_row_t* rows, uint8_t cap, uint8_t* count) {
-  ERR_CHECK(g_pwrm.running, ERR_PWRM_NOT_READY);
   U_RMUTEX_GUARD(sys_pwrm_mutex);
+  ERR_CHECK(g_pwrm.running, ERR_PWRM_NOT_READY);
   const uint8_t n = (uint8_t)(1 + g_pwrm.rail_count);
   ERR_CHECK(cap >= n, ERR_CMD_BAD_LEN, .got = cap, .need = n);
   rows[0].target = SYS_POWER_TARGET_BOARD;

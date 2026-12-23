@@ -110,6 +110,8 @@ void test_subscribe_validation_handoff_limit_and_router(void) {
   TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_device_remote_subscribe(1, CMD_SRC_NONE));
   TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_device_remote_subscribe(1, CMD_SRC_ALL));
   TEST_ASSERT_ERR_ROOT(ERR_SESSION_NO_ROUTE, sys_device_remote_subscribe(1, CLIENT));
+  TEST_ASSERT_ERR_ROOT(ERR_DEV_BAD_ID, sys_device_remote_subscribe(SYS_DEVICE_COUNT, PEER));
+  TEST_ASSERT_ERR_ROOT(ERR_DEV_BAD_ID, sys_device_remote_subscribe(SYS_DEVICE_ID_NONE, PEER));
 
   /* Router without origin fails for SUBSCRIBE and UNSUBSCRIBE. */
   const uint8_t sub_req[] = {MODULE_ID_REMOTE, CMD_DIR_WRITE, REMOTE_OP_SUBSCRIBE, 1};
@@ -130,7 +132,7 @@ void test_subscribe_validation_handoff_limit_and_router(void) {
   for (uint8_t i = 0; i < CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS; i++) {
     TEST_ASSERT_NULL(sys_device_remote_subscribe((uint8_t)(i + 1u), PEER));
   }
-  TEST_ASSERT_ERR_ROOT(ERR_REMOTE_SUBS_FULL, sys_device_remote_subscribe(99, PEER));
+  TEST_ASSERT_ERR_ROOT(ERR_REMOTE_SUBS_FULL, sys_device_remote_subscribe(SYS_DEVICE_COUNT - 1u, PEER));
 }
 
 void test_sweeps_and_errors_go_to_subscribed_peer(void) {

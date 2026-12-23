@@ -135,6 +135,28 @@ void test_the_reset_sweep_skips_a_type_without_reset(void) {
   TEST_ASSERT_EQUAL_UINT32(0, evs_of(SYS_DEVICE_EV_RESET, 3));
 }
 
+void test_the_reset_sweep_asks_a_device_for_its_reset_under_its_lock(void) {
+  mk(3);
+
+  TEST_ASSERT_NULL(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_RESET));
+
+  TEST_ASSERT_FALSE(tspy_seen[3].unlocked);
+}
+
+void test_a_sweep_passes_by_a_device_removed_since_it_started(void) {
+  mk(3);
+  mk_plain(5, 0);
+  tspy_suspend_ms = 20;
+  job_t sweep = {.sweep = true, .op = CONTRACT_SYS_DEVICE_OP_SUSPEND};
+  (void)start_job(&sweep);
+
+  TEST_ASSERT_NULL(op_write(5, CONTRACT_SYS_DEVICE_OP_REMOVE));
+  host_ms(30);
+
+  TEST_ASSERT_TRUE(sweep.done);
+  TEST_ASSERT_NULL(sweep.err);
+}
+
 void test_a_sweep_tries_every_device_returns_the_first_error_and_reports_the_rest(void) {
   make_chain();
   tspy_fail[6] = FAIL_SUSPEND;

@@ -75,14 +75,15 @@ static bool is_wanted(void)
 }
 
 /**
- * @brief Asks the driver to join; a refusal is kept as the last error and tried again after the retry period. Not
- * while scanning: a join aborts the scan, and the scan's end joins (scan_done).
+ * @brief Asks the driver to join; a refusal is kept as the last error and tried again after the retry period. A retry
+ * still to come is this one. Not while scanning: a join aborts the scan, and the scan's end joins (scan_done).
  */
 static void try_join(void)
 {
     if (sys_wifi_is_scanning()) {
         return;
     }
+    board_timer_stop(&s_retry);
     esp_err_t rc = esp_wifi_connect();
     if (rc != ESP_OK) {
         U_MUTEX_GUARD(g_wifi_lock);
@@ -141,7 +142,7 @@ static void keep_ap(const wifi_ap_record_t *rec, size_t *count)
 
 /**
  * @brief The scan's end: its networks become the results; then the radio stops again when not wanted, or the join it
- * held back goes on. A scan apply() ended by stopping the driver leaves the driver to apply.
+ * held back goes on. A scan apply() ended by stopping the driver found nothing to show and leaves the driver to apply.
  */
 static void scan_done(void)
 {
@@ -158,9 +159,11 @@ static void scan_done(void)
     bool wanted;
     {
         U_MUTEX_GUARD(g_wifi_lock);
-        memcpy(s_wifi.aps, s_found, count * sizeof(s_found[0]));
-        s_wifi.ap_count = count;
         scanning = s_wifi.scanning;
+        if (scanning) {
+            memcpy(s_wifi.aps, s_found, count * sizeof(s_found[0]));
+            s_wifi.ap_count = count;
+        }
         s_wifi.scanning = false;
         state = s_wifi.state;
         wanted = s_wifi.wanted;
@@ -173,6 +176,17 @@ static void scan_done(void)
     } else if (state != SYS_WIFI_STATE_CONNECTED) {
         try_join();
     }
+}
+
+/**
+ * @brief Whether a disconnect's reason is a leave: ASSOC_LEAVE, or STA_LEAVING, which the driver gives when a join in
+ * progress is dropped.
+ * @param reason A wifi_err_reason_t.
+ * @return true for a leave.
+ */
+static bool is_leave(uint8_t reason)
+{
+    return reason == WIFI_REASON_ASSOC_LEAVE || reason == WIFI_REASON_STA_LEAVING;
 }
 
 /**
@@ -192,8 +206,13 @@ static void on_wifi_event(int32_t id, const void *data)
         const wifi_event_sta_disconnected_t *evt = data;
         U_MUTEX_GUARD(g_wifi_lock);
         s_wifi.ip[0] = '\0';
-        if (s_wifi.wanted && evt->reason != WIFI_REASON_ASSOC_LEAVE) { // the leave is apply()'s own stop
-            s_wifi.last_error = (int32_t)evt->reason;
+        if (s_wifi.wanted) {
+            // A leave may be the access point's or this module's own (apply, a scan while joining): the reason does not
+            // say. The module leaves only when not connected: then it is no error to show. What joins next stops the
+            // retry (try_join).
+            if (!is_leave(evt->reason) || s_wifi.state == SYS_WIFI_STATE_CONNECTED) {
+                s_wifi.last_error = (int32_t)evt->reason;
+            }
             s_wifi.state = SYS_WIFI_STATE_CONNECTING;
             board_timer_once(&s_retry, CONFIG_SYS_WIFI_RETRY_MS);
         }

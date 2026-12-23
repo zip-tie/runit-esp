@@ -301,7 +301,8 @@ static void work_task(void* arg) {
 /**
  * @brief The urgent task: drains its ring and runs the waiting fn, then sleeps until woken. Draining first takes what
  * was queued before the task started; a wake between the drain and the wait leaves its notification pending, so the
- * wait returns at once.
+ * wait returns at once. After a fn it looks again before it sleeps: a fn that waits (a call to another board) may have
+ * taken the notification of a command queued meanwhile.
  * @param arg Unused.
  */
 static void urgent_task(void* arg) {
@@ -317,6 +318,7 @@ static void urgent_task(void* arg) {
     void (*fn)(void) = __atomic_exchange_n(&s_dispatch.urgent_fn, NULL, __ATOMIC_ACQ_REL);
     if (fn != NULL) {
       fn();
+      continue;
     }
     (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
   }

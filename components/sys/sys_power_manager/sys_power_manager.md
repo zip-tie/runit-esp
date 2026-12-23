@@ -25,7 +25,7 @@ Optional runtime power manager. It watches the board input, the power source and
    - A fixed rail (one with a user current) must fit the limit minus the reserve and the other fixed rails.
    - Automatic rails share what is left equally.
    - A write that does not fit is clamped to what fits: a lower current, or else a lower voltage. A "limit reached" event is published. The write is refused only when even the minimum current does not fit.
-   - When a rail grows, the other automatic rails are lowered first. A failed device op rolls the budget back.
+   - When a rail grows, the other automatic rails are lowered first. A failed device op rolls the budget back, and the regulator gets back the current limit it had.
    - A write that is refused changes nothing, also a return to the automatic share that another rail has no room for.
 3. Device reset: listened to inline. The rail is forgotten, so it starts again as off and automatic, and its share is rebalanced. The input alerts are reprogrammed.
 4. Budget shrinks below the committed power: reported and published once, latched until it fits again.
@@ -35,7 +35,7 @@ Optional runtime power manager. It watches the board input, the power source and
 
 ## Constraints
 
-- One recursive lock guards the whole state, and it is held across the manager's device calls: a decision and the writes that carry it out are one step, so two rails can never be given the same power. Its order is the manager's lock, then a device's. No device op may write a budgeted regulator.
+- One recursive lock guards the whole state, and it is held across the manager's device calls: a decision and the writes that carry it out are one step, so two rails can never be given the same power. The client's own write is part of the step: the lock is let go when the regulator has answered, so a write that fails goes back to the state right before it. Its order is the manager's lock, then a device's. No device op may write a budgeted regulator.
 - The interceptor keeps tracking rails while limits are disabled, so turning the limits back on starts from the real state.
 - Values above the board's maximum are cut down to the maximum. The device checks its own range.
 - A matrix write is checked as a whole before anything changes. Rows are matched by target, and targets left out keep their rows.
