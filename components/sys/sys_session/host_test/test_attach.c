@@ -2,9 +2,9 @@
  * @file test_attach.c
  * @brief ATTACH and DETACH (sys_session.c): the args refused, a framed provider needed, the line and the sub-ports
  *        registered and the line linked with the provider both ways, the hello on an up provider, the same attach
- *        again a no-op and another refused, a full table, a port the data matrix refuses undoing it all; a board's
- *        session with the role's rows and links (sys_session_set_boards); DETACH ending the session and taking the
- *        ports out.
+ *        again a no-op and another refused, a full table, a port the data matrix refuses undoing it all; the sub-ports
+ *        and links of the boards on every session (sys_session_set_boards), and which of its sub-ports a board and a
+ *        client have; DETACH ending the session and taking the ports out.
  */
 #include "host_err.h"
 #include "sesstest.h"
@@ -29,18 +29,11 @@ void test_attach_refuses_bad_args(void) {
   TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, attach(3, 1, 0));
   TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, attach(3, SYS_SESSION_DEADMAN_MIN_MS - 1, 0));
   TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, attach(3, SYS_SESSION_DEADMAN_MAX_MS + 1, 0));
-  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, attach(3, 0, 1u << 3));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, attach(3, 0, 1u << 1));  // SAFETY is the only flag
   TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, attach(3, 0, 1u << 7));
-  const sys_session_sub_t row = {STREAM, SYS_SESSION_IN};
-  TEST_ASSERT_NULL(sys_session_set_boards(&row, 1, &row, 1));
-  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 0, SYS_SESSION_SLAVE | SYS_SESSION_MASTER, NULL, 0));
-  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 0, SYS_SESSION_SLAVE, k_mods, 1));  // a board's: no modules
   const uint8_t many[CONFIG_SYS_SESSION_PORTS + 1] = {0};
   TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 0, 0, many, sizeof many));
   TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 0, 0, NULL, 1));
-  TEST_ASSERT_NULL(sys_session_set_boards(NULL, 0, NULL, 0));
-  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 0, SYS_SESSION_SLAVE, NULL, 0));  // the role has no rows
-  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 0, SYS_SESSION_MASTER, NULL, 0));
   sys_session_info_t all[CONFIG_SYS_SESSION_MAX];
   TEST_ASSERT_EQUAL_UINT8(0, sessions(all));
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
@@ -52,7 +45,7 @@ void test_attach_takes_the_dead_man_s_bounds_and_none(void) {
   mk_line(5, SYS_DATA_PROVIDER_STATE_FRAMED);
   TEST_ASSERT_NULL(attach(3, SYS_SESSION_DEADMAN_MIN_MS, 0));
   TEST_ASSERT_NULL(attach(4, SYS_SESSION_DEADMAN_MAX_MS, SYS_SESSION_SAFETY));
-  TEST_ASSERT_NULL(sys_session_attach(5, 0, 0, NULL, 0));  // no sub-port at all
+  TEST_ASSERT_NULL(sys_session_attach(5, 0, 0, NULL, 0));  // none for a client
   TEST_ASSERT_EQUAL_UINT16(SYS_SESSION_DEADMAN_MIN_MS, info_of(3).deadman_ms);
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).safety);
   TEST_ASSERT_EQUAL_UINT16(SYS_SESSION_DEADMAN_MAX_MS, info_of(4).deadman_ms);
@@ -85,7 +78,6 @@ void test_attach_registers_its_ports_and_links_the_line_both_ways(void) {
   const sys_session_info_t i = info_of(3);
   TEST_ASSERT_EQUAL_UINT8(0, i.open);
   TEST_ASSERT_EQUAL_HEX8(CMD_SRC_NONE, i.peer_id);
-  TEST_ASSERT_EQUAL_UINT8(0, i.role);
   TEST_ASSERT_EQUAL_HEX32(0, i.build_id);
 }
 
@@ -110,10 +102,7 @@ void test_the_same_attach_again_does_nothing_and_another_is_refused(void) {
   TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 300, SYS_SESSION_SAFETY, other, sizeof other));
   const uint8_t other0[] = {MOD2, STREAM};
   TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 300, SYS_SESSION_SAFETY, other0, sizeof other0));
-  const sys_session_sub_t row = {STREAM, SYS_SESSION_IN};
-  TEST_ASSERT_NULL(sys_session_set_boards(&row, 1, &row, 1));
-  reg_mod(0, STREAM);
-  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 300, SYS_SESSION_SAFETY | SYS_SESSION_SLAVE, NULL, 0));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 300, SYS_SESSION_SAFETY, NULL, 0));
   sys_session_info_t all[CONFIG_SYS_SESSION_MAX];
   TEST_ASSERT_EQUAL_UINT8(1, sessions(all));
   TEST_ASSERT_EQUAL_UINT16(300, all[0].deadman_ms);
@@ -188,93 +177,160 @@ void test_detach_of_a_session_not_open_publishes_nothing(void) {
   TEST_ASSERT_NULL(attach(3, 0, 0));  // attached again from scratch
 }
 
-/* ---- a board's session ------------------------------------------------------------------------------------------- */
+/* ---- the sub-ports of a board, and of a client ------------------------------------------------------------------- */
 
-static const sys_session_sub_t k_slave[] = {
+static const sys_session_sub_t k_rows[] = {
     {STREAM, SYS_SESSION_IN},
     {MOD2, SYS_SESSION_OUT},
     {MOD3, SYS_SESSION_IN | SYS_SESSION_OUT},
 };
-static const sys_session_sub_t k_master[] = {
-    {MOD4, SYS_SESSION_IN},
-};
 
+/** @brief The boards' rows are k_rows, and their modules have ports. */
 static void boards(void) {
-  TEST_ASSERT_NULL(sys_session_set_boards(k_slave, 3, k_master, 1));
+  TEST_ASSERT_NULL(sys_session_set_boards(k_rows, 3));
   reg_mod(0, STREAM);
   reg_mod(1, MOD2);
   reg_mod(2, MOD3);
-  reg_mod(3, MOD4);
 }
 
 #define MODP(m) DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, (m))
 
-void test_a_slave_s_session_has_the_slave_rows_and_links(void) {
+/** @brief Provider `prov`'s session has the sub-ports of k_rows, linked as they say. */
+static void assert_rows_linked(uint8_t prov) {
+  TEST_ASSERT_TRUE(linked(SYS_SESSION_PORT(prov, STREAM), MODP(STREAM)));
+  TEST_ASSERT_FALSE(linked(MODP(STREAM), SYS_SESSION_PORT(prov, STREAM)));
+  TEST_ASSERT_FALSE(linked(SYS_SESSION_PORT(prov, MOD2), MODP(MOD2)));
+  TEST_ASSERT_TRUE(linked(MODP(MOD2), SYS_SESSION_PORT(prov, MOD2)));
+  TEST_ASSERT_TRUE(linked(SYS_SESSION_PORT(prov, MOD3), MODP(MOD3)));
+  TEST_ASSERT_TRUE(linked(MODP(MOD3), SYS_SESSION_PORT(prov, MOD3)));
+}
+
+void test_every_session_has_the_boards_sub_ports_and_links(void) {
   boards();
   mk_line(3, SYS_DATA_PROVIDER_STATE_FRAMED);
-  TEST_ASSERT_NULL(sys_session_attach(3, 0, SYS_SESSION_SLAVE, NULL, 0));
-  TEST_ASSERT_EQUAL_UINT8(SYS_SESSION_SLAVE, info_of(3).role);
-  TEST_ASSERT_TRUE(registered(SYS_SESSION_PORT(3, STREAM)));
-  TEST_ASSERT_TRUE(registered(SYS_SESSION_PORT(3, MOD2)));
-  TEST_ASSERT_TRUE(registered(SYS_SESSION_PORT(3, MOD3)));
+  mk_line(4, SYS_DATA_PROVIDER_STATE_FRAMED);
+  TEST_ASSERT_NULL(sys_session_attach(3, 0, 0, NULL, 0));
+  const uint8_t client[] = {MODULE_ID_ROUTER, MOD3, MOD4};  // MOD3 is a board's too: one sub-port
+  TEST_ASSERT_NULL(sys_session_attach(4, 0, 0, client, sizeof client));
+  assert_rows_linked(3);
+  assert_rows_linked(4);
+  TEST_ASSERT_TRUE(registered(SYS_SESSION_PORT(4, MODULE_ID_ROUTER)));
+  TEST_ASSERT_TRUE(registered(SYS_SESSION_PORT(4, MOD4)));
   TEST_ASSERT_FALSE(registered(SYS_SESSION_PORT(3, MOD4)));
-  TEST_ASSERT_TRUE(linked(SYS_SESSION_PORT(3, STREAM), MODP(STREAM)));
-  TEST_ASSERT_FALSE(linked(MODP(STREAM), SYS_SESSION_PORT(3, STREAM)));
-  TEST_ASSERT_FALSE(linked(SYS_SESSION_PORT(3, MOD2), MODP(MOD2)));
-  TEST_ASSERT_TRUE(linked(MODP(MOD2), SYS_SESSION_PORT(3, MOD2)));
-  TEST_ASSERT_TRUE(linked(SYS_SESSION_PORT(3, MOD3), MODP(MOD3)));
-  TEST_ASSERT_TRUE(linked(MODP(MOD3), SYS_SESSION_PORT(3, MOD3)));
-  TEST_ASSERT_NULL(sys_session_attach(3, 0, SYS_SESSION_SLAVE, NULL, 0));  // the same again
+  TEST_ASSERT_NULL(sys_session_attach(3, 0, 0, NULL, 0));  // the same again: the client's list is what counts
+  TEST_ASSERT_NULL(sys_session_attach(4, 0, 0, client, sizeof client));
+  const uint8_t whole[] = {MODULE_ID_ROUTER, MOD3, MOD4, STREAM, MOD2};  // the same ports, more of them a client's
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(4, 0, 0, whole, sizeof whole));
 }
 
-void test_a_master_s_session_has_the_master_rows(void) {
+/** @brief Whether the open session of `peer` has a sub-port of `module`. */
+static bool has(uint8_t peer, uint8_t module) {
+  data_matrix_port_id_t port = 0;
+  return sys_session_find(peer, module, &port);
+}
+
+/** @brief The peer `src` on 3 sends a PUSH of `module`, then `module` sends one into its sub-port: 1 + 2 for what
+ *         passed, in and out. `probe` is the module's port. */
+static uint32_t passes(uint8_t src, uint8_t module, const mod_t* probe) {
+  const uint32_t before = probe->calls;
+  peer_send(3, frame(CMD_TYPE(CMD_PUSH), src, module, 0, "x", 1));
+  tprov_logged = 0;
+  const uint32_t n = frame(CMD_TYPE(CMD_PUSH), CMD_SRC_NONE, module, 0, "y", 1);
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(3, module), 0, s_f, n));
+  return (probe->calls - before) + 2u * tprov_logged;
+}
+
+void test_a_sub_port_counts_only_for_the_peer_that_has_it(void) {
   boards();
-  mk_line(3, SYS_DATA_PROVIDER_STATE_FRAMED);
-  TEST_ASSERT_NULL(sys_session_attach(3, 0, SYS_SESSION_MASTER, NULL, 0));
-  TEST_ASSERT_EQUAL_UINT8(SYS_SESSION_MASTER, info_of(3).role);
-  TEST_ASSERT_TRUE(registered(SYS_SESSION_PORT(3, MOD4)));
-  TEST_ASSERT_FALSE(registered(SYS_SESSION_PORT(3, STREAM)));
-  TEST_ASSERT_TRUE(linked(SYS_SESSION_PORT(3, MOD4), MODP(MOD4)));
-  TEST_ASSERT_FALSE(linked(MODP(MOD4), SYS_SESSION_PORT(3, MOD4)));
+  mk_line(3, FRAMED_UP);
+  const uint8_t client[] = {MODULE_ID_ROUTER, MOD4};
+  TEST_ASSERT_NULL(sys_session_attach(3, 0, 0, client, sizeof client));
+  link_ok(SYS_SESSION_PORT(3, MOD4), reg_mod(3, MOD4)->port.id);
+
+  hello_from(3, PEER, 0xB0A2D, 1);
+  TEST_ASSERT_TRUE(has(PEER, STREAM));
+  TEST_ASSERT_FALSE(has(PEER, MOD4));
+  TEST_ASSERT_EQUAL_UINT32(3, passes(PEER, STREAM, &s_mods[0]));
+  TEST_ASSERT_EQUAL_UINT32(0, passes(PEER, MOD4, &s_mods[3]));
+
+  ctrl_from(3, PEER, SYS_SESSION_NO_SESSION);  // the board leaves, an app comes on the same line
+  hello_from(3, CLIENT, 0xC11E27, 0);
+  TEST_ASSERT_TRUE(has(CLIENT, MOD4));
+  TEST_ASSERT_FALSE(has(CLIENT, STREAM));
+  TEST_ASSERT_EQUAL_UINT32(3, passes(CLIENT, MOD4, &s_mods[3]));
+  TEST_ASSERT_EQUAL_UINT32(0, passes(CLIENT, STREAM, &s_mods[0]));
+
+  ctrl_from(3, CLIENT, SYS_SESSION_NO_SESSION);
+  hello_from(3, CMD_SRC_NONE, 0xB0A2D, 1);  // a board with no id given is a board
+  TEST_ASSERT_EQUAL_UINT32(3, passes(CMD_SRC_NONE, STREAM, &s_mods[0]));
+  TEST_ASSERT_EQUAL_UINT32(0, passes(CMD_SRC_NONE, MOD4, &s_mods[3]));
 }
 
-void test_a_board_s_session_whose_links_fail_is_undone(void) {
-  TEST_ASSERT_NULL(sys_session_set_boards(k_slave, 3, k_master, 1));
+void test_a_stream_linked_both_ways_goes_both_ways_between_boards(void) {
+  boards();
+  mk_line(3, FRAMED_UP);
+  TEST_ASSERT_NULL(sys_session_attach(3, 0, 0, NULL, 0));
+  hello_from(3, PEER, 0xB0A2D, 1);
+  tprov_logged = 0;
+
+  const uint32_t in = frame(CMD_TYPE(CMD_PUSH), PEER, MOD3, 0, "in", 2);
+  peer_send(3, in);
+  TEST_ASSERT_EQUAL_UINT32(1, s_mods[2].calls);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(s_f, s_mods[2].data, in);
+  TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
+
+  data_matrix_send(&s_mods[2].port, 0, s_f, frame(CMD_TYPE(CMD_PUSH), CMD_SRC_NONE, MOD3, 0, "out", 3));
+  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
+  TEST_ASSERT_EQUAL_UINT8(3, out_at(0)->id);
+  TEST_ASSERT_EQUAL_HEX8(ME, out_at(0)->data[1]);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY("out", out_at(0)->data + CMD_HEAD, 3);
+}
+
+void test_an_attach_whose_board_links_fail_is_undone(void) {
+  TEST_ASSERT_NULL(sys_session_set_boards(k_rows, 3));
   reg_mod(0, STREAM);  // MOD2 and MOD3 have no port: their links fail
   mk_line(3, FRAMED_UP);
-  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 0, SYS_SESSION_SLAVE, NULL, 0));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, attach(3, 0, 0));
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
   TEST_ASSERT_FALSE(registered(SYS_SESSION_PORT(3, 0)));
   TEST_ASSERT_FALSE(registered(SYS_SESSION_PORT(3, STREAM)));
+  TEST_ASSERT_FALSE(registered(SYS_SESSION_PORT(3, MOD3)));
   TEST_ASSERT_FALSE(linked(SYS_SESSION_PORT(3, STREAM), MODP(STREAM)));
   sys_session_info_t all[CONFIG_SYS_SESSION_MAX];
   TEST_ASSERT_EQUAL_UINT8(0, sessions(all));
 }
 
-void test_set_boards_refuses_too_many_rows(void) {
-  static const sys_session_sub_t many[CONFIG_SYS_SESSION_PORTS + 1];
-  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_set_boards(many, CONFIG_SYS_SESSION_PORTS + 1, k_master, 1));
-  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_set_boards(k_master, 1, many, CONFIG_SYS_SESSION_PORTS + 1));
-  TEST_ASSERT_NULL(sys_session_set_boards(many, CONFIG_SYS_SESSION_PORTS, many, CONFIG_SYS_SESSION_PORTS));
+void test_an_attach_whose_board_sub_port_fails_does_not_link(void) {
+  boards();
+  mk_line(3, FRAMED_UP);
+  data_matrix_port_t squatter = {.id = SYS_SESSION_PORT(3, MOD3), .in = mod_in};
+  TEST_ASSERT_NULL(data_matrix_register(&squatter));
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 0, 0, NULL, 0));
+  TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
+  TEST_ASSERT_FALSE(linked(SYS_SESSION_PORT(3, STREAM), MODP(STREAM)));
+  TEST_ASSERT_NULL(data_matrix_unregister(&squatter));
 }
 
-void test_attach_accepts_the_most_sub_ports(void) {
+void test_set_boards_refuses_too_many_rows(void) {
+  static const sys_session_sub_t many[CONFIG_SYS_SESSION_PORTS + 1];
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_set_boards(many, CONFIG_SYS_SESSION_PORTS + 1));
+  TEST_ASSERT_NULL(sys_session_set_boards(many, CONFIG_SYS_SESSION_PORTS));
+}
+
+void test_attach_takes_the_most_sub_ports_with_the_boards_among_them(void) {
   mk_line(3, SYS_DATA_PROVIDER_STATE_FRAMED);
   uint8_t mods[CONFIG_SYS_SESSION_PORTS];
   for (uint32_t i = 0; i < CONFIG_SYS_SESSION_PORTS; i++) {
     mods[i] = (uint8_t)(STREAM + i);
   }
+  // ROUTER is a board's and not among them: one too many.
+  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 0, 0, mods, sizeof mods));
+  sys_session_info_t all[CONFIG_SYS_SESSION_MAX];
+  TEST_ASSERT_EQUAL_UINT8(0, sessions(all));
+  TEST_ASSERT_NULL(sys_session_attach(3, 0, 0, mods, sizeof mods - 1));
+  TEST_ASSERT_TRUE(registered(SYS_SESSION_PORT(3, mods[CONFIG_SYS_SESSION_PORTS - 2])));
+  TEST_ASSERT_TRUE(registered(SYS_SESSION_PORT(3, MODULE_ID_ROUTER)));
+  TEST_ASSERT_NULL(sys_session_detach(3));
+  mods[CONFIG_SYS_SESSION_PORTS - 1] = MODULE_ID_ROUTER;
   TEST_ASSERT_NULL(sys_session_attach(3, 0, 0, mods, sizeof mods));
-  TEST_ASSERT_TRUE(registered(SYS_SESSION_PORT(3, mods[CONFIG_SYS_SESSION_PORTS - 1])));
-}
-
-void test_a_board_s_session_whose_ports_fail_does_not_link(void) {
-  boards();
-  mk_line(3, FRAMED_UP);
-  data_matrix_port_t squatter = {.id = SYS_SESSION_PORT(3, STREAM), .in = mod_in};
-  TEST_ASSERT_NULL(data_matrix_register(&squatter));
-  TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, sys_session_attach(3, 0, SYS_SESSION_SLAVE, NULL, 0));
-  TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
-  TEST_ASSERT_FALSE(linked(SYS_SESSION_PORT(3, STREAM), MODP(STREAM)));
-  TEST_ASSERT_NULL(data_matrix_unregister(&squatter));
 }

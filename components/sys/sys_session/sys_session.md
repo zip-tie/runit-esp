@@ -13,15 +13,17 @@ Sessions: the board's peers. A session is the peer behind a framed provider (a b
 - Attach turns a framed provider into a session with its sub-ports:
   - the router sub-port for commands
   - one sub-port per stream module for PUSH frames
-  A board session (slave or master role) gets its sub-ports and links from the board's role table, so two boards attached to each other are fully wired without further commands.
   The same attach repeated is a no-op, because a stored record runs at every start. A different attach on the same provider is refused.
+- Boards are equal: attach does not say who the peer is, and there is no board above or below another. The ID in the peer's hello says whether it is a board or a client, and that decides which sub-ports it has:
+  - a client: the ones listed in the attach. With none listed, only a board can use the session.
+  - a board: the ones of one table, the same for every board. Every session has them and their links from the start, so two boards attached to each other are fully wired without further commands.
+  A session can serve a board and later a client. A sub-port the present peer does not have is closed both ways, and its links stay.
+- The list of the sessions names the modules of the attach only. The boards' ones are the same on every session.
 - A session lasts until DETACH. Provider down, provider removed or provider re-created only end the open session, and attach, sub-ports and dead-man all stay.
 - Outgoing frames are sent only on an open session. A frame with no source is stamped with this board's ID.
 - A PUSH of another board that this board passes on keeps its source and goes to clients only, never to a board. A board's streams are therefore heard one hop away, and boards linked in a ring do not send them round.
 - PUSH frames are sent no-wait using spare room only, so telemetry never takes the room that answers or control frames need. Each PUSH gets a sequence number, counted separately for normal and urgent frames. The receiver detects gaps.
-- Incoming frames:
-  - A frame whose source is not the peer is dropped.
-  - A PUSH without a source is tagged with the peer's ID.
+- An incoming frame whose source is not the peer is dropped.
 - Broadcast: a command sent to every open board session, without a reply, excluding the one it came from, so two boards never echo it back and forth.
 
 ## Flow

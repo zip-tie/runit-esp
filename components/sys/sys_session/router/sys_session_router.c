@@ -37,7 +37,7 @@ ROUTER_WRITE(SESSION, OP_DETACH) {
 }
 
 // FORWARD: [board_id u8][inner request...]; calls `board_id` over its open session and returns its raw answer so a
-// client can drive a slave board without detaching this board's own session with it.
+// client can drive another board without detaching this board's own session with it.
 ROUTER_WRITE_TAIL(SESSION, OP_FORWARD) {
   ERR_CHECK(args->board_id >= CMD_SRC_BOARD_FIRST && args->board_id <= CMD_SRC_BOARD_LAST && tail_len >= 2u,
             ERR_BAD_ARG);

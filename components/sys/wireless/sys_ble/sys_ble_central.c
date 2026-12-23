@@ -66,7 +66,6 @@ static struct {
   ble_addr_t target;
   uint16_t svc_uuid;
   uint16_t chr_uuid;
-  uint16_t telem_uuid;
   uint16_t conn;
   uint16_t mtu;
   uint16_t svc_start;
@@ -74,10 +73,7 @@ static struct {
   uint16_t session_val;
   uint16_t session_end;
   uint16_t session_cccd;
-  uint16_t telem_val;
-  uint16_t telem_end;
-  uint16_t telem_cccd;
-  uint8_t disc_prev_kind;  // 1 = session, 2 = telem
+  bool in_session;  // discovery: the last characteristic found is the session's, the next one ends it
   link_txq_h tx;
   ble_rx_t rx;  // host task only
   sys_ble_rx_f cb;
@@ -291,26 +287,7 @@ static void mark_ready(uint16_t conn) {
 }
 
 /**
- * @brief Result of the telemetry CCCD subscription. A failure is logged; the link is ready either way.
- * @param[in] conn  The connection handle
- * @param[in] error The NimBLE result
- * @param[in] attr  Unused
- * @param[in] arg   Unused
- * @return 0.
- */
-static int on_sub_telem(uint16_t conn, const struct ble_gatt_error* error, struct ble_gatt_attr* attr, void* arg) {
-  (void)attr;
-  (void)arg;
-  if (error->status != 0) {
-    ESP_LOGW(TAG, "central telemetry subscribe failed: %d", error->status);
-  }
-  mark_ready(conn);
-  return 0;
-}
-
-/**
- * @brief Result of the session CCCD subscription. A failure ends the connection; a success subscribes the telemetry
- * characteristic when there is one, else the link is ready.
+ * @brief Result of the session CCCD subscription. A failure ends the connection; after a success the link is ready.
  * @param[in] conn  The connection handle
  * @param[in] error The NimBLE result
  * @param[in] attr  Unused
@@ -324,15 +301,6 @@ static int on_sub_session(uint16_t conn, const struct ble_gatt_error* error, str
     ESP_LOGW(TAG, "central session subscribe failed: %d", error->status);
     central_fail(conn);
     return 0;
-  }
-  lock();
-  const uint16_t telem_cccd = (s_cl.connected && s_cl.conn == conn) ? s_cl.telem_cccd : 0u;
-  unlock();
-  if (telem_cccd != 0) {
-    const uint8_t cccd[2] = {0x01, 0x00};
-    if (ble_gattc_write_flat(conn, telem_cccd, cccd, sizeof(cccd), on_sub_telem, NULL) == 0) {
-      return 0;
-    }
   }
   mark_ready(conn);
   return 0;
@@ -358,34 +326,7 @@ static void subscribe_session(uint16_t conn) {
 }
 
 /**
- * @brief Descriptor discovery in the telemetry characteristic: keeps the CCCD handle; at the end, subscribes the session.
- * @param[in] conn           The connection handle
- * @param[in] error          The NimBLE result
- * @param[in] chr_val_handle The characteristic's value handle (unused)
- * @param[in] dsc            The descriptor found, NULL at the end
- * @param[in] arg            Unused
- * @return 0.
- */
-static int on_disc_telem_dsc(uint16_t conn, const struct ble_gatt_error* error, uint16_t chr_val_handle,
-                             const struct ble_gatt_dsc* dsc, void* arg) {
-  (void)chr_val_handle;
-  (void)arg;
-  if (error->status == 0 && dsc != NULL) {
-    if (ble_uuid_u16(&dsc->uuid.u) == UUID_CCCD) {
-      U_MUTEX_GUARD(g_ble_lock);
-      if (s_cl.connected && s_cl.conn == conn) {
-        s_cl.telem_cccd = dsc->handle;
-      }
-    }
-    return 0;
-  }
-  subscribe_session(conn);
-  return 0;
-}
-
-/**
- * @brief Descriptor discovery in the session characteristic: keeps the CCCD handle; at the end, discovers the telemetry
- * characteristic's descriptors when there is one, else subscribes the session.
+ * @brief Descriptor discovery in the session characteristic: keeps the CCCD handle; at the end, subscribes the session.
  * @param[in] conn           The connection handle
  * @param[in] error          The NimBLE result
  * @param[in] chr_val_handle The characteristic's value handle (unused)
@@ -410,25 +351,13 @@ static int on_disc_session_dsc(uint16_t conn, const struct ble_gatt_error* error
     central_fail(conn);
     return 0;
   }
-  lock();
-  const bool ok = s_cl.connected && s_cl.conn == conn && s_cl.session_cccd != 0;
-  const uint16_t tv = s_cl.telem_val;
-  const uint16_t te = s_cl.telem_end;
-  unlock();
-  if (!ok) {
-    central_fail(conn);
-    return 0;
-  }
-  if (tv != 0 && tv < te && ble_gattc_disc_all_dscs(conn, tv, te, on_disc_telem_dsc, NULL) == 0) {
-    return 0;
-  }
   subscribe_session(conn);
   return 0;
 }
 
 /**
- * @brief Characteristic discovery in the service: records the session and telemetry value handles; at the end,
- * discovers the session characteristic's descriptors.
+ * @brief Characteristic discovery in the service: records the session's value handle and its end; at the end, discovers
+ * the session characteristic's descriptors.
  * @param[in] conn  The connection handle
  * @param[in] error The NimBLE result
  * @param[in] chr   The characteristic found, NULL at the end
@@ -441,21 +370,13 @@ static int on_disc_chr(uint16_t conn, const struct ble_gatt_error* error, const 
     const uint16_t u16 = ble_uuid_u16(&chr->uuid.u);
     U_MUTEX_GUARD(g_ble_lock);
     if (s_cl.connected && s_cl.conn == conn) {
-      if (s_cl.disc_prev_kind == 1u && chr->def_handle > 0) {
+      if (s_cl.in_session && chr->def_handle > 0) {
         s_cl.session_end = (uint16_t)(chr->def_handle - 1u);
-      } else if (s_cl.disc_prev_kind == 2u && chr->def_handle > 0) {
-        s_cl.telem_end = (uint16_t)(chr->def_handle - 1u);
       }
-      if (u16 == s_cl.chr_uuid) {
+      s_cl.in_session = u16 == s_cl.chr_uuid;
+      if (s_cl.in_session) {
         s_cl.session_val = chr->val_handle;
         s_cl.session_end = s_cl.svc_end;
-        s_cl.disc_prev_kind = 1u;
-      } else if (s_cl.telem_uuid != 0 && u16 == s_cl.telem_uuid) {
-        s_cl.telem_val = chr->val_handle;
-        s_cl.telem_end = s_cl.svc_end;
-        s_cl.disc_prev_kind = 2u;
-      } else {
-        s_cl.disc_prev_kind = 0u;
       }
     }
     return 0;
@@ -501,7 +422,7 @@ static int on_disc_svc(uint16_t conn, const struct ble_gatt_error* error, const 
   const bool ok = s_cl.connected && s_cl.conn == conn && s_cl.svc_start != 0;
   const uint16_t start = s_cl.svc_start;
   const uint16_t end = s_cl.svc_end;
-  s_cl.disc_prev_kind = 0;
+  s_cl.in_session = false;
   unlock();
   if (!ok || ble_gattc_disc_all_chrs(conn, start, end, on_disc_chr, NULL) != 0) {
     central_fail(conn);
@@ -572,10 +493,7 @@ static void on_attempt_end(int status, uint16_t conn, uint8_t link) {
     s_cl.session_val = 0;
     s_cl.session_end = 0;
     s_cl.session_cccd = 0;
-    s_cl.telem_val = 0;
-    s_cl.telem_end = 0;
-    s_cl.telem_cccd = 0;
-    s_cl.disc_prev_kind = 0;
+    s_cl.in_session = false;
     sys_ble_rx_init(&s_cl.rx);
   }
   reconnect_in(mine ? CENTRAL_RECONNECT_MS : 0);  // the link opened since has not been tried yet
@@ -641,7 +559,6 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
       lock();
       const bool active = s_cl.connected && s_cl.conn == event->notify_rx.conn_handle && s_cl.ready && s_cl.cb != NULL;
       const bool is_session = active && event->notify_rx.attr_handle == s_cl.session_val;
-      const bool is_telem = active && s_cl.telem_val != 0 && event->notify_rx.attr_handle == s_cl.telem_val;
       const sys_ble_rx_f cb = s_cl.cb;
       void* ctx = s_cl.ctx;
       const uint16_t chr_uuid = s_cl.chr_uuid;
@@ -651,8 +568,6 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
         if (len > 0) {
           cb(ctx, s_cl.rx.buf, len);
         }
-      } else if (is_telem) {
-        cb(ctx, buf, len);
       }
       return 0;
     }
@@ -666,7 +581,7 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
     }
 
     case BLE_GAP_EVENT_CONN_UPDATE_REQ:
-      // Keep central interval >= CONN_ITVL_MIN so slave does not starve the concurrent peripheral (app) link.
+      // Keep central interval >= CONN_ITVL_MIN so the peer does not starve the concurrent peripheral (app) link.
       if (event->conn_update_req.peer_params != NULL && event->conn_update_req.self_params != NULL) {
         *event->conn_update_req.self_params = *event->conn_update_req.peer_params;
         if (event->conn_update_req.self_params->itvl_min < CONN_ITVL_MIN) {
@@ -687,8 +602,8 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
  * Open, close, send, and BLE task step
  * ------------------------------------------------------------------------- */
 
-err_h sys_ble_central_open(uint8_t addr_type, const uint8_t addr[6], uint16_t svc, uint16_t chr, uint16_t telem,
-                           uint16_t tx_bytes, sys_ble_rx_f cb, void* ctx) {
+err_h sys_ble_central_open(uint8_t addr_type, const uint8_t addr[6], uint16_t svc, uint16_t chr, uint16_t tx_bytes,
+                           sys_ble_rx_f cb, void* ctx) {
   ERR_CHECK(addr != NULL && svc != 0 && chr != 0 && tx_bytes > 0 && cb != NULL, ERR_BAD_ARG);
   link_txq_h tx = sys_ble_tx_create(tx_bytes, true);
   SYS_BLE_CHECK_MEM(tx != NULL, chr, tx_bytes);
@@ -701,7 +616,6 @@ err_h sys_ble_central_open(uint8_t addr_type, const uint8_t addr[6], uint16_t sv
     memcpy(s_cl.target.val, addr, 6);
     s_cl.svc_uuid = svc;
     s_cl.chr_uuid = chr;
-    s_cl.telem_uuid = telem;
     s_cl.tx = tx;
     s_cl.cb = cb;
     s_cl.ctx = ctx;

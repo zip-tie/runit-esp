@@ -69,14 +69,9 @@ _Static_assert(sizeof(sys_session_hello_t) == 13, "hello");
 /** @brief The longest dead-man time of a session, ms (see SYS_SESSION_DEADMAN_MIN_MS). */
 #define SYS_SESSION_DEADMAN_MAX_MS 60000u
 
-/**
- * @brief ATTACH's flags: SYS_SESSION_SAFETY (the end of the session is a safety event: sys_system enters the
- * safe state; else it only ends), SYS_SESSION_SLAVE and SYS_SESSION_MASTER (the peer is a board).
- */
+/** @brief ATTACH's flag: the end of the session is a safety event (sys_system enters the safe state). */
 //#ref-defines session_flag @alias Session flags @prefix SYS_SESSION_
 #define SYS_SESSION_SAFETY (1u << 0)  //@alias Safety @description The end of the session enters the safe state
-#define SYS_SESSION_SLAVE  (1u << 1)  //@alias Slave @description The peer is a board below this one: its sub-ports are the board's and linked as a slave's
-#define SYS_SESSION_MASTER (1u << 2)  //@alias Master @description The peer is the board above this one: its sub-ports are the board's and linked as a master's
 
 /**
  * @brief The links of a board's sub-port: SYS_SESSION_IN, the sub-port to its module's port (what the peer
@@ -93,17 +88,13 @@ typedef struct {
 } sys_session_sub_t;
 
 /**
- * @brief The sub-ports a session of a board gets, and their links, as the board says: for a slave
- * (SYS_SESSION_SLAVE) and for a master (SYS_SESSION_MASTER). Called once, before any such session is attached;
- * the rows are kept, not copied.
- * @param[in] slave    Rows of a slave's session, at most CONFIG_SYS_SESSION_PORTS.
- * @param[in] slave_n  How many.
- * @param[in] master   Rows of a master's session.
- * @param[in] master_n How many.
+ * @brief The sub-ports that a peer which is a board has, and their links: the same for every board, on every session.
+ * Called once, before any session is attached; the rows are kept, not copied.
+ * @param[in] rows The rows, at most CONFIG_SYS_SESSION_PORTS.
+ * @param[in] n    How many.
  * @return NULL; ERR_BAD_ARG for too many rows.
  */
-MUST_USE err_h sys_session_set_boards(const sys_session_sub_t* slave, uint32_t slave_n, const sys_session_sub_t* master,
-                                      uint32_t master_n);
+MUST_USE err_h sys_session_set_boards(const sys_session_sub_t* rows, uint32_t n);
 
 /* ----------------------------------------------------------------------------
  * Sessions
@@ -112,16 +103,16 @@ MUST_USE err_h sys_session_set_boards(const sys_session_sub_t* slave, uint32_t s
 /**
  * @brief Makes a provider's peer a session: registers its port and its sub-ports and links its port with the
  * provider both ways; when the provider is up, sends the hello. Until each side has the other's hello, only hellos
- * pass. Attaching the same way again does nothing, so a stored record can run at every start.
+ * pass. Who the peer is, its hello says: a client has the sub-ports of `modules`, a board those of
+ * sys_session_set_boards, already linked. Attaching the same way again does nothing, so a stored record can run at
+ * every start.
  * @param[in] provider   A framed provider (SYS_DATA_PROVIDER_STATE_FRAMED), id below 0x80.
  * @param[in] deadman_ms 0: no dead-man, the session never ends by silence; else its time,
  *                       SYS_SESSION_DEADMAN_MIN_MS..SYS_SESSION_DEADMAN_MAX_MS, and the keepalive a third of it.
- * @param[in] flags      SYS_SESSION_SAFETY: the end of the session is a safety event (GONE's `safety`).
- *                       SYS_SESSION_SLAVE or SYS_SESSION_MASTER (not both): the peer is a board; its sub-ports and their
- *                       links are the board's (sys_session_set_boards), `modules` is empty.
- * @param[in] modules    The modules of its sub-ports (MODULE_ID_ROUTER for the commands), at most
- *                       CONFIG_SYS_SESSION_PORTS; none for a board's session.
- * @param[in] n          How many.
+ * @param[in] flags      SYS_SESSION_SAFETY: the end of the session is a safety event (GONE's `safety`), or 0.
+ * @param[in] modules    The modules of a client's sub-ports (MODULE_ID_ROUTER for the commands); NULL with none: a
+ *                       client can only say hello.
+ * @param[in] n          How many; with the boards' that are not among them, at most CONFIG_SYS_SESSION_PORTS.
  * @return NULL when attached; ERR_FULL, ERR_SESSION_NOT_FRAMED (none, or a raw provider), ERR_BAD_ARG (a
  *         bad time, flag or list, or attached with another), or the data matrix's error.
  */
@@ -141,7 +132,7 @@ MUST_USE err_h sys_session_detach(uint8_t provider);
  * @param[in]  peer   A peer's id
  * @param[in]  module A module's number
  * @param[out] port   The port
- * @return NULL; ERR_SESSION_NO_ROUTE{dst} when no open session has that peer or that sub-port
+ * @return NULL; ERR_SESSION_NO_ROUTE{dst} when no open session has that peer, or the peer not that sub-port
  */
 MUST_USE err_h sys_session_port(uint8_t peer, uint8_t module, data_matrix_port_id_t* port);
 
@@ -150,7 +141,7 @@ MUST_USE err_h sys_session_port(uint8_t peer, uint8_t module, data_matrix_port_i
  * @param[in]  peer   A peer's id
  * @param[in]  module A module's number
  * @param[out] port   The port; not written when there is none
- * @return false when no open session has that peer or that sub-port
+ * @return false when no open session has that peer, or the peer not that sub-port
  */
 bool sys_session_find(uint8_t peer, uint8_t module, data_matrix_port_id_t* port);
 

@@ -10,10 +10,12 @@ menu "sys_session"
     config SYS_SESSION_PORTS
         int "Sub-ports of a session"
         default 8
-        range 1 16
+        range 1 8
         help
-          The modules one session shows in the data matrix (ATTACH's list:
-          the commands, MODULE_ID_ROUTER, and the streams). Each is a port of
-          the data matrix (DATA_MATRIX_PORTS).
+          The modules one session shows in the data matrix: a client's
+          (ATTACH's list: the commands, MODULE_ID_ROUTER, and the streams) and
+          another board's (sys_session_set_boards). Each is a port of the data
+          matrix (DATA_MATRIX_PORTS). At most the modules in a row of PEERS
+          (SYS_SESSION_INFO_MODULES).
 
 endmenu

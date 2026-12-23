@@ -67,6 +67,9 @@ static void mk_remote(uint8_t id, uint8_t board, uint8_t remote_id, uint8_t flag
   TEST_ASSERT_NULL(sys_device_write(id, CONTRACT_SYS_DEVICE_OP_CREATE_REMOTE, f, sizeof f));
 }
 
+/** @brief A board has the sub-ports that open_remote_peer lists; the test links them. */
+static const sys_session_sub_t k_peer_rows[] = {{MODULE_ID_ROUTER, 0}, {MODULE_ID_REMOTE, 0}, {MODULE_ID_WATCH, 0}};
+
 static void open_remote_peer(uint8_t prov, uint8_t peer, uint8_t extra_state) {
   mk_line(prov, (uint8_t)(FRAMED_UP | extra_state));
   const uint8_t mods[] = {MODULE_ID_ROUTER, MODULE_ID_REMOTE, MODULE_ID_WATCH};
@@ -81,6 +84,7 @@ static void open_remote_peer(uint8_t prov, uint8_t peer, uint8_t extra_state) {
 
 void setUp(void) {
   sess_setup();
+  TEST_ASSERT_NULL(sys_session_set_boards(k_peer_rows, ARRAY_LEN(k_peer_rows)));
   tspy_reset();
 }
 

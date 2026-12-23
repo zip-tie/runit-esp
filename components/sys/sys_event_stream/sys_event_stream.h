@@ -4,7 +4,8 @@
  * DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_SYS_EVENT), both ways, each packet [hdr PUSH, MODULE_ID_SYS_EVENT]
  * [sys_event_t]: the events that matter to the user (SYS_EVENT_NOTIFY) and the ones a peer follows go out as they are;
  * the events of other boards that come in are only passed on to every port linked from it but the one they came from,
- * never published here (their ids are the sender's). Where they go is its links: the app's session, a slave's session.
+ * never published here (their ids are the sender's). Where they go is its links: the sessions of the app and of other
+ * boards.
  */
 #pragma once
 

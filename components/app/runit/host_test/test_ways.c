@@ -1,7 +1,8 @@
 /**
  * @file test_ways.c
  * @brief Host tests of the board's wiring (connectivity/data_matrix_setup.c) over fakes of the modules it starts: each
- *        way starts whatever happens to the others, the console and BLE first, and only they make the board reachable.
+ *        way starts whatever happens to the others, the console and BLE first, and only they make the board reachable;
+ *        the boards' sub-ports are set before any session, and each session has room for them beside its app's.
  */
 #include <string.h>
 
@@ -9,6 +10,8 @@
 #include "data_matrix.h"
 #include "errors_id.h"
 #include "esp_mac.h"
+#include "kconfig/sys_session.h"
+#include "router_id.h"
 #include "runit_connectivity.h"
 #include "runit_ids.h"
 #include "sys_ble.h"
@@ -34,6 +37,8 @@ static bool s_no_service, s_no_mac;
 static bool s_ble_started;
 static bool s_mqtt_before_ble; /* the MQTT link came before BLE's start */
 static err_h s_errors[RUNIT_WAY_COUNT];
+static const sys_session_sub_t* s_rows; /* the boards' sub-ports */
+static uint32_t s_row_count;
 
 /* The data matrix is the real one, so a link to a port that is not there fails as on the board. */
 static data_matrix_port_t s_ports[64];
@@ -65,6 +70,11 @@ err_h sys_data_provider_create_system(uint8_t id, uint8_t type, const void* cfg,
 err_h sys_session_attach(uint8_t provider, uint32_t ms, uint8_t flags, const uint8_t* modules, uint32_t n) {
   (void)ms, (void)flags;
   ERR_CHECK((s_created & BIT(provider)) && !(s_no_attach & BIT(provider)), ERR_BAD_ARG);
+  uint32_t ports = n;
+  for (uint32_t i = 0; i < s_row_count; i++) {
+    ports += memchr(modules, s_rows[i].module, n) == NULL ? 1u : 0u;
+  }
+  ERR_CHECK(s_row_count > 0 && ports <= CONFIG_SYS_SESSION_PORTS, ERR_BAD_ARG); /* as the real one, the rows set */
   s_attached |= BIT(provider);
   for (uint32_t i = 0; i < n; i++) {
     ERR_TRY(add_port(SYS_SESSION_PORT(provider, modules[i])));
@@ -72,8 +82,9 @@ err_h sys_session_attach(uint8_t provider, uint32_t ms, uint8_t flags, const uin
   return NULL;
 }
 
-err_h sys_session_set_boards(const sys_session_sub_t* s, uint32_t sn, const sys_session_sub_t* m, uint32_t mn) {
-  (void)s, (void)sn, (void)m, (void)mn;
+err_h sys_session_set_boards(const sys_session_sub_t* rows, uint32_t n) {
+  s_rows = rows;
+  s_row_count = n;
   return NULL;
 }
 
@@ -119,6 +130,8 @@ err_h sys_event_subscribe(sys_event_key_t filter, sys_event_handler_f cb, void* 
 void setUp(void) {
   s_created = s_attached = s_no_create = s_no_attach = 0;
   s_no_service = s_no_mac = s_ble_started = s_mqtt_before_ble = false;
+  s_rows = NULL;
+  s_row_count = 0;
   static const uint8_t k_modules[] = {MODULE_ID_ERRORS, MODULE_ID_SYS_EVENT, MODULE_ID_WATCH, MODULE_ID_LOG,
                                       MODULE_ID_REMOTE, MODULE_ID_VM};  // the router's port is its own
   for (uint32_t i = 0; i < sizeof k_modules; i++) {
@@ -151,6 +164,31 @@ void test_every_way_starts_the_console_and_ble_before_mqtt(void) {
   TEST_ASSERT_EQUAL_HEX32(SESSIONS, s_attached);
   TEST_ASSERT_TRUE(s_ble_started);
   TEST_ASSERT_FALSE(s_mqtt_before_ble);
+}
+
+/** @brief The ways of the boards' sub-port of `module`; the test fails when there is none, or two. */
+static uint8_t ways_of(uint8_t module) {
+  const sys_session_sub_t* found = NULL;
+  for (uint32_t i = 0; i < s_row_count; i++) {
+    if (s_rows[i].module == module) {
+      TEST_ASSERT_NULL(found);
+      found = &s_rows[i];
+    }
+  }
+  TEST_ASSERT_NOT_NULL(found);
+  return found->ways;
+}
+
+void test_boards_hear_each_other_s_errors_and_events_and_ask_for_the_rest(void) {
+  TEST_ASSERT_TRUE(runit_data_matrix_setup(s_errors));
+  TEST_ASSERT_EQUAL_UINT8(SYS_SESSION_IN | SYS_SESSION_OUT, ways_of(MODULE_ID_ERRORS));
+  TEST_ASSERT_EQUAL_UINT8(SYS_SESSION_IN | SYS_SESSION_OUT, ways_of(MODULE_ID_SYS_EVENT));
+  /* Sent by name to the board that asked: no link out. */
+  TEST_ASSERT_EQUAL_UINT8(SYS_SESSION_IN, ways_of(MODULE_ID_ROUTER));
+  TEST_ASSERT_EQUAL_UINT8(SYS_SESSION_IN, ways_of(MODULE_ID_REMOTE));
+  TEST_ASSERT_EQUAL_UINT8(SYS_SESSION_IN, ways_of(MODULE_ID_WATCH));
+  TEST_ASSERT_EQUAL_UINT8(SYS_SESSION_IN, ways_of(MODULE_ID_VM));
+  TEST_ASSERT_EQUAL_UINT32(6, s_row_count); /* no logs: they are an app's */
 }
 
 void test_mqtt_failing_leaves_the_console_and_ble(void) {

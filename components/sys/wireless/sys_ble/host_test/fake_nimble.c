@@ -166,7 +166,7 @@ int ble_gattc_exchange_mtu(uint16_t conn_handle, ble_gatt_mtu_fn* cb, void* cb_a
 
 int ble_gattc_disc_svc_by_uuid(uint16_t conn_handle, const ble_uuid_t* uuid, ble_gatt_disc_svc_fn* cb, void* cb_arg) {
   if (ble_uuid_u16(uuid) == g_peer.svc) {
-    const struct ble_gatt_svc svc = {.start_handle = 1, .end_handle = 8};
+    const struct ble_gatt_svc svc = {.start_handle = 1, .end_handle = PEER_OTHER_CCCD};
     (void)cb(conn_handle, &k_ok, &svc, cb_arg);
   }
   return cb(conn_handle, &k_done, NULL, cb_arg);
@@ -179,16 +179,23 @@ int ble_gattc_disc_all_chrs(uint16_t conn_handle, uint16_t start_handle, uint16_
                                        .uuid.u16 = BLE_UUID16_INIT(g_peer.session)};
   const struct ble_gatt_chr telem = {.def_handle = PEER_TELEM_VAL - 1u, .val_handle = PEER_TELEM_VAL,
                                      .uuid.u16 = BLE_UUID16_INIT(g_peer.telem)};
+  const struct ble_gatt_chr other = {.def_handle = PEER_OTHER_VAL - 1u, .val_handle = PEER_OTHER_VAL,
+                                     .uuid.u16 = BLE_UUID16_INIT(0x7777)};
   (void)cb(conn_handle, &k_ok, &session, cb_arg);
   (void)cb(conn_handle, &k_ok, &telem, cb_arg);
+  (void)cb(conn_handle, &k_ok, &other, cb_arg);
   return cb(conn_handle, &k_done, NULL, cb_arg);
 }
 
 int ble_gattc_disc_all_dscs(uint16_t conn_handle, uint16_t start_handle, uint16_t end_handle, ble_gatt_dsc_fn* cb,
                             void* cb_arg) {
-  (void)end_handle;
-  const struct ble_gatt_dsc cccd = {.handle = (uint16_t)(start_handle + 1u), .uuid.u16 = BLE_UUID16_INIT(0x2902)};
-  (void)cb(conn_handle, &k_ok, start_handle, &cccd, cb_arg);
+  static const uint16_t k_cccds[] = {PEER_SESSION_CCCD, PEER_TELEM_CCCD, PEER_OTHER_CCCD};
+  for (size_t i = 0; i < sizeof k_cccds / sizeof k_cccds[0]; i++) {  // every one in the range, whosever it is
+    if (k_cccds[i] > start_handle && k_cccds[i] <= end_handle) {
+      const struct ble_gatt_dsc cccd = {.handle = k_cccds[i], .uuid.u16 = BLE_UUID16_INIT(0x2902)};
+      (void)cb(conn_handle, &k_ok, start_handle, &cccd, cb_arg);
+    }
+  }
   return cb(conn_handle, &k_done, start_handle, NULL, cb_arg);
 }
 

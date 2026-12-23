@@ -22,10 +22,10 @@ typedef struct __attribute__((packed)) {
   char name[16];     /**< 1..15 printable ASCII characters, NUL-terminated; empty: the default name (board_id.h) */
 } sys_session_id_args_t;
 
-/** @brief ATTACH's head: then the modules of its sub-ports, a u8 each (sys_session_attach). */
+/** @brief ATTACH's head: then the modules of a client's sub-ports, a u8 each (sys_session_attach). */
 typedef struct __attribute__((packed)) {
   uint8_t provider;     /**< A framed provider, id below 0x80 */
-  uint8_t flags;        /**< SYS_SESSION_SAFETY, and SYS_SESSION_SLAVE or SYS_SESSION_MASTER (then no modules follow) */
+  uint8_t flags;        /**< SYS_SESSION_SAFETY or 0 */
   uint16_t deadman_ms;  /**< 0: none */
 } sys_session_attach_args_t;
 
@@ -39,6 +39,9 @@ typedef struct __attribute__((packed)) {
   uint8_t board_id; /**< Open board session to forward to (1..0xEF) */
 } sys_session_forward_args_t;
 
+/** @brief The modules in a row of PEERS: the most sub-ports of a session (CONFIG_SYS_SESSION_PORTS is at most this). */
+#define SYS_SESSION_INFO_MODULES 8u
+
 /** @brief A session as PEERS sends it: one row of its answer. */
 typedef struct __attribute__((packed)) {
   uint8_t provider;     /**< The provider it runs over */
@@ -47,7 +50,7 @@ typedef struct __attribute__((packed)) {
   uint8_t safety;       /**< 1: its end is a safety event */
   uint32_t build_id;    /**< Its firmware's build, from its hello; 0 from a client */
   uint16_t deadman_ms;  /**< This board's dead-man's time of it: the silence that ends it; 0: none */
-  uint8_t role;         /**< SYS_SESSION_SLAVE or SYS_SESSION_MASTER: the peer is a board; 0: a client */
+  uint8_t modules[SYS_SESSION_INFO_MODULES]; /**< The client's modules, as ATTACH listed them, then 0 */
 } sys_session_info_t;
 
 /**

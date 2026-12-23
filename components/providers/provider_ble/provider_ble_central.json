@@ -4,11 +4,11 @@
   "kind": "provider-definition",
   "id": "ble_central",
   "alias": "BLE central link",
-  "description": "Outgoing BLE central connection to another runIT board: connects and reconnects automatically, carries framed session frames and optional raw telemetry.",
+  "description": "Outgoing BLE central connection to another runIT board: connects and reconnects automatically, carries the frames of a session.",
   "type": "SYS_DATA_PROVIDER_TYPE_BLE_CENTRAL",
   "config": {
     "struct": "provider_ble_central_cfg_t",
-    "size": 14,
+    "size": 12,
     "fields": [
       {
         "id": "addr_type",
@@ -48,22 +48,12 @@
         "description": "Framed session characteristic UUID"
       },
       {
-        "id": "telem",
-        "label": "Telemetry characteristic",
-        "type": "integer",
-        "raw_type": "u16",
-        "size": 2,
-        "offset": 11,
-        "default": 0,
-        "description": "Optional raw telemetry characteristic UUID (0 = none)"
-      },
-      {
         "id": "rx_flags",
         "label": "RX flags",
         "type": "bitmask",
         "raw_type": "u8",
         "size": 1,
-        "offset": 13,
+        "offset": 11,
         "default": 0,
         "description": "cmd_send_flag of each received frame out of the port"
       }

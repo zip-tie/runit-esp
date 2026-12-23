@@ -53,7 +53,7 @@ static void start_once(void) {
 }
 
 static err_h open_link(void) {
-  return sys_ble_central_open(1, k_addr, SVC, SESSION, TELEM, SYS_BLE_TX_BYTES(4), on_rx, &s_heard);
+  return sys_ble_central_open(1, k_addr, SVC, SESSION, SYS_BLE_TX_BYTES(4), on_rx, &s_heard);
 }
 
 void setUp(void) {
@@ -99,7 +99,7 @@ static err_h send(uint8_t first, uint32_t len, uint8_t flags, uint32_t wait_ms) 
 
 /* ---- the link --------------------------------------------------------------------------------------------------- */
 
-void test_open_connects_and_subscribes_the_session_then_the_telemetry(void) {
+void test_open_connects_and_subscribes_the_session_only(void) {
   TEST_ASSERT_NULL(open_link());
   host_idle();
   TEST_ASSERT_EQUAL_INT(1, g_peer.connect_calls);
@@ -108,9 +108,8 @@ void test_open_connects_and_subscribes_the_session_then_the_telemetry(void) {
 
   fake_peer_connected(CONN);
 
-  TEST_ASSERT_EQUAL_INT(2, g_peer.subscribe_calls);
+  TEST_ASSERT_EQUAL_INT(1, g_peer.subscribe_calls);  // the peer's telemetry is for an app
   TEST_ASSERT_EQUAL_UINT16(PEER_SESSION_CCCD, g_peer.subscribed[0]);
-  TEST_ASSERT_EQUAL_UINT16(PEER_TELEM_CCCD, g_peer.subscribed[1]);
   TEST_ASSERT_EQUAL_INT(1, s_heard.up);
 }
 
@@ -424,11 +423,11 @@ void test_longest_frame_of_another_board_is_joined(void) {
   TEST_ASSERT_EQUAL_UINT8('L', s_heard.data[0]);
 }
 
-void test_session_notifications_are_joined_and_telemetry_passes_as_it_is(void) {
+void test_session_notifications_are_joined_and_telemetry_is_dropped(void) {
   link_up();
   const uint8_t p0[] = {LINK_PACKET_FIRST, 'A', 'B'};
   const uint8_t p1[] = {LINK_PACKET_LAST | 1u, 'C'};
-  const uint8_t raw[] = {'T', 'U'};
+  const uint8_t raw[] = {LINK_PACKET_FIRST | LINK_PACKET_LAST, 'T'};  // it would pass for a whole frame
 
   fake_peer_notifies(CONN, PEER_SESSION_VAL, p0, sizeof p0);
   TEST_ASSERT_EQUAL_INT(0, s_heard.rx);
@@ -438,7 +437,5 @@ void test_session_notifications_are_joined_and_telemetry_passes_as_it_is(void) {
   TEST_ASSERT_EQUAL_MEMORY("ABC", s_heard.data, 3);
 
   fake_peer_notifies(CONN, PEER_TELEM_VAL, raw, sizeof raw);
-  TEST_ASSERT_EQUAL_INT(2, s_heard.rx);
-  TEST_ASSERT_EQUAL_UINT32(2, s_heard.len);
-  TEST_ASSERT_EQUAL_MEMORY("TU", s_heard.data, 2);
+  TEST_ASSERT_EQUAL_INT(1, s_heard.rx);
 }

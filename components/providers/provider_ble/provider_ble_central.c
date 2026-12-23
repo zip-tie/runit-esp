@@ -1,8 +1,8 @@
 /**
  * @file provider_ble_central.c
  * @brief Outgoing BLE central provider (SYS_DATA_PROVIDER_TYPE_BLE_CENTRAL): connects to another runIT board over BLE,
- * subscribes to its framed session characteristic and optional raw telemetry characteristic, and exposes the link as a
- * framed, wireless provider of sys_data_provider so sys_session can attach SYS_SESSION_SLAVE over it identically to UART.
+ * subscribes to its framed session characteristic, and exposes the link as a framed, wireless provider of
+ * sys_data_provider, so sys_session attaches to it as to a UART.
  */
 
 #include "provider_ble_central.h"
@@ -62,10 +62,10 @@ static err_h central_create(sys_data_provider_t* p, const void* cfg_in) {
   const provider_ble_central_cfg_t* cfg = cfg_in;
   ERR_CHECK(cfg->svc != 0 && cfg->chr != 0, ERR_BAD_ARG);
   me->rx_flags = cfg->rx_flags;
-  ERR_TRY(sys_ble_central_open(cfg->addr_type, cfg->addr, cfg->svc, cfg->chr, cfg->telem,
+  ERR_TRY(sys_ble_central_open(cfg->addr_type, cfg->addr, cfg->svc, cfg->chr,
                                SYS_BLE_TX_BYTES(CONFIG_PROVIDER_BLE_TX_ITEMS), on_central_rx, me));
   me->opened = true;
-  // Framed, wireless (no STATE_WIRED): sys_session attaches SYS_SESSION_SLAVE, sys_device_remote uses cached watches.
+  // Framed, wireless (no STATE_WIRED): sys_session can use it, sys_device_remote uses cached watches.
   (void)__atomic_fetch_or(&p->state, SYS_DATA_PROVIDER_STATE_FRAMED, __ATOMIC_RELAXED);
   return NULL;
 }
