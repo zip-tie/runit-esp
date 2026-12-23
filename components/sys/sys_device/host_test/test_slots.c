@@ -33,7 +33,7 @@ void test_every_setter_refuses_an_id_past_the_table(void) {
 
   assert_slot_err(ERR_DEV_BAD_ID, past, sys_device_slot_lock(past, TC_OP_LEVEL));
   assert_slot_err(ERR_DEV_BAD_ID, past, sys_device_slot_begin_create(past));
-  assert_slot_err(ERR_DEV_BAD_ID, past, sys_device_slot_install(past, NULL, NULL, false, false));
+  assert_slot_err(ERR_DEV_BAD_ID, past, sys_device_slot_install(past, NULL, NULL, 0, false));
   assert_slot_err(ERR_DEV_BAD_ID, past, sys_device_slot_uninstall(past));
   assert_slot_err(ERR_DEV_BAD_ID, past, sys_device_slot_set_suspended(past, true));
   assert_slot_err(ERR_DEV_BAD_ID, past, sys_device_slot_enter(past));
@@ -54,6 +54,7 @@ void test_every_getter_answers_nothing_past_the_table(void) {
     TEST_ASSERT_FALSE(sys_device_slot_is_installed((uint8_t)id));
     TEST_ASSERT_FALSE(sys_device_slot_is_suspended((uint8_t)id));
     TEST_ASSERT_FALSE(sys_device_slot_is_system((uint8_t)id));
+    TEST_ASSERT_FALSE(sys_device_slot_is_kept((uint8_t)id));
     TEST_ASSERT_FALSE(sys_device_slot_is_remote((uint8_t)id));
     TEST_ASSERT_NULL(sys_device_slot_type((uint8_t)id));
     TEST_ASSERT_NULL(sys_device_slot_instance((uint8_t)id));
@@ -68,7 +69,7 @@ void test_every_setter_refuses_a_caller_without_the_slots_lock(void) {
   sys_device_res_t res = {.release = never};
 
   assert_slot_err(ERR_DEV_NOT_LOCKED, 5, sys_device_slot_begin_create(5));
-  assert_slot_err(ERR_DEV_NOT_LOCKED, 5, sys_device_slot_install(5, NULL, NULL, false, false));
+  assert_slot_err(ERR_DEV_NOT_LOCKED, 5, sys_device_slot_install(5, NULL, NULL, 0, false));
   assert_slot_err(ERR_DEV_NOT_LOCKED, 3, sys_device_slot_uninstall(3));
   assert_slot_err(ERR_DEV_NOT_LOCKED, 3, sys_device_slot_set_suspended(3, true));
   assert_slot_err(ERR_DEV_NOT_LOCKED, 3, sys_device_slot_enter(3));
@@ -91,7 +92,7 @@ void test_a_slot_with_a_device_refuses_a_second_create(void) {
   TEST_ASSERT_NULL(sys_device_slot_lock(3, CONTRACT_SYS_DEVICE_OP_CREATE));
 
   assert_slot_err(ERR_DEV_ID_TAKEN, 3, sys_device_slot_begin_create(3));
-  assert_slot_err(ERR_DEV_ID_TAKEN, 3, sys_device_slot_install(3, NULL, NULL, true, false));
+  assert_slot_err(ERR_DEV_ID_TAKEN, 3, sys_device_slot_install(3, NULL, NULL, SYS_DEVICE_CREATE_SYSTEM, false));
 
   sys_device_slot_unlock(3);
   TEST_ASSERT_EQUAL_UINT8(gen, sys_device_gen(3));

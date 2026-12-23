@@ -76,11 +76,13 @@ void test_peers_answers_a_row_per_session(void) {
   TEST_ASSERT_EQUAL_UINT8(1, rows[0].safety);
   TEST_ASSERT_EQUAL_HEX32(0xB111D000u + PEER, rows[0].build_id);
   TEST_ASSERT_EQUAL_UINT16(300, rows[0].deadman_ms);
+  TEST_ASSERT_NOT_EQUAL(0, rows[0].open_seq);
   const uint8_t listed[SYS_SESSION_INFO_MODULES] = {MODULE_ID_ROUTER, STREAM};
   TEST_ASSERT_EQUAL_HEX8_ARRAY(listed, rows[0].modules, sizeof listed);
   TEST_ASSERT_EQUAL_UINT8(4, rows[1].provider);
   TEST_ASSERT_EQUAL_UINT8(0, rows[1].open);
   TEST_ASSERT_EQUAL_HEX8(CMD_SRC_NONE, rows[1].peer_id);
+  TEST_ASSERT_EQUAL_UINT16(0, rows[1].open_seq);
   const uint8_t none[SYS_SESSION_INFO_MODULES] = {0};  // what a board has is not listed
   TEST_ASSERT_EQUAL_HEX8_ARRAY(none, rows[1].modules, sizeof none);
   TEST_ASSERT_ERR_HAS(ERR_CMD_OUT_FULL, route_cap(CMD_DIR_READ, SESSION_OP_PEERS, NULL, 0, s_ans_len - 1));

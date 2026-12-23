@@ -46,6 +46,7 @@ The rules are the same on both sides, whoever they are: two boards, or a board a
    - the dead-man runs out
    Calls through the session fail, and "gone" is published. A half-open session that ends publishes nothing, so a lost hello never enters the safe state.
 8. A session that is not open repeats its hello every second, with what it has of the peer.
+   Each opening has a number, counted over all sessions, in the list of the sessions. A client that reaches a board through this one sees by it that the two boards started over, and asks again for what that board kept for it (its watches).
 9. A new board ID takes effect one tick after it is saved, so the answer to the write still goes out under the old ID. An identity event is published, and every session says hello with the new ID.
 
 ## Dead-man

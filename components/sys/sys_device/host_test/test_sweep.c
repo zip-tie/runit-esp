@@ -105,6 +105,22 @@ void test_the_remove_sweep_takes_the_users_first_and_tells_each_removed(void) {
   TEST_ASSERT_EQUAL_UINT32(0, evs_of(SYS_DEVICE_EV_REMOVED, NONE));
 }
 
+void test_the_remove_sweep_leaves_a_device_made_to_be_kept_which_its_own_remove_takes(void) {
+  mk(3);
+  const tdev_cfg_t cfg = TDEV_CFG();
+  uint8_t frame[SYS_DEVICE_CREATE_HDR + sizeof(cfg)] = {(uint8_t)TDEV_TYPE_ID, (uint8_t)(TDEV_TYPE_ID >> 8),
+                                                        SYS_DEVICE_CREATE_KEEP};
+  memcpy(frame + SYS_DEVICE_CREATE_HDR, &cfg, sizeof(cfg));
+  const cmd_in_t in = {frame, sizeof(frame)};
+  TEST_ASSERT_NULL(sys_device_call(4, CMD_DIR_WRITE, CONTRACT_SYS_DEVICE_OP_CREATE, in, NULL));
+
+  TEST_ASSERT_NULL(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_REMOVE));
+  TEST_ASSERT_FALSE(exists(3));
+  TEST_ASSERT_TRUE(exists(4));
+  TEST_ASSERT_NULL(op_write(4, CONTRACT_SYS_DEVICE_OP_REMOVE));
+  TEST_ASSERT_FALSE(exists(4));
+}
+
 void test_the_reset_sweep_skips_a_type_without_reset(void) {
   mk(3);
   mk_plain(4, 0);

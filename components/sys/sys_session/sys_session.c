@@ -43,6 +43,7 @@ typedef struct {
   uint32_t rx_ms;            // when its last frame came (uptime_ms)
   uint32_t ping_ms;          // when this board's last ping went (not open: its last hello)
   uint16_t push_seq[2];      // the next PUSH seq to its peer: [normal, urgent]
+  uint16_t open_seq;         // the number of its last opening (s_state.openings)
   sys_session_hello_t hello; // the peer's (known)
   data_matrix_port_t line;   // linked both ways with its provider
   data_matrix_port_t ports[CONFIG_SYS_SESSION_PORTS];  // its sub-ports, named by their module
@@ -60,6 +61,7 @@ static struct {
   board_timer_t timer;
   const sys_session_sub_t* subs;  // sys_session_set_boards's rows
   uint8_t sub_count;
+  uint16_t openings;  // counts the openings of all sessions; never 0 once one opened
   bool id_due;       // a new board id was saved: the next tick takes it
   uint32_t tick_ms;  // when on_tick last ran
   bool grace;        // the last tick was late and ended no session
@@ -221,6 +223,7 @@ uint8_t sys_session_list(sys_session_info_t out[CONFIG_SYS_SESSION_MAX]) {
           .safety = s->safety,
           .build_id = s->open ? s->hello.build_id : 0,
           .deadman_ms = s->deadman_ms,
+          .open_seq = s->open ? s->open_seq : 0,
       };
       for (uint32_t i = 0; i < s->client_count; i++) {
         row->modules[i] = (uint8_t)s->ports[i].id;
@@ -391,6 +394,8 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
     opened = heard && !s->open;
     if (opened) {  // a new session: the dead-man set in the one before it (DEADMAN, BYE) was that one's
       s->open = true;
+      s_state.openings = s_state.openings == UINT16_MAX ? 1u : (uint16_t)(s_state.openings + 1u);
+      s->open_seq = s_state.openings;
       s->deadman_ms = s->attach_ms;
       s->safety = s->attach_safety;
     }

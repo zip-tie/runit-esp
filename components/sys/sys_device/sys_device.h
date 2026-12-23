@@ -155,12 +155,14 @@ typedef struct __attribute__((packed)) {
   X(P, OP_OPS,     0x06, cmd_none_t, cmd_none_t,        0)
 
 /* CREATE's [flags u8]. SYSTEM: the board's own device, it can't be removed (ERR_DEV_SYSTEM) and the REMOVE sweep leaves
- * it, so changing the project removes only the other devices. */
+ * it, so changing the project removes only the other devices. KEEP: the sweep leaves it too, a REMOVE of it alone
+ * works: the UART of a link to another board, which a new project may come over. */
 /** @brief The size of CREATE's header before the create struct: [type u16][flags u8]. */
 #define SYS_DEVICE_CREATE_HDR 3u  // [type u16][flags u8], then the create struct
-/** @brief CREATE flag: the board's own device, never removed (see the block above). */
+/** @brief CREATE's flags (see the block above; SYSTEM: never removed; KEEP: left by the REMOVE sweep). */
 //#ref-defines device_create_flag @alias Device create flags @prefix SYS_DEVICE_CREATE_
 #define SYS_DEVICE_CREATE_SYSTEM 0x01u  //@alias System @description The board's own device: never removed, left by the sweep
+#define SYS_DEVICE_CREATE_KEEP   0x02u  //@alias Keep @description Left by the REMOVE sweep, removed by its own REMOVE
 
 enum {
   CONTRACT_SYS_DEVICE_OP_CREATE = SYS_DEVICE_OP(MODULE_ID_SYS_DEVICE, 0x00),  // [type u16][flags u8][create struct]

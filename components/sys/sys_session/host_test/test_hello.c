@@ -154,6 +154,26 @@ void test_a_peer_that_lost_the_answer_is_answered_again_and_ends_nothing(void) {
   }
 }
 
+void test_each_opening_has_a_number_of_its_own(void) {
+  attached(3, 0, 0);
+  hello_from(3, PEER, 7, 0);
+  const uint16_t first = info_of(3).open_seq;
+  TEST_ASSERT_NOT_EQUAL(0, first);
+  open_hello(3, PEER, 7);
+  TEST_ASSERT_EQUAL_UINT16(first, info_of(3).open_seq);  // still the same session
+  first_hello(3, PEER, 7);                               // the peer lost its side
+  TEST_ASSERT_EQUAL_UINT16(0, info_of(3).open_seq);
+  hello_from(3, PEER, 7, 0);
+  const uint16_t second = info_of(3).open_seq;
+  TEST_ASSERT_NOT_EQUAL(0, second);
+  TEST_ASSERT_NOT_EQUAL(first, second);
+  TEST_ASSERT_NULL(sys_session_detach(3));  // attached again: not the number it had
+  TEST_ASSERT_NULL(sys_session_attach(3, 0, 0, NULL, 0));
+  hello_from(3, PEER, 7, 0);
+  TEST_ASSERT_NOT_EQUAL(0, info_of(3).open_seq);
+  TEST_ASSERT_NOT_EQUAL(second, info_of(3).open_seq);
+}
+
 void test_a_peer_that_lost_its_side_ends_the_session(void) {
   attached(3, 0, SYS_SESSION_SAFETY);
   hello_from(3, PEER, 7, 0);

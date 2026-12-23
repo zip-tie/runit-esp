@@ -58,6 +58,9 @@ bool sys_device_slot_is_suspended(uint8_t id);
 /** @brief Whether the device is the board's own (SYS_DEVICE_CREATE_SYSTEM): never removed. */
 bool sys_device_slot_is_system(uint8_t id);
 
+/** @brief Whether the REMOVE sweep leaves the device: a system one, or one made with SYS_DEVICE_CREATE_KEEP. */
+bool sys_device_slot_is_kept(uint8_t id);
+
 /** @brief Whether the device is on another board: its instance is a sys_device_remote_t, its calls go through the
  * remote hook. */
 bool sys_device_slot_is_remote(uint8_t id);
@@ -94,12 +97,12 @@ MUST_USE err_h sys_device_slot_begin_create(uint8_t id);
  * @param[in] id       Device ID, not installed
  * @param[in] type     The device's type
  * @param[in] instance The driver's struct; for a remote device its sys_device_remote_t
- * @param[in] system   true: the board's own device, never removed
+ * @param[in] flags    SYS_DEVICE_CREATE_*
  * @param[in] remote   true: a device of another board
  * @return ERR_DEV_BAD_ID{id} past SYS_DEVICE_COUNT, ERR_DEV_NOT_LOCKED{id} without the lock, ERR_DEV_ID_TAKEN{id} when
  *         the device exists already
  */
-MUST_USE err_h sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, bool system,
+MUST_USE err_h sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, uint8_t flags,
                                        bool remote);
 
 /**

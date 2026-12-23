@@ -35,7 +35,7 @@ The device registry. A device is an instance of a type (a driver) under an ID, a
    - Calls in flight are waited for.
    - The device is suspended (the safe state is its last state).
    - The resources are released and the slot is freed.
-6. Sweep: suspend, resume, reset or remove on every device. A device is handled before the devices it uses (resume goes the other way). Every device is tried, the first error is returned, and one event is published at the end.
+6. Sweep: suspend, resume, reset or remove on every device. The remove sweep leaves system devices and those created to be kept (the UART of a link to another board, which the new project may be coming over); a remove of a kept device alone works. A device is handled before the devices it uses (resume goes the other way). Every device is tried, the first error is returned, and one event is published at the end.
 
 ## Constraints
 

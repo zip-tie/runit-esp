@@ -134,7 +134,7 @@ void test_create_with_a_create_struct_one_byte_long_is_bad_len(void) {
 
 void test_create_with_a_flag_it_does_not_know_is_bad_arg(void) {
   const tdev_cfg_t cfg = TDEV_CFG();
-  err_h e = create_raw(7, TDEV_TYPE_ID, 0x02, &cfg, sizeof cfg);
+  err_h e = create_raw(7, TDEV_TYPE_ID, 0x04, &cfg, sizeof cfg);
 
   TEST_ASSERT_EQUAL_HEX32(ERR_BAD_ARG, err_tag(unwrap(e, 7, CONTRACT_SYS_DEVICE_OP_CREATE, CMD_DIR_WRITE)));
   err_free(e);
