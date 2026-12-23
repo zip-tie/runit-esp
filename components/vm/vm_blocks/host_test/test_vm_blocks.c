@@ -1242,6 +1242,42 @@ void test_mqtt_recv_pulses_and_parses_numbers_and_keywords(void) {
   TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(out, 0));
 }
 
+void test_mqtt_recv_keeps_an_integer_exact(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t out = vmh_i32(&p, 0), eno = vmh_b(&p, false);
+  static const vm_block_mqtt_recv_data_t cfg = {.channel = 0x11u};
+  const vmh_blk_t b = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {out},
+                       .state = &cfg, .state_len = sizeof(cfg), .has_eno = true, .eno = eno};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+  mqtt_inject_rx(0x11u, "123456789");
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_INT32(123456789, vmh_get_i32(out, 0));
+  mqtt_inject_rx(0x11u, " -2147483648 ");
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(INT32_MIN, vmh_get_i32(out, 0));
+}
+
+void test_mqtt_recv_text_that_is_no_number_does_not_pulse(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t out = vmh_f(&p, 7.0f), eno = vmh_b(&p, false);
+  static const vm_block_mqtt_recv_data_t cfg = {.channel = 0x11u};
+  const vmh_blk_t b = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {out},
+                       .state = &cfg, .state_len = sizeof(cfg), .has_eno = true, .eno = eno};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+  static const char* const k_text[] = {"offline", "12abc", ""};
+  for (uint32_t i = 0; i < 3; i++) {
+    mqtt_inject_rx(0x11u, k_text[i]);
+    vmh_pass();
+    TEST_ASSERT_FALSE(vmh_get_b(eno));
+    TEST_ASSERT_EQUAL_FLOAT(7.0f, vmh_get_f(out, 0));
+  }
+}
+
 void test_mqtt_json_folder_send_and_recv_pointer_roundtrip(void) {
   vmh_prog_t p;
   vmh_init(&p);
@@ -1317,6 +1353,24 @@ void test_mqtt_json_folder_send_and_recv_pointer_roundtrip(void) {
   TEST_ASSERT_TRUE(vmh_get_b(echo_eno));
   TEST_ASSERT_EQUAL_UINT8(0x13u, s_mqtt_tx_channel);
   TEST_ASSERT_EQUAL_STRING("{\"motor\":{\"speed\":125},\"ok\":false}", s_mqtt_tx_buf);
+}
+
+void test_json_text_past_the_basic_plane_is_one_utf8_character(void) {
+  static const char k_json[] = "\"a\\uD83D\\uDE00\\u20AC\"";  // a, U+1F600 as two escapes, U+20AC
+  vm_obj_h parsed = NULL;
+  TEST_ASSERT_NULL(vm_obj_from_json(&parsed, k_json, sizeof k_json - 1));
+  static const uint8_t k_utf8[] = {'a', 0xF0, 0x9F, 0x98, 0x80, 0xE2, 0x82, 0xAC};
+  TEST_ASSERT_EQUAL_MEMORY(k_utf8, parsed->payload, sizeof k_utf8);
+  vm_obj_dyn_release(parsed);
+}
+
+void test_json_half_a_character_is_refused(void) {
+  static const char* const k_bad[] = {"\"\\uD83D\"", "\"\\uDE00\"", "\"\\uD83D\\u0041\"", "\"\\uD83Dxxxxxx\""};
+  for (uint32_t i = 0; i < 4; i++) {
+    vm_obj_h parsed = NULL;
+    TEST_ASSERT_TRUE(vmh_has(vm_obj_from_json(&parsed, k_bad[i], strlen(k_bad[i])), ERR_BAD_ARG));
+    TEST_ASSERT_NULL(parsed);
+  }
 }
 
 void test_mqtt_json_string_field_copies_into_fixed_text_var(void) {

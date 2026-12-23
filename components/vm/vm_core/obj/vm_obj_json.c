@@ -317,7 +317,22 @@ static err_h parse_string(json_cursor_t* p, char* dst, size_t dst_cap, size_t* o
         cp = (cp << 4) | (uint32_t)hv;
       }
       p->cur += 4;
-      char utf8[3];
+      if (cp >= 0xD800u && cp <= 0xDFFFu) {
+        // Past U+FFFF a character is two escapes, a high and a low surrogate; one alone is no character.
+        if (cp > 0xDBFFu || (size_t)(p->end - p->cur) < 6u || p->cur[0] != '\\' || p->cur[1] != 'u') {
+          return ERR_NEW(ERR_BAD_ARG);
+        }
+        uint32_t low = 0u;
+        for (int i = 2; i < 6; i++) {
+          int hv = hex_val(p->cur[i]);
+          if (hv < 0) return ERR_NEW(ERR_BAD_ARG);
+          low = (low << 4) | (uint32_t)hv;
+        }
+        if (low < 0xDC00u || low > 0xDFFFu) return ERR_NEW(ERR_BAD_ARG);
+        p->cur += 6;
+        cp = 0x10000u + ((cp - 0xD800u) << 10) + (low - 0xDC00u);
+      }
+      char utf8[4];
       size_t ulen = 0u;
       if (cp <= 0x7Fu) {
         utf8[0] = (char)cp;
@@ -326,6 +341,12 @@ static err_h parse_string(json_cursor_t* p, char* dst, size_t dst_cap, size_t* o
         utf8[0] = (char)(0xC0u | (cp >> 6));
         utf8[1] = (char)(0x80u | (cp & 0x3Fu));
         ulen = 2u;
+      } else if (cp > 0xFFFFu) {
+        utf8[0] = (char)(0xF0u | (cp >> 18));
+        utf8[1] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+        utf8[2] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        utf8[3] = (char)(0x80u | (cp & 0x3Fu));
+        ulen = 4u;
       } else {
         utf8[0] = (char)(0xE0u | (cp >> 12));
         utf8[1] = (char)(0x80u | ((cp >> 6) & 0x3Fu));

@@ -82,7 +82,8 @@ U_MUTEX_DEFINE(g_mqtt_link_lock);
 /** @brief The link's state (one instance, in PSRAM); see sys_mqtt_link_t. */
 static U_PSRAM_BSS sys_mqtt_link_t s_mgr;
 
-/** @brief The socket to the broker, the client's transport; used by the worker only. */
+/** @brief The socket to the broker, the client's transport. The worker opens, reads and closes it; a send may come from
+ * another task (a channel's subscribe), under the client's TX mutex, so it is closed after sys_mqtt_client_lost() only. */
 static sys_tcp_t s_sock = SYS_TCP_CLOSED;
 
 /**
@@ -327,6 +328,7 @@ static void set_connection_state(bool online)
 static void close_session(void)
 {
     set_connection_state(false);
+    sys_mqtt_client_lost(&s_mgr.mqtt);
     sys_tcp_close(&s_sock);
 }
 
@@ -415,7 +417,8 @@ static err_h publish_queued(void)
 }
 
 /**
- * @brief Subscribes at the broker to each distinct subscribe filter of the open channels, once per filter.
+ * @brief Goes online and subscribes at the broker to each distinct subscribe filter of the open channels, once per
+ * filter. Both under one lock: a channel opened from then on sees the link online and subscribes itself.
  * @return NULL, or the first subscribe error.
  */
 static err_h subscribe_all_active(void)
@@ -436,6 +439,7 @@ static err_h subscribe_all_active(void)
                 count++;
             }
         }
+        s_mgr.is_online = true;
     }
 
     for (size_t i = 0u; i < count; i++) {
@@ -488,9 +492,8 @@ static void step_offline(void)
 }
 
 /**
- * @brief CONNECTING: yields until the CONNACK arrives, then makes the queue, subscribes the channels and goes ONLINE.
- *
- * A missing CONNACK ends in the client's keep-alive timeout, which needs a non-zero keep-alive.
+ * @brief CONNECTING: yields until the CONNACK arrives (the client limits the wait), then makes the queue, subscribes the
+ * channels and goes ONLINE.
  */
 static void step_connecting(void)
 {

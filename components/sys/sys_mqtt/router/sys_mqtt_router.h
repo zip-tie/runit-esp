@@ -34,7 +34,7 @@ typedef struct __attribute__((packed)) {
   uint16_t broker_port;                            /**< Broker TCP port (1..65535) */
   char username[SYS_MQTT_CLIENT_USER_MAX];         /**< Broker user name (0..31 chars; empty: no authentication) */
   char password[SYS_MQTT_CLIENT_PASS_MAX];         /**< Broker password (0..63 chars; a read answers it empty) */
-  uint16_t keepalive_sec;                          /**< Keep-Alive interval in seconds (0 = disabled) */
+  uint16_t keepalive_sec;                          /**< Keep-Alive interval in seconds (0 = no PINGREQ is sent) */
 } sys_mqtt_config_t;
 
 _Static_assert(sizeof(sys_mqtt_config_t) == 164u, "sys_mqtt_config_t wire size");

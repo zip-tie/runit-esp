@@ -60,11 +60,12 @@ menu "MQTT (sys_mqtt)"
             Delay before retrying the TCP and MQTT connection after a link failure.
 
     config SYS_MQTT_CONNECT_TIMEOUT_MS
-        int "Broker TCP connect timeout (ms)"
+        int "Broker connect timeout (ms)"
         default 5000
         range 500 30000
         help
-            Maximum time the link waits for the broker's TCP handshake (sys_tcp_open).
+            Maximum time the link waits for the broker's TCP handshake (sys_tcp_open), and
+            then for its answer to the MQTT CONNECT.
 
     config SYS_MQTT_POLL_MS
         int "MQTT worker poll period (ms)"
