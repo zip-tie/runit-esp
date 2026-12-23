@@ -29,28 +29,34 @@ typedef struct {
   sys_io_claim_t en[2];  // source A, source B: locked outputs
   bool active_high;
   uint8_t switch_delay_ms;
-  uint8_t source;        // sys_power_supply_source_e: what is on now
+  uint8_t source;        // sys_power_supply_source_e: what is on now, or may be: OFF only once its pin was written off
   uint8_t wanted;        // what was chosen: RESUME restores it
 } mux_t;
 
 #define SYS_DEVICE_CTX mux_t
 
 /**
- * @brief Turns both sources off (both enable pins to the inactive level). Every pin is written, even if one fails.
+ * @brief Turns both sources off (both enable pins to the inactive level). Every pin is written, even if one fails. The
+ * source that was on stays the one that is on when its own pin could not be written, so the next call tries again.
  * @param c Driver context
  * @return The first error, or NULL
  */
 static err_h mux_off(mux_t* c) {
   err_h err = NULL;
-  ERR_KEEP_FIRST(err, sys_io_claim_drive(&c->en[0], !c->active_high));
-  ERR_KEEP_FIRST(err, sys_io_claim_drive(&c->en[1], !c->active_high));
-  c->source = SYS_POWER_SUPPLY_OFF;
+  for (uint8_t i = 0; i < 2; i++) {
+    const err_h pin_err = sys_io_claim_drive(&c->en[i], !c->active_high);
+    if (pin_err == NULL && c->source == (i == 0 ? SYS_POWER_SUPPLY_A : SYS_POWER_SUPPLY_B)) {
+      c->source = SYS_POWER_SUPPLY_OFF;
+    }
+    ERR_KEEP_FIRST(err, pin_err);
+  }
   return err;
 }
 
 /**
- * @brief Switches to target, break before make; a failure leaves both off. When a source was on, it waits the
- * configured switch delay (at most POWER_MUX_MAX_SWITCH_DELAY_MS) between the two: a bounded wait inside an op.
+ * @brief Switches to target, break before make: the new source goes on only once the old one's pin was written off, and
+ * goes off again when its own pin fails. When a source was on, it waits the configured switch delay (at most
+ * POWER_MUX_MAX_SWITCH_DELAY_MS) between the two: a bounded wait inside an op.
  * @param c      Driver context
  * @param target SYS_POWER_SUPPLY_OFF, SYS_POWER_SUPPLY_A or SYS_POWER_SUPPLY_B
  * @return NULL on success, else the pin error
@@ -67,13 +73,12 @@ static err_h mux_apply(mux_t* c, uint8_t target) {
   if (was_on) {
     board_time_delay_ms(c->switch_delay_ms);
   }
+  c->source = target;  // before the write: a failed one may have reached the pin
   err_h err = sys_io_claim_drive(&c->en[target == SYS_POWER_SUPPLY_A ? 0 : 1], c->active_high);
   if (err != NULL) {
     ERR_KEEP_FIRST(err, mux_off(c));
-    return err;
   }
-  c->source = target;
-  return NULL;
+  return err;
 }
 
 /*******************************************************************************

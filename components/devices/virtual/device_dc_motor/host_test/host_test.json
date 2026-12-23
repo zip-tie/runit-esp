@@ -1,0 +1,5 @@
+{
+  "sources": ["device_dc_motor.c"],
+  "includes": ["."],
+  "deps":    ["device_drv8962", "sys_device_timer"]
+}

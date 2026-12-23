@@ -2,7 +2,8 @@
  * @file test_router.c
  * @brief The registry's remote interface (sys_device_router.md), through router_route() from the root key: a frame's
  *        op runs on its device with the frame's args, a local op is refused, a lifecycle write to "none" is a sweep and
- *        a LIST read to "none" the list, any other op to "none" is refused, and a short frame is a bad length.
+ *        a LIST read to "none" the list, any other op to "none" is refused, and so are a short frame and a direction
+ *        that is neither read nor write.
  *
  * It uses the sys_device suite's test drivers and setup (devtest.h): this suite builds with that suite's support files.
  */
@@ -195,6 +196,22 @@ void test_a_frame_shorter_than_the_header_is_a_bad_length(void) {
   TEST_ASSERT_EQUAL_HEX32(ERR_CMD_BAD_LEN, err_tag(e));
   TEST_ASSERT_EQUAL_UINT16(0, ERR_DATA(e, ERR_CMD_BAD_LEN)->got);
   err_free(e);
+}
+
+void test_a_direction_that_is_neither_read_nor_write_is_refused(void) {
+  mk(5);
+  tspy_reset();
+  const tc_level_t v = {.ch = 0, .v = 9};
+  const uint8_t ids[] = {5, NONE};
+  for (uint32_t i = 0; i < 2; i++) {
+    err_h e = route(2, ids[i], TC_OP_LEVEL, &v, sizeof v);
+    const err_h cause = under_key(e);
+    TEST_ASSERT_EQUAL_HEX32(ERR_CMD_DIRECTION, err_tag(cause));
+    TEST_ASSERT_EQUAL_UINT8(2, ERR_DATA(cause, ERR_CMD_DIRECTION)->dir);
+    err_free(e);
+  }
+  TEST_ASSERT_EQUAL_STRING("", tspy_trace);
+  TEST_ASSERT_EQUAL_UINT16(0, level_of(5, 0));
 }
 
 void test_the_header_alone_is_an_op_without_args(void) {

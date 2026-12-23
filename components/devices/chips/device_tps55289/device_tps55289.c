@@ -300,7 +300,8 @@ static err_h tps_power_off(tps_t* c) {
 }
 
 /**
- * @brief Enables or disables the regulator output via MODE_OE (re-applying full config and soft rise on enable).
+ * @brief Enables or disables the regulator output via MODE_OE (re-applying full config and soft rise on enable). A failed
+ * enable leaves the rail off and disabled, so the next one tries again.
  * @param[in,out] c     Driver context.
  * @param[in]     state true to enable output, false to disable.
  * @return NULL on success, or I2C/ramp error.
@@ -311,7 +312,13 @@ static err_h tps_set_enable(tps_t* c, bool state) {
   }
   c->last_enable_state = state;
   tps_rise_cancel(c);
-  return state ? tps_apply_config(c) : sys_i2c_reg_update(&c->i2c, REG_MODE, MODE_OE, 0);
+  err_h err = state ? tps_apply_config(c) : NULL;
+  if (state && err == NULL) {
+    return NULL;
+  }
+  c->last_enable_state = false;
+  ERR_KEEP_FIRST(err, sys_i2c_reg_update(&c->i2c, REG_MODE, MODE_OE, 0));
+  return err;
 }
 
 /* ---- POWER_VREG contract ---- */

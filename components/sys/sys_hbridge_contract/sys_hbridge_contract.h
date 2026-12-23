@@ -6,7 +6,7 @@
  * A motor driver with channels. A channel is a full bridge (a motor, both directions) or a half bridge (a solenoid, one
  * direction), as the driver is configured. Chip specifics (current limit, fault latch, ...) are the driver's own ops.
  *
- * - DRIVE: drives a channel with a signed PWM value
+ * - DRIVE: drives a channel with a signed PWM value; ERR_HBRIDGE_FAULTED for a channel that a latched fault turned off
  * - BRAKE: shorts the channel's outputs (the motor stops fast)
  * - COAST: lets the channel's outputs float (the motor runs free)
  * - CURRENT: the channel's current in mA
@@ -26,6 +26,7 @@
 
 #include <stdint.h>
 
+#include "sys_hbridge_errors.h"
 #include "sys_hbridge_id.h"
 #include "sys_device.h"
 #include "sys_event.h"

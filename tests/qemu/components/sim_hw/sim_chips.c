@@ -337,6 +337,7 @@ static void tca_read(sim_chip_t* c, uint8_t* r, size_t n) {
 #define PCA_CHANNELS  16u
 #define PCA_MODE1     0x00u
 #define PCA_LED_0     0x06u
+#define PCA_ALL_LED   0xFAu  // written: the same register of every channel, up to PRE_SCALE
 #define PCA_PRESCALE  0xFEu
 #define PCA_SLEEP     0x10u
 #define PCA_AI        0x20u
@@ -375,7 +376,13 @@ static void pca_attach(sim_chip_t* c, const uint8_t* cfg, bool fresh) {
 static void pca_write(sim_chip_t* c, const uint8_t* w, size_t n) {
   c->reg = w[0];
   for (size_t i = 1; i < n; i++) {
-    c->r[c->reg] = w[i];
+    if (c->reg >= PCA_ALL_LED && c->reg < PCA_PRESCALE) {
+      for (size_t ch = 0; ch < PCA_CHANNELS; ch++) {
+        c->r[PCA_LED_0 + 4 * ch + (c->reg - PCA_ALL_LED)] = w[i];
+      }
+    } else {
+      c->r[c->reg] = w[i];
+    }
     c->reg = (uint8_t)(c->reg + (c->r[PCA_MODE1] & PCA_AI ? 1u : 0u));
   }
   pca_show(c);

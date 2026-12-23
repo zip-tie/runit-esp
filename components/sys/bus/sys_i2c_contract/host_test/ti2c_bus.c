@@ -1,7 +1,9 @@
 /**
  * @file ti2c_bus.c
- * @brief Fake I2C bus device driver (type 0x7F21) for sys_i2c_contract host tests.
+ * @brief ti2c, an I2C bus with one chip of registers (ti2c_bus.h).
  */
+#include "ti2c_bus.h"
+
 #include <string.h>
 
 #include "sys_device_driver.h"
@@ -14,16 +16,39 @@ uint8_t ti2c_last_addr;
 uint32_t ti2c_last_speed;
 bool ti2c_attach_fail;
 bool ti2c_xfer_fail;
-uint8_t ti2c_regs[256];
-uint8_t ti2c_last_tx[32];
+int32_t ti2c_fail_reg = -1;
+uint32_t ti2c_fail_skip;
+void (*ti2c_after_write)(uint8_t reg);
+void (*ti2c_after_read)(uint8_t reg);
+uint8_t ti2c_regs[512];
+uint8_t ti2c_reg_size = 1;
+uint8_t ti2c_written[64];
+uint32_t ti2c_writes;
+uint8_t ti2c_last_tx[80];
 size_t ti2c_last_tx_len;
 uint8_t ti2c_rx_fill[32];
+
+void ti2c_reset(void) {
+  ti2c_attach_calls = ti2c_detach_calls = ti2c_xfer_calls = ti2c_writes = 0;
+  ti2c_last_addr = 0;
+  ti2c_last_speed = 0;
+  ti2c_attach_fail = ti2c_xfer_fail = false;
+  ti2c_fail_reg = -1;
+  ti2c_fail_skip = 0;
+  ti2c_after_write = ti2c_after_read = NULL;
+  ti2c_reg_size = 1;
+  ti2c_last_tx_len = 0;
+  memset(ti2c_regs, 0, sizeof ti2c_regs);
+  memset(ti2c_last_tx, 0, sizeof ti2c_last_tx);
+  memset(ti2c_rx_fill, 0, sizeof ti2c_rx_fill);
+}
 
 typedef struct {
   uint8_t dummy;
 } ti2c_bus_t;
 
-SYS_DEVICE_TYPE_DECLARE(TI2C_BUS, 0x7F21)
+SYS_DEVICE_TYPE_DECLARE(TI2C_BUS, 0x7F24)
+_Static_assert(TI2C_BUS_TYPE == TI2C_BUS_TYPE_ID, "ti2c_bus.h names the type");
 #define SYS_DEVICE_CTX ti2c_bus_t
 
 OP_DECLARE_WRITE(CONTRACT_I2C, OP_ATTACH) {
@@ -59,9 +84,23 @@ OP_DECLARE_WRITE(CONTRACT_I2C, OP_XFER) {
   }
 
   if (args->w1 != NULL && args->n1 == 1 && args->w2 != NULL && args->n2 > 0 && args->rn == 0) {
-    memcpy(&ti2c_regs[args->w1[0]], args->w2, args->n2);
+    if (args->w1[0] == ti2c_fail_reg) {
+      ERR_CHECK(ti2c_fail_skip > 0, ERR_I2C_NO_ACK, .bus = 0, .addr = args->addr);
+      ti2c_fail_skip--;
+    }
+    memcpy(&ti2c_regs[args->w1[0] * ti2c_reg_size], args->w2, args->n2);
+    if (ti2c_writes < sizeof ti2c_written) {
+      ti2c_written[ti2c_writes] = args->w1[0];
+    }
+    ti2c_writes++;
+    if (ti2c_after_write != NULL) {
+      ti2c_after_write(args->w1[0]);
+    }
   } else if (args->w1 != NULL && args->n1 == 1 && args->r != NULL && args->rn > 0) {
-    memcpy(args->r, &ti2c_regs[args->w1[0]], args->rn);
+    memcpy(args->r, &ti2c_regs[args->w1[0] * ti2c_reg_size], args->rn);
+    if (ti2c_after_read != NULL) {
+      ti2c_after_read(args->w1[0]);
+    }
   } else if (args->r != NULL && args->rn > 0) {
     memcpy(args->r, ti2c_rx_fill, args->rn);
   }

@@ -1,0 +1,4 @@
+{
+  "sources": ["device_pca9685.c"],
+  "deps":    ["sys_io_contract", "sys_i2c_contract"]
+}

@@ -5,6 +5,8 @@
  * The whole device is this file: nothing includes it, the rest of the firmware reaches it by its ID and the IO
  * contract's ops.
  */
+#include <string.h>
+
 #include "board_time.h"
 #include "sys_device_driver.h"
 #include "sys_i2c_contract.h"
@@ -31,13 +33,15 @@ typedef struct __attribute__((packed)) {
 /** @brief PCA9685 register addresses and channel register macro. */
 #define REG_MODE1     0x00u
 #define REG_LED_START 0x06u
+#define REG_ALL_LED   0xFAu  /**< Written: the same four registers of every channel */
 #define REG_PRE_SCALE 0xFEu
 #define REG_LED_N(ch) (REG_LED_START + (ch) * 4u)
 
 /** @brief Register bit masks for MODE1 and LED_ON_H / LED_OFF_H. */
-#define MODE1_SLEEP (1u << 4)
-#define MODE1_AI    (1u << 5)
-#define LED_FULL    (1u << 4)  /**< Full-on / full-off bit of the LED_ON_H / LED_OFF_H registers */
+#define MODE1_SLEEP   (1u << 4)
+#define MODE1_AI      (1u << 5)
+#define MODE1_RESTART (1u << 7)  /**< Reads 1 after a sleep that stopped running channels; a 1 written starts them again */
+#define LED_FULL      (1u << 4)  /**< Full-on / full-off bit of the LED_ON_H / LED_OFF_H registers */
 
 /** @brief Internal oscillator frequency (Hz) and minimum prescaler register value. */
 #define OSC_HZ       25000000u
@@ -56,16 +60,40 @@ typedef struct {
 #define SYS_DEVICE_CTX pca_t
 
 /**
- * @brief Puts the chip to sleep or wakes it, waiting WAKEUP_DELAY_US after waking.
- * @param[in,out] c     Driver context.
- * @param[in]     sleep true to enter sleep, false to wake.
+ * @brief Puts the chip to sleep: its oscillator and with it every channel stops; the registers are held.
+ * @param[in,out] c Driver context.
  * @return NULL on success, or I2C error.
  */
-static err_h chip_sleep(pca_t* c, bool sleep) {
-  ERR_TRY(sys_i2c_reg_update(&c->i2c, REG_MODE1, MODE1_SLEEP, sleep ? MODE1_SLEEP : 0));
-  if (!sleep) {
-    board_time_delay_us(WAKEUP_DELAY_US);
-  }
+static err_h chip_sleep(pca_t* c) {
+  return sys_i2c_reg_update(&c->i2c, REG_MODE1, MODE1_SLEEP, MODE1_SLEEP);
+}
+
+/**
+ * @brief Wakes the chip and starts the channels again that ran when it went to sleep (datasheet 7.3.1.1): SLEEP is
+ * cleared, the oscillator gets WAKEUP_DELAY_US, and only then RESTART may be written as 1. Until then it is written as
+ * 0, which has no effect.
+ * @param[in,out] c Driver context.
+ * @return NULL on success, or I2C error.
+ */
+static err_h chip_wake(pca_t* c) {
+  ERR_TRY(sys_i2c_reg_update(&c->i2c, REG_MODE1, MODE1_SLEEP | MODE1_RESTART, 0));
+  board_time_delay_us(WAKEUP_DELAY_US);
+  uint8_t mode1 = 0;
+  ERR_TRY(sys_i2c_reg_read(&c->i2c, REG_MODE1, &mode1, 1));
+  return mode1 & MODE1_RESTART ? sys_i2c_reg_write(&c->i2c, REG_MODE1, &mode1, 1) : NULL;
+}
+
+/**
+ * @brief Switches every channel fully off with one write, and lets a burst write walk the registers (MODE1_AI), which
+ * the channel writes need.
+ * @param[in,out] c Driver context.
+ * @return NULL on success, or I2C error.
+ */
+static err_h chip_all_off(pca_t* c) {
+  ERR_TRY(sys_i2c_reg_update(&c->i2c, REG_MODE1, MODE1_AI | MODE1_RESTART, MODE1_AI));
+  static const uint8_t k_off[4] = {0, 0, 0, LED_FULL};
+  ERR_TRY(sys_i2c_reg_write(&c->i2c, REG_ALL_LED, k_off, sizeof(k_off)));
+  memset(c->duty, 0, sizeof(c->duty));
   return NULL;
 }
 
@@ -87,7 +115,8 @@ static err_h chip_set_duty(pca_t* c, uint8_t ch, uint16_t duty) {
 }
 
 /**
- * @brief Sets the shared PWM frequency for all 16 channels by sleeping, updating PRE_SCALE and waking.
+ * @brief Sets the shared PWM frequency for all 16 channels by sleeping, updating PRE_SCALE and waking, also when
+ * PRE_SCALE could not be written: the channels run on at the old frequency.
  * @param[in,out] c  Driver context.
  * @param[in]     hz Target frequency in Hz.
  * @return NULL on success, or I2C error.
@@ -103,10 +132,11 @@ static err_h chip_set_frequency(pca_t* c, uint16_t hz) {
     pre = 0xFFu;
   }
   // The prescaler can only be written while the chip sleeps.
-  ERR_TRY(chip_sleep(c, true));
+  ERR_TRY(chip_sleep(c));
   const uint8_t prescale = (uint8_t)pre;
-  ERR_TRY(sys_i2c_reg_write(&c->i2c, REG_PRE_SCALE, &prescale, 1));
-  return chip_sleep(c, false); 
+  err_h err = sys_i2c_reg_write(&c->i2c, REG_PRE_SCALE, &prescale, 1);
+  ERR_KEEP_FIRST(err, chip_wake(c));
+  return err;
 }
 
 /* ---- IO contract ---- */
@@ -152,12 +182,9 @@ SYS_IO_PINS_HANDLERS
 
 /* ---- Lifecycle ---- */
 
-/** @brief CONTRACT_SYS_DEVICE OP_RESET (write): zeros all 16 PWM channel duties and ensures auto-increment (MODE1_AI). */
+/** @brief CONTRACT_SYS_DEVICE OP_RESET (write): switches every channel off. */
 OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET) {
-  for (uint8_t ch = 0; ch < PCA9685_CHANNELS; ch++) {
-    ERR_TRY(chip_set_duty(c, ch, 0));
-  }
-  return sys_i2c_reg_update(&c->i2c, REG_MODE1, MODE1_AI, MODE1_AI);
+  return chip_all_off(c);
 }
 
 /**
@@ -169,7 +196,7 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET) {
 static err_h suspend(pca_t* c) {
   err_h err = NULL;
   ERR_KEEP_FIRST(err, sys_io_claim_drive(&c->oe, true));
-  ERR_KEEP_FIRST(err, chip_sleep(c, true));
+  ERR_KEEP_FIRST(err, chip_sleep(c));
   return err;
 }
 
@@ -179,15 +206,16 @@ static err_h suspend(pca_t* c) {
  * @return NULL on success, or I2C/IO error.
  */
 static err_h resume(pca_t* c) {
-  ERR_TRY(chip_sleep(c, false));
+  ERR_TRY(chip_wake(c));
   return sys_io_claim_drive(&c->oe, false);
 }
 
 /* ---- Create ---- */
 
 /**
- * @brief Initialises 16 channels, attaches I2C, wakes the chip with MODE1_AI enabled and claims active-low OE output
- * (kept driven at its off level on REMOVE via `keep`).
+ * @brief Initialises 16 channels, attaches I2C, switches every channel off (a chip that kept its power over a restart of
+ * the MCU still has the old duties), wakes the chip and claims the active-low OE output (kept driven at its off level on
+ * REMOVE via `keep`).
  * @param[in]  id  Device ID.
  * @param[out] c   Driver context.
  * @param[in]  cfg Configuration struct.
@@ -197,8 +225,8 @@ static err_h create(uint8_t id, pca_t* c, const pca9685_cfg_t* cfg) {
   c->id = id;
   sys_io_pins_init(&c->pins, PCA9685_CHANNELS);
   ERR_TRY(sys_i2c_dev_attach(id, &c->i2c, cfg->i2c_bus, cfg->i2c_addr, I2C_SPEED_HZ));  // declares the bus, probes
-  ERR_TRY(chip_sleep(c, false));
-  ERR_TRY(sys_i2c_reg_update(&c->i2c, REG_MODE1, MODE1_AI, MODE1_AI));
+  ERR_TRY(chip_all_off(c));
+  ERR_TRY(chip_wake(c));
   // Declares the use of OE's device, locks the pin, drives it low (active low: outputs on). SYS_IO_PIN_NONE: nothing.
   ERR_TRY(sys_io_claim_output(id, &c->oe, cfg->oe_pin, false));
   c->oe.keep = true;  // release leaves it an output at its outputs-off level

@@ -65,6 +65,7 @@ typedef struct __attribute__((packed)) {
 /** @brief ADC LSB weights and reversed-shunt alert hysteresis. */
 #define UV_PER_LSB           40   /**< Shunt voltage register: 40 uV per LSB */
 #define MV_PER_LSB           8    /**< Bus voltage register: 8 mV per LSB */
+#define MAX_LIMIT_LSB        4095 /**< Full scale of a limit register (13 bits, signed) */
 #define ALERT_HYSTERESIS_PCT 10   /**< Reversed-shunt alert re-arms this far back under its threshold */
 
 /** @brief Index into ina_t::pin[] and ina_t::inv[]. */
@@ -246,7 +247,8 @@ OP_DECLARE_READ(CONTRACT_PMON, OP_POWER) {
 
 /**
  * @brief CONTRACT_PMON OP_ALERT (write): configures warning/critical OCP alert threshold; normal polarity uses latched
- * limit registers, reversed shunt uses transparent alert at -threshold on its own pin.
+ * limit registers, reversed shunt uses transparent alert at -threshold on its own pin. A pin a reversed channel took
+ * tells of no other channel, so an alert of one on it is refused.
  */
 OP_DECLARE_WRITE(CONTRACT_PMON, OP_ALERT) {
   const uint8_t ch = args->channel;
@@ -254,16 +256,16 @@ OP_DECLARE_WRITE(CONTRACT_PMON, OP_ALERT) {
   ERR_CHECK(args->alert <= SYS_POWER_ALERT_OCP_CRITICAL, ERR_POWER_ALERT_UNSUPPORTED, .id = c->id, .channel = ch,
             .alert = args->alert);
   const int pin = args->alert == SYS_POWER_ALERT_OCP_CRITICAL ? PIN_CRIT : PIN_WARN;
-  if (!(c->inverted_mask & (1u << ch))) {
-    const int32_t max_mA = 4095 * UV_PER_LSB / c->shunt_mohm;  // the 12-bit signed limit's full scale
-    ERR_CHECK_RANGE(args->threshold_mA, -max_mA, max_mA);
+  const bool reversed = (c->inverted_mask & (1u << ch)) != 0;
+  const int32_t max_mA = MAX_LIMIT_LSB * UV_PER_LSB / c->shunt_mohm;
+  ERR_CHECK_RANGE(args->threshold_mA, reversed ? 1 : -max_mA, max_mA);
+  inverted_t* inv = &c->inv[pin];
+  // The pin watches a reversed channel already, or a reversed channel has no pin to watch it.
+  ERR_CHECK((inv->channel < 0 || inv->channel == (int8_t)ch) && (!reversed || sys_io_pin_valid(c->pin[pin].pin)),
+            ERR_POWER_ALERT_UNSUPPORTED, .id = c->id, .channel = ch, .alert = args->alert);
+  if (!reversed) {
     return chip_set_limit(c, ch, pin, args->threshold_mA);
   }
-  inverted_t* inv = &c->inv[pin];
-  ERR_CHECK_RANGE(args->threshold_mA, 1, INT32_MAX);
-  // No pin wired, or the pin watches another reversed channel already.
-  ERR_CHECK(sys_io_pin_valid(c->pin[pin].pin) && (inv->channel < 0 || inv->channel == (int8_t)ch),
-            ERR_POWER_ALERT_UNSUPPORTED, .id = c->id, .channel = ch, .alert = args->alert);
   *inv = (inverted_t){.channel = (int8_t)ch, .threshold_mA = args->threshold_mA};
   ERR_TRY(chip_set_latches(c));
   return chip_set_limit(c, ch, pin, -args->threshold_mA);
@@ -365,11 +367,14 @@ static err_h suspend(ina_t* c) {
 }
 
 /**
- * @brief Resumes continuous shunt and bus conversions.
+ * @brief Resumes continuous shunt and bus conversions. The alert latches are cleared first (MASK read): an alert that
+ * was not handled while suspended holds its pin low, and no later one would give an edge.
  * @param[in] c Driver context.
  * @return NULL on success, or I2C error.
  */
 static err_h resume(ina_t* c) {
+  uint16_t flags;
+  ERR_TRY(chip_read(c, REG_MASK, &flags));
   return chip_set_measuring(c, true);
 }
 
