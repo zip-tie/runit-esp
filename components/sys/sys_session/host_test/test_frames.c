@@ -106,14 +106,22 @@ void test_another_control_frame_goes_nowhere(void) {
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
 }
 
-void test_a_ping_is_answered_only_with_no_dead_man(void) {
+void test_every_ping_is_answered_with_a_pong_whatever_the_dead_man(void) {
   ctrl_from(3, PEER, SYS_SESSION_PING);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
-  assert_ctrl_out(0, 3, SYS_SESSION_PING);
+  assert_ctrl_out(0, 3, SYS_SESSION_PONG);
+  TEST_ASSERT_NULL(sys_session_deadman_set(PEER, SYS_SESSION_DEADMAN_MAX_MS, false));
+  ctrl_from(3, PEER, SYS_SESSION_PING);
+  TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
+  assert_ctrl_out(1, 3, SYS_SESSION_PONG);
   TEST_ASSERT_EQUAL_UINT32(0, s_cmd->calls);
-  TEST_ASSERT_NULL(sys_session_deadman_set(PEER, 300, false));
-  ctrl_from(3, PEER, SYS_SESSION_PING);
-  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
+}
+
+void test_a_pong_is_answered_by_nothing(void) {
+  ctrl_from(3, PEER, SYS_SESSION_PONG);
+  TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
+  TEST_ASSERT_EQUAL_UINT32(0, s_cmd->calls);
+  TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
 }
 
 /* ---- onto the line ----------------------------------------------------------------------------------------------- */

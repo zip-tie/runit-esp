@@ -42,7 +42,8 @@ Sessions: the board's peers. A session is the peer behind a framed provider (a b
 ## Dead-man
 
 - Each session has its own dead-man time, or none. Attach sets it, a command can change it, and BYE (the peer leaving on purpose) turns it off. Each new session starts again from the attach settings.
-- With a time set: silence ends the session, and pings go out at a third of that time. A session with no dead-man answers pings. With the safety flag, the end of the session is a safety event, and the system enters the safe state.
+- With a time set: silence ends the session, and pings go out at a third of that time. With the safety flag, the end of the session is a safety event, and the system enters the safe state.
+- A board answers every ping with a pong, and a pong with nothing. The two sides may have very different dead-man times, or only one of them has any: each hears the other at the pace of its own pings. A client keeps its session alive with its own pings and does not have to answer.
 - A session whose provider is down also ends when the provider's event was lost: every step of the timer reads the provider's state.
 - Silence is measured with the clock, not by counting timer steps. When the whole board stalled (a flash write), the frames that came meanwhile get one step to be read before a silence ends anything.
 - With no time set, silence ends nothing. A peer that vanishes is noticed only when its calls time out.

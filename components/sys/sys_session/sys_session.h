@@ -4,7 +4,7 @@
  * hello. It is ports of the data matrix: its port, linked both ways with its provider, and a sub-port per module
  * it shows (MODULE_ID_ROUTER: the commands; a stream's module). A frame from the line goes out of the sub-port of
  * its module (a REQUEST or an ANSWER: MODULE_ID_ROUTER, a PUSH: its key); what a sub-port takes goes onto the line
- * with this board's id as src when it has none and, on a PUSH, its seq. Its own are the hello, the ping,
+ * with this board's id as src when it has none and, on a PUSH, its seq. Its own are the hello, the ping and its pong,
  * NO_SESSION and the dead-man. No task, no queue: the sender's task and the board timers' task.
  * @usage ERR_TRY(sys_session_attach(provider, 0, 0, (const uint8_t[]){MODULE_ID_ROUTER}, 1));
  *        ERR_TRY(sys_session_port(peer, MODULE_ID_ROUTER, &port));
@@ -39,6 +39,7 @@ typedef enum {
   SYS_SESSION_HELLO = 1,       //@alias Hello @description Who I am (src, sys_session_hello_t): opens or updates a session
   SYS_SESSION_PING = 2,        //@alias Ping @description Nothing else to send: the session is alive
   SYS_SESSION_NO_SESSION = 3,  //@alias No session @description A frame on a session that is not open here: send your hello again
+  SYS_SESSION_PONG = 4,        //@alias Pong @description The answer to a ping: the peer's dead-man hears it
 } sys_session_control_e;
 
 /** @brief HELLO's body: who a board (or client) is, both ways when a session opens; its id is the header's src. */

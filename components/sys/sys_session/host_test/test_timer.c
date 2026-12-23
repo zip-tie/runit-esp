@@ -44,7 +44,7 @@ void test_pings_go_at_a_third_of_the_dead_man(void) {
   open_with_modules(3, PEER, 300, 0);
   for (uint32_t i = 0; i < 10; i++) {
     host_ms(100);
-    ctrl_from(3, PEER, SYS_SESSION_PING);  // the peer's keepalive: not answered, it has a dead-man here
+    ctrl_from(3, PEER, SYS_SESSION_PONG);  // the peer's answer: all that this dead-man hears
   }
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
   TEST_ASSERT_EQUAL_UINT32(10, ctrls_on(3, SYS_SESSION_PING));
@@ -58,7 +58,7 @@ void test_pings_wait_for_a_full_third_after_attach_and_after_each_ping(void) {
   TEST_ASSERT_EQUAL_UINT32(0, ctrls_on(3, SYS_SESSION_PING));
   host_ms(10);
   TEST_ASSERT_EQUAL_UINT32(1, ctrls_on(3, SYS_SESSION_PING));
-  ctrl_from(3, PEER, SYS_SESSION_PING);
+  ctrl_from(3, PEER, SYS_SESSION_PONG);
   host_ms(100);
   TEST_ASSERT_EQUAL_UINT32(1, ctrls_on(3, SYS_SESSION_PING));
   host_ms(10);
