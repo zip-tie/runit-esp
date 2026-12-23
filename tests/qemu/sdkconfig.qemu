@@ -1,0 +1,3 @@
+# What the firmware for QEMU has otherwise than the board's (config/sdkconfig.<target>): nothing that changes the code.
+# The path is taken from the project's folder, tests/qemu/.
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="../../config/partitions.csv"
