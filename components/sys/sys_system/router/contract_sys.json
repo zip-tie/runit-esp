@@ -114,7 +114,7 @@
       "op": 6,
       "symbol": "SYS_OP_TIME",
       "label": "Clock",
-      "description": "The board's wall clock (UTC, milliseconds since 1970). The board has no battery clock: the app sets it whenever it connects; the read answers 0 until a client set it since the power came on.",
+      "description": "The board's wall clock (UTC, milliseconds since 1970). The board has no battery clock: the app or another board sets it; the read answers 0 until one did since the power came on.",
       "tags": [
         "app"
       ],
@@ -136,7 +136,7 @@
         }
       },
       "write": {
-        "description": "Gives the board the time (UTC, milliseconds since 1970). The board has no battery clock: the app sets it whenever it connects, and it is lost at a restart.",
+        "description": "Gives the board the time (UTC, milliseconds since 1970). A time a client gives also goes to the boards linked with this one, now and periodically. The board has no battery clock: the time is lost with the power.",
         "args": {
           "struct": "sys_system_time_t",
           "fields": [

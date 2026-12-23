@@ -26,7 +26,7 @@ Sessions: the board's peers. A session is the peer behind a framed provider (a b
 ## Flow
 
 1. When the provider is up, the board sends HELLO with its ID, a random boot ID and a build ID.
-2. The session opens when an acceptable hello from the peer arrives, and "reached" is published. A client gets an answer to every hello it sends. A board gets an answer only to its first hello, so two boards never answer each other forever.
+2. The session opens when an acceptable hello from the peer arrives. It is answered first and "reached" is published after that, so the peer has this board's hello before anything the listeners send. A client gets an answer to every hello it sends. A board gets an answer only to its first hello, so two boards never answer each other forever.
 3. Before the session opens, only HELLO and NO_SESSION pass. Anything else is answered with NO_SESSION plus a hello, so a peer that missed a restart starts over at once.
 4. A new boot ID from the peer ends the session first, because the peer restarted. The same boot ID under a different ID ends it without the safety flag, because the peer was only renamed.
 5. A session ends when:

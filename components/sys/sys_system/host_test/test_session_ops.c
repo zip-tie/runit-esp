@@ -1,17 +1,22 @@
 /**
  * @file test_session_ops.c
- * @brief Host tests of sys_system dead-man, BYE and TIME broadcast (sys_system.c, router/sys_system_router.c),
+ * @brief Host tests of sys_system dead-man, BYE and the clock shared by boards (sys_system.c, router/sys_system_router.c),
  *        with real sys_session and router_queue (sesstest.h).
  */
 #include "host_err.h"
 #include "../../sys_session/host_test/sesstest.h"
 
 #include "board_time.h"
+#include "kconfig/router_queue.h"
 #include "kconfig/sys_system.h"
 #include "router.h"
 #include "sys_system.h"
 #include "sys_system_events.h"
 #include "sys_system_router.h"
+
+/** @brief A client's time in the tests, and the clock every test starts with. */
+#define T0    1700000000000ULL
+#define T_OLD 1600000000000ULL
 
 static uint8_t s_ans[128];
 static uint32_t s_ans_len;
@@ -57,7 +62,7 @@ static uint8_t queue_sys(uint8_t src, uint8_t dir, uint8_t op, const void* paylo
 void setUp(void) {
   sess_setup();
   fake_board_time_fail_set(false);
-  TEST_ASSERT_TRUE(board_time_set(0));
+  TEST_ASSERT_NULL(sys_system_time_set(T_OLD, PEER));  // another board's: nothing to give, nothing to ask for
   err_free(sys_system_leave_safe_state());
   s_peer_ans = reg_mod(0, 0x69);
   link_ok(ROUTER_PORT, DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, 0x69));
@@ -65,7 +70,7 @@ void setUp(void) {
 
 void tearDown(void) {
   fake_board_time_fail_set(false);
-  TEST_ASSERT_TRUE(board_time_set(0));
+  TEST_ASSERT_NULL(sys_system_time_set(T_OLD, PEER));
   err_free(sys_system_leave_safe_state());
   sess_teardown();
 }
@@ -174,17 +179,21 @@ static void assert_time_bcast(uint32_t idx, uint8_t prov, uint64_t min_ms) {
   TEST_ASSERT_TRUE(sent >= min_ms);
 }
 
+/** @brief The power came on: no clock (the sessions of a test are open before it, so none of them asks for the time). */
+static void no_clock(void) {
+  TEST_ASSERT_NULL(sys_system_time_set(0, PEER));
+}
+
 void test_time_not_set_returns_zero_and_broadcasts_nothing(void) {
   open_session(3, PEER);
+  no_clock();
   TEST_ASSERT_NULL(route(CMD_DIR_READ, SYS_OP_TIME, NULL, 0));
   TEST_ASSERT_EQUAL_UINT32(sizeof(sys_system_time_t), s_ans_len);
   sys_system_time_t tm = {.unix_ms = 1};
   memcpy(&tm, s_ans, sizeof tm);
   TEST_ASSERT_EQUAL_UINT64(0, tm.unix_ms);
 
-  sys_system_broadcast_time();
-  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, PEER, 0));
-  host_idle();
+  host_ms(CONFIG_SYS_SYSTEM_TIME_PERIOD_S * 1000u);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 }
 
@@ -197,55 +206,146 @@ void test_time_write_failure_returns_bad_arg(void) {
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 }
 
-void test_time_write_sets_clock_and_broadcasts_except_sender(void) {
+/** @brief TIME written by `src` through the router: it must be taken. */
+static void write_time(uint8_t src, uint64_t unix_ms) {
+  const sys_system_time_t tm = {.unix_ms = unix_ms};
+  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_OK, queue_sys(src, CMD_DIR_WRITE, SYS_OP_TIME, &tm, sizeof tm, NULL, 0));
+}
+
+/** @brief A session's REACHED of `peer`, delivered. */
+static void reached(uint8_t peer) {
+  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, peer, 0));
+  host_idle();
+}
+
+void test_a_time_a_client_gives_goes_to_every_board(void) {
   open_session(3, PEER);
   open_session(4, PEER2);
   open_session(5, CLIENT);
-  const sys_system_time_t tm = {.unix_ms = 1700000000000ULL};
 
-  /* Direct router_route (no origin): broadcasts to all open boards. */
-  TEST_ASSERT_NULL(route(CMD_DIR_WRITE, SYS_OP_TIME, &tm, sizeof tm));
+  write_time(CLIENT, T0);
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
-  assert_time_bcast(0, 3, tm.unix_ms);
-  assert_time_bcast(1, 4, tm.unix_ms);
+  assert_time_bcast(0, 3, T0);
+  assert_time_bcast(1, 4, T0);
 
-  /* Read back returns the set time. */
   TEST_ASSERT_NULL(route(CMD_DIR_READ, SYS_OP_TIME, NULL, 0));
   sys_system_time_t got = {0};
   memcpy(&got, s_ans, sizeof got);
-  TEST_ASSERT_EQUAL_UINT64(tm.unix_ms, got.unix_ms);
-
-  /* Through router_queue from PEER: skips PEER, sends only to PEER2. */
-  tprov_logged = 0;
-  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_OK, queue_sys(PEER, CMD_DIR_WRITE, SYS_OP_TIME, &tm, sizeof tm, NULL, 0));
-  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
-  assert_time_bcast(0, 4, tm.unix_ms);
+  TEST_ASSERT_TRUE(got.unix_ms >= T0);
 }
 
-void test_time_broadcasts_on_board_reached_and_periodically(void) {
+void test_a_time_this_board_gives_itself_goes_to_every_board(void) {
   open_session(3, PEER);
-  TEST_ASSERT_TRUE(board_time_set(1700000000000ULL));
+  open_session(4, PEER2);
+  const sys_system_time_t tm = {.unix_ms = T0};
+  TEST_ASSERT_NULL(route(CMD_DIR_WRITE, SYS_OP_TIME, &tm, sizeof tm));  // no origin: the board's own code
+  TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
+}
 
-  /* Client or CMD_SRC_NONE reached -> no broadcast. */
-  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, CMD_SRC_NONE, 0));
-  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, CLIENT, 0));
-  host_idle();
+void test_a_clock_a_client_gave_is_sent_periodically_and_to_a_board_reached(void) {
+  open_session(3, PEER);
+  write_time(CLIENT, T0);
+  tprov_logged = 0;
+
+  reached(CMD_SRC_NONE);
+  reached(CLIENT);
+  TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
+  reached(CMD_SRC_BOARD_FIRST);
+  reached(CMD_SRC_BOARD_LAST);
+  TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
+  assert_time_bcast(0, 3, T0);
+  assert_time_bcast(1, 3, T0);
+
+  tprov_logged = 0;
+  host_ms(CONFIG_SYS_SYSTEM_TIME_PERIOD_S * 1000u);
+  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
+  assert_time_bcast(0, 3, T0);
+}
+
+void test_a_clock_a_board_gave_is_not_sent_on(void) {
+  open_session(3, PEER);
+  open_session(4, PEER2);
+  write_time(CLIENT, T0);
+  tprov_logged = 0;
+
+  write_time(PEER, T0 + 5000u);  // taken, and from now on it is that board's to give
+  TEST_ASSERT_TRUE(board_time_unix_ms() >= T0 + 5000u);
+  write_time(CMD_SRC_NONE, T0 + 6000u);  // a board no id was given to
+  reached(PEER2);
+  host_ms(2u * CONFIG_SYS_SYSTEM_TIME_PERIOD_S * 1000u);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 
-  /* First and last board IDs -> broadcast. */
-  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, CMD_SRC_BOARD_FIRST, 0));
-  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, CMD_SRC_BOARD_LAST, 0));
-  host_idle();
+  write_time(CLIENT, T0 + 9000u);  // a client's again
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
-  assert_time_bcast(0, 3, 1700000000000ULL);
-  assert_time_bcast(1, 3, 1700000000000ULL);
+}
 
-  /* Periodic broadcast fires every CONFIG_SYS_SYSTEM_TIME_PERIOD_S * 1000 ms (sync first, then measure one period). */
-  tprov_logged = 0;
-  host_ms(CONFIG_SYS_SYSTEM_TIME_PERIOD_S * 1000u);
+void test_the_first_time_a_board_gets_is_passed_on_once(void) {
+  open_session(3, PEER);
+  open_session(4, PEER2);
+  no_clock();
+  write_time(PEER, T0);
+  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);  // not back to PEER
+  assert_time_bcast(0, 4, T0);
+  write_time(PEER2, T0);  // it came round a ring
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
-  assert_time_bcast(0, 3, 1700000000000ULL);
+}
+
+/** @brief Reaches PEER on session 3 with no clock and returns the seq of the TIME read it is asked with. */
+static uint16_t asked(void) {
+  no_clock();
   tprov_logged = 0;
-  host_ms(CONFIG_SYS_SYSTEM_TIME_PERIOD_S * 1000u);
+  reached(PEER);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
+  const tprov_pkt_t* k = out_at(0);
+  TEST_ASSERT_EQUAL_UINT8(3, k->id);
+  TEST_ASSERT_EQUAL_HEX8(CMD_TYPE(CMD_REQUEST), k->data[0]);
+  TEST_ASSERT_EQUAL_HEX8(MODULE_ID_SYS, k->data[2]);
+  TEST_ASSERT_EQUAL_UINT16(CMD_HEAD + 2u, k->len);
+  TEST_ASSERT_EQUAL_HEX8(CMD_DIR_READ, k->data[CMD_HEAD]);
+  TEST_ASSERT_EQUAL_HEX8(SYS_OP_TIME, k->data[CMD_HEAD + 1]);
+  cmd_hdr_t hdr;
+  memcpy(&hdr, k->data, CMD_HEAD);
+  tprov_logged = 0;
+  return hdr.seq;
+}
+
+/** @brief PEER answers that read with its clock. */
+static void answer_time(uint16_t seq, uint64_t unix_ms) {
+  const sys_system_time_t tm = {.unix_ms = unix_ms};
+  peer_send(3, frame(CMD_TYPE(CMD_ANSWER), PEER, MODULE_ID_SYS, seq, &tm, sizeof tm));
+  host_idle();
+}
+
+void test_a_board_with_no_clock_asks_the_board_it_reached(void) {
+  open_session(3, PEER);
+  open_session(4, PEER2);
+  link_ok(SYS_SESSION_PORT(3, MODULE_ID_ROUTER), ROUTER_PORT);
+  answer_time(asked(), T0);
+  TEST_ASSERT_TRUE(board_time_unix_ms() >= T0);
+  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);  // its first clock: the others hear it
+  assert_time_bcast(0, 4, T0);
+  tprov_logged = 0;
+  reached(PEER);
+  TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);  // it has one now
+}
+
+void test_an_answer_with_no_clock_or_a_late_one_changes_nothing(void) {
+  open_session(3, PEER);
+  link_ok(SYS_SESSION_PORT(3, MODULE_ID_ROUTER), ROUTER_PORT);
+  answer_time(asked(), 0);
+  TEST_ASSERT_EQUAL_UINT64(0, board_time_unix_ms());
+
+  const uint16_t seq = asked();
+  write_time(CLIENT, T0 + 5000u);
+  answer_time(seq, T0);
+  TEST_ASSERT_TRUE(board_time_unix_ms() >= T0 + 5000u);
+}
+
+void test_a_question_with_no_answer_is_reported(void) {
+  open_session(3, PEER);
+  asked();
+  host_ms(CONFIG_ROUTER_CALL_TIMEOUT_MS + 100u);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  host_reports_clear();
+  TEST_ASSERT_EQUAL_UINT64(0, board_time_unix_ms());
 }

@@ -57,6 +57,25 @@ void test_a_board_s_hello_opens_the_session_and_is_answered(void) {
   TEST_ASSERT_EQUAL_HEX8(PEER, peer);
 }
 
+/** @brief A listener of REACHED that sends to the peer at once, as the ones that share the clock and the watches do. */
+static err_h send_on_reached(const sys_event_t* event, void* ctx) {
+  (void)ctx;
+  static const uint8_t k_call[] = {0x2B, CMD_DIR_READ, 0x05};
+  return sys_session_request((uint8_t)event->key.source, (cmd_in_t){k_call, sizeof k_call}, 0, 0, NULL, NULL);
+}
+
+void test_what_a_listener_of_reached_sends_comes_after_the_hello(void) {
+  uint16_t handle = 0;
+  TEST_ASSERT_NULL(sys_event_subscribe(SYS_EVENT_FILTER(SESSION_EV_REACHED), send_on_reached, NULL, SYS_EVENT_RUN_INLINE,
+                                       &handle));
+  attached(3, 0, 0);
+  hello_from(3, PEER, 1, 2);
+  TEST_ASSERT_NULL(sys_event_unsubscribe(handle));
+  TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
+  assert_hello_out(0, 3);  // the peer takes nothing before it, and would end the session
+  TEST_ASSERT_EQUAL_HEX8(CMD_TYPE(CMD_REQUEST), out_at(1)->data[0]);
+}
+
 void test_a_board_is_answered_its_first_hello_only(void) {
   attached(3, 0, 0);
   hello_from(3, PEER, 1, 2);

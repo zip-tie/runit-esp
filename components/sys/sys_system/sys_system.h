@@ -69,14 +69,14 @@ MUST_USE err_h sys_system_leave_safe_state(void);
 void sys_system_safe_state_get(uint8_t* reason, uint32_t* for_ms);
 
 /**
- * @brief Sends this board's clock on every open board session except `except` (CMD_SRC_NONE: every board), so an
- * event's t_ms compares across boards without echoing back to the sender. Nothing while no client has set the time.
- * @param[in] except Peer source ID to skip, or CMD_SRC_NONE for all open board sessions.
+ * @brief Sets this board's clock and decides who hears it, so an event's t_ms compares across boards. A time a client (or
+ * this board itself) gave goes to every other board now, and again when a board is reached and periodically. A time that
+ * came from a board is passed on only when this board had none, so it goes round no ring of boards. Any task.
+ * @param[in] unix_ms UTC in ms since 1970
+ * @param[in] from    Who gave it (CMD_SRC_*); it is not sent back there
+ * @return NULL; ERR_BAD_ARG when the clock refuses it
  */
-void sys_system_broadcast_time_except(uint8_t except);
-
-/** @brief Sends this board's clock on every open board session (sys_system_broadcast_time_except with CMD_SRC_NONE). */
-void sys_system_broadcast_time(void);
+MUST_USE err_h sys_system_time_set(uint64_t unix_ms, uint8_t from);
 
 /** @brief Restarts the board RESTART_DELAY_MS from now, so the answer of the command that asks leaves first. */
 void sys_system_restart_later(void);

@@ -345,13 +345,14 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
       s->safety = s->attach_safety;
     }
   }
-  if (!was_open) {
-    err_report(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, src, 0));
-  }
   // A client is answered every hello (it may have missed this board's); a board its first only, so two boards do not
-  // answer each other for ever.
+  // answer each other for ever. Before REACHED: its listeners send to the peer at once, and a peer that has not had this
+  // board's hello yet would answer that with NO_SESSION and end the session.
   if (client || !was_open) {
     send_hello(s);
+  }
+  if (!was_open) {
+    err_report(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, src, 0));
   }
 }
 
