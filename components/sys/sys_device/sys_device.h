@@ -127,9 +127,10 @@ typedef struct __attribute__((packed)) {
   uint8_t id;         /**< Device ID */
   uint16_t type_id;   /**< Device type ID */
   uint8_t suspended;  /**< 1 if suspended, 0 otherwise */
+  uint8_t remote;     /**< 1 for a remote device (another board's), 0 for a device of this board */
 } sys_device_list_row_t;
 
-_Static_assert(sizeof(sys_device_list_row_t) == 4, "LIST row");
+_Static_assert(sizeof(sys_device_list_row_t) == 5, "LIST row");
 
 /** @brief INFO answer. */
 typedef struct __attribute__((packed)) {

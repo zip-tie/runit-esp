@@ -54,6 +54,9 @@ static struct {
   board_timer_t timer;
 } s_watch U_PSRAM_BSS;
 
+/** @brief The check of ADD set at boot (sys_watch_set_check); read without a lock afterwards. */
+static sys_watch_check_f s_check;
+
 /* ----------------------------------------------------------------------------
  * A read's answer (the router's task): the entry, [hdr PUSH, MODULE_ID_WATCH][owner][id][status][data], out of WATCH
  * to its owner's session and to the raw outputs linked (the raw telemetry, where whoever listens keeps its own by
@@ -137,11 +140,18 @@ static void on_tick(void* arg) {
  * Add, remove, list
  * ------------------------------------------------------------------------- */
 
+void sys_watch_set_check(sys_watch_check_f fn) {
+  s_check = fn;
+}
+
 err_h sys_watch_add(const sys_watch_head_t* head, cmd_in_t read, uint8_t owner) {
   ERR_CHECK(head->id != 0 && head->period != 0 && head->trigger <= SYS_WATCH_ON_CHANGE && read.len >= 2u &&
                 read.len <= SYS_WATCH_READ_MAX && owner != CMD_SRC_NONE && owner <= CMD_SRC_CLIENT_LAST,
             ERR_BAD_ARG);
   ERR_CHECK(read.data[1] == CMD_DIR_READ, ERR_WATCH_NOT_READ, .id = head->id);
+  if (s_check != NULL) {
+    ERR_TRY(s_check(read, owner));
+  }
 
   watch_t* at = NULL;
   U_MUTEX_GUARD(sys_watch_mutex);

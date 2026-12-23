@@ -4701,6 +4701,31 @@
           "description": "SUBSCRIBE with every CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS slot taken",
           "message": "Device {id} cannot be followed: {max} subscriptions to this board's devices already",
           "hint": "Remove a remote device of this board on another board, or allow more subscriptions."
+        },
+        {
+          "code": 3,
+          "tag": 3211267,
+          "name": "ERR_REMOTE_RELAY",
+          "severity": 3,
+          "size": 2,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "board",
+              "type": "u8",
+              "offset": 1,
+              "size": 1,
+              "id_kind": "board"
+            }
+          ],
+          "description": "another board asked for device `id`, which is a remote device here, on `board`: a command goes to one board, never on to the next",
+          "message": "Device {id} is not on this board but on {board}: another board cannot use it through this one",
+          "hint": "Connect to {board} and use its device there."
         }
       ]
     },

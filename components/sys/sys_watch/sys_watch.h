@@ -99,6 +99,25 @@ MUST_USE err_h sys_watch_read(uint8_t board, cmd_in_t read, void* buf, uint32_t 
  */
 void sys_watch_stale(uint8_t board, cmd_in_t write, uint32_t target_len);
 
+/* ----------------------------------------------------------------------------
+ * What a peer may watch
+ * ------------------------------------------------------------------------- */
+
+/**
+ * @brief Checks a read a peer wants watched, at its ADD: the read runs later as this board's own command, so whoever
+ * would refuse it to the peer refuses it here. On the caller's task, with no lock held.
+ * @param[in] read  The read command (`[key][CMD_DIR_READ][...]`, 2..SYS_WATCH_READ_MAX bytes).
+ * @param[in] owner The peer: a board or a client.
+ * @return NULL to watch it; an error to refuse the ADD with.
+ */
+typedef err_h (*sys_watch_check_f)(cmd_in_t read, uint8_t owner);
+
+/**
+ * @brief Sets the check of ADD. Boot only, one (sys_device_remote).
+ * @param[in] fn The check; valid for good.
+ */
+void sys_watch_set_check(sys_watch_check_f fn);
+
 #ifdef __cplusplus
 }
 #endif

@@ -9,6 +9,10 @@
     "ERR_REMOTE_SUBS_FULL": {
       "message": "Device {id} cannot be followed: {max} subscriptions to this board's devices already",
       "hint": "Remove a remote device of this board on another board, or allow more subscriptions."
+    },
+    "ERR_REMOTE_RELAY": {
+      "message": "Device {id} is not on this board but on {board}: another board cannot use it through this one",
+      "hint": "Connect to {board} and use its device there."
     }
   }
 }

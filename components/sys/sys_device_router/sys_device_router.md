@@ -5,7 +5,7 @@ The device registry exposed as router commands. The registry and the drivers nev
 ## Logic
 
 - A command addresses a device ID and an op, and is forwarded as a routed call. Local ops are refused, and so is removing a system device.
-- A lifecycle write (suspend, resume, reset or remove) sent to the "none" ID is a sweep over every device. A list read sent to "none" returns every device that exists. Any other op sent to "none" is invalid.
+- A lifecycle write (suspend, resume, reset or remove) sent to the "none" ID is a sweep over every device. A list read sent to "none" returns every device that exists, and marks the remote ones. Any other op sent to "none" is invalid.
 
 ## Constraints
 

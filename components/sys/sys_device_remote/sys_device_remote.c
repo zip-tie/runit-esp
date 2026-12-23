@@ -62,6 +62,32 @@ U_RINGBUFFER_DEFINE(sys_device_remote_rb, CONFIG_SYS_DEVICE_REMOTE_QUEUE_SIZE, R
 U_TASK_DEFINE(sys_device_remote_task_h, CONFIG_SYS_DEVICE_REMOTE_TASK_STACK);
 
 /* ----------------------------------------------------------------------------
+ * No relay: what another board asks for ends on this board
+ * ------------------------------------------------------------------------- */
+
+/**
+ * @brief Refuses a board a command that would go on to a third board: a device command naming a remote device of this
+ * board. INFO and OPS pass, the registry answers them here. A client's command goes on: it is one board away.
+ * @param[in] req The command, [key][dir][id][op u16][args]; one of another module passes
+ * @param[in] src Who sent it (CMD_SRC_*)
+ * @return NULL; ERR_REMOTE_RELAY{id, board}
+ */
+static err_h refuse_relay(cmd_in_t req, uint8_t src) {
+  const bool from_board = src >= CMD_SRC_BOARD_FIRST && src <= CMD_SRC_BOARD_LAST;
+  if (!from_board || req.len < REQ_HEAD || req.data[0] != MODULE_ID_SYS_DEVICE) {
+    return NULL;
+  }
+  sys_device_router_hdr_t h;
+  memcpy(&h, req.data + 1, sizeof(h));  // little-endian target
+  sys_device_remote_t where;
+  const bool here = h.op == CONTRACT_SYS_DEVICE_OP_INFO || h.op == CONTRACT_SYS_DEVICE_OP_OPS;
+  if (here || !sys_device_remote_of(h.id, &where)) {
+    return NULL;
+  }
+  return ERR_NEW(ERR_REMOTE_RELAY, .id = h.id, .board = where.board);
+}
+
+/* ----------------------------------------------------------------------------
  * This board's devices: the peers subscribed to them
  * ------------------------------------------------------------------------- */
 
@@ -82,13 +108,18 @@ static bool has_subscriber(uint8_t id) {
 /**
  * @brief Queues a frame [id][kind][data] for the subscribers of device `id`, to go out of REMOTE. The item keeps the
  * room of its packet's header (the task writes it there and sends the item as it is). Only queues: a reporter may be
- * a timer's task, and the frame goes out from the task. A frame the queue can't take is lost.
+ * a timer's task, and the frame goes out from the task. A frame the queue can't take is lost. Nothing of a remote
+ * device goes out: two boards whose remote devices name each other would send one event round for good.
  * @param[in] id   The device the frame is about
  * @param[in] kind SYS_DEVICE_REMOTE_EVENT or SYS_DEVICE_REMOTE_ERROR
  * @param[in] data The frame's data
  * @param[in] len  Its size in bytes
  */
 static void queue_out(uint8_t id, uint8_t kind, const void* data, uint32_t len) {
+  sys_device_remote_t where;
+  if (sys_device_remote_of(id, &where)) {
+    return;
+  }
   void* slot = NULL;
   if (xRingbufferSendAcquire(sys_device_remote_rb, &slot, OUT_HEAD + FRAME_HEAD + len, NO_WAIT) != pdTRUE) {
     return;
@@ -233,6 +264,8 @@ static void drop_listener(int handle) {
 
 err_h sys_device_remote_subscribe(uint8_t id, uint8_t peer) {
   ERR_CHECK(peer != CMD_SRC_SELF && peer != CMD_SRC_NONE && peer != CMD_SRC_ALL, ERR_BAD_ARG);
+  sys_device_remote_t where = {0};
+  ERR_CHECK(!sys_device_remote_of(id, &where), ERR_REMOTE_RELAY, .id = id, .board = where.board);
   data_matrix_port_id_t port = 0;
   ERR_TRY(sys_session_port(peer, MODULE_ID_REMOTE, &port));  // no sub-port REMOTE: the device's frames can't reach it
   int at = -1;
@@ -581,10 +614,17 @@ static bool wired_now(uint8_t board) {
  * @param[in]     op_flags The op's SYS_DEVICE_OP_* flags
  * @param[in]     in       The op's payload
  * @param[in,out] out      The answer
- * @return NULL, or ERR_DEV_REMOTE_DOWN for a board that is gone, else the answer's error
+ * @return NULL; ERR_REMOTE_RELAY for a board's own command to this device; ERR_DEV_REMOTE_DOWN for a board that is
+ * gone, else the answer's error
  */
 static err_h call(const sys_device_remote_t* where, uint8_t dir, uint16_t op, uint8_t op_flags, cmd_in_t in,
                   cmd_out_t* out) {
+  // The command itself is looked at, not this call: a device or a stored action of this board, set off by another
+  // board's command, may use its remote devices.
+  const cmd_req_t* origin = router_origin();
+  if (origin != NULL) {
+    ERR_TRY(refuse_relay((cmd_in_t){origin->req, origin->req_len}, origin->src));
+  }
   ERR_CHECK(in.len <= ARGS_MAX, ERR_CMD_BAD_LEN, .got = (uint16_t)in.len, .need = ARGS_MAX);
   uint8_t buf[REQ_HEAD + ARGS_MAX];
   const sys_device_router_hdr_t hdr = {.dir = dir, .id = where->remote_id, .op = op};
@@ -651,7 +691,7 @@ static void remote_task(void* arg) {
 
 /**
  * @brief Starts the module before app_main: the task (static: stack and TCB in U_TASK_DEFINE), the port, the session
- * and device events it follows, and the registry's remote hook.
+ * and device events it follows, the registry's remote hook and the watches' check.
  */
 __attribute__((constructor)) static void remote_start(void) {
   U_TASK_START(sys_device_remote_task_h, remote_task, NULL, CONFIG_SYS_DEVICE_REMOTE_TASK_PRIO);
@@ -663,4 +703,5 @@ __attribute__((constructor)) static void remote_start(void) {
                                           .source = SYS_DEVICE_ID_NONE, .channel = SYS_EVENT_ANY_CHANNEL},
                         on_sweep, SYS_EVENT_RUN_QUEUED_DEVICE);
   sys_device_set_remote(call);
+  sys_watch_set_check(refuse_relay);
 }

@@ -215,7 +215,7 @@
       "op": 8,
       "symbol": "CONTRACT_SYS_DEVICE_OP_LIST",
       "label": "List devices",
-      "description": "Lists every device that exists on the board: its ID, type and whether it is suspended. Sent to the ID that addresses no device (SYS_DEVICE_ID_NONE), in place of an INFO to every ID, which is an error for each that is not there.",
+      "description": "Lists every device that exists on the board: its ID, type, whether it is suspended and whether it is a device of another board. Sent to the ID that addresses no device (SYS_DEVICE_ID_NONE), in place of an INFO to every ID, which is an error for each that is not there.",
       "read": {
         "returns": {
           "struct": "sys_device_list_row_t",
@@ -246,6 +246,15 @@
               "size": 1,
               "offset": 3,
               "description": "1 when suspended, 0 otherwise"
+            },
+            {
+              "id": "remote",
+              "label": "Remote",
+              "type": "boolean",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 4,
+              "description": "1 for a remote device (a device of another board), 0 for a device of this board"
             }
           ]
         }

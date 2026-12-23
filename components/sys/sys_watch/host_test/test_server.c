@@ -144,6 +144,45 @@ void test_add_validation_and_table_limit(void) {
   err_free(e);
 }
 
+/** @brief What the check of ADD got, and whether it refuses. */
+static struct {
+  uint32_t calls;
+  uint8_t owner;
+  uint32_t len;
+  bool refuse;
+} s_checked;
+
+static err_h check_add(cmd_in_t read, uint8_t owner) {
+  s_checked.calls++;
+  s_checked.owner = owner;
+  s_checked.len = read.len;
+  return s_checked.refuse ? ERR_NEW(ERR_BUSY) : NULL;
+}
+
+void test_the_check_of_add_refuses_a_read_to_its_owner(void) {
+  const cmd_in_t rd = {k_read_val, sizeof k_read_val};
+  const sys_watch_head_t first = {.id = 1, .trigger = SYS_WATCH_PERIODIC, .period = 2};
+  const sys_watch_head_t second = {.id = 1, .trigger = SYS_WATCH_PERIODIC, .period = 7};
+  s_checked.calls = 0;
+  s_checked.refuse = false;
+  sys_watch_set_check(check_add);
+
+  TEST_ASSERT_NULL(sys_watch_add(&first, rd, PEER));
+  TEST_ASSERT_EQUAL_UINT32(1, s_checked.calls);
+  TEST_ASSERT_EQUAL_UINT8(PEER, s_checked.owner);
+  TEST_ASSERT_EQUAL_UINT32(sizeof k_read_val, s_checked.len);
+
+  s_checked.refuse = true;
+  const err_h e = sys_watch_add(&second, rd, PEER);
+  sys_watch_set_check(NULL);
+  TEST_ASSERT_ERR_ONLY(ERR_BUSY, e);
+
+  /* The watch the refused ADD would have replaced is as it was. */
+  sys_watch_info_t rows[CONFIG_SYS_WATCH_MAX];
+  TEST_ASSERT_EQUAL_UINT8(1, sys_watch_list(rows));
+  TEST_ASSERT_EQUAL_UINT16(2, rows[0].head.period);
+}
+
 void test_periodic_watch_fires_every_period(void) {
   const sys_watch_head_t h = {.id = 5, .trigger = SYS_WATCH_PERIODIC, .period = 3};
   TEST_ASSERT_NULL(sys_watch_add(&h, (cmd_in_t){k_read_val, sizeof k_read_val}, CLIENT));

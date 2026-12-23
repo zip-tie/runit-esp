@@ -88,6 +88,21 @@ void test_create_remote_makes_a_device_of_the_type_and_runs_no_create(void) {
   TEST_ASSERT_EQUAL_UINT32(0, s_hook.calls);
 }
 
+void test_list_tells_a_remote_device_from_a_device_of_this_board(void) {
+  mk(3);
+  mk_remote(4, 7);
+  sys_device_list_row_t rows[SYS_DEVICE_COUNT];
+  cmd_out_t out = {.data = (uint8_t*)rows, .cap = sizeof rows, .len = 0};
+
+  TEST_ASSERT_NULL(sys_device_list(&out));
+
+  TEST_ASSERT_EQUAL_UINT8(3, rows[0].id);
+  TEST_ASSERT_EQUAL_UINT8(0, rows[0].remote);
+  TEST_ASSERT_EQUAL_UINT8(4, rows[1].id);
+  TEST_ASSERT_EQUAL_HEX16(TDEV_TYPE_ID, rows[1].type_id);
+  TEST_ASSERT_EQUAL_UINT8(1, rows[1].remote);
+}
+
 void test_create_remote_takes_a_new_generation_of_its_id(void) {
   const uint8_t before = sys_device_gen(3);
 

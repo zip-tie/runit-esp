@@ -165,7 +165,8 @@ err_h sys_device_list(cmd_out_t* out) {
       continue;  // removed since the snapshot
     }
     const sys_device_list_row_t row = {.id = (uint8_t)id, .type_id = sys_device_type_id(type),
-                                       .suspended = sys_device_slot_is_suspended((uint8_t)id)};
+                                       .suspended = sys_device_slot_is_suspended((uint8_t)id),
+                                       .remote = sys_device_slot_is_remote((uint8_t)id)};
     ERR_TRY(cmd_append(out, &row, sizeof(row)));
   }
   return NULL;
