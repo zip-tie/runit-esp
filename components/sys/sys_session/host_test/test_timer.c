@@ -2,7 +2,7 @@
  * @file test_timer.c
  * @brief What the board timer and the provider events do to a session (sys_session.c): the dead-man's silence ends
  *        it, the pings go at a third of its time, a peer's frame resets the silence, no dead-man ends nothing; a
- *        session not open says hello every second (a board's after NO_SESSION); its provider down or removed ends it,
+ *        session not open says hello every second, and what it has of its peer; its provider down or removed ends it,
  *        up says hello, made again links it again; a new board id is taken a tick after it is saved.
  */
 #include "sesstest.h"
@@ -38,6 +38,17 @@ void test_silence_past_the_dead_man_ends_the_session(void) {
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
   TEST_ASSERT_EQUAL_UINT32(1, s_sess_events.count);
   assert_gone(0, PEER, 1, 3, 1);
+}
+
+void test_the_silence_of_a_new_session_starts_at_its_hello(void) {
+  mk_line(3, SYS_DATA_PROVIDER_STATE_FRAMED | SYS_DATA_PROVIDER_STATE_UP);
+  TEST_ASSERT_NULL(sys_session_attach(3, 150, SYS_SESSION_SAFETY, NULL, 0));
+  host_ms(500);  // nobody there yet
+  hello_from(3, PEER, 1, 2);
+  host_ms(150);
+  TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
+  host_ms(10);
+  TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
 }
 
 void test_pings_go_at_a_third_of_the_dead_man(void) {
@@ -106,30 +117,42 @@ void test_a_peer_that_left_ends_nothing_by_silence(void) {
 
 /* ---- the hello of a session not open ----------------------------------------------------------------------------- */
 
-void test_a_client_session_not_open_says_hello_every_second(void) {
+void test_a_session_not_open_says_hello_every_second(void) {
   mk_line(3, SYS_DATA_PROVIDER_STATE_FRAMED);
   TEST_ASSERT_NULL(sys_session_attach(3, 150, 0, NULL, 0));
   host_ms(990);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
   host_ms(20);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
-  assert_hello_out(0, 3);
+  assert_hello_out(0, 3, 0, 0);
   host_ms(1000);
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
-  assert_hello_out(1, 3);
+  assert_hello_out(1, 3, 0, 0);
   TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);  // its dead-man runs only when open
 }
 
-void test_a_board_session_not_open_says_no_session_first(void) {
-  static const sys_session_sub_t rows[] = {{STREAM, SYS_SESSION_IN}};
-  TEST_ASSERT_NULL(sys_session_set_boards(rows, 1, rows, 1));
-  reg_mod(0, STREAM);
-  mk_line(3, SYS_DATA_PROVIDER_STATE_FRAMED);
-  TEST_ASSERT_NULL(sys_session_attach(3, 0, SYS_SESSION_SLAVE, NULL, 0));
+void test_a_half_open_session_repeats_the_hello_that_names_its_peer(void) {
+  mk_line(3, FRAMED_UP);
+  TEST_ASSERT_NULL(sys_session_attach(3, 150, SYS_SESSION_SAFETY, NULL, 0));
+  say_hello(3, PEER, (sys_session_hello_t){.boot_id = 7});  // the peer has not this board's hello
+  tprov_logged = 0;
   host_ms(1010);
+  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);  // a lost answer is said again
+  assert_hello_out(0, 3, 7, 0);
+  host_ms(1000);
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
-  assert_ctrl_out(0, 3, SYS_SESSION_NO_SESSION);
-  assert_hello_out(1, 3);
+  assert_hello_out(1, 3, 7, 0);
+  TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
+  TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);  // no dead-man, no GONE: it was never open
+}
+
+void test_a_session_ended_by_silence_names_no_peer(void) {
+  open_with_modules(3, PEER, 150, 0);
+  host_ms(160);
+  TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
+  tprov_logged = 0;
+  host_ms(1010);
+  assert_hello_out(0, 3, 0, 0);  // so a peer still open hears that this side ended
 }
 
 void test_the_hello_s_second_counts_from_the_last_hello(void) {
@@ -165,7 +188,7 @@ void test_its_provider_down_ends_the_session_and_up_says_hello(void) {
   sys_data_provider_set_up(&tprov_seen[3].self->base, true);
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
-  assert_hello_out(0, 3);
+  assert_hello_out(0, 3, 0, 0);
   hello_from(3, PEER, 1, 2);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
 }
@@ -182,7 +205,7 @@ void test_its_provider_removed_and_made_again_keeps_the_session_attached(void) {
   TEST_ASSERT_TRUE(linked(port_of(3), SYS_SESSION_PORT(3, 0)));
   TEST_ASSERT_TRUE(linked(SYS_SESSION_PORT(3, 0), port_of(3)));
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
-  assert_hello_out(0, 3);
+  assert_hello_out(0, 3, 0, 0);
   hello_from(3, PEER, 5, 6);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
 }
@@ -272,8 +295,8 @@ void test_a_new_board_id_is_taken_a_tick_after_it_is_saved(void) {
   assert_sev(1, SESSION_EV_REACHED, CMD_SRC_BOARD_LAST);
   assert_sev(2, SESSION_EV_IDENTITY, 0x11);
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);  // the hello of each open session, with the new id
-  assert_hello_out(0, 3);
-  assert_hello_out(1, 4);
+  assert_hello_out(0, 3, 0xB0070000u + CMD_SRC_BOARD_LAST, 1);  // open: the peer takes the id, the session goes on
+  assert_hello_out(1, 4, 0xB0070000u + CLIENT, 1);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
   TEST_ASSERT_EQUAL_UINT8(1, info_of(4).open);
   host_ms(100);

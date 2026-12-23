@@ -4,7 +4,7 @@ The board's identity: its id in the project, its name, a boot id and a build id.
 
 ## Logic
 - Id and name are one stored value, written whole: a cut-off save keeps the old pair. Missing or invalid: the defaults.
-- The boot id is random per boot: a peer that sees a new one knows the board restarted.
+- The boot id is random per boot and never 0: a peer that sees a new one knows the board restarted, and 0 can say "none".
 - The build id comes from the firmware image: two boards with the same one run the same build.
 - The name lives only here; Bluetooth and MQTT take it from here.
 

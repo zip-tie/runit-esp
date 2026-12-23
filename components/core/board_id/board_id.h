@@ -56,7 +56,7 @@ bool board_id_pending(void);
  */
 void board_id_apply(void);
 
-/** @brief Random per boot: a peer that sees a new one knows the board restarted. */
+/** @brief Random per boot, never 0: a peer that sees a new one knows the board restarted. */
 uint32_t board_boot_id(void);
 
 /** @brief The firmware's build: the first 4 bytes of its ELF's SHA-256 (whether two boards run the same build). */
