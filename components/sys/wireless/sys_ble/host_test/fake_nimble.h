@@ -1,8 +1,8 @@
 /**
  * @file fake_nimble.h
  * @brief A peer board behind a fake NimBLE, for the central link's host tests: what the link asked NimBLE for, and
- *        the events the peer makes. Its service has a session characteristic (value 3, CCCD 4) and a telemetry one
- *        (value 6, CCCD 7). A GATT procedure is answered at once.
+ *        the events the peer makes. Its service has a session characteristic (value 3, CCCD 4), a telemetry one
+ *        (value 6, CCCD 7) and one more (value 9, CCCD 10). A GATT procedure is answered at once.
  *
  *        As in NimBLE there is one attempt or scan at a time, and a cancelled attempt is over only with its event
  *        (fake_peer_cancelled): until then a scan is refused.
@@ -18,6 +18,8 @@
 #define PEER_SESSION_CCCD 4u
 #define PEER_TELEM_VAL    6u
 #define PEER_TELEM_CCCD   7u
+#define PEER_OTHER_VAL    9u
+#define PEER_OTHER_CCCD   10u
 
 typedef struct {
   uint16_t svc;            /**< The peer's service and characteristics; set by the test */

@@ -225,8 +225,8 @@ static inline sys_session_info_t info_of(uint8_t prov) {
   return all[0];
 }
 
-/** @brief A client session (modules ROUTER and STREAM) on an up provider `prov`, opened by `peer`'s hello; the frames
- *         and events so far are forgotten. */
+/** @brief A session on an up provider `prov`, opened by `peer`'s hello: a client and a board have the same sub-ports,
+ *         ROUTER and STREAM (sess_setup). The frames and events so far are forgotten. */
 static inline void open_with_modules(uint8_t prov, uint8_t peer, uint32_t deadman_ms, uint8_t flags) {
   mk_line(prov, FRAMED_UP);
   const uint8_t mods[] = {MODULE_ID_ROUTER, STREAM};
@@ -243,6 +243,9 @@ static inline void open_session(uint8_t prov, uint8_t peer) {
 
 /* ---- the setup of every test ------------------------------------------------------------------------------------- */
 
+/** @brief A board has these sub-ports with no links, unless the test sets others (sys_session_set_boards). */
+static const sys_session_sub_t k_board_rows[] = {{MODULE_ID_ROUTER, 0}, {STREAM, 0}};
+
 static inline void sess_setup(void) {
   prov_setup();
   memset(s_mods, 0, sizeof s_mods);
@@ -251,7 +254,7 @@ static inline void sess_setup(void) {
   TEST_ASSERT_NULL(board_id_init());
   TEST_ASSERT_NULL(board_id_save(ME, "tester"));
   board_id_apply();
-  TEST_ASSERT_NULL(sys_session_set_boards(NULL, 0, NULL, 0));
+  TEST_ASSERT_NULL(sys_session_set_boards(k_board_rows, ARRAY_LEN(k_board_rows)));
   host_events_listen(&s_sess_events, SYS_EVENT_FILTER(EVT_TAG(MODULE_ID_SESSION, SYS_EVENT_ANY_CODE)));
 }
 

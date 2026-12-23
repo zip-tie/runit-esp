@@ -27,6 +27,9 @@ err_h sys_actions_request(uint32_t id, bool urgent) {
 /** @brief The object every test subscribes to. */
 static uint16_t s_obj;
 
+/** @brief A board has the sub-ports that open_vm_session lists; the test links them. */
+static const sys_session_sub_t k_peer_rows[] = {{MODULE_ID_ROUTER, 0}, {MODULE_ID_VM, 0}};
+
 /** @brief A session of `peer` on `prov` that takes commands and VM telemetry, with VM linked out to it. */
 static void open_vm_session(uint8_t prov, uint8_t peer) {
   mk_line(prov, FRAMED_UP);
@@ -64,6 +67,7 @@ static void change_and_pass(float v) {
 
 void setUp(void) {
   sess_setup();
+  TEST_ASSERT_NULL(sys_session_set_boards(k_peer_rows, ARRAY_LEN(k_peer_rows)));
   vmh_clean();
   open_vm_session(L_BOARD, PEER);
   open_vm_session(L_CLIENT, CLIENT);

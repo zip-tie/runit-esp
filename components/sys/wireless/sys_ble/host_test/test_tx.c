@@ -320,7 +320,7 @@ void test_busy_client_does_not_hold_up_the_central_link(void) {
   const uint8_t addr[6] = {1, 2, 3, 4, 5, 6};
   fake_peer_reset(0xFFE0, 0xFFE1, 0);
   sys_ble_central_on_sync(0, SVC);
-  TEST_ASSERT_NULL(sys_ble_central_open(0, addr, 0xFFE0, 0xFFE1, 0, SYS_BLE_TX_BYTES(4), ignore_rx, &g_peer));
+  TEST_ASSERT_NULL(sys_ble_central_open(0, addr, 0xFFE0, 0xFFE1, SYS_BLE_TX_BYTES(4), ignore_rx, &g_peer));
   host_idle();
   fake_peer_connected(9);
   g_fble.on_notify = refill;

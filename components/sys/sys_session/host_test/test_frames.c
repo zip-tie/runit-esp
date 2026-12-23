@@ -1,8 +1,8 @@
 /**
  * @file test_frames.c
  * @brief The frames of an open session (sys_session.c): from the line, a command or an answer of the peer out of the
- *        command sub-port and a PUSH out of its module's, one in another's name dropped, a PUSH with no source tagged
- *        with the peer, a ping answered only with no dead-man; onto the line, what a sub-port takes with this board's
+ *        command sub-port and a PUSH out of its module's, one in another's or in nobody's name dropped, every ping
+ *        answered; onto the line, what a sub-port takes with this board's
  *        id when it has none, a PUSH with its class's seq that never waits nor takes spare room, another board's PUSH
  *        to a client only, nothing when the session is not open.
  */
@@ -60,6 +60,7 @@ void test_a_frame_in_another_s_name_is_dropped(void) {
   peer_send(3, frame(CMD_TYPE(CMD_ANSWER), CMD_SRC_NONE, 0x2B, 1, k_args, sizeof k_args));
   peer_send(3, frame(CMD_TYPE(CMD_PUSH), PEER2, STREAM, 4, k_args, sizeof k_args));  // a board behind the peer
   peer_send(3, frame(CMD_TYPE(CMD_PUSH), ME, STREAM, 5, k_args, sizeof k_args));     // this board's, come back
+  peer_send(3, frame(CMD_TYPE(CMD_PUSH), CMD_SRC_NONE, STREAM, 6, k_args, sizeof k_args));  // nobody's
   TEST_ASSERT_EQUAL_UINT32(0, s_cmd->calls);
   TEST_ASSERT_EQUAL_UINT32(0, s_stream->calls);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
@@ -72,21 +73,7 @@ void test_a_push_goes_out_of_its_module_s_sub_port(void) {
   TEST_ASSERT_EQUAL_UINT32(0, s_cmd->calls);
 }
 
-void test_a_push_with_no_source_is_tagged_with_the_peer(void) {
-  const uint32_t n = frame(CMD_TYPE(CMD_PUSH) | ROUTER_FLAG_URGENT, CMD_SRC_NONE, STREAM, 9, k_args, sizeof k_args);
-  peer_send_flags(3, CMD_SEND_URGENT, n);
-  s_f[1] = PEER;  // what the module gets
-  assert_got(s_stream, SYS_SESSION_PORT(3, STREAM), CMD_SEND_URGENT, n);
-  s_stream->calls = 0;
-  uint8_t full[CMD_DATA_MAX];
-  memset(full, 0x5A, sizeof full);
-  peer_send(3, frame(CMD_TYPE(CMD_PUSH), CMD_SRC_NONE, STREAM, 10, full, sizeof full));
-  TEST_ASSERT_EQUAL_UINT32(1, s_stream->calls);
-  TEST_ASSERT_EQUAL_UINT32(CMD_FRAME_MAX, s_stream->len);
-  TEST_ASSERT_EQUAL_HEX8(PEER, s_stream->data[1]);
-}
-
-void test_a_push_with_no_source_on_a_session_with_no_peer_id_stays_untagged(void) {
+void test_a_push_of_a_board_with_no_id_given_passes_as_it_is(void) {
   open_session(4, CMD_SRC_NONE);
   link_ok(SYS_SESSION_PORT(4, STREAM), MODP(STREAM));
   const uint32_t n = frame(CMD_TYPE(CMD_PUSH), CMD_SRC_NONE, STREAM, 1, k_args, sizeof k_args);

@@ -24,6 +24,7 @@ The composition: the last layer. It knows every module and starts them in order.
   - a bridge
   The same four also exist over MQTT, with topics that contain the board's address. The session listens on a wildcard and answers on the sub-topic each frame came from, so every app connection has its own topic. The console and BLE are system providers that cannot be removed, so a board with an empty profile can still be reached.
 - Other ways (UARTs to other boards and so on) are created at run time by the board profile's records, never here.
+- Another board gets the same on every way, whichever board it is: each hears the other's errors and events, and watch entries, VM telemetry and remote-device frames go only to the board that asked for them.
 - Bridge: a BLE characteristic with no session that the board links to nothing. The app links it to another board's way (a tunnel) and opens its own session through it. This board reads none of those frames.
 - App BLE link: a PC keeps a BLE link up long after the app is gone, which stops the board advertising. The board therefore disconnects as soon as the app says goodbye or goes silent. A dead-man on the BLE session, without the safety flag, detects the silence.
 - Error sink: every reported chain goes to the device policy, to the log (history and errors port) and to the remote subscribers of the device it names.

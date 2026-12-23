@@ -44,6 +44,9 @@ static void push_entry(uint8_t prov, uint8_t src, uint8_t owner, uint8_t id, uin
   peer_send(prov, frame(CMD_TYPE(CMD_PUSH), src, MODULE_ID_WATCH, 1, body, SYS_WATCH_ENTRY_HEAD + len));
 }
 
+/** @brief A board has the sub-ports that open_board lists; the test links them. */
+static const sys_session_sub_t k_peer_rows[] = {{MODULE_ID_ROUTER, 0}, {MODULE_ID_WATCH, 0}};
+
 static void open_board(uint8_t prov, uint8_t peer) {
   mk_line(prov, FRAMED_UP);
   const uint8_t mods[] = {MODULE_ID_ROUTER, MODULE_ID_WATCH};
@@ -58,6 +61,7 @@ static void open_board(uint8_t prov, uint8_t peer) {
 
 void setUp(void) {
   sess_setup();
+  TEST_ASSERT_NULL(sys_session_set_boards(k_peer_rows, ARRAY_LEN(k_peer_rows)));
   open_board(3, PEER);
   s_relay = reg_mod(0, 0x6C);
   link_ok(MOD_WATCH, s_relay->port.id);

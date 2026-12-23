@@ -14,7 +14,7 @@
 #define RUNIT_PROVIDER_BLE_LOGS      0x04u  /**< The BLE characteristic of the logs: raw, LOGS linked to it */
 #define RUNIT_PROVIDER_BLE_TELEMETRY 0x05u  /**< The BLE characteristic of the telemetry: raw, WATCH linked to it */
 #define RUNIT_PROVIDER_BLE_BRIDGE    0x06u  /**< The BLE characteristic of the bridge: no session, no link until the app makes one */
-// 0x07u is reserved for BRIDGE_BLE_PROVIDER (master's outgoing BLE central link to a slave board).
+// 0x07u is reserved for BRIDGE_BLE_PROVIDER (this board's outgoing BLE link to another board).
 #define RUNIT_PROVIDER_MQTT           0x08u  /**< The runIT MQTT pair: a client's session (framed) */
 #define RUNIT_PROVIDER_MQTT_LOGS      0x09u  /**< MQTT logs topic: raw, LOGS linked to it */
 #define RUNIT_PROVIDER_MQTT_TELEMETRY 0x0Au  /**< MQTT telemetry topic: raw, WATCH linked to it */

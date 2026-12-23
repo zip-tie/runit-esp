@@ -71,11 +71,15 @@ static const uint8_t k_read_huge[] = {WT_KEY, CMD_DIR_READ, WT_OP_HUGE};
 static const uint8_t k_read_max[] = {WT_KEY, CMD_DIR_READ, WT_OP_MAX};
 static const uint8_t k_write_val[] = {WT_KEY, CMD_DIR_WRITE, WT_OP_VAL};
 
+/** @brief A board has the sub-ports that open_watcher lists; the test links them. */
+static const sys_session_sub_t k_peer_rows[] = {{MODULE_ID_ROUTER, 0}, {MODULE_ID_WATCH, 0}};
+
 static mod_t* s_watch_sink;
 static mod_t* s_req_sink;
 
 void setUp(void) {
   sess_setup();
+  TEST_ASSERT_NULL(sys_session_set_boards(k_peer_rows, ARRAY_LEN(k_peer_rows)));
   s_val_len = 2;
   s_val[0] = 0x11;
   s_val[1] = 0x22;

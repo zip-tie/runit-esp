@@ -1,6 +1,6 @@
 # sys_ble
 
-The board's BLE: a peripheral (one app client, no pairing) and a central (one outgoing link to a slave board, plus scanning for boards), with a GATT table of 16-bit services and characteristics that changes at run time. The module knows no providers. The BLE providers wrap it.
+The board's BLE: a peripheral (one app client, no pairing) and a central (one outgoing link to another board, plus scanning for boards), with a GATT table of 16-bit services and characteristics that changes at run time. The module knows no providers. The BLE providers wrap it.
 
 ## Logic
 
