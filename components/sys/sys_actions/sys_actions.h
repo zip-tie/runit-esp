@@ -69,7 +69,7 @@ extern "C" {
 #define SYS_ACTIONS_ID_BLE             SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 6)  //@alias Bluetooth @description Bluetooth: the BLE providers (their characteristics) the app adds
 #define SYS_ACTIONS_ID_DATA_MATRIX     SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 7)  //@alias Data matrix @description Provider roles and routes of the data
 #define SYS_ACTIONS_ID_POWER_PD        SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 8)  //@alias USB-PD request @description USB-PD request: the PD write
-#define SYS_ACTIONS_ID_LINKS           SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 9)  //@alias Links to boards @description The BLE links to other boards: BLE CONNECT, the session's ATTACH and the data matrix's CONNECTs per board
+#define SYS_ACTIONS_ID_LINKS           SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 9)  //@alias Links to boards @description The links to other boards, per board: the BLE central or the UART's CREATE, then the session's ATTACH
 #define SYS_ACTIONS_ID_POWER_LAYOUT    SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 10) //@alias Power manager @description The project's power manager: its LAYOUT and a RAIL per rail, which start it
 #define SYS_ACTIONS_ID_SCREENS         SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 11) //@alias Screens @description The project's screens: RENDER RESET, INSTALL and START, then the screens' NEW, ADD, SET and SHOW
 #define SYS_ACTIONS_ID_WIFI            SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 12) //@alias Wi-Fi @description Wi-Fi STA credentials and link settings: WIFI CONFIG and CONNECT
