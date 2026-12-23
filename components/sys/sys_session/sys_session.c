@@ -128,17 +128,18 @@ static session_t* of_port(data_matrix_port_id_t port) {
  * Queries
  * ------------------------------------------------------------------------- */
 
-err_h sys_session_port(uint8_t peer, uint8_t module, data_matrix_port_id_t* port) {
-  const data_matrix_port_t* p = NULL;
-  {
-    U_CRITICAL_GUARD(&s_lock);
-    session_t* s = open_with(peer);
-    p = s != NULL ? sub_port(s, module) : NULL;
-    if (p != NULL) {
-      *port = p->id;
-    }
+bool sys_session_find(uint8_t peer, uint8_t module, data_matrix_port_id_t* port) {
+  U_CRITICAL_GUARD(&s_lock);
+  session_t* s = open_with(peer);
+  const data_matrix_port_t* p = s != NULL ? sub_port(s, module) : NULL;
+  if (p != NULL) {
+    *port = p->id;
   }
-  ERR_CHECK(p != NULL, ERR_SESSION_NO_ROUTE, .dst = peer);
+  return p != NULL;
+}
+
+err_h sys_session_port(uint8_t peer, uint8_t module, data_matrix_port_id_t* port) {
+  ERR_CHECK(sys_session_find(peer, module, port), ERR_SESSION_NO_ROUTE, .dst = peer);
   return NULL;
 }
 
@@ -414,8 +415,8 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
     send_control(s, SYS_SESSION_PONG, NULL, 0);
     return;
   }
-  // A command or an answer is the peer's own: one in another's name is dropped (a PUSH may be a board's behind it).
-  const bool theirs = kind == CMD_PUSH || hdr.src == peer;
+  // A frame is the peer's own: one in another's name is dropped, a PUSH of a board behind the peer too (one hop).
+  const bool theirs = hdr.src == peer || (kind == CMD_PUSH && hdr.src == CMD_SRC_NONE);
   if (kind != CMD_CONTROL && theirs && port != NULL) {
     // A PUSH from a peer's raw telemetry characteristic (e.g. BLE 0xFFE4) arrives with src == CMD_SRC_NONE:
     // tag it with the peer's id.
@@ -456,7 +457,9 @@ static void sub_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t
   {
     U_CRITICAL_GUARD(&s_lock);
     s = of_port(self->id);
-    open = s != NULL && s->open;
+    // Another board's PUSH goes to a client only: passed on to a board, it would go round a ring of boards for ever.
+    const bool foreign = hdr.src != CMD_SRC_NONE && hdr.src != board_id();
+    open = s != NULL && s->open && !(push && foreign && s->peer <= CMD_SRC_BOARD_LAST);
     if (open && push) {
       hdr.seq = s->push_seq[hdr.type & ROUTER_FLAG_URGENT]++;
     }

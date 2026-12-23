@@ -19,7 +19,9 @@ The program runtime. It runs a program that the app compiles off the device and 
 - Hooks let modules follow the program without being part of it. They sample at the end of each pass and reset with the program. They never wait.
 - Run modes: normal (fixed pass period, an overrun restarts the period), scan (one pass per command), block (one block per command, sampling at each stop), pause and resume, reset. Slow motion is a debugging aid.
 - A block watchdog reports a block that runs too long, once until it recovers.
-- Telemetry sends changed objects out of the VM's data matrix port, in the same record format the app uses to write them, so one decoder handles both directions. With no link nothing is sampled. A lost frame counts as sent.
+- Telemetry sends changed objects out of the VM's data matrix port, in the same record format the app uses to write them, so one decoder handles both directions. A lost frame counts as sent.
+- There is one subscription, and it belongs to the peer that sent it (the app or another board): a new list replaces it whoever sends it, and an empty list clears only the sender's own. The frames go to the subscriber's session and to the raw outputs linked, never to another session. While that session is closed nothing is sampled, and when it opens again the next pass sends every change since.
+- Telemetry of another board that a client subscribed to through this one is passed on to the clients.
 - Retained values are kept by name, type and size in one NVS record, captured periodically when they change and on teardown, and restored at load.
 - Events: a queued subscription fills the per-pass event queue, only while the program has an event block.
 - The VM publishes its own state, load, hang and recovery events.

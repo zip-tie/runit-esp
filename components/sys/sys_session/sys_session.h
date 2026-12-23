@@ -139,6 +139,15 @@ MUST_USE err_h sys_session_detach(uint8_t provider);
 MUST_USE err_h sys_session_port(uint8_t peer, uint8_t module, data_matrix_port_id_t* port);
 
 /**
+ * @brief sys_session_port with no error made: for a stream that asks at every packet where its peer is.
+ * @param[in]  peer   A peer's id
+ * @param[in]  module A module's number
+ * @param[out] port   The port; not written when there is none
+ * @return false when no open session has that peer or that sub-port
+ */
+bool sys_session_find(uint8_t peer, uint8_t module, data_matrix_port_id_t* port);
+
+/**
  * @brief A call of this board to `peer`: router_request to its session's command sub-port (sys_session_port of
  * MODULE_ID_ROUTER). Never blocks.
  * @param[in] peer    A peer's id

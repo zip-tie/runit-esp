@@ -9,7 +9,8 @@ Watches: read commands that run periodically on this board, with their answers p
   - periodic: send every answer
   - on change: send when the answer's CRC changes, after an error, or after a maximum silence
 - A watch is removed when its owner removes it, when the owner's session ends, or by itself when its answer is too long for an entry. A watch whose owner has no session (MQTT) stays until it is removed.
-- An entry carries the owner, the watch ID, a status and either the answer or an error record. It goes to every linked port, and each receiver keeps its own entries by owner.
+- An entry carries the owner, the watch ID, a status and either the answer or an error record. It goes to its owner's session, and to every raw output linked (the raw telemetry), which carries the entries of all owners and where each listener keeps its own. An owner whose session does not show the watch stream hears its entries only there.
+- Of the entries that other boards send to this one, the low watch IDs belong to its cached reads. The higher ones belong to watches a client added through this board, and they are passed on to the clients and the raw outputs. An entry for another owner is dropped.
 - An error is sent once, and the next error waits until an OK entry has been sent.
 
 ## Flow
@@ -28,5 +29,5 @@ Watches: read commands that run periodically on this board, with their answers p
 
 ## Constraints
 
-- The board that runs the watch never checks where its entries go. The receiver detects losses.
+- The board that runs the watch never checks that its entries arrive. The receiver detects losses.
 - A value too large for an entry is an error, never an old value.

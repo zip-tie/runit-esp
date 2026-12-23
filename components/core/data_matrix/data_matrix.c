@@ -89,6 +89,25 @@ bool data_matrix_linked(const data_matrix_port_t* self) {
          __atomic_load_n(&s_slots[at].count, __ATOMIC_RELAXED) != 0u;
 }
 
+/**
+ * @brief Writes a PUSH packet: [hdr PUSH, key = the port's number][head][data].
+ * @param[out] packet   Room for the header, the head and the data.
+ * @param[in]  port     The port it goes out of.
+ * @param[in]  urgent   CMD_SEND_URGENT or 0.
+ * @param[in]  head     The fixed part before the data, or NULL.
+ * @param[in]  head_len Bytes in head.
+ * @param[in]  data     The data.
+ * @param[in]  len      Bytes in data.
+ */
+static void write_push(uint8_t* packet, const data_matrix_port_t* port, uint8_t urgent, const void* head,
+                       uint32_t head_len, const void* data, uint32_t len) {
+  cmd_push_head(packet, (uint8_t)port->id, urgent);
+  if (head_len > 0) {
+    memcpy(packet + CMD_HEAD, head, head_len);
+  }
+  memcpy(packet + CMD_HEAD + head_len, data, len);
+}
+
 void data_matrix_push(data_matrix_port_t* port, uint8_t urgent, const void* head, uint32_t head_len, const void* data,
                       uint32_t len) {
   const uint32_t size = CMD_HEAD + head_len + len;
@@ -96,12 +115,29 @@ void data_matrix_push(data_matrix_port_t* port, uint8_t urgent, const void* head
     return;
   }
   uint8_t packet[size];  // at most one frame
-  cmd_push_head(packet, (uint8_t)port->id, urgent);
-  if (head_len > 0) {
-    memcpy(packet + CMD_HEAD, head, head_len);
-  }
-  memcpy(packet + CMD_HEAD + head_len, data, len);
+  write_push(packet, port, urgent, head, head_len, data, len);
   data_matrix_send(port, (uint8_t)(CMD_SEND_NOWAIT | urgent), packet, size);
+}
+
+void data_matrix_push_to(data_matrix_port_t* port, data_matrix_port_id_t to, uint8_t urgent, const void* head,
+                         uint32_t head_len, const void* data, uint32_t len) {
+  const uint32_t size = CMD_HEAD + head_len + len;
+  if (size > CMD_FRAME_MAX || (to == 0u && !data_matrix_linked(port))) {
+    return;
+  }
+  uint8_t packet[size];  // at most one frame
+  write_push(packet, port, urgent, head, head_len, data, len);
+  const uint8_t flags = (uint8_t)(CMD_SEND_NOWAIT | urgent);
+  if (to != 0u) {
+    (void)data_matrix_send_to(port, to, flags, packet, size);
+  }
+  data_matrix_port_t* linked[CONFIG_DATA_MATRIX_TARGETS];
+  const uint32_t n = targets(port, linked);
+  for (uint32_t i = 0; i < n; i++) {
+    if (((linked[i]->id >> 8) & DATA_MATRIX_PORT_SESSION) == 0u) {
+      linked[i]->in(linked[i], port->id, flags, packet, size);
+    }
+  }
 }
 
 bool data_matrix_send_to(data_matrix_port_t* self, data_matrix_port_id_t target, uint8_t flags, const uint8_t* data,

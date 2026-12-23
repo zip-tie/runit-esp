@@ -3,8 +3,8 @@
  * @brief The frames of an open session (sys_session.c): from the line, a command or an answer of the peer out of the
  *        command sub-port and a PUSH out of its module's, one in another's name dropped, a PUSH with no source tagged
  *        with the peer, a ping answered only with no dead-man; onto the line, what a sub-port takes with this board's
- *        id when it has none, a PUSH with its class's seq that never waits nor takes spare room, nothing when the
- *        session is not open.
+ *        id when it has none, a PUSH with its class's seq that never waits nor takes spare room, another board's PUSH
+ *        to a client only, nothing when the session is not open.
  */
 #include "sesstest.h"
 
@@ -55,15 +55,18 @@ void test_an_answer_of_the_peer_goes_out_of_the_command_sub_port(void) {
   assert_got(s_cmd, SYS_SESSION_PORT(3, MODULE_ID_ROUTER), 0, CMD_HEAD);
 }
 
-void test_a_command_or_answer_in_another_s_name_is_dropped(void) {
+void test_a_frame_in_another_s_name_is_dropped(void) {
   peer_send(3, frame(CMD_TYPE(CMD_REQUEST), PEER2, 0x2B, 1, k_args, sizeof k_args));
   peer_send(3, frame(CMD_TYPE(CMD_ANSWER), CMD_SRC_NONE, 0x2B, 1, k_args, sizeof k_args));
+  peer_send(3, frame(CMD_TYPE(CMD_PUSH), PEER2, STREAM, 4, k_args, sizeof k_args));  // a board behind the peer
+  peer_send(3, frame(CMD_TYPE(CMD_PUSH), ME, STREAM, 5, k_args, sizeof k_args));     // this board's, come back
   TEST_ASSERT_EQUAL_UINT32(0, s_cmd->calls);
+  TEST_ASSERT_EQUAL_UINT32(0, s_stream->calls);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 }
 
 void test_a_push_goes_out_of_its_module_s_sub_port(void) {
-  const uint32_t n = frame(CMD_TYPE(CMD_PUSH), PEER2, STREAM, 4, k_args, sizeof k_args);  // a board behind the peer
+  const uint32_t n = frame(CMD_TYPE(CMD_PUSH), PEER, STREAM, 4, k_args, sizeof k_args);
   peer_send(3, n);
   assert_got(s_stream, SYS_SESSION_PORT(3, STREAM), 0, n);
   TEST_ASSERT_EQUAL_UINT32(0, s_cmd->calls);
@@ -144,7 +147,7 @@ void test_what_a_sub_port_takes_goes_onto_the_line_with_this_board_s_id(void) {
 }
 
 void test_a_frame_with_a_source_keeps_it(void) {
-  const uint32_t n = frame(CMD_TYPE(CMD_ANSWER), PEER2, 0x2B, 1, k_args, sizeof k_args);  // a slave's, forwarded
+  const uint32_t n = frame(CMD_TYPE(CMD_ANSWER), PEER2, 0x2B, 1, k_args, sizeof k_args);
   to_sub(MODULE_ID_ROUTER, 0, n);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(s_f, out_at(0)->data, n);
   TEST_ASSERT_EQUAL_HEX8(0, out_at(0)->flags);
@@ -167,6 +170,25 @@ void test_a_push_gets_the_seq_of_its_class_and_never_waits(void) {
   TEST_ASSERT_EQUAL_UINT16(0, seq[2]);  // urgent: its own count
   TEST_ASSERT_EQUAL_UINT16(2, seq[3]);
   TEST_ASSERT_EQUAL_UINT16(1, seq[4]);
+}
+
+void test_another_board_s_push_goes_to_a_client_and_never_to_a_board(void) {
+  open_session(4, CLIENT);
+  open_session(5, CMD_SRC_NONE);  // a board with no id given
+  const uint32_t n = frame(CMD_TYPE(CMD_PUSH), PEER2, STREAM, 7, k_args, sizeof k_args);
+  for (uint8_t prov = 3; prov <= 5; prov++) {
+    TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(prov, STREAM), 0, s_f, n));
+  }
+  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
+  TEST_ASSERT_EQUAL_UINT8(4, out_at(0)->id);
+  TEST_ASSERT_EQUAL_HEX8(PEER2, out_at(0)->data[1]);  // whose it is stays
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(k_args, out_at(0)->data + CMD_HEAD, sizeof k_args);
+
+  to_sub(STREAM, 0, frame(CMD_TYPE(CMD_PUSH), ME, STREAM, 7, k_args, sizeof k_args));  // this board's own goes
+  uint16_t seq = 0xFFFF;
+  memcpy(&seq, out_at(1)->data + 3, sizeof seq);
+  TEST_ASSERT_EQUAL_UINT8(3, out_at(1)->id);
+  TEST_ASSERT_EQUAL_UINT16(0, seq);  // the one not sent took no seq
 }
 
 void test_a_new_attach_starts_the_seqs_again(void) {

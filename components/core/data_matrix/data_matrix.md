@@ -7,7 +7,8 @@ The switch of ports: what one port sends goes, unchanged, to the ports linked fr
 - A link sends the output of one port to the input of another. A port's output goes to all its links, to one named port (an answer, with no link needed), or to all but one (passing on, never back to the sender).
 - Every byte of a provider goes through the matrix, commands too. Nothing routes: links say where output goes, and a port that answers names its target.
 - A session is a port linked both ways with its provider, plus one sub-port per module it shows (commands, each stream).
-- A stream port passes on what it receives except back to where it came from, so a slave's errors reach the app and never return to the slave. Boards form a tree; a ring is not guarded.
+- A stream port passes on what it receives except back to where it came from, so another board's errors reach the app and never return to that board. A session passes another board's stream to a client only, never to a board, so boards linked in a ring do not send it round.
+- What one peer asked for (a watch's entries, the VM's telemetry) goes to that peer's session by name, and to the raw outputs linked, which carry the whole stream. The other sessions do not get it, and the asking one needs no link.
 - A tunnel is two links between two providers: frames pass whole, so the app opens a session with the board behind.
 - A raw provider (an MQTT topic, a BLE characteristic) links with module ports directly, with no session. Commands through it have full access on purpose.
 
