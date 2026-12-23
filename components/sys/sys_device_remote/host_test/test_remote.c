@@ -2,14 +2,15 @@
  * @file test_remote.c
  * @brief Host tests of sys_device_remote (sys_device_remote.c, router/sys_device_remote_router.c) with real
  *        sys_device, sys_session, sys_watch and router_queue: subscriptions and router ops, outgoing device events,
- *        sweeps and error frames, incoming remote events/errors/unsubscribe, and remote calls (wireless, wired,
- *        direct, down mapping).
+ *        sweeps and error frames, incoming remote events/errors/unsubscribe, remote calls (wireless, wired,
+ *        direct, down mapping), and no relay: what another board asks of a remote device of this board is refused.
  */
 #include "host_err.h"
 #include "../../sys_session/host_test/sesstest.h"
 
 #include "err_record.h"
 #include "kconfig/sys_device_remote.h"
+#include "kconfig/sys_watch.h"
 #include "router.h"
 #include "sys_device.h"
 #include "sys_device_driver.h"
@@ -17,6 +18,7 @@
 #include "sys_device_remote.h"
 #include "sys_device_remote_errors.h"
 #include "sys_device_remote_router.h"
+#include "sys_device_router.h"
 #include "sys_watch_router.h"
 
 #define MOD_REMOTE DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_REMOTE)
@@ -254,4 +256,186 @@ void test_remote_calls_wireless_wired_and_down_mapping(void) {
   host_reports_clear();
   TEST_ASSERT_NULL(sys_device_write(11, SYS_DEVICE_OP(0x1E, 0x01), &arg, 1));
   TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());  // reported once until wired again
+}
+
+/* ---- no relay ---------------------------------------------------------------------------------------------------- */
+
+#define TC_LEVEL  SYS_DEVICE_OP(0x1E, 0x00)
+#define TC_CALL   SYS_DEVICE_OP(0x1E, 0x05)
+#define TC_DIRECT SYS_DEVICE_OP(0x1E, 0x06)
+/** @brief A module that runs a device command inside its own, as a stored action does. */
+#define REPLAY_KEY 0x7Bu
+/** @brief The remote device of these tests, on PEER2 (the third board), and its ID there. */
+#define ALIAS  10u
+#define BEHIND 5u
+
+/** @brief A level's write: channel 0, value 9. */
+static const uint8_t k_level[] = {0, 9, 0};
+/** @brief A level's read: channel 0. */
+static const uint8_t k_channel[] = {0};
+
+/** @brief [dir][id][op][args], the body of a device command, into `out`; its bytes. */
+static uint32_t device_body(uint8_t* out, uint8_t dir, uint8_t id, uint16_t op, const void* args, uint32_t len) {
+  const sys_device_router_hdr_t h = {.dir = dir, .id = id, .op = op};
+  memcpy(out, &h, sizeof h);
+  if (len > 0) {
+    memcpy(out + sizeof h, args, len);
+  }
+  return sizeof h + len;
+}
+
+static err_h replay_router(CMD_F_PARAMS) {
+  (void)ctx, (void)in;
+  uint8_t f[1 + sizeof(sys_device_router_hdr_t) + sizeof k_level] = {MODULE_ID_SYS_DEVICE};
+  const uint32_t n = device_body(f + 1, CMD_DIR_WRITE, ALIAS, TC_LEVEL, k_level, sizeof k_level);
+  return router_route((cmd_in_t){f, 1 + n}, out);
+}
+ROUTER_MODULE_REGISTER(REPLAY_KEY, replay_router)
+
+/** @brief `src` on `prov`'s line sends the command [key][body]: the error of its answer, NULL for an OK one. */
+static err_h ask(uint8_t prov, uint8_t src, uint8_t key, const void* body, uint32_t len) {
+  static uint16_t seq;
+  seq++;
+  tprov_logged = 0;
+  peer_send(prov, frame(CMD_TYPE(CMD_REQUEST), src, key, seq, body, len));
+  host_idle();
+  for (uint32_t i = 0; i < tprov_logged && i < TPROV_LOG_MAX; i++) {
+    const tprov_pkt_t* k = &tprov_log[i];
+    cmd_hdr_t h;
+    memcpy(&h, k->data, CMD_HEAD);
+    if (k->id != prov || CMD_KIND_OF(h.type) != CMD_ANSWER || h.key != key || h.seq != seq) {
+      continue;
+    }
+    if ((h.type & CMD_TYPE_STATUS) == 0u) {
+      return NULL;
+    }
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32_MESSAGE(sizeof k->data, k->len, "the log cut the answer");
+    err_h chain = NULL;
+    TEST_ASSERT_NULL(err_record_parse(k->data + CMD_HEAD, k->len - CMD_HEAD, &chain));
+    TEST_ASSERT_NOT_NULL_MESSAGE(chain, "an ERROR answer without its error");
+    return chain;
+  }
+  TEST_FAIL_MESSAGE("no answer");
+  return NULL;
+}
+
+/** @brief `src` on `prov`'s line sends a device command. */
+static err_h ask_device(uint8_t prov, uint8_t src, uint8_t dir, uint8_t id, uint16_t op, const void* args,
+                        uint32_t len) {
+  uint8_t body[32];
+  return ask(prov, src, MODULE_ID_SYS_DEVICE, body, device_body(body, dir, id, op, args, len));
+}
+
+/** @brief `src` on `prov`'s line adds watch 1 of a device read. */
+static err_h ask_watch(uint8_t prov, uint8_t src, uint8_t id, uint16_t op, const void* args, uint32_t len) {
+  const sys_watch_head_t head = {.id = 1, .trigger = SYS_WATCH_PERIODIC, .period = 1};
+  uint8_t body[48] = {CMD_DIR_WRITE, WATCH_OP_ADD};
+  memcpy(body + 2, &head, sizeof head);
+  uint8_t* read = body + 2 + sizeof head;
+  read[0] = MODULE_ID_SYS_DEVICE;
+  const uint32_t n = device_body(read + 1, CMD_DIR_READ, id, op, args, len);
+  return ask(prov, src, MODULE_ID_WATCH, body, 2 + sizeof head + 1 + n);
+}
+
+/** @brief Asserts `e` refuses the way over this board to ALIAS's own, and frees it. */
+static void assert_relay(err_h e) {
+  const err_h n = err_find(e, ERR_REMOTE_RELAY);
+  TEST_ASSERT_NOT_NULL_MESSAGE(n, "not refused");
+  TEST_ASSERT_EQUAL_UINT8(ALIAS, ERR_DATA(n, ERR_REMOTE_RELAY)->id);
+  TEST_ASSERT_EQUAL_UINT8(PEER2, ERR_DATA(n, ERR_REMOTE_RELAY)->board);
+  err_free(e);
+}
+
+/** @brief PEER on provider 3, PEER2 on 4 with this board's remote device ALIAS on it, a client on 5. */
+static void open_three(void) {
+  open_remote_peer(3, PEER, 0);
+  open_remote_peer(4, PEER2, 0);
+  open_remote_peer(5, CLIENT, 0);
+  mk_remote(ALIAS, PEER2, BEHIND, SYS_DEVICE_REMOTE_WIRELESS);
+  host_idle();
+}
+
+void test_a_board_s_command_to_a_remote_device_is_refused(void) {
+  open_three();
+
+  assert_relay(ask_device(3, PEER, CMD_DIR_WRITE, ALIAS, TC_LEVEL, k_level, sizeof k_level));
+  TEST_ASSERT_EQUAL_UINT32(0, outs_on(4));
+  assert_relay(ask_device(3, PEER, CMD_DIR_READ, ALIAS, TC_LEVEL, k_channel, sizeof k_channel));
+  TEST_ASSERT_EQUAL_UINT32(0, outs_on(4));
+  assert_relay(ask_device(3, PEER, CMD_DIR_READ, ALIAS, TC_DIRECT, NULL, 0));
+  TEST_ASSERT_EQUAL_UINT32(0, outs_on(4));
+  assert_relay(ask_device(3, PEER, CMD_DIR_WRITE, ALIAS, CONTRACT_SYS_DEVICE_OP_RESET, NULL, 0));
+  TEST_ASSERT_EQUAL_UINT32(0, outs_on(4));
+}
+
+void test_a_board_s_command_the_registry_answers_is_not_refused(void) {
+  open_three();
+
+  TEST_ASSERT_NULL(ask_device(3, PEER, CMD_DIR_READ, ALIAS, CONTRACT_SYS_DEVICE_OP_INFO, NULL, 0));
+  TEST_ASSERT_NULL(ask_device(3, PEER, CMD_DIR_READ, ALIAS, CONTRACT_SYS_DEVICE_OP_OPS, NULL, 0));
+  TEST_ASSERT_NULL(ask_device(3, PEER, CMD_DIR_WRITE, ALIAS, CONTRACT_SYS_DEVICE_OP_SUSPEND, NULL, 0));
+  TEST_ASSERT_NULL(ask_device(3, PEER, CMD_DIR_WRITE, ALIAS, CONTRACT_SYS_DEVICE_OP_RESUME, NULL, 0));
+  TEST_ASSERT_NULL(ask_device(3, PEER, CMD_DIR_WRITE, ALIAS, CONTRACT_SYS_DEVICE_OP_REMOVE, NULL, 0));
+}
+
+void test_a_client_s_command_to_a_remote_device_goes_to_its_board(void) {
+  open_three();
+
+  TEST_ASSERT_NULL(ask_device(5, CLIENT, CMD_DIR_WRITE, ALIAS, TC_LEVEL, k_level, sizeof k_level));
+
+  TEST_ASSERT_EQUAL_UINT32(1, outs_on(4));
+}
+
+void test_a_board_s_command_may_set_off_this_board_s_use_of_a_remote_device(void) {
+  open_three();
+  mk_tdev(1);
+  host_idle();
+
+  /* A device of this board that calls its remote device. */
+  const uint8_t call[] = {ALIAS, CMD_DIR_WRITE, TC_LEVEL & 0xFFu, TC_LEVEL >> 8, sizeof k_level, 0, 9, 0};
+  TEST_ASSERT_NULL(ask_device(3, PEER, CMD_DIR_WRITE, 1, TC_CALL, call, sizeof call));
+  TEST_ASSERT_EQUAL_UINT32(1, outs_on(4));
+
+  /* A command of another module that runs one to the remote device: a stored action. */
+  const uint8_t run[] = {CMD_DIR_WRITE};
+  TEST_ASSERT_NULL(ask(3, PEER, REPLAY_KEY, run, sizeof run));
+  TEST_ASSERT_EQUAL_UINT32(1, outs_on(4));
+}
+
+void test_a_board_can_not_watch_a_remote_device(void) {
+  open_three();
+  mk_tdev(1);
+  host_idle();
+
+  assert_relay(ask_watch(3, PEER, ALIAS, TC_LEVEL, k_channel, sizeof k_channel));
+
+  TEST_ASSERT_NULL(ask_watch(3, PEER, 1, TC_LEVEL, k_channel, sizeof k_channel));
+  TEST_ASSERT_NULL(ask_watch(3, PEER, ALIAS, CONTRACT_SYS_DEVICE_OP_INFO, NULL, 0));
+  TEST_ASSERT_NULL(ask_watch(5, CLIENT, ALIAS, TC_LEVEL, k_channel, sizeof k_channel));
+}
+
+void test_a_remote_device_can_not_be_subscribed_to(void) {
+  open_three();
+  const uint8_t alias[] = {CMD_DIR_WRITE, REMOTE_OP_SUBSCRIBE, ALIAS};
+  const uint8_t own[] = {CMD_DIR_WRITE, REMOTE_OP_SUBSCRIBE, 1};
+
+  assert_relay(ask(3, PEER, MODULE_ID_REMOTE, alias, sizeof alias));
+  TEST_ASSERT_NULL(ask(3, PEER, MODULE_ID_REMOTE, own, sizeof own));
+}
+
+void test_nothing_of_a_remote_device_goes_to_a_subscriber(void) {
+  open_remote_peer(3, PEER, 0);
+  TEST_ASSERT_NULL(sys_device_remote_subscribe(ALIAS, PEER));  // before the device is there
+  mk_remote(ALIAS, PEER2, BEHIND, SYS_DEVICE_REMOTE_WIRELESS);
+  host_idle();
+  tprov_logged = 0;
+
+  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SYS_DEVICE_EV_SUSPENDED, ALIAS, 0));
+  err_h e = ERR_WRAP(ERR_NEW(ERR_BAD_ARG), ERR_DEV_ID, .id = ALIAS);
+  sys_device_remote_on_error(e, NULL);
+  err_free(e);
+  TEST_ASSERT_NULL(sys_device_sweep(CONTRACT_SYS_DEVICE_OP_SUSPEND));
+  host_idle();
+
+  TEST_ASSERT_EQUAL_UINT32(0, outs_on(3));
 }

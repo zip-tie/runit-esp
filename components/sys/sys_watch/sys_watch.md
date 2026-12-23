@@ -5,6 +5,7 @@ Watches: read commands that run periodically on this board, with their answers p
 ## Logic
 
 - A watch belongs to the peer that added it (its owner) and has an owner-local ID. Adding an existing (owner, ID) pair replaces that watch, and a read of the old one still in flight is dropped.
+- A watch's read runs as this board's own command, so what its owner may not read is refused when the watch is added, by a check another module sets (remote devices: a board may not watch an alias).
 - Triggers:
   - periodic: send every answer
   - on change: send when the answer's CRC changes, after an error, or after a maximum silence

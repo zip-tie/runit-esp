@@ -78,10 +78,10 @@ extern tprov_seen_t tprov_seen[256];
 
 /** @brief One packet a provider's `in` got (what goes onto its line), its first bytes. */
 typedef struct {
-  uint8_t id;        /**< The provider */
-  uint8_t flags;     /**< Its send flags */
-  uint16_t len;      /**< Its bytes */
-  uint8_t data[40];  /**< Its first bytes */
+  uint8_t id;         /**< The provider */
+  uint8_t flags;      /**< Its send flags */
+  uint16_t len;       /**< Its bytes */
+  uint8_t data[160];  /**< Its first bytes: a whole error answer fits */
 } tprov_pkt_t;
 
 #define TPROV_LOG_MAX 64

@@ -26,7 +26,8 @@ extern "C" {
  * (SUBSCRIBE). Again for the same peer and device: one subscription. Until UNSUBSCRIBE or the peer is gone.
  * @param[in] id   The device (whether it exists is not checked: an id with no device sends nothing).
  * @param[in] peer The peer (SUBSCRIBE: the command's src).
- * @return NULL when subscribed; ERR_BAD_ARG (CMD_SRC_SELF, NONE or ALL), ERR_SESSION_NO_ROUTE (the peer's session has
+ * @return NULL when subscribed; ERR_BAD_ARG (CMD_SRC_SELF, NONE or ALL), ERR_REMOTE_RELAY (a remote device of this
+ * board: its own board is the one to ask), ERR_SESSION_NO_ROUTE (the peer's session has
  * no sub-port REMOTE), ERR_REMOTE_SUBS_FULL, or the event subscription's error.
  */
 MUST_USE err_h sys_device_remote_subscribe(uint8_t id, uint8_t peer);
