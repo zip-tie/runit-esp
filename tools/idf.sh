@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
 # Runs idf.py on the firmware for one target, with ESP-IDF found on this machine (Linux and macOS; idf.ps1 on Windows).
-#   tools/idf.sh [-t esp32s3|esp32] [-p /dev/ttyUSB0|auto] [idf.py actions...]      default: esp32s3, auto, build
+#   tools/idf.sh [-t esp32s3|esp32] [-q] [-p /dev/ttyUSB0|auto] [idf.py actions...]      default: esp32s3, auto, build
 #   tools/idf.sh -t esp32 build flash monitor
 # ESP-IDF v6.1, found in this order: a shell where it is active already; an install by the Espressif Installation
 # Manager (its activation script in IDF_TOOLS_PATH or ~/.espressif/tools); IDF_PATH's export.sh, or ~/esp/esp-idf's (the
 # classic installer). Each target has its build folder and its sdkconfig, in git: esp32s3 build/ and
-# config/sdkconfig.esp32s3, esp32 build_esp32/ and config/sdkconfig.esp32.
+# config/sdkconfig.esp32s3, esp32 build_esp32/ and config/sdkconfig.esp32. -q is the firmware for QEMU
+# (tests/qemu/README.md), in build_qemu_<target>/.
 set -eo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"  # runit-esp
 
 target=esp32s3
 port=auto
+qemu=
 while [ $# -gt 0 ]; do
     case "$1" in
         -t|--target) target="$2"; shift 2 ;;
         -p|--port)   port="$2"; shift 2 ;;
+        -q|--qemu)   qemu=1; shift ;;
         *) break ;;
     esac
 done
@@ -23,6 +26,8 @@ case "$target" in
     esp32)   build="$here/build_esp32" ;;
     *) echo "idf.sh: target esp32s3 or esp32, not $target" >&2; exit 2 ;;
 esac
+project=(-C "$here" -B "$build" "-DSDKCONFIG=$here/config/sdkconfig.$target")
+[ -n "$qemu" ] && project=(-C "$here/tests/qemu" -B "$here/build_qemu_$target")
 actions=("$@")
 [ ${#actions[@]} -eq 0 ] && actions=(build)
 
@@ -55,5 +60,5 @@ fi
 port_args=()
 [ -n "$port" ] && [ "$port" != auto ] && port_args=(-p "$port")
 python="${IDF_PYTHON_ENV_PATH:+$IDF_PYTHON_ENV_PATH/bin/}python"
-exec "$python" "$IDF_PATH/tools/idf.py" -C "$here" -B "$build" "-DSDKCONFIG=$here/config/sdkconfig.$target" \
+exec "$python" "$IDF_PATH/tools/idf.py" "${project[@]}" \
     "-DIDF_TARGET=$target" "${port_args[@]}" "${actions[@]}"

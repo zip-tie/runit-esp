@@ -1,0 +1,131 @@
+# The firmware in QEMU: tests and the simulated board
+
+Runs the real ESP32-S3 firmware in Espressif's QEMU, with no board, and drives it over its console session as the app
+does. Below the drivers there is simulated hardware: a program sets what a sensor sees and the real driver reads it. The
+tests here use that board, and so does the desktop app (runit-app, Connection, "Simulated"). The host tests
+([../host/README.md](../host/README.md)) check a module's logic; these check what only the real image has: its machine
+code, FreeRTOS on two cores with preemption, the tasks' stacks, the heap, the flash.
+
+```sh
+python tests/qemu/run.py             # build, then every test
+python tests/qemu/run.py -k stack    # only the tests whose name contains "stack"
+python tests/qemu/run.py --no-build  # what is built already
+```
+
+The first build takes minutes, a later one under a minute, and the tests about a minute.
+
+## Requirements
+
+- ESP-IDF v6.1, found by `tools/idf.sh` and `tools/idf.ps1`
+- Python 3.10 or later, its standard library only
+- QEMU, once: `python $IDF_PATH/tools/idf_tools.py install qemu-xtensa` in an ESP-IDF shell. `run.py` finds it in
+  ESP-IDF's tools folder or on `PATH`; `--qemu` or `$QEMU_XTENSA` names another one. On Linux it also needs the packages
+  of ESP-IDF's QEMU guide.
+
+## What is checked
+
+- The board starts with no panic, no error and no second start. Every test ends with this check.
+- Every task keeps a margin of its stack under load: devices, a VM program, reported errors, stored records, full logs.
+  The test prints the least stack each task has had free (`SYS TASKS`).
+- Devices and programs made and removed give all their memory back, and the heap is whole.
+- Wi-Fi's start is refused at once, and the board goes on.
+- A chip driver works on the test device's simulated I2C bus, and a program drives it.
+- Each device's driver on the simulated hardware: what is set is what it reads, what it drives is shown, and an alert, a
+  fault or an edge reaches the firmware as its event.
+- A stored record is there after a restart.
+
+A panic fails the test and shows what the board printed, with its backtrace as files and lines.
+
+## What is not checked
+
+- **Bluetooth and Wi-Fi**: QEMU has no radio. NimBLE is not started, so the stacks of its host and controller tasks, and
+  the interrupts of the radio, are not in the numbers. Wi-Fi's driver answers `ESP_ERR_NOT_SUPPORTED`.
+- **ESP-IDF's bus and pin drivers, and the wires**: the simulated hardware takes their place, so their interrupts, their
+  DMA and an electrical fault are not here. A chip's model knows what its driver uses of the datasheet, no more.
+- **Time**: QEMU does not count cycles. How long something takes, and races that need the board's exact timing, are
+  measured on a board. A busy computer can stop the emulator for a moment while the board's clock runs on: a watchdog,
+  such as the program's block limit, may then report what is no fault.
+- **The ESP32**: its image builds (`tools/idf.sh -t esp32 -q`) and starts, but QEMU hangs or panics while the store
+  reads the flash, where the chip turns its cache off and on. So `run.py` runs the ESP32-S3 only.
+
+## How it works
+
+- `CMakeLists.txt` is a project of its own over `runit.cmake`: the board's components, `config/sdkconfig.<target>` with
+  `sdkconfig.qemu` over it, `components/qemu_board` and `components/sim_hw`. It is built into `build_qemu_<target>/`
+  (`tools/idf.sh -q`, `tools/idf.ps1 -Qemu`). The firmware's sources are built as they are, with no option or `#ifdef`
+  for QEMU.
+- `components/qemu_board` replaces at link time (`--wrap`) what QEMU lacks: the ADC's calibration, which would wait for
+  ever before `app_main`, NimBLE's start and Wi-Fi's driver. It also adds one command of this image only, the free heap.
+- `components/sim_hw` is the simulated hardware, below.
+- `twin.py` runs in the build and writes what a program needs to start the board, below.
+- `board.py` makes the flash image, starts QEMU, speaks the session on its console and sets the simulated hardware.
+- `test_firmware.py` holds the tests of the image, `test_devices.py` the ones of the devices on the simulated hardware.
+  Each has a board of its own, just started, so they do not depend on each other.
+
+## Simulated hardware
+
+`components/sim_hw` replaces at link time the ESP-IDF calls of I2C, GPIO, LEDC, ADC, SPI and UART. Everything a user
+sets or sees is a control: a voltage, a pin's level, a duty.
+
+| Hardware | What it does |
+|---|---|
+| The ESP's pins | Inputs with their interrupts, outputs, PWM, ADC |
+| INA3221 | Voltage and current of each channel, with the shunt of the device's settings; both alerts |
+| ADS7128 | The voltage of each channel, its window and alert |
+| TCA6424A | Inputs with the interrupt, outputs |
+| PCA9685, DAC53202 | The duties and the voltages they give |
+| AP33772S | A charger, plugged in or not, that gives the voltage asked for; the current drawn, the faults |
+| TPS55289 | The voltage and current it gives, a fault |
+| DRV8962 | The currents it measures and its fault, on the pins of the devices it uses |
+| Another chip on I2C | Registers that keep what is written; an address of no device does not answer |
+| SPI, the display | Takes everything that is sent; there is no picture |
+| UART 1 and 2 | What the board sends, what is typed for it, a loopback switch |
+
+An alert or fault line of a chip drives the pin it is wired to, on the ESP or on an expander, so the firmware gets it as
+from the chip. A control keeps its value while its device is removed and made again, and takes one before it exists.
+Pins that a driver sets by writing the chip's registers itself (`gpio_ll`) are not shown.
+
+A device with no hardware of its own (a servo, a DC motor, a power mux) needs no model: it works on the pins of others.
+To add a chip, write its registers and its controls in `sim_chips.c` and put its type in the table there.
+
+## The hardware's line
+
+The board's UART1 is QEMU's second serial line. It carries lines of text; the board describes the controls itself, so
+the program on the other side knows no chip (runit-app `src/backend/sim/simHardware.ts`, `board.py`).
+
+| Board sends | Meaning |
+|---|---|
+| `{"boot":1}` | The board has started: every control before it is gone |
+| `{"id":"12.voltage_1","device":12,"type":68,"name":"Voltage 1","kind":"input","unit":"V","scale":1000,"min":0,"max":26000,"driven":false,"value":0}` | A control, new or described anew. `value` is in 1/`scale` of `unit`. `kind`: `input`, `switch` (0 or 1), `output`, `serial`. `driven`: another chip drives it, so it cannot be set |
+| `{"id":"12.voltage_1","value":10000}` | Its new value |
+| `{"id":"12.voltage_1","gone":true}` | Its device is removed |
+| `{"id":"30.line","tx":"68690a"}` | What the board sent on a UART, in hex |
+
+| Board takes | Meaning |
+|---|---|
+| `set 12.voltage_1 10000` | The value of an input or a switch |
+| `send 30.line 68690a` | Bytes for a UART, in hex |
+| `list` | Describe every control again |
+
+An ID is the device's ID, a dot and a key. On a device with pins, a key that ends in `_<n>` is of its pin n.
+
+## Starting the board from a program
+
+The build writes `build_qemu_esp32s3/twin.json`, so a program that starts the board knows neither QEMU's arguments nor
+the flash's layout:
+
+- `qemu`: the emulator; `args`: its arguments, where the program puts in `{flash}` and `{efuse}` (files) and `{console}`
+  and `{hardware}` (TCP ports on 127.0.0.1 that it listens on: QEMU connects to them)
+- `flashSize`, and `flash`: the parts of the firmware, each a `file` of the build and `at`, its place in the flash. The
+  rest of the flash is 0xFF, or what the board stored in it before
+- `efuse`: a file of the build with the chip's fuses
+
+The console speaks the session's frames between the log's text (`components/core/link_frame/link_frame.md`).
+
+## Adding a test
+
+A new test is a method of `Firmware`, or of `FirmwareRestart` when it restarts the board. One of a device's driver goes
+to `test_devices.py`: `board.set()` sets a control and `board.shown()` waits for one. A module's logic belongs in a host
+test: it is faster and says more when it fails. These tests wait for real time, so they give the board longer than it
+needs and never check how long something took. When the load in the stack test does not reach a module's deepest call,
+add it there.

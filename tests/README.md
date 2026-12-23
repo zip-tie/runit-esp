@@ -1,7 +1,7 @@
 # Testing the firmware
 
-These rules hold for every test of runit-esp. The harness that runs them on a PC is described in
-[host/README.md](host/README.md).
+These rules hold for every test of runit-esp. The harness that runs a module's tests on a PC is described in
+[host/README.md](host/README.md), the whole firmware's tests in an emulator in [qemu/README.md](qemu/README.md).
 
 ```sh
 python tests/host/run.py             # every suite, both targets
@@ -63,6 +63,8 @@ A test that still passes when the logic is broken is worse than no test.
   `device-contract/` and `device-custom-block/`, so a `host_test/` there is never built into the firmware.
 - `tests/host/` is the harness: ESP-IDF and FreeRTOS on a PC, and `run.py`. Its own tests are in
   `tests/host/host_test/`.
+- `tests/qemu/` runs the real firmware image in Espressif's QEMU: the tasks' stacks, the heap, a restart
+  ([qemu/README.md](qemu/README.md)). FIRST holds there but for real time: the emulator runs in it.
 - `tests/tools/` holds the tests of the descriptor tools, in Python: `python -m unittest discover -s tests/tools`. Each
   makes a small source tree of its own.
 

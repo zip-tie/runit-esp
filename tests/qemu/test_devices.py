@@ -1,0 +1,280 @@
+"""The board's drivers on the simulated hardware (README.md "Simulated hardware"): what is set on a chip or a pin is what
+the firmware reads, what the firmware drives is what is shown."""
+
+import struct
+from collections import namedtuple
+
+from board import READ, BoardError
+from test_firmware import (IO_LEVEL, IO_MODE, IO_MODE_OUTPUT, IO_PWM_DUTY, NO_PIN, PCA9685, BoardTest)
+
+GPIO = 0  # the board's own GPIO device
+BUS, CHIP = 20, 21  # the IDs the tests give
+SDA, SCL, INT, INT_2 = 8, 9, 14, 15
+
+ESP_I2C, ESP_UART, ESP_SPI, SPI_LCD = 0x4C, 0x4D, 0x4F, 0x50
+TCA6424A, TPS55289, INA3221, AP33772S, DAC53202, ADS7128, DRV8962 = 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x49
+
+IO_FREQUENCY, IO_INTR, IO_VOLTAGE = 0x0103, 0x0106, 0x0107
+MODE_INPUT, MODE_INPUT_PULLUP, MODE_PWM, MODE_ADC = 0, 1, 6, 7
+RISING, FALLING, BOTH, WINDOW_OUTSIDE = 1, 2, 3, 4
+UART_SEND, UART_RECEIVE = 0x0302, 0x0303
+HBRIDGE_DRIVE, HBRIDGE_CURRENT = 0x0500, 0x0503
+MONITOR_VOLTAGE, MONITOR_CURRENT, MONITOR_ALERT, MONITOR_POWER = 0x0600, 0x0601, 0x0602, 0x0603
+VREG_ENABLE, VREG_VOLTAGE, VREG_CURRENT = 0x0700, 0x0701, 0x0702
+PD_SETTINGS, PD_OPTIONS = 0x0800, 0x0801
+DISPLAY_GEOMETRY, DISPLAY_HEALTH = 0x0A00, 0x0A04
+
+EVENTS = 0x2E  # the events' module: the key of its commands and of its packets
+ANY = struct.pack("<IHH", 0xFFFFFFFF, 0xFFFF, 0xFFFF)
+
+Event = namedtuple("Event", "module code source channel data")
+
+
+def pin(number, device=GPIO):
+    return bytes([device, number])
+
+
+class DeviceTest(BoardTest):
+    """A board with its I2C bus, whose every event comes here."""
+
+    def setUp(self):
+        super().setUp()
+        self.board.run(1)  # the board makes its own devices after the start
+        self.board.service(EVENTS, 1, ANY)
+
+    def make_chip(self, type_id, config, device=CHIP):
+        self.board.create(BUS, ESP_I2C, bytes([0]) + pin(SDA) + pin(SCL) + b"\1")
+        self.board.create(device, type_id, bytes([BUS]) + config)
+
+    def read(self, op, args=b"", device=CHIP, form="<i"):
+        return struct.unpack(form, self.board.device(device, op, args, READ))[0]
+
+    def voltage(self, number, device=CHIP):
+        return struct.unpack("<Bi", self.board.device(device, IO_VOLTAGE, bytes([number]), READ))[1]
+
+    def level(self, number, device=CHIP):
+        return self.board.device(device, IO_LEVEL, bytes([number]), READ)[1]
+
+    def settles(self, value, read, delta):
+        """Waits until `read()` is near `value`: the firmware filters what an analog pin of the ESP reads."""
+        self.board.wait(f"a reading of {value}", lambda: abs(read() - value) <= delta, 5)
+
+    def events(self):
+        found = []
+        for push in (p for p in self.board.pushes if p.key == EVENTS):
+            tag, source, channel, _, _, size = struct.unpack_from("<IHHQHH", push.data)
+            found.append(Event(tag >> 16, tag & 0xFFFF, source, channel, push.data[20:20 + size]))
+        return found
+
+    def event(self, contract, code, source=CHIP, channel=0, seconds=3):
+        """Waits for one event, and returns its payload's first number."""
+        def found():
+            return [e for e in self.events() if e[:4] == (contract, code, source, channel)]
+        got = self.board.wait(f"event {contract:02X}.{code:02X} of {source}.{channel}, came {self.events()}", found,
+                              seconds)
+        self.board.pushes.clear()
+        return struct.unpack_from("<i", got[0].data)[0] if len(got[0].data) >= 4 else None
+
+
+class Pins(DeviceTest):
+    def test_an_input_follows_what_is_set_and_reports_its_edges(self):
+        self.board.device(GPIO, IO_MODE, bytes([4, MODE_INPUT_PULLUP]))
+        self.assertEqual(1, self.level(4, GPIO))
+        self.board.device(GPIO, IO_INTR, struct.pack("<BBB4H", 4, BOTH, 0, 0, 0, 0, 0))
+
+        self.board.set("0.level_4", 0)
+
+        self.event(0x01, FALLING, GPIO, 4)
+        self.assertEqual(0, self.level(4, GPIO))
+        self.board.set("0.level_4", 1)
+        self.event(0x01, RISING, GPIO, 4)
+
+    def test_an_output_and_a_pwm_are_shown(self):
+        self.board.device(GPIO, IO_MODE, bytes([5, IO_MODE_OUTPUT]))
+        self.board.device(GPIO, IO_LEVEL, b"\5\1")
+        self.board.device(GPIO, IO_MODE, bytes([6, MODE_PWM]))
+        self.board.device(GPIO, IO_FREQUENCY, struct.pack("<BI", 6, 1000))
+        self.board.device(GPIO, IO_PWM_DUTY, struct.pack("<BI", 6, 1024))
+
+        self.board.shown("0.level_5", 1)
+        self.board.shown("0.frequency_6", 1000)
+        self.board.shown("0.duty_6", 250)
+        self.board.device(GPIO, IO_LEVEL, b"\5\0")
+        self.board.shown("0.level_5", 0)
+
+    def test_an_analog_pin_reads_the_voltage_set_and_watches_a_window(self):
+        self.board.device(GPIO, IO_MODE, bytes([7, MODE_ADC]))
+        self.board.set("0.mV_7", 1234)
+        self.settles(1234, lambda: self.voltage(7, GPIO), 3)
+
+        self.board.device(GPIO, IO_INTR, struct.pack("<BBB4H", 7, WINDOW_OUTSIDE, 0, 2000, 500, 50, 2))
+        self.board.set("0.mV_7", 2500)
+
+        self.assertGreater(self.event(0x01, 3, GPIO, 7), 2000)  # on its way up: the reading is filtered
+
+
+class Chips(DeviceTest):
+    def test_ina3221_measures_what_is_set_and_warns(self):
+        self.make_chip(INA3221, struct.pack("<B2s2sBH", 0x40, pin(INT), pin(INT_2), 0, 10))
+        self.board.set("21.voltage_1", 10000)
+        self.board.set("21.current_1", 1500)
+        self.board.set("21.voltage_3", 3304)
+        self.board.run(0.2)
+
+        self.assertEqual(10000, self.read(MONITOR_VOLTAGE, b"\0"))
+        self.assertEqual(3304, self.read(MONITOR_VOLTAGE, b"\2"))
+        self.assertEqual(1500, self.read(MONITOR_CURRENT, b"\0"))
+        self.assertEqual(15000, self.read(MONITOR_POWER, b"\0"))
+        self.board.device(CHIP, MONITOR_ALERT, struct.pack("<BBi", 0, 0, 2000))
+        self.board.device(CHIP, MONITOR_ALERT, struct.pack("<BBi", 1, 1, 3000))
+        self.board.run(0.3)
+        self.assertEqual([], [e for e in self.events() if e.module == 0x06])
+
+        self.board.set("21.current_1", 2500)
+        self.assertAlmostEqual(2500, self.event(0x06, 4), delta=10)
+        self.board.set("21.current_2", 3500)
+        self.assertAlmostEqual(3500, self.event(0x06, 5, channel=1), delta=10)
+
+    def test_tca6424a_reads_and_drives_its_pins(self):
+        self.make_chip(TCA6424A, b"\x22" + pin(INT) + NO_PIN)
+        self.board.device(CHIP, IO_MODE, bytes([3, MODE_INPUT]))
+        self.board.device(CHIP, IO_INTR, struct.pack("<BBB4H", 3, BOTH, 0, 0, 0, 0, 0))
+        self.board.device(CHIP, IO_MODE, bytes([17, IO_MODE_OUTPUT]))
+
+        self.board.device(CHIP, IO_LEVEL, b"\x11\1")
+        self.board.shown("21.level_17", 1)
+        self.board.device(CHIP, IO_LEVEL, b"\x11\0")
+        self.board.shown("21.level_17", 0)
+        self.board.set("21.level_3", 1)
+
+        self.event(0x01, RISING, channel=3)
+        self.assertEqual(1, self.level(3))
+        self.board.set("21.level_3", 0)
+        self.event(0x01, FALLING, channel=3)
+
+    def test_ads7128_measures_what_is_set_and_watches_a_window(self):
+        self.make_chip(ADS7128, b"\x10" + pin(INT) + struct.pack("<H", 3300))
+        for channel in (0, 5):
+            self.board.device(CHIP, IO_MODE, bytes([channel, MODE_ADC]))
+        self.board.set("21.mV_0", 1650)
+        self.board.set("21.mV_5", 900)
+        self.board.run(0.2)
+        self.assertAlmostEqual(1650, self.voltage(0), delta=2)
+        self.assertAlmostEqual(900, self.voltage(5), delta=2)
+
+        self.board.device(CHIP, IO_INTR, struct.pack("<BBB4H", 5, WINDOW_OUTSIDE, 0, 2000, 500, 50, 2))
+        self.board.set("21.mV_5", 2400)
+
+        self.assertAlmostEqual(2400, self.event(0x01, 3, channel=5), delta=3)
+
+    def test_pca9685_shows_its_duties(self):
+        self.make_chip(PCA9685, b"\x40" + NO_PIN)
+
+        self.board.device(CHIP, IO_PWM_DUTY, struct.pack("<BI", 2, 1024))
+        self.board.device(CHIP, IO_FREQUENCY, struct.pack("<BI", 2, 50))
+        self.board.device(CHIP, IO_LEVEL, b"\3\1")
+
+        self.board.shown("21.duty_2", 250)
+        self.board.shown("21.duty_3", 1000)
+        self.board.shown("21.frequency", 50, within=1)
+
+    def test_dac53202_shows_its_voltages(self):
+        self.make_chip(DAC53202, b"\x48")
+
+        self.board.device(CHIP, IO_VOLTAGE, struct.pack("<Bi", 0, 1500))
+
+        self.board.shown("21.output_0", 1500, within=4)
+
+    def test_ap33772s_asks_the_charger_and_reports_a_fault(self):
+        self.make_chip(AP33772S, b"\x52" + pin(INT))
+        options = self.board.device(CHIP, PD_OPTIONS, dir=READ)
+        self.assertEqual([5000, 9000, 15000, 20000],
+                         [high for _, kind, _, high, _ in struct.iter_unpack("<BBHHH", options) if kind == 0])
+
+        self.board.device(CHIP, PD_SETTINGS, struct.pack("<II", 12000, 2000))
+        self.board.set("21.current", 1200)
+
+        self.board.shown("21.voltage", 12000)
+        self.board.run(0.2)
+        self.assertAlmostEqual(12000, self.read(MONITOR_VOLTAGE, b"\0"), delta=80)
+        self.assertAlmostEqual(1200, self.read(MONITOR_CURRENT, b"\0"), delta=24)
+        self.board.set("21.overcurrent", 1)
+        self.event(0x07, 5)
+        self.board.shown("21.output", 0)
+
+    def test_tps55289_gives_the_voltage_asked_for_and_reports_a_fault(self):
+        self.make_chip(TPS55289, b"\x74" + pin(INT) + NO_PIN)
+
+        self.board.device(CHIP, VREG_VOLTAGE, struct.pack("<I", 9000))
+        self.board.device(CHIP, VREG_CURRENT, struct.pack("<I", 2000))
+        self.board.device(CHIP, VREG_ENABLE, b"\1")
+
+        self.board.shown("21.voltage", 9000)
+        self.board.shown("21.limit", 2000)
+        self.board.set("21.short", 1)
+        self.event(0x07, 3)
+
+    def test_drv8962_measures_its_currents_and_reports_a_fault(self):
+        pins = [pin(n) for n in (10, 11, 12, 13)] + [NO_PIN] * 4 + [pin(4), pin(5), NO_PIN, NO_PIN, pin(16), pin(INT),
+                                                                   NO_PIN]
+        config = b"\1" + b"".join(pins) + struct.pack("<I4IIB", 20000, *[0] * 4, 0, 1)
+        self.board.create(CHIP, DRV8962, config)
+
+        self.board.device(CHIP, HBRIDGE_DRIVE, struct.pack("<Bh", 0, 2048))
+        self.board.set("21.current_1", 1500)
+
+        self.board.shown("0.duty_10", 500, within=5)
+        self.settles(1500, lambda: self.read(HBRIDGE_CURRENT, b"\0"), 5)
+        self.board.set("21.fault", 1)
+        self.board.wait("a fault event", lambda: [e for e in self.events() if e.module == 0x05], 3)
+
+    def test_values_are_kept_from_before_a_chip_is_made_and_after_it_is_removed(self):
+        ina = struct.pack("<B2s2sBH", 0x40, NO_PIN, NO_PIN, 0, 10)
+        self.board.set("21.voltage_1", 10000)
+        self.make_chip(INA3221, ina)
+        self.assertEqual(10000, self.read(MONITOR_VOLTAGE, b"\0"))
+
+        self.board.remove(CHIP)
+        self.board.wait("its controls to go", lambda: "21.voltage_1" not in self.board.controls, 3)
+        self.board.create(CHIP, INA3221, bytes([BUS]) + ina)
+
+        self.assertEqual(10000, self.read(MONITOR_VOLTAGE, b"\0"))
+
+    def test_an_address_with_no_chip_does_not_answer(self):
+        self.make_chip(PCA9685, b"\x40" + NO_PIN)
+
+        found = self.board.device(BUS, 0x0204, dir=READ)
+
+        self.assertEqual([0x40], [a for a in range(128) if found[a // 8] >> a % 8 & 1])
+
+
+class Lines(DeviceTest):
+    def make_uart(self, mode):
+        self.board.create(CHIP, ESP_UART, struct.pack("<BBIBB", 1, mode, 115200, 0, 1) + pin(17) + pin(18) + NO_PIN * 2)
+
+    def receive(self):
+        return self.board.device(CHIP, UART_RECEIVE, struct.pack("<H", 1000), READ)
+
+    def test_a_uart_sends_receives_and_loops_back(self):
+        self.make_uart(1)
+
+        self.board.device(CHIP, UART_SEND, struct.pack("<HB", 0, 0) + b"hello\n")
+        self.board.wait("hello", lambda: b"hello\n" in self.board.sent.get("21.line", b""), 3)
+        self.board.send("21.line", b"answer\n")
+        self.assertIn(b"answer", self.receive())
+        self.board.set("21.loopback", 1)
+        self.board.run(0.1)
+        self.board.device(CHIP, UART_SEND, struct.pack("<HB", 0, 0) + b"echo\n")
+
+        self.assertIn(b"echo", self.receive())
+
+    def test_a_display_is_made_and_works(self):
+        self.board.create(BUS, ESP_SPI, bytes([2]) + pin(12) + pin(11) + NO_PIN + struct.pack("<I", 32768))
+        lcd = struct.pack("<BBI", BUS, 0, 20000000) + pin(10) + pin(13) + pin(16) + pin(17)
+
+        self.board.create(CHIP, SPI_LCD, lcd + struct.pack("<HHHHHBBB", 4095, 240, 320, 0, 0, 0, 0, 0))
+
+        width, height = struct.unpack_from("<HH", self.board.device(CHIP, DISPLAY_GEOMETRY, dir=READ))
+        self.assertEqual((240, 320), (width, height))
+        self.board.shown("0.duty_17", 1000)
+        self.board.device(CHIP, DISPLAY_HEALTH, dir=READ)

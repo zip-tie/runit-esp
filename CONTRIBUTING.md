@@ -30,3 +30,8 @@ A module's tests run on a PC, against the board's real configuration: `python te
 Python 3 only; what to install on Windows and Linux is in `tests/host/README.md` ("Requirements"). They live in the
 module's `host_test/` folder. Read `tests/README.md` before writing one; the harness is described in
 `tests/host/README.md`. A change to a module's logic comes with tests that fail without it.
+
+The real ESP32-S3 image runs in Espressif's QEMU, with no board: `python tests/qemu/run.py`. It checks the tasks' stacks,
+the heap, a restart and the devices' drivers on simulated hardware. Run it after a change to a task, a stack size, the
+start sequence, a driver or memory that comes and goes; what it cannot check (radio, wires, time), the simulated hardware
+and how to install QEMU is in `tests/qemu/README.md`.
