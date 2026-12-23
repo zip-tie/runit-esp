@@ -14,7 +14,10 @@ import subprocess
 import sys
 import unittest
 
-from board import ESP, TARGET, find_qemu
+from board import ESP
+from twin import find_qemu
+
+TARGET = "esp32s3"
 
 
 def build():
@@ -43,7 +46,8 @@ def main():
     if not args.no_build:
         build()
     os.environ |= {"RUNIT_QEMU": str(qemu), "RUNIT_QEMU_BUILD": str(ESP / f"build_qemu_{TARGET}")}
-    unittest.main(module="test_firmware", argv=["run.py", "-v", *(f"-k{k}" for k in args.k or [])])
+    tests = ["test_firmware", "test_devices"]
+    unittest.main(module=None, argv=["run.py", "-v", *(f"-k{k}" for k in args.k or []), *tests])
 
 
 if __name__ == "__main__":

@@ -1,10 +1,10 @@
 """The firmware in Espressif's QEMU, and a client of its console session (README.md). Standard library only."""
 
+import atexit
 import binascii
 import json
-import os
 import re
-import shutil
+import select
 import socket
 import struct
 import subprocess
@@ -22,12 +22,9 @@ READ, WRITE = 0, 1
 CLIENT = 0xF0
 SESSION_HELLO = 1
 # The modules' numbers, which are their router keys (<module>_id.h).
-SYS, ACTIONS, LOG, SESSION, DEVICE, VM = 0x26, 0x28, 0x29, 0x2C, 0x2F, 0x34
+SYS, ACTIONS, LOG, SESSION, DEVICE, VM, WIFI = 0x26, 0x28, 0x29, 0x2C, 0x2F, 0x34, 0x38
 HEAP = 0xE0  # components/qemu_board/qemu_heap.c
 
-# The board QEMU makes: an ESP32-S3 with 8 MB of octal PSRAM.
-TARGET = "esp32s3"
-MACHINE = ["-M", TARGET, "-m", "8M", "-global", "driver=ssi_psram,property=is_octal,value=true"]
 # What ESP-IDF prints on the console, past the log, when the firmware dies.
 PANIC = re.compile(r"Guru Meditation|assert failed|abort\(\) was called|stack overflow|Stack canary|CORRUPT HEAP|"
                    r"Task watchdog got triggered")
@@ -37,37 +34,13 @@ class BoardError(Exception):
     """The board answered a command with an error, or did not answer."""
 
 
-def find_qemu(given=None):
-    """The emulator: `given`, $QEMU_XTENSA, ESP-IDF's tools folder (idf_tools.py install qemu-xtensa), then PATH."""
-    given = given or os.environ.get("QEMU_XTENSA")
-    if given:
-        return given
-    exe = "qemu-system-xtensa" + (".exe" if os.name == "nt" else "")
-    roots = [os.environ.get("IDF_TOOLS_PATH"), "C:/Espressif/tools", Path.home() / ".espressif"]
-    for root in filter(None, roots):
-        found = sorted([*Path(root).glob(f"qemu-xtensa/*/qemu/bin/{exe}"),
-                        *Path(root).glob(f"tools/qemu-xtensa/*/qemu/bin/{exe}")])
-        if found:
-            return str(found[-1])
-    return shutil.which(exe)
-
-
-def flash_image(build):
+def flash_image(build, twin):
     """The whole flash as the build would write it, the rest erased."""
-    args = json.loads((build / "flasher_args.json").read_text())
-    image = bytearray(b"\xff" * (int(args["flash_settings"]["flash_size"][:-2]) << 20))
-    for offset, name in args["flash_files"].items():
-        data = (build / name).read_bytes()
-        image[int(offset, 0):int(offset, 0) + len(data)] = data
+    image = bytearray(b"\xff" * twin["flashSize"])
+    for part in twin["flash"]:
+        data = (build / part["file"]).read_bytes()
+        image[part["at"]:part["at"] + len(data)] = data
     return image
-
-
-def efuse_image(build):
-    """The chip's fuses (its revision and MAC), as `idf.py qemu` of the build's ESP-IDF sets them."""
-    idf = json.loads((build / "project_description.json").read_text(encoding="utf-8"))["idf_path"]
-    source = Path(idf, "tools/idf_py_actions/qemu_ext.py").read_text(encoding="utf-8")
-    chip = source[source.index(f"'{TARGET}': QemuTarget("):]
-    return binascii.unhexlify("".join(re.findall(r"'([0-9a-f]{40,})'", chip[:chip.index("strap_mode")])))
 
 
 def crc16(data):
@@ -104,22 +77,25 @@ class Board:
     def __init__(self, build, qemu):
         self._text, self.pushes, self.answers, self.hello = "", [], {}, None
         self._rest, self._seq, self.boot_id = b"", 0, None
+        self.controls, self.sent, self._sim_rest = {}, {}, b""
         self._build = build
         self._dir = tempfile.TemporaryDirectory(prefix="runit_qemu_", ignore_cleanup_errors=True)
-        flash, efuse = Path(self._dir.name, "flash.bin"), Path(self._dir.name, "efuse.bin")
-        flash.write_bytes(flash_image(build))
-        efuse.write_bytes(efuse_image(build))
-        with socket.create_server(("127.0.0.1", 0)) as server:  # QEMU connects to it, so no byte of the boot is lost
+        twin = json.loads((build / "twin.json").read_text(encoding="utf-8"))
+        files = {"flash": Path(self._dir.name, "flash.bin"), "efuse": Path(self._dir.name, "efuse.bin")}
+        files["flash"].write_bytes(flash_image(build, twin))
+        files["efuse"].write_bytes((build / twin["efuse"]).read_bytes())
+        # QEMU connects to both lines, the console and the simulated hardware's, so no byte of the boot is lost.
+        with (socket.create_server(("127.0.0.1", 0)) as server, socket.create_server(("127.0.0.1", 0)) as sim_server):
             server.settimeout(20)
-            self._qemu = subprocess.Popen(
-                [qemu, "-nographic", "-monitor", "none", *MACHINE,
-                 "-drive", f"file={flash},if=mtd,format=raw",
-                 "-drive", f"file={efuse},if=none,format=raw,id=efuse",
-                 "-global", f"driver=nvram.{TARGET}.efuse,property=drive,value=efuse",
-                 "-serial", f"tcp:127.0.0.1:{server.getsockname()[1]}"],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            sim_server.settimeout(20)
+            ports = {"console": server.getsockname()[1], "hardware": sim_server.getsockname()[1]}
+            args = [arg.format(**files, **ports) for arg in twin["args"]]
+            self._qemu = subprocess.Popen([qemu, *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                          stderr=subprocess.DEVNULL)
+            atexit.register(self._qemu.kill)  # a script that ends without close() leaves no emulator behind
             try:
                 self._line = server.accept()[0]
+                self._sim_line = sim_server.accept()[0]
             except OSError as e:
                 self.close()
                 raise BoardError(f"QEMU did not start: {e}") from e
@@ -127,8 +103,9 @@ class Board:
     def close(self):
         self._qemu.kill()
         self._qemu.wait()
-        if hasattr(self, "_line"):
-            self._line.close()
+        for line in ("_line", "_sim_line"):
+            if hasattr(self, line):
+                getattr(self, line).close()
         self._dir.cleanup()
 
     # ---- The line: frames among the log's text (components/core/link_frame/link_frame.md) ------------------------
@@ -139,11 +116,12 @@ class Board:
         return self._text + self._rest.decode("latin1")
 
     def _pump(self, seconds):
-        self._line.settimeout(max(seconds, 0.001))
-        try:
-            data = self._line.recv(65536)
-        except TimeoutError:
+        ready = select.select([self._line, self._sim_line], [], [], max(seconds, 0))[0]
+        if self._sim_line in ready:
+            self._sim_pump()
+        if self._line not in ready:
             return
+        data = self._line.recv(65536)
         if not data:
             raise BoardError("QEMU ended; the board printed:\n" + self.printed())
         *chunks, self._rest = (self._rest + data).split(b"\0")
@@ -187,6 +165,35 @@ class Board:
         end = time.monotonic() + seconds
         while (left := end - time.monotonic()) > 0:
             self._pump(left)
+
+    # ---- The simulated hardware's line (components/sim_hw/sim_controls.c) -----------------------------------------
+
+    def _sim_pump(self):
+        *lines, self._sim_rest = (self._sim_rest + self._sim_line.recv(65536)).split(b"\n")
+        for told in (json.loads(line) for line in lines if line.startswith(b"{")):
+            if "boot" in told:
+                self.controls.clear()
+            elif told.get("gone"):
+                self.controls.pop(told["id"], None)
+            elif "tx" in told:
+                self.sent[told["id"]] = self.sent.get(told["id"], b"") + bytes.fromhex(told["tx"])
+            else:
+                self.controls.setdefault(told["id"], {}).update(told)
+
+    def set(self, control, value):
+        """What the user sets: a sensor's voltage, a pin's level (`control` is "<device>.<key>")."""
+        self._sim_line.sendall(f"set {control} {value}\n".encode())
+
+    def send(self, control, data):
+        """Bytes into a serial line of the board."""
+        self._sim_line.sendall(f"send {control} {data.hex()}\n".encode())
+
+    def shown(self, control, value, within=0, seconds=5):
+        """Waits until the board shows `value` on a control, or a value `within` it."""
+        def there():
+            now = self.controls.get(control, {}).get("value")
+            return now is not None and abs(now - value) <= within
+        self.wait(f"{control} at {value}", there, seconds)
 
     # ---- The session (components/sys/sys_session/sys_session.md "Flow") ------------------------------------------
 

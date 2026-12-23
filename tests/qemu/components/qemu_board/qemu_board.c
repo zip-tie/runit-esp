@@ -5,8 +5,10 @@
  *
  * ADC: its calibration waits for a conversion before app_main, and QEMU's ADC never ends one.
  * BLE: there is no radio and no controller. The board's GATT table is kept as on the board, with no client ever there.
+ * Wi-Fi: the driver's start waits for the radio for ever, and the command that made it with it.
  */
 #include "errors.h"
+#include "esp_wifi.h"
 #include "hal/adc_hal_common.h"
 #include "host/ble_hs.h"
 
@@ -14,6 +16,12 @@
 uint32_t __wrap_adc_hal_self_calibration(adc_unit_t adc_n, adc_atten_t atten, bool internal_gnd) {
   (void)adc_n, (void)atten, (void)internal_gnd;
   return 0;
+}
+
+/** @brief Wi-Fi's driver: there is none, so a scan and a connect are refused at once. */
+esp_err_t __wrap_esp_wifi_init(const wifi_init_config_t* config) {
+  (void)config;
+  return ESP_ERR_NOT_SUPPORTED;
 }
 
 /** @brief NimBLE's init: nothing is started. */

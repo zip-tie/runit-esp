@@ -6,7 +6,7 @@ import struct
 import unittest
 from pathlib import Path
 
-from board import ACTIONS, LOG, READ, SYS, VM, WRITE, Board, BoardError
+from board import ACTIONS, LOG, READ, SYS, VM, WIFI, WRITE, Board, BoardError
 
 # Every task keeps this much of its stack unused under the load below. An interrupt of the real board that QEMU does not
 # raise (the radio's, a bus's) saves its context on the task's stack too.
@@ -18,6 +18,7 @@ IDF_STACK_MARGIN = {"ipc0": 256, "ipc1": 256}
 TESTDEV, PCA9685 = 0x004E, 0x0041
 TEST, PWM = 10, 11  # the IDs the tests give them
 RECORD = 100  # an action of the user's: the first ones are the board's own, written again at every boot
+WIFI_SCAN = 5
 NO_PIN = b"\xff\xff"
 TESTDEV_CONFIG = struct.pack("<BBBI", 16, 4, 1, 115200)
 PCA9685_CONFIG = struct.pack("<BB", TEST, 0x40) + NO_PIN
@@ -119,6 +120,12 @@ class Firmware(BoardTest):
     def test_a_refused_command_answers_its_error_and_the_board_goes_on(self):
         with self.assertRaises(BoardError):
             self.board.device(99, IO_LEVEL, b"\0", READ)
+
+        self.assertGreater(struct.unpack("<I", self.board.service(SYS, 1, dir=READ))[0], 0)
+
+    def test_wifi_is_refused_at_once_and_the_board_goes_on(self):
+        with self.assertRaisesRegex(BoardError, "error record"):
+            self.board.request(WIFI, bytes([WRITE, WIFI_SCAN]), seconds=2)
 
         self.assertGreater(struct.unpack("<I", self.board.service(SYS, 1, dir=READ))[0], 0)
 

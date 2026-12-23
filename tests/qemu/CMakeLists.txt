@@ -26,3 +26,7 @@ endif()
 
 include("${_esp}/runit.cmake")
 project(runIT)
+
+# What a program needs to start the simulated board (twin.py): made anew by every build.
+idf_build_get_property(_python PYTHON)
+add_custom_target(twin ALL COMMAND ${_python} "${CMAKE_CURRENT_LIST_DIR}/twin.py" "${CMAKE_BINARY_DIR}" VERBATIM)
