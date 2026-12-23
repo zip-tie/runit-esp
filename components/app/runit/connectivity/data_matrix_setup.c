@@ -95,13 +95,17 @@ typedef struct {
 
 /**
  * @brief Sub-ports for the BLE and MQTT app sessions: commands, errors, events and remote-device frames; logs and
- * telemetry use their own raw outputs. REMOTE is IN only (answers route back by name); VM is OUT only (telemetry).
+ * watch entries use their own raw outputs. REMOTE is IN only (answers route back by name); VM is OUT only (the
+ * telemetry of a board behind this one; the board's own reaches its subscriber by name).
  */
 static const sub_row_t k_ble_subs[] = {
     {MODULE_ID_ROUTER, IN}, {MODULE_ID_ERRORS, IN | OUT}, {MODULE_ID_SYS_EVENT, IN | OUT}, {MODULE_ID_REMOTE, IN},
     {MODULE_ID_VM, OUT}};
 
-/** @brief Sub-ports for the console session: everything, including logs, watch entries and remote-device frames. */
+/**
+ * @brief Sub-ports for the console session: everything, including logs, watch entries and remote-device frames. WATCH
+ * and VM go OUT for what a board behind this one sends; the board's own reach whoever asked for them by name.
+ */
 static const sub_row_t k_console_subs[] = {
     {MODULE_ID_ROUTER, IN},      {MODULE_ID_ERRORS, IN | OUT}, {MODULE_ID_SYS_EVENT, IN | OUT},
     {MODULE_ID_WATCH, IN | OUT}, {MODULE_ID_LOG, OUT},         {MODULE_ID_REMOTE, IN},
@@ -109,7 +113,8 @@ static const sub_row_t k_console_subs[] = {
 
 /**
  * @brief Sub-port template for a slave board's session (made at runtime by ATTACH with SYS_SESSION_SLAVE): slave
- * errors, events, watches and VM telemetry flow in toward the master/app.
+ * errors, events, watches and VM telemetry flow in toward the master/app. What this board sends of WATCH and VM goes to
+ * the board that asked for it by name, with no link, in both tables.
  */
 static const sys_session_sub_t k_slave_subs[] = {
     {MODULE_ID_ROUTER, SYS_SESSION_IN}, {MODULE_ID_ERRORS, SYS_SESSION_IN}, {MODULE_ID_SYS_EVENT, SYS_SESSION_IN},
@@ -117,11 +122,11 @@ static const sys_session_sub_t k_slave_subs[] = {
 
 /**
  * @brief Sub-port template for a master board's session (made at runtime by ATTACH with SYS_SESSION_MASTER): local
- * errors, events, watches and VM telemetry flow out to the master.
+ * errors and events flow out to the master.
  */
 static const sys_session_sub_t k_master_subs[] = {
     {MODULE_ID_ROUTER, SYS_SESSION_IN},  {MODULE_ID_ERRORS, SYS_SESSION_OUT}, {MODULE_ID_SYS_EVENT, SYS_SESSION_OUT},
-    {MODULE_ID_WATCH, SYS_SESSION_OUT},  {MODULE_ID_REMOTE, SYS_SESSION_IN},  {MODULE_ID_VM, SYS_SESSION_OUT}};
+    {MODULE_ID_WATCH, SYS_SESSION_IN},   {MODULE_ID_REMOTE, SYS_SESSION_IN},  {MODULE_ID_VM, SYS_SESSION_IN}};
 
 /**
  * @brief A session of the board's own and its dead-man: the default (a safety one when there is a time), or, on BLE

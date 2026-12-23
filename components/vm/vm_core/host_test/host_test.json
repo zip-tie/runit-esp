@@ -43,6 +43,7 @@
     "router",
     "data_matrix",
     "sys_device",
+    "sys_session",
     "nvs_store",
     "timer",
     "mem"

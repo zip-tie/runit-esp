@@ -26,6 +26,11 @@ void test_port_and_peer_need_an_open_session(void) {
   TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_port(PEER, MOD2, &port));  // no such sub-port
   TEST_ASSERT_EQUAL_HEX16(0x5555, port);
   TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_port(PEER2, MODULE_ID_ROUTER, &port));
+  TEST_ASSERT_FALSE(sys_session_find(PEER, MOD2, &port));
+  TEST_ASSERT_FALSE(sys_session_find(PEER2, MODULE_ID_ROUTER, &port));
+  TEST_ASSERT_EQUAL_HEX16(0x5555, port);
+  TEST_ASSERT_TRUE(sys_session_find(PEER, STREAM, &port));
+  TEST_ASSERT_EQUAL_HEX16(SYS_SESSION_PORT(3, STREAM), port);
   uint8_t peer = 0x55;
   TEST_ASSERT_FALSE(sys_session_peer(SYS_SESSION_PORT(4, MODULE_ID_ROUTER), &peer));  // no session on 4
   TEST_ASSERT_FALSE(sys_session_peer(port_of(3), &peer));                             // not a session's port
@@ -33,6 +38,7 @@ void test_port_and_peer_need_an_open_session(void) {
   TEST_ASSERT_EQUAL_HEX8(0x55, peer);
   ctrl_from(3, PEER, SYS_SESSION_NO_SESSION);
   TEST_ASSERT_FALSE(sys_session_peer(SYS_SESSION_PORT(3, MODULE_ID_ROUTER), &peer));  // not open
+  TEST_ASSERT_FALSE(sys_session_find(PEER, STREAM, &port));
   TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_port(PEER, MODULE_ID_ROUTER, &port));
 }
 

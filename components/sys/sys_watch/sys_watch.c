@@ -56,8 +56,8 @@ static struct {
 
 /* ----------------------------------------------------------------------------
  * A read's answer (the router's task): the entry, [hdr PUSH, MODULE_ID_WATCH][owner][id][status][data], out of WATCH
- * to every port linked from it (a session's sub-port, the raw telemetry), NOWAIT: whoever takes it keeps its own by
- * `owner`. A line that does not take it loses it; max_silence sends the value again.
+ * to its owner's session and to the raw outputs linked (the raw telemetry, where whoever listens keeps its own by
+ * `owner`), NOWAIT. A line that does not take it loses it; max_silence sends the value again.
  * ------------------------------------------------------------------------- */
 
 /**
@@ -90,7 +90,10 @@ static err_h on_read(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint
     const bool send = ok ? (!on_change || changed || silent) : w->last != LAST_ERROR;
     if (send) {
       const uint8_t entry_head[SYS_WATCH_ENTRY_HEAD] = {w->owner, w->head.id, status};
-      data_matrix_push(&sys_watch_port, 0, entry_head, sizeof(entry_head), data, len);
+      // None: an owner whose session shows no WATCH (the app's on BLE and MQTT), or with no session: the raw outputs only.
+      data_matrix_port_id_t to = 0;
+      (void)sys_session_find(w->owner, MODULE_ID_WATCH, &to);
+      data_matrix_push_to(&sys_watch_port, to, 0, entry_head, sizeof(entry_head), data, len);
       w->last = ok ? LAST_OK : LAST_ERROR;
       w->crc = crc;
       w->since_sent = 0;

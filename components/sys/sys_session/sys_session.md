@@ -16,10 +16,11 @@ Sessions: the board's peers. A session is the peer behind a framed provider (a b
   A board session (slave or master role) gets its sub-ports and links from the board's role table, so two boards attached to each other are fully wired without further commands.
   The same attach repeated is a no-op, because a stored record runs at every start. A different attach on the same provider is refused.
 - A session lasts until DETACH. Provider down, provider removed or provider re-created only end the open session, and attach, sub-ports and dead-man all stay.
-- Outgoing frames are sent only on an open session. A frame with no source is stamped with this board's ID. A forwarded slave frame keeps its source.
+- Outgoing frames are sent only on an open session. A frame with no source is stamped with this board's ID.
+- A PUSH of another board that this board passes on keeps its source and goes to clients only, never to a board. A board's streams are therefore heard one hop away, and boards linked in a ring do not send them round.
 - PUSH frames are sent no-wait using spare room only, so telemetry never takes the room that answers or control frames need. Each PUSH gets a sequence number, counted separately for normal and urgent frames. The receiver detects gaps.
 - Incoming frames:
-  - A request or answer whose source is not the peer is dropped.
+  - A frame whose source is not the peer is dropped.
   - A PUSH without a source is tagged with the peer's ID.
 - Broadcast: a command sent to every open board session, without a reply, excluding the one it came from, so two boards never echo it back and forth.
 

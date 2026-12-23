@@ -2,7 +2,8 @@
  * @file test_server.c
  * @brief Host tests of sys_watch server side (sys_watch.c, router/sys_watch_router.c): ADD/REMOVE/LIST validation
  *        and router ops, periodic and on-change triggers, CRC change detection, max_silence, single error reporting,
- *        oversized-answer self-removal, replacement and SESSION_EV_GONE cleanup.
+ *        oversized-answer self-removal, replacement, SESSION_EV_GONE cleanup, and an entry's way: its owner's session
+ *        and the raw outputs.
  */
 #include "host_err.h"
 #include "../../sys_session/host_test/sesstest.h"
@@ -258,6 +259,50 @@ void test_remove_and_session_gone(void) {
   TEST_ASSERT_EQUAL_UINT8(1, sys_watch_list(list));
   TEST_ASSERT_EQUAL_HEX8(PEER, list[0].owner);
   TEST_ASSERT_EQUAL_UINT8(1, list[0].head.id);
+}
+
+/** @brief A session of `peer` on `prov` with a WATCH sub-port, linked as the console's: WATCH out to it. */
+static void open_watcher(uint8_t prov, uint8_t peer) {
+  mk_line(prov, FRAMED_UP);
+  const uint8_t mods[] = {MODULE_ID_ROUTER, MODULE_ID_WATCH};
+  TEST_ASSERT_NULL(sys_session_attach(prov, 0, 0, mods, sizeof mods));
+  link_ok(MOD_WATCH, SYS_SESSION_PORT(prov, MODULE_ID_WATCH));
+  hello_from(prov, peer, 0xB0070000u + peer, 0xB111D000u + peer);
+  tprov_logged = 0;
+}
+
+void test_an_entry_goes_to_its_owner_s_session_and_the_raw_outputs_only(void) {
+  open_watcher(3, PEER);
+  open_watcher(4, CLIENT);
+  const sys_watch_head_t h = {.id = 1, .trigger = SYS_WATCH_PERIODIC, .period = 1};
+  const cmd_in_t rd = {k_read_val, sizeof k_read_val};
+
+  TEST_ASSERT_NULL(sys_watch_add(&h, rd, PEER));
+  host_ms(SYS_WATCH_TICK_MS);
+  TEST_ASSERT_EQUAL_UINT32(1, s_watch_sink->calls);  // the sink is no session: a raw output
+  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
+  TEST_ASSERT_EQUAL_UINT8(3, out_at(0)->id);
+  TEST_ASSERT_EQUAL_HEX8(ME, out_at(0)->data[1]);
+  TEST_ASSERT_EQUAL_HEX8(PEER, out_at(0)->data[CMD_HEAD]);
+  TEST_ASSERT_NULL(sys_watch_remove(PEER, 1));
+
+  TEST_ASSERT_NULL(sys_watch_add(&h, rd, CLIENT));
+  host_ms(SYS_WATCH_TICK_MS);
+  TEST_ASSERT_EQUAL_UINT32(2, s_watch_sink->calls);
+  TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
+  TEST_ASSERT_EQUAL_UINT8(4, out_at(1)->id);
+}
+
+void test_an_entry_of_an_owner_with_no_watch_sub_port_goes_to_the_raw_outputs_only(void) {
+  open_watcher(3, PEER);
+  open_session(4, CLIENT);  // ROUTER and STREAM only, as the app's BLE session
+  tprov_logged = 0;
+  const sys_watch_head_t h = {.id = 1, .trigger = SYS_WATCH_PERIODIC, .period = 1};
+  TEST_ASSERT_NULL(sys_watch_add(&h, (cmd_in_t){k_read_val, sizeof k_read_val}, CLIENT));
+  host_ms(SYS_WATCH_TICK_MS);
+  TEST_ASSERT_EQUAL_UINT32(1, s_watch_sink->calls);
+  TEST_ASSERT_EQUAL_HEX8(CLIENT, s_watch_sink->data[CMD_HEAD]);
+  TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 }
 
 static uint8_t queue_watch(uint8_t src, uint8_t dir, uint8_t op, const void* payload, uint32_t len) {

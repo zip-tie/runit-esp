@@ -125,8 +125,10 @@ static void send_add(uint8_t slot, uint8_t gen, uint8_t board, cmd_in_t read) {
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief Data-matrix input handler for sys_watch_port: relays incoming entries to other linked consumers and stores
- * entries owned by this board into matching active slots.
+ * @brief Data-matrix input handler for sys_watch_port. An entry for this board is either of its own cached reads (ids
+ * up to CONFIG_SYS_WATCH_CLIENT_MAX), stored in the matching active slot, or of a watch a client added through this
+ * board (the ids above), passed on to the other linked ports. One for another owner (a peer's raw output carries them)
+ * is dropped.
  * @param[in] self   Module watch port.
  * @param[in] from   Source port ID.
  * @param[in] flags  Frame flags.
@@ -139,14 +141,16 @@ static void on_entry(data_matrix_port_t* self, data_matrix_port_id_t from, uint8
   if (size < CMD_HEAD + SYS_WATCH_ENTRY_HEAD) {
     return;
   }
-  // Relay slave watch entries out to other linked consumers (e.g. BLE telemetry) while still serving local cached reads.
-  data_matrix_send_except(self, from, flags, packet, size);
   memcpy(&hdr, packet, CMD_HEAD);
   const uint8_t src = hdr.src;
   const uint8_t* data = packet + CMD_HEAD;
   const uint32_t len = size - CMD_HEAD;
-  if (data[0] != board_id() || data[1] == 0u || data[1] > CONFIG_SYS_WATCH_CLIENT_MAX) {
-    return;  // another's entry, or no watch of this board
+  if (data[0] != board_id() || data[1] == 0u) {
+    return;  // another owner's entry, or no watch at all
+  }
+  if (data[1] > CONFIG_SYS_WATCH_CLIENT_MAX) {
+    data_matrix_send_except(self, from, flags, packet, size);
+    return;
   }
   slot_t* s = &s_cl.slots[data[1] - 1u];
   const uint8_t status = data[2];

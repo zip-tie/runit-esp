@@ -22,7 +22,7 @@
  * data_matrix_send hands a packet to every port linked from the sender, data_matrix_send_except to all but one (what a
  * port passes on, never back to `from`): where a port's output goes is its links. data_matrix_send_to hands it to one
  * registered port by its name, with no link: an answer to the `from` a packet came with, a call to the port its
- * caller names.
+ * caller names. data_matrix_push_to is a stream's packet for the one session that asked for it.
  *
  * A packet carries its flags (CMD_SEND_*, cmd_types.h): the sender sets them, the switch hands them on unchanged
  * with the bytes, the taker honours what it can (a provider queues by them).
@@ -188,6 +188,20 @@ bool data_matrix_linked(const data_matrix_port_t* port);
  */
 void data_matrix_push(data_matrix_port_t* port, uint8_t urgent, const void* head, uint32_t head_len, const void* data,
                       uint32_t len);
+
+/**
+ * @brief data_matrix_push of what one session asked for: it goes to `to`, with no link needed, and to every linked port
+ * that is no session's (a raw output carries the whole stream). Another session gets nothing, linked or not.
+ * @param port     The owner's port: a module's stream, named by its module number.
+ * @param to       The session's sub-port; 0: who asked has none, only the raw outputs get it.
+ * @param urgent   CMD_SEND_URGENT or 0.
+ * @param head     A fixed part before the data (NULL: none), borrowed for the call.
+ * @param head_len Bytes in head.
+ * @param data     The data, borrowed for the call.
+ * @param len      Bytes in data.
+ */
+void data_matrix_push_to(data_matrix_port_t* port, data_matrix_port_id_t to, uint8_t urgent, const void* head,
+                         uint32_t head_len, const void* data, uint32_t len);
 
 /**
  * @brief The links, port by port: each output's targets.

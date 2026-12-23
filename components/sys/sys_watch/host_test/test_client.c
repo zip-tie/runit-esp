@@ -1,8 +1,8 @@
 /**
  * @file test_client.c
  * @brief Host tests of sys_watch cached remote reads (sys_watch_client.c): argument checks, ADD/retry/OK gating,
- *        entry storage and relay, error records wrapped as ERR_REMOTE, oversize and cap checks, staleness,
- *        sys_watch_stale(), SESSION_EV_GONE reset, idle cleanup with WATCH REMOVE, and table limit.
+ *        entry storage, the entries passed on and the ones not, error records wrapped as ERR_REMOTE, oversize and cap
+ *        checks, staleness, sys_watch_stale(), SESSION_EV_GONE reset, idle cleanup with WATCH REMOVE, and table limit.
  */
 #include "host_err.h"
 #include "../../sys_session/host_test/sesstest.h"
@@ -96,7 +96,7 @@ void test_read_arg_validation(void) {
                      sys_watch_read(CMD_SRC_BOARD_LAST, (cmd_in_t){rdmax, sizeof rdmax}, buf, sizeof buf, &len));
 }
 
-void test_read_adds_watch_gates_on_ok_and_serves_cached_value_and_relay(void) {
+void test_read_adds_watch_gates_on_ok_and_serves_cached_value(void) {
   uint8_t buf[16];
   uint32_t len = 0;
   const cmd_in_t rd = {k_rd, sizeof k_rd};
@@ -125,10 +125,9 @@ void test_read_adds_watch_gates_on_ok_and_serves_cached_value_and_relay(void) {
   TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
 
-  /* Entry arriving before ADD OK is ignored (but still relayed). */
+  /* Entry arriving before ADD OK is ignored. */
   const uint8_t early[] = {0xAA, 0xBB};
   push_entry(3, PEER, ME, 1, ROUTER_STATUS_OK, early, sizeof early);
-  TEST_ASSERT_EQUAL_UINT32(1, s_relay->calls);
   TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
 
   /* Confirm ADD OK -> zero-byte entry accepted, then value entry served with exact cap. */
@@ -157,6 +156,26 @@ void test_read_adds_watch_gates_on_ok_and_serves_cached_value_and_relay(void) {
   len = 0;
   TEST_ASSERT_ERR_IS(ERR_CMD_BAD_LEN, sys_watch_read(PEER, rd, buf, 2, &len));
   TEST_ASSERT_EQUAL_UINT32(sizeof val, len);
+}
+
+void test_only_the_entries_of_a_client_s_watch_are_passed_on(void) {
+  const uint8_t val[] = {0x12, 0x34};
+  /* This board's cached reads, another owner's entries, an id no watch has: nobody else's business. */
+  push_entry(3, PEER, ME, 1, ROUTER_STATUS_OK, val, sizeof val);
+  push_entry(3, PEER, ME, CONFIG_SYS_WATCH_CLIENT_MAX, ROUTER_STATUS_OK, val, sizeof val);
+  push_entry(3, PEER, CLIENT, CONFIG_SYS_WATCH_CLIENT_MAX + 1, ROUTER_STATUS_OK, val, sizeof val);
+  push_entry(3, PEER, ME, 0, ROUTER_STATUS_OK, val, sizeof val);
+  TEST_ASSERT_EQUAL_UINT32(0, s_relay->calls);
+
+  /* A watch a client added through this board: on as it came, not back to the board it came from. */
+  tprov_logged = 0;
+  push_entry(3, PEER, ME, CONFIG_SYS_WATCH_CLIENT_MAX + 1, ROUTER_STATUS_OK, val, sizeof val);
+  TEST_ASSERT_EQUAL_UINT32(1, s_relay->calls);
+  TEST_ASSERT_EQUAL_HEX8(PEER, s_relay->data[1]);
+  TEST_ASSERT_EQUAL_HEX8(ME, s_relay->data[CMD_HEAD]);
+  TEST_ASSERT_EQUAL_UINT8(CONFIG_SYS_WATCH_CLIENT_MAX + 1, s_relay->data[CMD_HEAD + 1]);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(val, s_relay->data + CMD_HEAD + SYS_WATCH_ENTRY_HEAD, sizeof val);
+  TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 }
 
 void test_remote_error_and_oversize_entries(void) {

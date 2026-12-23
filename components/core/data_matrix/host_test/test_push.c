@@ -1,7 +1,7 @@
 /**
  * @file test_push.c
  * @brief data_matrix_push: the PUSH packet it builds (header, key, head, data), its flags, and when it builds none
- *        (no link, more than a frame).
+ *        (no link, more than a frame); data_matrix_push_to: the same packet for one session and the raw outputs.
  */
 #include "dmtest.h"
 
@@ -91,4 +91,64 @@ void test_push_of_exactly_a_frame_goes_and_of_one_byte_more_is_dropped(void) {
   data_matrix_push(p, 0, data, 5, data + 5, fits);
 
   TEST_ASSERT_EQUAL_UINT32(1, s_p[1].calls);
+}
+
+/* ---- data_matrix_push_to ----------------------------------------------------------------------------------------- */
+
+/** @brief Session `provider`'s sub-port of the stream 0x24. */
+#define SUB(provider) DATA_MATRIX_PORT(DATA_MATRIX_PORT_SESSION | (provider), 0x24)
+
+void test_push_to_a_session_reaches_it_once_and_the_raw_outputs_but_no_other_session(void) {
+  static const uint8_t want[] = {0x81, 0x00, 0x24, 0x00, 0x00, 0x10, 0x01, 0x02};
+  data_matrix_port_t* p = stream(0x24); /* linked to probe 1, a provider */
+  reg_as(2, SUB(2));                    /* the one asked for: not linked */
+  reg_as(3, SUB(3));
+  link_ok(p->id, SUB(3));
+
+  data_matrix_push_to(p, SUB(2), CMD_SEND_URGENT, "\x10", 1, "\x01\x02", 2);
+
+  TEST_ASSERT_EQUAL_STRING("21", seen());
+  for (uint32_t i = 1; i <= 2; i++) {
+    TEST_ASSERT_EQUAL_UINT32(sizeof want, s_p[i].len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, s_p[i].data, sizeof want);
+    TEST_ASSERT_EQUAL_HEX8(CMD_SEND_NOWAIT | CMD_SEND_URGENT, s_p[i].flags);
+    TEST_ASSERT_EQUAL_HEX16(0x0024, s_p[i].from);
+  }
+
+  probes_clear();
+  data_matrix_push_to(p, SUB(3), 0, NULL, 0, "x", 1); /* linked as well: still once */
+  TEST_ASSERT_EQUAL_STRING("31", seen());
+}
+
+void test_push_to_no_session_reaches_the_raw_outputs_only(void) {
+  data_matrix_port_t* p = stream(0x24);
+  reg_as(2, SUB(2));
+  link_ok(p->id, SUB(2));
+
+  data_matrix_push_to(p, 0, 0, NULL, 0, "x", 1);
+
+  TEST_ASSERT_EQUAL_STRING("1", seen());
+}
+
+void test_push_to_a_session_needs_no_link_and_one_not_registered_gets_nothing(void) {
+  data_matrix_port_t* p = reg_as(0, DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, 0x24));
+  reg_as(2, SUB(2));
+
+  data_matrix_push_to(p, SUB(2), 0, NULL, 0, "x", 1);
+  data_matrix_push_to(p, SUB(4), 0, NULL, 0, "x", 1);
+  data_matrix_push_to(p, 0, 0, NULL, 0, "x", 1);
+
+  TEST_ASSERT_EQUAL_STRING("2", seen());
+}
+
+void test_push_to_drops_what_is_more_than_a_frame(void) {
+  static const uint8_t data[CMD_FRAME_MAX];
+  data_matrix_port_t* p = stream(0x24);
+  reg_as(2, SUB(2));
+
+  data_matrix_push_to(p, SUB(2), 0, data, 4, data, CMD_FRAME_MAX - CMD_HEAD - 4);
+  TEST_ASSERT_EQUAL_STRING("21", seen());
+  TEST_ASSERT_EQUAL_UINT32(CMD_FRAME_MAX, s_p[2].len);
+  data_matrix_push_to(p, SUB(2), 0, data, 4, data, CMD_FRAME_MAX - CMD_HEAD - 3);
+  TEST_ASSERT_EQUAL_STRING("21", seen());
 }

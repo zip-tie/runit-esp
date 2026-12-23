@@ -18,6 +18,7 @@
 #include "vm_stats.h"
 #include "vm_sub.h"
 #include "vm_wire.h"
+#include "router_queue.h"
 #include "sys_device.h"
 #include "sys_system.h"
 #include "sys_system_events.h"
@@ -178,7 +179,8 @@ ROUTER_WRITE_TAIL(VM, OP_ADD_BLOCK) {
   return load_result(add_block(args, tail, tail_len), VM_OP_ADD_BLOCK);
 }
 
-// n = 0 clears; more than CONFIG_VM_SUB_MAX_SUBSCRIBERS is ERR_RANGE and changes nothing.
+// The list is the sender's: its session gets the telemetry. n = 0 clears its own list; more than
+// CONFIG_VM_SUB_MAX_SUBSCRIBERS is ERR_RANGE and changes nothing.
 ROUTER_WRITE_TAIL(VM, OP_SUBSCRIBE) {
   ERR_CHECK_RANGE(args->n, 0, CONFIG_VM_SUB_MAX_SUBSCRIBERS);
   vm_cursor_t cur = {.data = tail, .len = tail_len};
@@ -190,7 +192,7 @@ ROUTER_WRITE_TAIL(VM, OP_SUBSCRIBE) {
     memcpy(&rec, recs + (size_t)i * sizeof(rec), sizeof(rec));
     ids[i] = rec.id;
   }
-  return vm_sub_subscribe(ids, args->n);
+  return vm_sub_subscribe(router_origin_or(CMD_SRC_NONE), ids, args->n);
 }
 
 ROUTER_WRITE(VM, OP_EXEC) {

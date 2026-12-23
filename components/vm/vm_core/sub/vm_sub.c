@@ -7,6 +7,7 @@
 #include "vm_errors.h"
 #include "freertos/FreeRTOS.h"
 #include "vm_router.h"
+#include "sys_session.h"
 #include "utils.h"
 #include "vm_exec.h"
 #include "vm_obj_access.h"
@@ -17,7 +18,7 @@
 /**
  * @file vm_sub.c
  * @brief Object subscriptions and telemetry: the subscribed objects are walked after each pass, and every change goes
- * out of the VM's port (vm_sub.h).
+ * out of the VM's port to the subscriber (vm_sub.h).
  */
 #define TAG __FILE_NAME__
 
@@ -40,17 +41,26 @@
  * stopped), so the scan never sees a half-written list.
  * ------------------------------------------------------------------------- */
 
-/** @brief Guards the staged list (s_list.pending_*) against the interface task. */
+/** @brief Guards the staged list (s_list.pending*, by) against the interface task. */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
+
+/** @brief Who a list is for. */
+typedef struct {
+  uint8_t peer;      // who subscribed (CMD_SRC_*)
+  bool has_session;  // over its session: the frames go there, and none is made while it is closed
+} subscriber_t;
 
 /** @brief The subscription lists: the staged one and the one the sample scans. */
 static struct {
+  subscriber_t by;  // whose the last list is, staged or taken over
+
   uint16_t pending_ids[CONFIG_VM_SUB_MAX_SUBSCRIBERS];  // staged list
   uint16_t pending_count;
   bool pending;                                         // a staged list waits for the VM task
 
   uint16_t subscribed_ids[CONFIG_VM_SUB_MAX_SUBSCRIBERS];  // the list the sample scans
   uint16_t sub_count;
+  subscriber_t subscriber;
 } s_list;
 
 /* ---------------------------------------------------------------------------
@@ -62,9 +72,10 @@ static struct {
  * handle can be freed and reused by another heap object, so its cached ID is
  * re-checked against the heap register (O(1)) every pass.
  *
- * An entry records what was handed to the stream. With no port linked from it
- * nothing is sampled, so the table keeps what was last sent and a link made
- * later gets every change since. What a linked port loses on its way (a busy
+ * An entry records what was handed to the stream. With nobody to send to (the
+ * subscriber's session closed; no port linked, for one with no session) nothing
+ * is sampled, so the table keeps what was last sent and whoever comes back gets
+ * every change since. What an open port loses on its way (a busy
  * line) is not known here: like a watch's entry (sys_watch.md), it counts as
  * sent, and the next change sends the object again.
  *
@@ -118,8 +129,8 @@ typedef struct {
 } sub_frame_t;
 
 /**
- * @brief Relays a telemetry frame that came in from a slave board to the linked consumers (the app's BLE session),
- * except the port it came from.
+ * @brief Passes on a telemetry frame of another board, which a client subscribed to through this one, to every linked
+ * port (the clients' sessions) but the one it came from.
  * @param self Telemetry port.
  * @param from Port the frame came from.
  * @param flags Frame flags, passed on.
@@ -131,11 +142,12 @@ static void vm_stream_in(data_matrix_port_t* self, data_matrix_port_id_t from, u
   data_matrix_send_except(self, from, flags, data, len);
 }
 
-/* The telemetry out (and relay in from slave board sessions): its links say where it goes (the app's session). */
+/* The telemetry out, to its subscriber; other boards' in, passed on over the links. */
 static data_matrix_port_t s_port = {.id = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_VM), .in = vm_stream_in};
 
-/** @brief The two frames being filled: describe records and value records. */
+/** @brief The two frames being filled, describe records and value records, and where they go. */
 static struct {
+  data_matrix_port_id_t to;  // the subscriber's sub-port, 0: it has no session
   sub_frame_t desc;
   sub_frame_t value;
 } s_frames;
@@ -161,7 +173,7 @@ static void frame_send(sub_frame_t* f) {
   if (f->count == 0) return;
   f->buf[1] = f->count;
   ESP_LOGD(TAG, "TX 0x%02X: %u records (%u bytes)", (unsigned)f->packet, (unsigned)f->count, (unsigned)f->len);
-  data_matrix_push(&s_port, 0, NULL, 0, f->buf, (uint32_t)f->len);
+  data_matrix_push_to(&s_port, s_frames.to, 0, NULL, 0, f->buf, (uint32_t)f->len);
   frame_init(f, f->packet);
 }
 
@@ -456,6 +468,7 @@ static void take_pending(void) {
     if (pending) {
       memcpy(s_list.subscribed_ids, s_list.pending_ids, (size_t)s_list.pending_count * sizeof(uint16_t));
       s_list.sub_count = s_list.pending_count;
+      s_list.subscriber = s_list.by;
       s_list.pending = false;
     }
   }
@@ -465,10 +478,15 @@ static void take_pending(void) {
 /**
  * @brief Samples the subscribed objects and sends the changes.
  *
- * Nothing is sampled with no port linked from the stream: the table keeps what was last sent.
+ * Nothing is sampled with nobody to send to: the table keeps what was last sent.
  */
 static void sample(void) {
-  if (s_list.sub_count == 0 || !data_matrix_linked(&s_port)) return;
+  if (s_list.sub_count == 0) return;
+  s_frames.to = 0;
+  const subscriber_t* by = &s_list.subscriber;
+  const bool reachable = by->has_session ? sys_session_find(by->peer, MODULE_ID_VM, &s_frames.to)
+                                         : data_matrix_linked(&s_port);
+  if (!reachable) return;
 
   frame_init(&s_frames.desc, VM_OP_ADD_OBJECTS);
   frame_init(&s_frames.value, VM_OP_DATA);
@@ -489,16 +507,24 @@ err_h vm_sub_init(void) {
   return NULL;
 }
 
-err_h vm_sub_subscribe(const uint16_t* ids, uint16_t count) {
+err_h vm_sub_subscribe(uint8_t subscriber, const uint16_t* ids, uint16_t count) {
   ERR_CHECK_RANGE(count, 0, CONFIG_VM_SUB_MAX_SUBSCRIBERS);
   if (count) ERR_CHECK(ids != NULL, ERR_NULL_PTR);
 
+  data_matrix_port_id_t port;
+  const bool has_session = subscriber != CMD_SRC_NONE && sys_session_find(subscriber, MODULE_ID_VM, &port);
+  bool others = false;
   {
     U_CRITICAL_GUARD(&s_mux);
-    if (count) memcpy(s_list.pending_ids, ids, (size_t)count * sizeof(uint16_t));
-    s_list.pending_count = count;
-    s_list.pending = true;
+    others = count == 0 && s_list.by.peer != subscriber;  // it clears its own list only
+    if (!others) {
+      if (count) memcpy(s_list.pending_ids, ids, (size_t)count * sizeof(uint16_t));
+      s_list.pending_count = count;
+      s_list.by = (subscriber_t){.peer = subscriber, .has_session = has_session};
+      s_list.pending = true;
+    }
   }
+  if (others) return NULL;
   ESP_LOGD(TAG, "subscribed to %u objects", (unsigned)count);
 
   /* A running program sends the snapshot after its next pass. A stopped one
@@ -523,6 +549,7 @@ void vm_sub_reset(void) {
     U_CRITICAL_GUARD(&s_mux);
     s_list.pending = false;
     s_list.pending_count = 0;
+    s_list.by = (subscriber_t){.peer = CMD_SRC_NONE};
     s_list.sub_count = 0;
   }
   track_clear();
