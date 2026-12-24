@@ -68,10 +68,7 @@ err_h nvs_store_json_open(nvs_store_json_t* file, const char* partition, const c
   ERR_TRY(nvs_store_open(partition, name, &file->ns));
   uint32_t size = sizeof(file->info);
   err_h err = nvs_store_get(file->ns, KEY_INFO, &file->info, &size);
-  if (err != NULL && err_tag(err) == ERR_NVS_NOT_FOUND) {
-    err_free(err);
-    return NULL;  // an empty file
-  }
+  (void)err_drop(&err, ERR_NVS_NOT_FOUND);  // an empty file
   return err;
 }
 

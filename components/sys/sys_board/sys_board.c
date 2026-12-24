@@ -94,14 +94,11 @@ nvs_store_json_t* sys_board_json(void) {
 static err_h boot_record(uint32_t id) {
   sys_actions_info_t info;
   err_h err = sys_actions_info(id, &info);
-  if (err != NULL && err_root_tag(err) == ERR_ACTION_NOT_FOUND) {
-    err_free(err);
+  if (err_drop(&err, ERR_ACTION_NOT_FOUND)) {
     return NULL;  // record not stored yet: nothing to replay
   }
   ERR_TRY(err);
-  uint8_t req[3 + sizeof(id)] = {MODULE_ID_ACTIONS, CMD_DIR_WRITE, ACTIONS_OP_RUN_ALL};
-  memcpy(req + 3, &id, sizeof(id));
-  return router_inject((cmd_in_t){req, sizeof(req)}, 0, NULL, NULL);
+  return router_inject(CMD_REQUEST_WRITE(ACTIONS, OP_RUN_ALL, .id = id), 0, NULL, NULL);
 }
 
 err_h sys_board_boot(void) {

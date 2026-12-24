@@ -275,14 +275,8 @@ static void send_hello(session_t* s) {
 
 err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except) {
   ERR_CHECK(req.data != NULL && req.len >= 2u && req.len <= CMD_DATA_MAX + 1u, ERR_BAD_ARG);
-  const cmd_hdr_t hdr = {
-      .type = (uint8_t)(CMD_TYPE(CMD_REQUEST) | ROUTER_FLAG_NOREPLY | (flags & ROUTER_FLAG_URGENT)),
-      .src = board_id(),
-      .key = req.data[0],
-  };
   uint8_t frame[CMD_HEAD + req.len - 1u];
-  memcpy(frame, &hdr, CMD_HEAD);
-  memcpy(frame + CMD_HEAD, req.data + 1, req.len - 1u);
+  cmd_frame_request(frame, req, ROUTER_FLAG_NOREPLY | (flags & ROUTER_FLAG_URGENT), board_id(), 0);
   FOR_EACH_SESSION(s) {
     bool send = false;
     {

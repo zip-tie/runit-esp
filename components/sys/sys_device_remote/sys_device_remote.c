@@ -443,7 +443,7 @@ static err_h on_subscribed(void* ctx, const cmd_req_t* cmd, uint8_t status, cons
   err_free(err_record_parse(data, len, &chain));
   if (err_tag(chain) == ERR_ROUTER_CALL_TIMEOUT) {
     err_free(chain);
-    send_subscription(board, cmd->req[3], REMOTE_OP_SUBSCRIBE);  // [key][dir][op][id]
+    send_subscription(board, cmd->req[CMD_REQUEST_HEAD], REMOTE_OP_SUBSCRIBE);  // its args: the id
   } else if (err_tag(chain) == ERR_ROUTER_CALL_DOWN) {
     err_free(chain);
   } else {
@@ -459,9 +459,11 @@ static err_h on_subscribed(void* ctx, const cmd_req_t* cmd, uint8_t status, cons
  * @param[in] op        REMOTE_OP_SUBSCRIBE or REMOTE_OP_UNSUBSCRIBE
  */
 static void send_subscription(uint8_t board, uint8_t remote_id, uint8_t op) {
-  const uint8_t req[] = {MODULE_ID_REMOTE, CMD_DIR_WRITE, op, remote_id};
-  const router_done_f done = op == REMOTE_OP_SUBSCRIBE ? on_subscribed : NULL;  // UNSUBSCRIBE: no answer kept
-  err_free(sys_session_request(board, (cmd_in_t){req, sizeof(req)}, 0, 0, done, (void*)(uintptr_t)board));
+  const bool on = op == REMOTE_OP_SUBSCRIBE;
+  const cmd_in_t req = on ? CMD_REQUEST_WRITE(REMOTE, OP_SUBSCRIBE, .id = remote_id)
+                          : CMD_REQUEST_WRITE(REMOTE, OP_UNSUBSCRIBE, .id = remote_id);
+  const router_done_f done = on ? on_subscribed : NULL;  // UNSUBSCRIBE: no answer kept
+  err_free(sys_session_request(board, req, 0, 0, done, (void*)(uintptr_t)board));
 }
 
 /**

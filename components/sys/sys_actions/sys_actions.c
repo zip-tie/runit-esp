@@ -146,8 +146,7 @@ static err_h store(uint32_t id, const uint8_t* image, uint32_t len) {
  * @return NULL, ERR_ACTION_NOT_FOUND, or the original error.
  */
 static err_h not_found_is(err_h err, uint32_t id) {
-  if (err != NULL && err_tag(err) == ERR_NVS_NOT_FOUND) {
-    err_free(err);
+  if (err_drop(&err, ERR_NVS_NOT_FOUND)) {
     return ERR_NEW(ERR_ACTION_NOT_FOUND, .id = id);
   }
   return err;
@@ -307,9 +306,7 @@ err_h sys_actions_run(uint32_t id, bool keep_going) {
 
 err_h sys_actions_request(uint32_t id, bool urgent) {
   ERR_TRY(check_id(id));
-  uint8_t req[3 + sizeof(id)] = {MODULE_ID_ACTIONS, CMD_DIR_WRITE, ACTIONS_OP_RUN};
-  memcpy(req + 3, &id, sizeof(id));  // LE on the ESP32
-  return router_inject((cmd_in_t){req, sizeof(req)}, urgent ? ROUTER_FLAG_URGENT : 0, NULL, NULL);
+  return router_inject(CMD_REQUEST_WRITE(ACTIONS, OP_RUN, .id = id), urgent ? ROUTER_FLAG_URGENT : 0, NULL, NULL);
 }
 
 /* ----------------------------------------------------------------------------
