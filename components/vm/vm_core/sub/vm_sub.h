@@ -45,9 +45,9 @@ MUST_USE err_h vm_sub_init(void);
  * @param subscriber Who asks (CMD_SRC_*): its session gets the frames. One with no session now (or CMD_SRC_NONE)
  *        hears them on the raw outputs linked.
  * @param ids Array of object IDs to subscribe to (VM_OBJ_ID_DYN_BIT for heap objects).
- * @param count Number of IDs in the array. 0 clears the subscriber's own list; another's stays.
- * @return err_h NULL on success; ERR_RANGE if count exceeds
- *         CONFIG_VM_SUB_MAX_SUBSCRIBERS (nothing changes).
+ * @param count Number of IDs in the array, at most CONFIG_VM_SUB_MAX_SUBSCRIBERS (the caller checks it). 0 clears the
+ *        subscriber's own list; another's stays.
+ * @return err_h NULL on success, or the error of the program barrier while the VM is stopped.
  */
 MUST_USE err_h vm_sub_subscribe(uint8_t subscriber, const uint16_t* ids, uint16_t count);
 
@@ -68,11 +68,3 @@ void vm_sub_reset(void);
  * @return Number of subscribed object IDs.
  */
 uint16_t vm_sub_count(void);
-
-/**
- * @brief Inspect the currently subscribed IDs.
- *
- * @param[out] out_count Optional pointer to receive count.
- * @return Pointer to internal array of subscribed IDs.
- */
-const uint16_t* vm_sub_get_ids(uint16_t* out_count);

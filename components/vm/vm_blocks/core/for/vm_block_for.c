@@ -63,7 +63,6 @@ typedef enum vm_out_for_e {
 _Static_assert(offsetof(vm_for_code_t, span) == 0, "vm_block_span() reads the span off custom_data head");
 _Static_assert(offsetof(vm_for_code_t, k_start) % 4 == 0, "literals must stay 4-aligned");
 _Static_assert(sizeof(vm_for_code_t) == 24, "wire format header size");
-#define VM_FOR_CUSTOM_LEN sizeof(vm_for_code_t)
 
 /** @brief Bit of `rt`: a bad loop was reported; cleared when a loop runs to its end. */
 #define VM_FOR_RT_BAD         0x01u

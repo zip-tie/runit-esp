@@ -276,14 +276,6 @@ MUST_USE err_h sys_device_read(uint8_t id, uint16_t op, const void* args, uint32
   sys_device_write((id), P##_##name, (const P##_value_##name##_t*)(value), sizeof(P##_value_##name##_t))
 
 /**
- * @brief Reads op OP_NAME with a key the caller has (a pointer to its key type, NULL for none) into `*value`.
- * @usage ERR_TRY(SYS_DEVICE_READ(id, TOUCH, OP_POINT, NULL, &point));
- */
-#define SYS_DEVICE_READ(id, P, name, key, value)                                                  \
-  sys_device_read((id), P##_##name, (const P##_key_##name##_t*)(key), sizeof(P##_key_##name##_t), \
-                  (P##_value_##name##_t*)(value), sizeof(P##_value_##name##_t))
-
-/**
  * @brief Runs SUSPEND, RESUME, RESET or REMOVE (`op`, else ERR_DEV_UNKNOWN_OP) on every device, in the order of the
  * declared uses: a device before the devices it uses, RESUME the other way round. REMOVE leaves the board's own
  * devices (SYS_DEVICE_CREATE_SYSTEM); RESET skips a device whose type has none. Best effort: all are tried, the first

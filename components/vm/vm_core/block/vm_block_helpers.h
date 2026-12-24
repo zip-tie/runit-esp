@@ -68,8 +68,8 @@ static inline void vm_block_drive_gate(vm_block_h b, uint8_t pin, bool state) {
 
 
 // User Mutation Boundary (vm_block_obj_*)
-/* User mutation boundary. Protected objects remain readable; the internal producer
-   APIs (vm_internal_obj_*, vm_obj_access_internal.h) still honor mutable. A protection check applies to each object
+/* User mutation boundary. Protected objects remain readable, and the block that
+   produces one still writes it (VM_OBJ_SET_SCALAR). A protection check applies to each object
    actually written, not to containers merely traversed by an accessor. */
 
 /**
@@ -81,23 +81,6 @@ static inline void vm_block_drive_gate(vm_block_h b, uint8_t pin, bool state) {
 MUST_USE err_h vm_block_obj_copy_content(const vm_accessor_t* source, const vm_accessor_t* target);
 
 /**
- * @brief User write: copies the values of object @p src into object @p dst.
- * @param src Object to read from.
- * @param dst Object to write to; refused when it is not writable by the user.
- * @return NULL on success, or the error of the refused or mismatched copy.
- */
-MUST_USE err_h vm_block_obj_copy_direct(vm_obj_h src, vm_obj_h dst);
-
-/**
- * @brief Copies @p source into @p target: an object handle uses vm_block_obj_copy_direct, an accessor
- * vm_block_obj_copy_content.
- */
-#define VM_BLOCK_OBJ_COPY_CONTENT(source, target) \
-  _Generic((source),                               \
-      vm_obj_h: vm_block_obj_copy_direct,         \
-      default:  vm_block_obj_copy_content)((source), (target))
-
-/**
  * @brief User write: replaces the tree behind pointer accessor @p target with a copy of the object @p source.
  * A copy is built only when the shape differs; otherwise the values are copied into the existing tree.
  * @param source Accessor of the object to copy.
@@ -105,11 +88,3 @@ MUST_USE err_h vm_block_obj_copy_direct(vm_obj_h src, vm_obj_h dst);
  * @return NULL on success, or the error of the refused or mismatched copy.
  */
 MUST_USE err_h vm_block_obj_clone_into(const vm_accessor_t* source, const vm_accessor_t* target);
-
-/**
- * @brief User write: points the PTR slot @p target at the object @p child.
- * @param child  Accessor of the object to link.
- * @param target Accessor of a PTR slot; refused when it is not writable by the user.
- * @return NULL on success, or the error of the refused link.
- */
-MUST_USE err_h vm_block_obj_link(const vm_accessor_t* child, const vm_accessor_t* target);

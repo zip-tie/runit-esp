@@ -59,8 +59,8 @@ void vm_store_reset(void);
  * memory -- leaves the store empty. The caller (the loader) treats that as a failed load.
  * @param total_size Total arena bytes requested.
  * @param counts Item counts for each vm_reg_e registry.
- * @return NULL on success, or ERR_NULL_PTR, ERR_VM_LOAD_EMPTY, or ERR_VM_LOAD_TOO_BIG (too large for the
- *         configured maximum, or no contiguous memory); ERR_VM_ALLOC_EXHAUSTED when the registries do not fit.
+ * @return NULL on success, or ERR_VM_LOAD_EMPTY, or ERR_VM_LOAD_TOO_BIG (too large for the configured maximum, no
+ *         contiguous memory, or registries larger than the arena).
  */
 MUST_USE err_h vm_store_open(uint32_t total_size, const uint16_t counts[VM_REG_CNT]);
 
@@ -70,7 +70,7 @@ MUST_USE err_h vm_store_open(uint32_t total_size, const uint16_t counts[VM_REG_C
  * @param r Target registry (ignored if id == VM_ID_NONE).
  * @param id Registry ID or VM_ID_NONE.
  * @param size Allocation size in bytes.
- * @return NULL on success, or ERR_VM_REG_OOB (unknown registry or ID out of range, or no registry open),
+ * @return NULL on success, or ERR_VM_REG_OOB (ID out of range, or no registry open),
  *         ERR_VM_REG_DUP (the ID is already bound), or ERR_VM_ALLOC_EXHAUSTED (the arena is full).
  */
 MUST_USE err_h vm_store_alloc(void** out, vm_reg_e r, uint16_t id, uint32_t size);
@@ -80,9 +80,3 @@ MUST_USE err_h vm_store_alloc(void** out, vm_reg_e r, uint16_t id, uint32_t size
  * @return Bytes in use.
  */
 uint32_t vm_store_used(void);
-
-/**
- * @brief Returns the total arena capacity.
- * @return Capacity in bytes.
- */
-uint32_t vm_store_capacity(void);

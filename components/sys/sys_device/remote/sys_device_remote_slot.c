@@ -53,11 +53,8 @@ err_h sys_device_remote_create(uint8_t id, cmd_in_t in) {
   sys_device_remote_t* instance = malloc(sizeof(*instance));
   ERR_CHECK(instance != NULL, ERR_NO_MEM, .size = sizeof(*instance));
   *instance = where;
-  const err_h err = sys_device_slot_install(id, type, instance, 0, true);
-  if (err != NULL) {
-    free(instance);
-  }
-  return err;
+  sys_device_slot_install(id, type, instance, 0, true);
+  return NULL;
 }
 
 err_h sys_device_remote_send(uint8_t id, const sys_device_remote_t* where, uint8_t dir, uint16_t op, uint8_t op_flags,

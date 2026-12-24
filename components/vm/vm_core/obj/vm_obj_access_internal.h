@@ -9,67 +9,30 @@
 #include "vm_obj_access_core.h"
 
 /**
- * @brief Checks whether `obj` exists, is mutable and (when `user` is true) is not `usr_protected`.
+ * @brief Checks that a user (block SET, CLONE, an override) may write `obj`: it exists, is mutable and is not
+ * `usr_protected`.
  * @param[in] obj  Target object handle.
- * @param[in] user true for user/block-SET/override writes; false for block output writes.
  * @return NULL when writable, or permission/null error.
  */
-MUST_USE err_h vm_internal_obj_writable(vm_obj_h obj, bool user);
+MUST_USE err_h vm_internal_obj_writable(vm_obj_h obj);
 
 /**
- * @brief Validates the target tree and copies values between accessors without allocating.
+ * @brief Validates the target tree and copies values between accessors without allocating. A failure leaves the
+ * destination as it was. Requires single-writer execution; overlapping source leaves follow slot order.
  * @param[in] source Source accessor.
  * @param[in] target Destination accessor.
- * @param[in] user   true to enforce `usr_protected`.
  * @return NULL on success, or validation/copy error.
  */
-MUST_USE err_h vm_internal_obj_copy_content(const vm_accessor_t* source, const vm_accessor_t* target, bool user);
+MUST_USE err_h vm_internal_obj_copy_content(const vm_accessor_t* source, const vm_accessor_t* target);
 
 /**
- * @brief Validates `dst` and copies values directly from `src` to `dst` without allocating.
- * @param[in] src  Source object handle.
- * @param[in] dst  Destination object handle.
- * @param[in] user true to enforce `usr_protected`.
- * @return NULL on success, or validation/copy error.
- */
-MUST_USE err_h vm_internal_obj_copy_direct(vm_obj_h src, vm_obj_h dst, bool user);
-
-/**
- * @brief Clones or refills the tree behind `target` from `source`.
+ * @brief Copies `source` into the pointer cell `target` names, building the destination first if its schema (shape and
+ * tags) differs. The new tree is filled before it replaces the old one; a failure leaves the old one in the cell.
  * @param[in] source Source object accessor.
  * @param[in] target Destination pointer-cell accessor.
- * @param[in] user   true to enforce `usr_protected`.
  * @return NULL on success, or validation/allocation/ownership error.
  */
-MUST_USE err_h vm_internal_obj_clone_into(const vm_accessor_t* source, const vm_accessor_t* target, bool user);
-
-/**
- * @brief Links the object resolved by `child` into the pointer cell resolved by `target`.
- * @param[in] child  Child object accessor.
- * @param[in] target Target pointer-cell accessor.
- * @param[in] user   true to enforce `usr_protected`.
- * @return NULL on success, or permission/type/ownership error.
- */
-MUST_USE err_h vm_internal_obj_link(const vm_accessor_t* child, const vm_accessor_t* target, bool user);
-
-/**
- * @brief Compares storage shapes (and optionally node tags when `schema` is true) recursively across two trees.
- * @param[in] a      First tree root.
- * @param[in] b      Second tree root.
- * @param[in] depth  Current recursion depth.
- * @param[in] schema true to require matching tags (`tagged` and `name`).
- * @return true when structures match.
- */
-bool vm_internal_shape_matches(vm_obj_h a, vm_obj_h b, uint8_t depth, bool schema);
-
-/**
- * @brief Allocates a zeroed dynamic tree shaped like `src` with matching tags.
- * @param[out] out   Receives the new dynamic root object (NULL on failure).
- * @param[in]  src   Source tree root.
- * @param[in]  depth Current recursion depth.
- * @return NULL on success, or allocation/depth error.
- */
-MUST_USE err_h vm_internal_clone_shape(vm_obj_h* out, vm_obj_h src, uint8_t depth);
+MUST_USE err_h vm_internal_obj_clone_into(const vm_accessor_t* source, const vm_accessor_t* target);
 
 /**
  * @brief Checks ownership of `child` and stores it into pointer slot `cell` of `owner`, releasing the prior tree.
@@ -262,7 +225,7 @@ static __always_inline err_h vm_internal_set_scalar_usr(const vm_accessor_t* acc
     if (unlikely(!linked)) return vm_err_null_obj(acc->id, acc->count, vm_obj_get_id(p.owner));
     p = vm_make_payload(linked);
   }
-  if (unlikely(!p.owner->head.f.mutable || p.owner->head.f.usr_protected)) return vm_internal_obj_writable(p.owner, true);
+  if (unlikely(!p.owner->head.f.mutable || p.owner->head.f.usr_protected)) return vm_internal_obj_writable(p.owner);
   if (unlikely(!p.count)) return vm_obj_oob_err(vm_obj_get_id(p.owner), 0);
   return vm_internal_store(p.owner, p.ptr, p.type, v, src_type);
 }

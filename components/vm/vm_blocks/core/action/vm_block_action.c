@@ -37,7 +37,6 @@ typedef struct __attribute__((aligned(4))) {
 } vm_block_action_data_t;
 
 _Static_assert(sizeof(vm_block_action_data_t) == 8, "vm_block_action_data_t must be 8 bytes");
-#define VM_ACTION_CUSTOM_LEN sizeof(vm_block_action_data_t)
 
 /** @brief The inputs of the ACTION block. */
 typedef enum vm_in_action_e {

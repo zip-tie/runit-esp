@@ -174,14 +174,7 @@ static MUST_USE err_h wire_id_check(vm_reg_e kind, uint16_t id) {
  * @return NULL on success, or the error of the ID, type, retention or object build check.
  */
 static MUST_USE err_h add_obj_unlocked(uint16_t id, const vm_obj_head_t* head, const char* name) {
-  ERR_CHECK(head != NULL, ERR_NULL_PTR);
   ERR_TRY(wire_id_check(VM_REG_OBJ, id));
-
-  // Validate type before indexing width table
-  if (!vm_type_ok(head->d.obj_t)) {
-    return ERR_NEW(ERR_VM_OBJ_BAD_TYPE, .type = head->d.obj_t);
-  }
-
   ERR_TRY(vm_retain_reserve(id, head));  // retentive: named, and fits the stored record
 
   vm_obj_h obj = NULL;
@@ -202,10 +195,9 @@ err_h vm_loader_add_obj(uint16_t id, const vm_obj_head_t* head, const char* name
  * @param start_idx First element to write.
  * @param data      Payload bytes, or little-endian child IDs for a PTR object.
  * @param len       Length of @p data in bytes.
- * @return NULL on success, or ERR_VM_ACC_UNKNOWN_ID, the range error of the write, or ERR_NULL_PTR.
+ * @return NULL on success, or ERR_VM_ACC_UNKNOWN_ID, or the range error of the write.
  */
 static MUST_USE err_h set_data_unlocked(uint16_t id, uint16_t start_idx, const uint8_t* data, uint16_t len) {
-  ERR_CHECK(data != NULL, ERR_NULL_PTR);
 
   vm_obj_h obj = vm_obj_get_by_id(id);
   if (!obj) {
@@ -314,7 +306,6 @@ err_h vm_loader_add_accessor(uint16_t acc_id, uint16_t root_obj_id, uint8_t idx_
  * @return NULL on success, or the error of vm_block_create.
  */
 static MUST_USE err_h add_block_unlocked(uint16_t blk_id, const vm_block_cfg_t* cfg) {
-  ERR_CHECK(cfg != NULL, ERR_NULL_PTR);
   ERR_TRY(wire_id_check(VM_REG_BLK, blk_id));
 
   vm_block_h blk = NULL;

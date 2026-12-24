@@ -62,12 +62,12 @@ const sys_device_op_t* sys_device_type_op(uint8_t id, uint16_t op) {
  * is set even when the hook failed: a half-safe device refuses writes. A remote device runs no hook, only the flag.
  * @param[in] args The op's payload (none)
  * @param[out] out Unused
- * @return The hook's error, else the error of setting the flag
+ * @return The hook's error
  */
 OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_SUSPEND) {
   const uint8_t id = CTX_ID;
-  err_h err = sys_device_slot_is_remote(id) ? NULL : sys_device_slot_type(id)->suspend(sys_device_slot_instance(id));
-  ERR_KEEP_FIRST(err, sys_device_slot_set_suspended(id, true));
+  const err_h err = sys_device_slot_is_remote(id) ? NULL : sys_device_slot_type(id)->suspend(sys_device_slot_instance(id));
+  sys_device_slot_set_suspended(id, true);
   return err;
 }
 
@@ -76,7 +76,7 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_SUSPEND) {
  * device suspended, else the flag is cleared.
  * @param[in] args The op's payload (none)
  * @param[out] out Unused
- * @return The hook's error, else the error of clearing the flag
+ * @return The hook's error
  */
 OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESUME) {
   const uint8_t id = CTX_ID;
@@ -86,7 +86,8 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESUME) {
   if (!sys_device_slot_is_remote(id)) {
     ERR_TRY(sys_device_slot_type(id)->resume(sys_device_slot_instance(id)));
   }
-  return sys_device_slot_set_suspended(id, false);
+  sys_device_slot_set_suspended(id, false);
+  return NULL;
 }
 
 /**
@@ -141,7 +142,7 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_REMOVE) {
     }
     ERR_KEEP_FIRST(err, release_resources(id));
   }
-  ERR_KEEP_FIRST(err, sys_device_slot_uninstall(id));
+  sys_device_slot_uninstall(id);
   free(instance);
   return err;
 }
@@ -283,15 +284,13 @@ err_h sys_device_registry_create(uint8_t id, cmd_in_t in) {
   void* instance = calloc(1, type->ctx_size);
   ERR_CHECK(instance != NULL || type->ctx_size == 0, ERR_NO_MEM, .size = type->ctx_size);
   err_h err = type->create(id, instance, in.data + SYS_DEVICE_CREATE_HDR);
-  if (err == NULL) {
-    err = sys_device_slot_install(id, type, instance, flags, false);
-  }
   if (err != NULL) {
     ERR_KEEP_FIRST(err, release_resources(id));  // what create() took so far; the cause stays first
-    err_free(sys_device_slot_uninstall(id));    // the devices create() declared it uses are free of it
+    sys_device_slot_uninstall(id);               // the devices create() declared it uses are free of it
     free(instance);
     return ERR_WRAP(err, ERR_DEV_INSTALL, .id = id, .type = type_id);
   }
+  sys_device_slot_install(id, type, instance, flags, false);
   return NULL;
 }
 

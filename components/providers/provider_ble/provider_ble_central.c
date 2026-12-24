@@ -12,11 +12,10 @@
 #include "sys_ble.h"
 #include "sys_data_provider_driver.h"
 
-/** @brief The provider: its base, the RX flags, and whether the central link is open. */
+/** @brief The provider: its base and the RX flags. */
 typedef struct {
   sys_data_provider_t base;
   uint8_t rx_flags;  /**< CMD_SEND_* of each received frame, out of the port */
-  bool opened;       /**< The link is open; remove closes it */
 } provider_ble_central_t;
 
 /**
@@ -64,22 +63,17 @@ static err_h central_create(sys_data_provider_t* p, const void* cfg_in) {
   me->rx_flags = cfg->rx_flags;
   ERR_TRY(sys_ble_central_open(cfg->addr_type, cfg->addr, cfg->svc, cfg->chr,
                                SYS_BLE_TX_BYTES(CONFIG_PROVIDER_BLE_TX_ITEMS), on_central_rx, me));
-  me->opened = true;
   // Framed, wireless (no STATE_WIRED): sys_session can use it, sys_device_remote uses cached watches.
   (void)__atomic_fetch_or(&p->state, SYS_DATA_PROVIDER_STATE_FRAMED, __ATOMIC_RELAXED);
   return NULL;
 }
 
 /**
- * @brief Closes the central link, if it was opened.
+ * @brief Closes the central link.
  * @param p The provider (provider_ble_central_t*)
  */
 static void central_remove(sys_data_provider_t* p) {
-  provider_ble_central_t* me = (provider_ble_central_t*)p;
-  if (me->opened) {
-    sys_ble_central_close(me);
-    me->opened = false;
-  }
+  sys_ble_central_close(p);  // the same address as the owner it was opened with
 }
 
 SYS_DATA_PROVIDER_TYPE_DEFINE(SYS_DATA_PROVIDER_TYPE_BLE_CENTRAL, provider_ble_central_cfg_t, provider_ble_central_t,

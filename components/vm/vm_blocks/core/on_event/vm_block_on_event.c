@@ -35,8 +35,6 @@
 typedef sys_event_key_t vm_block_on_event_data_t;
 
 _Static_assert(sizeof(vm_block_on_event_data_t) == 8, "vm_block_on_event_data_t must be 8 bytes");
-/** @brief Byte size of ON_EVENT's custom state. */
-#define VM_ON_EVENT_CUSTOM_LEN sizeof(vm_block_on_event_data_t)
 
 /** @brief The outputs of the ON_EVENT block. */
 typedef enum vm_out_on_event_e {

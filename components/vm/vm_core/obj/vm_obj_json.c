@@ -18,11 +18,11 @@
  * JSON <-> VM Object conversion (vm_obj_json.h).
  *
  * Design notes:
- * - Zero external dependencies (no cJSON) and zero temporary AST allocations: the parser uses a two-pass cursor scan
- *   over the caller's buffer so each folder/array is allocated once with its exact child count via vm_obj_dyn_new()
- *   and populated with vm_obj_dyn_adopt().
- * - Every nesting level is bounded by CONFIG_VM_DYN_MAX_DEPTH to protect both task stack and dynamic tree depth.
- * - On any parse or allocation failure, partially built subtrees are freed immediately via vm_obj_dyn_release().
+ * - Zero external dependencies (no cJSON) and zero temporary AST allocations: the parser moves a cursor over the
+ *   caller's buffer, and counts the items of a folder/array before it allocates it once with vm_obj_dyn_new().
+ * - vm_obj_from_json() checks the syntax and the depth (CONFIG_VM_DYN_MAX_DEPTH) of the whole text before it builds
+ *   anything. What builds trusts both and checks only what is left: the length of a name or a text, and memory.
+ * - A folder/array that could not be filled is released in one place, parse_items().
  */
 
 /* ===========================================================================
@@ -272,8 +272,9 @@ static int hex_val(char c) {
   return -1;
 }
 
-/* Decodes a JSON string starting at '"'. When `dst` is NULL, only validates and computes the decoded UTF-8 byte count. */
-static err_h parse_string(json_cursor_t* p, char* dst, size_t dst_cap, size_t* out_len) {
+/* Decodes a JSON string starting at '"' into `dst`, NUL-terminated. With `dst` NULL it only validates and counts the
+ * decoded UTF-8 bytes: the caller does that first, to give a `dst` with room for all of them and the NUL. */
+static err_h parse_string(json_cursor_t* p, char* dst, size_t* out_len) {
   ERR_CHECK(p->cur < p->end && *p->cur == '"', ERR_BAD_ARG);
   p->cur++;
   size_t len = 0u;
@@ -281,7 +282,7 @@ static err_h parse_string(json_cursor_t* p, char* dst, size_t dst_cap, size_t* o
   while (p->cur < p->end) {
     const unsigned char c = (unsigned char)*p->cur++;
     if (c == '"') {
-      if (dst != NULL && len < dst_cap) {
+      if (dst != NULL) {
         dst[len] = '\0';
       }
       if (out_len != NULL) {
@@ -294,7 +295,6 @@ static err_h parse_string(json_cursor_t* p, char* dst, size_t dst_cap, size_t* o
     }
     if (c != '\\') {
       if (dst != NULL) {
-        if (len >= dst_cap) return ERR_NEW(ERR_RANGE, .value = (int32_t)(len + 1u), .min = 0, .max = (int32_t)dst_cap);
         dst[len] = (char)c;
       }
       len++;
@@ -354,7 +354,6 @@ static err_h parse_string(json_cursor_t* p, char* dst, size_t dst_cap, size_t* o
         ulen = 3u;
       }
       if (dst != NULL) {
-        if (len + ulen > dst_cap) return ERR_NEW(ERR_RANGE, .value = (int32_t)(len + ulen), .min = 0, .max = (int32_t)dst_cap);
         memcpy(dst + len, utf8, ulen);
       }
       len += ulen;
@@ -373,7 +372,6 @@ static err_h parse_string(json_cursor_t* p, char* dst, size_t dst_cap, size_t* o
       default:   return ERR_NEW(ERR_BAD_ARG);
     }
     if (dst != NULL) {
-      if (len >= dst_cap) return ERR_NEW(ERR_RANGE, .value = (int32_t)(len + 1u), .min = 0, .max = (int32_t)dst_cap);
       dst[len] = out_c;
     }
     len++;
@@ -433,7 +431,7 @@ static err_h parse_number(json_cursor_t* p, json_num_t* out) {
   }
 
   const size_t n = (size_t)(p->cur - start);
-  if (n == 0u || n >= 64u) {
+  if (n >= 64u) {
     return ERR_NEW(ERR_BAD_ARG);
   }
   char tmp[64];
@@ -445,11 +443,9 @@ static err_h parse_number(json_cursor_t* p, json_num_t* out) {
     char* endptr = NULL;
     long long v = strtoll(tmp, &endptr, 10);
     if (errno == 0 && endptr == tmp + n && v >= INT32_MIN && v <= INT32_MAX) {
-      if (out != NULL) {
-        out->is_int = true;
-        out->i32 = (int32_t)v;
-        out->f32 = (float)v;
-      }
+      out->is_int = true;
+      out->i32 = (int32_t)v;
+      out->f32 = (float)v;
       return NULL;
     }
   }
@@ -459,11 +455,9 @@ static err_h parse_number(json_cursor_t* p, json_num_t* out) {
   if (endptr != tmp + n || !isfinite(fv)) {
     return ERR_NEW(ERR_BAD_ARG);
   }
-  if (out != NULL) {
-    out->is_int = false;
-    out->i32 = 0;
-    out->f32 = fv;
-  }
+  out->is_int = false;
+  out->i32 = 0;
+  out->f32 = fv;
   return NULL;
 }
 
@@ -477,6 +471,51 @@ typedef enum {
   JK_NULL,
 } json_kind_t;
 
+/* What an object or an array holds. */
+typedef struct {
+  uint16_t count;
+  bool     all_int;
+  bool     all_num;
+  bool     all_bool;
+} json_items_t;
+
+static err_h skip_value(json_cursor_t* p, uint8_t depth, json_kind_t* out_kind);
+
+/* Checks the object or the array at `p`, at nesting level `depth`, and leaves `p` past its closing bracket. */
+static err_h scan_items(json_cursor_t* p, uint8_t depth, json_items_t* out) {
+  const bool keyed = *p->cur++ == '{';
+  const char close = keyed ? '}' : ']';
+  *out = (json_items_t){.count = 0u, .all_int = true, .all_num = true, .all_bool = true};
+  skip_ws(p);
+  if (p->cur < p->end && *p->cur == close) {
+    p->cur++;
+    return NULL;
+  }
+  for (;;) {
+    if (keyed) {
+      skip_ws(p);
+      ERR_TRY(parse_string(p, NULL, NULL));
+      skip_ws(p);
+      if (p->cur >= p->end || *p->cur != ':') return ERR_NEW(ERR_BAD_ARG);
+      p->cur++;
+    }
+    json_kind_t k = JK_NULL;
+    ERR_TRY(skip_value(p, (uint8_t)(depth + 1u), &k));
+    if (k != JK_INT) out->all_int = false;
+    if (k != JK_INT && k != JK_FLOAT) out->all_num = false;
+    if (k != JK_BOOL) out->all_bool = false;
+    if (out->count == UINT16_MAX) return ERR_NEW(ERR_RANGE, .value = UINT16_MAX + 1, .min = 0, .max = UINT16_MAX);
+    out->count++;
+
+    skip_ws(p);
+    if (p->cur >= p->end) return ERR_NEW(ERR_BAD_ARG);
+    const char c = *p->cur++;
+    if (c == close) return NULL;
+    if (c != ',') return ERR_NEW(ERR_BAD_ARG);
+  }
+}
+
+/* Checks the value at `p`, at nesting level `depth`, and leaves `p` past it. */
 static err_h skip_value(json_cursor_t* p, uint8_t depth, json_kind_t* out_kind) {
   if (depth >= CONFIG_VM_DYN_MAX_DEPTH) {
     return ERR_NEW(ERR_VM_OBJ_OWNERSHIP, .reason = VM_OWNERSHIP_DEPTH, .limit = CONFIG_VM_DYN_MAX_DEPTH);
@@ -487,401 +526,167 @@ static err_h skip_value(json_cursor_t* p, uint8_t depth, json_kind_t* out_kind) 
   }
 
   const char c = *p->cur;
-  if (c == '{') {
-    p->cur++;
-    skip_ws(p);
-    if (p->cur < p->end && *p->cur == '}') {
-      p->cur++;
-      if (out_kind) *out_kind = JK_OBJ;
-      return NULL;
-    }
-    for (;;) {
-      skip_ws(p);
-      ERR_TRY(parse_string(p, NULL, 0u, NULL));
-      skip_ws(p);
-      if (p->cur >= p->end || *p->cur != ':') return ERR_NEW(ERR_BAD_ARG);
-      p->cur++;
-      ERR_TRY(skip_value(p, (uint8_t)(depth + 1u), NULL));
-      skip_ws(p);
-      if (p->cur >= p->end) return ERR_NEW(ERR_BAD_ARG);
-      if (*p->cur == ',') {
-        p->cur++;
-        continue;
-      }
-      if (*p->cur == '}') {
-        p->cur++;
-        if (out_kind) *out_kind = JK_OBJ;
-        return NULL;
-      }
-      return ERR_NEW(ERR_BAD_ARG);
-    }
+  if (c == '{' || c == '[') {
+    json_items_t items;
+    *out_kind = c == '{' ? JK_OBJ : JK_ARR;
+    return scan_items(p, depth, &items);
   }
-
-  if (c == '[') {
-    p->cur++;
-    skip_ws(p);
-    if (p->cur < p->end && *p->cur == ']') {
-      p->cur++;
-      if (out_kind) *out_kind = JK_ARR;
-      return NULL;
-    }
-    for (;;) {
-      ERR_TRY(skip_value(p, (uint8_t)(depth + 1u), NULL));
-      skip_ws(p);
-      if (p->cur >= p->end) return ERR_NEW(ERR_BAD_ARG);
-      if (*p->cur == ',') {
-        p->cur++;
-        continue;
-      }
-      if (*p->cur == ']') {
-        p->cur++;
-        if (out_kind) *out_kind = JK_ARR;
-        return NULL;
-      }
-      return ERR_NEW(ERR_BAD_ARG);
-    }
-  }
-
   if (c == '"') {
-    ERR_TRY(parse_string(p, NULL, 0u, NULL));
-    if (out_kind) *out_kind = JK_STR;
-    return NULL;
-  }
-
-  if (c == 't') {
-    if (!match_lit(p, "true", 4u)) return ERR_NEW(ERR_BAD_ARG);
-    if (out_kind) *out_kind = JK_BOOL;
-    return NULL;
-  }
-  if (c == 'f') {
-    if (!match_lit(p, "false", 5u)) return ERR_NEW(ERR_BAD_ARG);
-    if (out_kind) *out_kind = JK_BOOL;
-    return NULL;
-  }
-  if (c == 'n') {
-    if (!match_lit(p, "null", 4u)) return ERR_NEW(ERR_BAD_ARG);
-    if (out_kind) *out_kind = JK_NULL;
-    return NULL;
+    *out_kind = JK_STR;
+    return parse_string(p, NULL, NULL);
   }
   if (c == '-' || isdigit((unsigned char)c)) {
     json_num_t num;
     ERR_TRY(parse_number(p, &num));
-    if (out_kind) *out_kind = num.is_int ? JK_INT : JK_FLOAT;
+    *out_kind = num.is_int ? JK_INT : JK_FLOAT;
+    return NULL;
+  }
+  if (match_lit(p, "true", 4u) || match_lit(p, "false", 5u)) {
+    *out_kind = JK_BOOL;
+    return NULL;
+  }
+  if (match_lit(p, "null", 4u)) {
+    *out_kind = JK_NULL;
     return NULL;
   }
   return ERR_NEW(ERR_BAD_ARG);
 }
 
-static err_h parse_value(json_cursor_t* p, const char* name, uint8_t name_len, uint8_t depth, vm_obj_h* out);
+/* From here on the text is known to be good JSON of a legal depth. */
 
-static err_h parse_object(json_cursor_t* p, const char* name, uint8_t name_len, uint8_t depth, vm_obj_h* out) {
-  /* Pass 1: count members so we allocate the folder with its exact slot count. */
-  json_cursor_t scan = *p;
-  scan.cur++;  // skip '{'
-  skip_ws(&scan);
-  uint16_t count = 0u;
-  if (scan.cur < scan.end && *scan.cur == '}') {
-    scan.cur++;
-  } else {
-    for (;;) {
-      skip_ws(&scan);
-      ERR_TRY(parse_string(&scan, NULL, 0u, NULL));
-      skip_ws(&scan);
-      if (scan.cur >= scan.end || *scan.cur != ':') return ERR_NEW(ERR_BAD_ARG);
-      scan.cur++;
-      ERR_TRY(skip_value(&scan, (uint8_t)(depth + 1u), NULL));
-      if (count == UINT16_MAX) return ERR_NEW(ERR_RANGE, .value = count, .min = 0, .max = UINT16_MAX);
-      count++;
-      skip_ws(&scan);
-      if (scan.cur >= scan.end) return ERR_NEW(ERR_BAD_ARG);
-      if (*scan.cur == ',') {
-        scan.cur++;
-        continue;
-      }
-      if (*scan.cur == '}') {
-        scan.cur++;
-        break;
-      }
-      return ERR_NEW(ERR_BAD_ARG);
-    }
-  }
+static err_h parse_value(json_cursor_t* p, const char* name, uint8_t name_len, vm_obj_h* out);
 
-  /* Allocate folder (VM objects require payload_size > 0, so {} gets 1 NULL slot). */
-  vm_obj_h folder = NULL;
-  ERR_TRY(vm_obj_dyn_new(&folder, VM_OBJ_PTR, count > 0u ? count : 1u, name, name_len));
+static bool parse_bool(json_cursor_t* p) {
+  const bool v = *p->cur == 't';
+  p->cur += v ? 4 : 5;
+  return v;
+}
 
-  /* Pass 2: parse and adopt each member. */
-  p->cur++;  // skip '{'
+/* Skips the one character between two parts: ':', ',' or the closing bracket. */
+static void skip_separator(json_cursor_t* p) {
   skip_ws(p);
-  if (count == 0u) {
-    p->cur++;  // skip '}'
-    *out = folder;
-    return NULL;
-  }
+  p->cur++;
+}
 
+/* Fills the pointer container `box` with `count` values; those of an object (`keyed`) are named by their keys. */
+static err_h fill_items(json_cursor_t* p, bool keyed, vm_obj_h box, uint16_t count) {
   for (uint16_t idx = 0u; idx < count; idx++) {
-    skip_ws(p);
-    json_cursor_t key_probe = *p;
+    char key[VM_OBJ_NAME_MAX + 1u] = "";
     size_t key_len = 0u;
-    err_h e = parse_string(&key_probe, NULL, 0u, &key_len);
-    if (e != NULL) {
-      vm_obj_dyn_release(folder);
-      return e;
+    if (keyed) {
+      skip_ws(p);
+      json_cursor_t probe = *p;
+      ERR_TRY(parse_string(&probe, NULL, &key_len));
+      if (key_len > VM_OBJ_NAME_MAX) {
+        return ERR_NEW(ERR_VM_OBJ_NAME_TOO_LONG, .len = (uint8_t)(key_len > 255u ? 255u : key_len));
+      }
+      ERR_TRY(parse_string(p, key, NULL));
+      skip_separator(p);
     }
-    if (key_len > VM_OBJ_NAME_MAX) {
-      vm_obj_dyn_release(folder);
-      return ERR_NEW(ERR_VM_OBJ_NAME_TOO_LONG, .len = (uint8_t)(key_len > 255u ? 255u : key_len));
-    }
-    char key[VM_OBJ_NAME_MAX + 1u];
-    e = parse_string(p, key, sizeof(key), &key_len);
-    if (e != NULL) {
-      vm_obj_dyn_release(folder);
-      return e;
-    }
-
-    skip_ws(p);
-    if (p->cur >= p->end || *p->cur != ':') {
-      vm_obj_dyn_release(folder);
-      return ERR_NEW(ERR_BAD_ARG);
-    }
-    p->cur++;
-
     vm_obj_h child = NULL;
-    e = parse_value(p, key, (uint8_t)key_len, (uint8_t)(depth + 1u), &child);
-    if (e != NULL) {
-      vm_obj_dyn_release(folder);
-      return e;
-    }
+    ERR_TRY(parse_value(p, key, (uint8_t)key_len, &child));
     if (child != NULL) {
-      e = vm_obj_dyn_adopt(folder, idx, child);
+      err_h e = vm_obj_dyn_adopt(box, idx, child);
       if (e != NULL) {
         vm_obj_dyn_release(child);
-        vm_obj_dyn_release(folder);
         return e;
       }
     }
-
-    skip_ws(p);
-    if (idx + 1u < count) {
-      if (p->cur >= p->end || *p->cur != ',') {
-        vm_obj_dyn_release(folder);
-        return ERR_NEW(ERR_BAD_ARG);
-      }
-      p->cur++;
-    } else {
-      if (p->cur >= p->end || *p->cur != '}') {
-        vm_obj_dyn_release(folder);
-        return ERR_NEW(ERR_BAD_ARG);
-      }
-      p->cur++;
-    }
+    skip_separator(p);
   }
-
-  *out = folder;
   return NULL;
 }
 
-static err_h parse_array(json_cursor_t* p, const char* name, uint8_t name_len, uint8_t depth, vm_obj_h* out) {
-  /* Pass 1: count elements and detect homogeneous scalar arrays (int / float / bool). */
-  json_cursor_t scan = *p;
-  scan.cur++;  // skip '['
-  skip_ws(&scan);
-  uint16_t count = 0u;
-  bool all_int = true;
-  bool all_num = true;
-  bool all_bool = true;
-
-  if (scan.cur < scan.end && *scan.cur == ']') {
-    scan.cur++;
-  } else {
-    for (;;) {
-      json_kind_t k = JK_NULL;
-      ERR_TRY(skip_value(&scan, (uint8_t)(depth + 1u), &k));
-      if (k != JK_INT) all_int = false;
-      if (k != JK_INT && k != JK_FLOAT) all_num = false;
-      if (k != JK_BOOL) all_bool = false;
-      if (count == UINT16_MAX) return ERR_NEW(ERR_RANGE, .value = count, .min = 0, .max = UINT16_MAX);
-      count++;
-      skip_ws(&scan);
-      if (scan.cur >= scan.end) return ERR_NEW(ERR_BAD_ARG);
-      if (*scan.cur == ',') {
-        scan.cur++;
-        continue;
-      }
-      if (*scan.cur == ']') {
-        scan.cur++;
-        break;
-      }
-      return ERR_NEW(ERR_BAD_ARG);
-    }
-  }
-
-  p->cur++;  // skip '['
-  skip_ws(p);
-  if (count == 0u) {
-    vm_obj_h empty = NULL;
-    ERR_TRY(vm_obj_dyn_new(&empty, VM_OBJ_PTR, 1u, name, name_len));
-    p->cur++;  // skip ']'
-    *out = empty;
-    return NULL;
-  }
-
-  /* Compact homogeneous scalar arrays. */
-  if (all_int || all_num || all_bool) {
-    const vm_obj_t_e etype = all_int ? VM_OBJ_I32 : (all_num ? VM_OBJ_F : VM_OBJ_B);
-    vm_obj_h arr = NULL;
-    ERR_TRY(vm_obj_dyn_new(&arr, etype, count, name, name_len));
-    for (uint16_t idx = 0u; idx < count; idx++) {
-      skip_ws(p);
-      if (all_bool) {
-        uint8_t bv = 0u;
-        if (match_lit(p, "true", 4u)) {
-          bv = 1u;
-        } else if (match_lit(p, "false", 5u)) {
-          bv = 0u;
-        } else {
-          vm_obj_dyn_release(arr);
-          return ERR_NEW(ERR_BAD_ARG);
-        }
-        arr->payload[idx] = bv;
-      } else {
-        json_num_t num;
-        err_h e = parse_number(p, &num);
-        if (e != NULL) {
-          vm_obj_dyn_release(arr);
-          return e;
-        }
-        if (all_int) {
-          memcpy(arr->payload + (size_t)idx * sizeof(int32_t), &num.i32, sizeof(int32_t));
-        } else {
-          memcpy(arr->payload + (size_t)idx * sizeof(float), &num.f32, sizeof(float));
-        }
-      }
-      skip_ws(p);
-      if (idx + 1u < count) {
-        if (p->cur >= p->end || *p->cur != ',') {
-          vm_obj_dyn_release(arr);
-          return ERR_NEW(ERR_BAD_ARG);
-        }
-        p->cur++;
-      } else {
-        if (p->cur >= p->end || *p->cur != ']') {
-          vm_obj_dyn_release(arr);
-          return ERR_NEW(ERR_BAD_ARG);
-        }
-        p->cur++;
-      }
-    }
-    *out = arr;
-    return NULL;
-  }
-
-  /* Heterogeneous / object / string / nested array -> VM_OBJ_PTR array of untagged children. */
-  vm_obj_h arr = NULL;
-  ERR_TRY(vm_obj_dyn_new(&arr, VM_OBJ_PTR, count, name, name_len));
+/* Fills the scalar array `arr` with `count` values, all of the kind its type stands for. */
+static err_h fill_scalars(json_cursor_t* p, vm_obj_h arr, uint16_t count) {
+  const vm_obj_t_e type = (vm_obj_t_e)arr->head.d.obj_t;
   for (uint16_t idx = 0u; idx < count; idx++) {
-    vm_obj_h child = NULL;
-    err_h e = parse_value(p, NULL, 0u, (uint8_t)(depth + 1u), &child);
-    if (e != NULL) {
-      vm_obj_dyn_release(arr);
-      return e;
-    }
-    if (child != NULL) {
-      e = vm_obj_dyn_adopt(arr, idx, child);
-      if (e != NULL) {
-        vm_obj_dyn_release(child);
-        vm_obj_dyn_release(arr);
-        return e;
-      }
-    }
     skip_ws(p);
-    if (idx + 1u < count) {
-      if (p->cur >= p->end || *p->cur != ',') {
-        vm_obj_dyn_release(arr);
-        return ERR_NEW(ERR_BAD_ARG);
-      }
-      p->cur++;
+    if (type == VM_OBJ_B) {
+      arr->payload[idx] = parse_bool(p);
     } else {
-      if (p->cur >= p->end || *p->cur != ']') {
-        vm_obj_dyn_release(arr);
-        return ERR_NEW(ERR_BAD_ARG);
+      json_num_t num;
+      ERR_TRY(parse_number(p, &num));
+      if (type == VM_OBJ_I32) {
+        memcpy(arr->payload + (size_t)idx * sizeof(num.i32), &num.i32, sizeof(num.i32));
+      } else {
+        memcpy(arr->payload + (size_t)idx * sizeof(num.f32), &num.f32, sizeof(num.f32));
       }
-      p->cur++;
     }
+    skip_separator(p);
   }
-  *out = arr;
   return NULL;
 }
 
-static err_h parse_value(json_cursor_t* p, const char* name, uint8_t name_len, uint8_t depth, vm_obj_h* out) {
-  *out = NULL;
-  if (depth >= CONFIG_VM_DYN_MAX_DEPTH) {
-    return ERR_NEW(ERR_VM_OBJ_OWNERSHIP, .reason = VM_OWNERSHIP_DEPTH, .limit = CONFIG_VM_DYN_MAX_DEPTH);
-  }
-  skip_ws(p);
-  if (p->cur >= p->end) {
-    return ERR_NEW(ERR_BAD_ARG);
-  }
+/* Builds the object or the array at `p`. */
+static err_h parse_items(json_cursor_t* p, const char* name, uint8_t name_len, vm_obj_h* out) {
+  const bool keyed = *p->cur == '{';
+  json_cursor_t past = *p;
+  json_items_t items;
+  ERR_TRY(scan_items(&past, 0u, &items));
 
-  const char c = *p->cur;
-  if (c == '{') {
-    return parse_object(p, name, name_len, depth, out);
-  }
-  if (c == '[') {
-    return parse_array(p, name, name_len, depth, out);
-  }
-  if (c == '"') {
-    json_cursor_t probe = *p;
-    size_t slen = 0u;
-    ERR_TRY(parse_string(&probe, NULL, 0u, &slen));
-    if (slen >= UINT16_MAX) {
-      return ERR_NEW(ERR_RANGE, .value = (int32_t)slen, .min = 0, .max = UINT16_MAX - 1);
+  vm_obj_t_e type = VM_OBJ_PTR;
+  if (!keyed && items.count > 0u) {
+    if (items.all_int) {
+      type = VM_OBJ_I32;
+    } else if (items.all_num) {
+      type = VM_OBJ_F;
+    } else if (items.all_bool) {
+      type = VM_OBJ_B;
     }
-    vm_obj_h s = NULL;
-    ERR_TRY(vm_obj_dyn_new(&s, VM_OBJ_STR, (uint16_t)(slen + 1u), name, name_len));
-    err_h e = parse_string(p, (char*)s->payload, slen + 1u, &slen);
-    if (e != NULL) {
-      vm_obj_dyn_release(s);
-      return e;
+  }
+  /* A VM object is never empty: {} and [] get one NULL slot. */
+  vm_obj_h box = NULL;
+  ERR_TRY(vm_obj_dyn_new(&box, type, items.count > 0u ? items.count : 1u, name, name_len));
+
+  p->cur++;  // the opening bracket
+  err_h e = type == VM_OBJ_PTR ? fill_items(p, keyed, box, items.count) : fill_scalars(p, box, items.count);
+  if (e != NULL) {
+    vm_obj_dyn_release(box);
+    return e;
+  }
+  *p = past;
+  *out = box;
+  return NULL;
+}
+
+/* Builds the value at `p` and leaves `p` past it; null leaves `*out` NULL. */
+static err_h parse_value(json_cursor_t* p, const char* name, uint8_t name_len, vm_obj_h* out) {
+  skip_ws(p);
+  switch (*p->cur) {
+    case '{':
+    case '[':
+      return parse_items(p, name, name_len, out);
+    case '"': {
+      json_cursor_t probe = *p;
+      size_t len = 0u;
+      ERR_TRY(parse_string(&probe, NULL, &len));
+      if (len >= UINT16_MAX) {
+        return ERR_NEW(ERR_RANGE, .value = (int32_t)len, .min = 0, .max = UINT16_MAX - 1);
+      }
+      ERR_TRY(vm_obj_dyn_new(out, VM_OBJ_STR, (uint16_t)(len + 1u), name, name_len));
+      return parse_string(p, (char*)(*out)->payload, NULL);
     }
-    *out = s;
-    return NULL;
-  }
-  if (c == 't' || c == 'f') {
-    uint8_t bv = 0u;
-    if (c == 't') {
-      if (!match_lit(p, "true", 4u)) return ERR_NEW(ERR_BAD_ARG);
-      bv = 1u;
-    } else {
-      if (!match_lit(p, "false", 5u)) return ERR_NEW(ERR_BAD_ARG);
-      bv = 0u;
+    case 't':
+    case 'f':
+      ERR_TRY(vm_obj_dyn_new(out, VM_OBJ_B, 1u, name, name_len));
+      (*out)->payload[0] = parse_bool(p);
+      return NULL;
+    case 'n':
+      p->cur += 4;
+      return NULL;
+    default: {
+      json_num_t num;
+      ERR_TRY(parse_number(p, &num));
+      ERR_TRY(vm_obj_dyn_new(out, num.is_int ? VM_OBJ_I32 : VM_OBJ_F, 1u, name, name_len));
+      if (num.is_int) {
+        memcpy((*out)->payload, &num.i32, sizeof(num.i32));
+      } else {
+        memcpy((*out)->payload, &num.f32, sizeof(num.f32));
+      }
+      return NULL;
     }
-    vm_obj_h b = NULL;
-    ERR_TRY(vm_obj_dyn_new(&b, VM_OBJ_B, 1u, name, name_len));
-    b->payload[0] = bv;
-    *out = b;
-    return NULL;
   }
-  if (c == 'n') {
-    if (!match_lit(p, "null", 4u)) return ERR_NEW(ERR_BAD_ARG);
-    *out = NULL;
-    return NULL;
-  }
-  if (c == '-' || isdigit((unsigned char)c)) {
-    json_num_t num;
-    ERR_TRY(parse_number(p, &num));
-    vm_obj_h o = NULL;
-    if (num.is_int) {
-      ERR_TRY(vm_obj_dyn_new(&o, VM_OBJ_I32, 1u, name, name_len));
-      memcpy(o->payload, &num.i32, sizeof(num.i32));
-    } else {
-      ERR_TRY(vm_obj_dyn_new(&o, VM_OBJ_F, 1u, name, name_len));
-      memcpy(o->payload, &num.f32, sizeof(num.f32));
-    }
-    *out = o;
-    return NULL;
-  }
-  return ERR_NEW(ERR_BAD_ARG);
 }
 
 err_h vm_obj_from_json(vm_obj_h* out, const char* json, size_t len) {
@@ -889,13 +694,10 @@ err_h vm_obj_from_json(vm_obj_h* out, const char* json, size_t len) {
   *out = NULL;
 
   json_cursor_t p = {.cur = json, .end = json + len};
-  vm_obj_h root = NULL;
-  ERR_TRY(parse_value(&p, NULL, 0u, 0u, &root));
-  skip_ws(&p);
-  if (p.cur != p.end || root == NULL) {
-    vm_obj_dyn_release(root);
-    return ERR_NEW(ERR_BAD_ARG);
-  }
-  *out = root;
-  return NULL;
+  json_cursor_t check = p;
+  json_kind_t kind = JK_NULL;
+  ERR_TRY(skip_value(&check, 0u, &kind));
+  skip_ws(&check);
+  ERR_CHECK(check.cur == check.end && kind != JK_NULL, ERR_BAD_ARG);
+  return parse_value(&p, NULL, 0u, out);
 }

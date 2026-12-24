@@ -2412,32 +2412,6 @@
           "hint": "Wait until the picture is drawn before sending the next one, or refresh less often."
         },
         {
-          "code": 3,
-          "tag": 655363,
-          "name": "ERR_DISPLAY_TRANSFER",
-          "severity": 3,
-          "size": 5,
-          "fields": [
-            {
-              "name": "id",
-              "type": "u8",
-              "offset": 0,
-              "size": 1,
-              "id_kind": "device"
-            },
-            {
-              "name": "code",
-              "type": "i32",
-              "offset": 1,
-              "size": 4,
-              "id_kind": "esp_err"
-            }
-          ],
-          "description": "the bus refused the transfer: its esp_err_t",
-          "message": "{id} could not send the picture: {code}",
-          "hint": "Check the display's wiring and power."
-        },
-        {
           "code": 4,
           "tag": 655364,
           "name": "ERR_DISPLAY_FLUSH_TIMEOUT",
@@ -2462,38 +2436,6 @@
           "description": "an accepted FLUSH did not end: the adapter then resets the display",
           "message": "{id} did not finish drawing within {timeout_ms}",
           "hint": "Check the display's wiring and power."
-        },
-        {
-          "code": 5,
-          "tag": 655365,
-          "name": "ERR_DISPLAY_LOST",
-          "severity": 3,
-          "size": 3,
-          "fields": [
-            {
-              "name": "id",
-              "type": "u8",
-              "offset": 0,
-              "size": 1,
-              "id_kind": "device"
-            },
-            {
-              "name": "health",
-              "type": "u8",
-              "offset": 1,
-              "size": 1,
-              "enum_ref": "sys_display_health_e"
-            },
-            {
-              "name": "power_mode",
-              "type": "u8",
-              "offset": 2,
-              "size": 1
-            }
-          ],
-          "description": "HEALTH: no answer or power lost; once until it answers",
-          "message": "{id} does not work: {health}",
-          "hint": "Check the display's cable and power; it is restarted when it answers again."
         }
       ]
     },
@@ -6240,7 +6182,7 @@
           "tag": 3407917,
           "name": "ERR_VM_EXEC_FAULT_LATCHED",
           "severity": 4,
-          "size": 6,
+          "size": 2,
           "fields": [
             {
               "name": "device_id",
@@ -6248,16 +6190,9 @@
               "offset": 0,
               "size": 2,
               "id_kind": "device"
-            },
-            {
-              "name": "root_tag",
-              "type": "u32",
-              "offset": 2,
-              "size": 4,
-              "id_kind": "error_tag"
             }
           ],
-          "message": "The program is stopped by a critical error of {device_id} ({root_tag}): acknowledge it to start again",
+          "message": "The program is stopped by a critical error of {device_id}: acknowledge it to start again",
           "hint": "Fix the device error, then acknowledge it and run again."
         },
         {
@@ -6491,36 +6426,6 @@
           ],
           "message": "{obj_id} is a folder: it cannot be written from the app",
           "hint": "Write the values inside the folder one by one."
-        },
-        {
-          "code": 53,
-          "tag": 3407925,
-          "name": "ERR_VM_OVERRIDE_BAD_RECORD",
-          "severity": 1,
-          "size": 6,
-          "fields": [
-            {
-              "name": "obj_id",
-              "type": "u16",
-              "offset": 0,
-              "size": 2,
-              "id_kind": "vm_object"
-            },
-            {
-              "name": "declared_len",
-              "type": "u16",
-              "offset": 2,
-              "size": 2
-            },
-            {
-              "name": "item_size",
-              "type": "u16",
-              "offset": 4,
-              "size": 2
-            }
-          ],
-          "message": "A write to {obj_id} is broken ({declared_len} bytes for elements of {item_size})",
-          "hint": "Write the value again."
         },
         {
           "code": 54,

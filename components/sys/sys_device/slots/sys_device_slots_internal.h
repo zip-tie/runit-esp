@@ -89,15 +89,15 @@ uint8_t sys_device_slot_gen(uint8_t id);
 /** @brief Bit i set: slot i holds a device. A snapshot. */
 uint64_t sys_device_slot_installed(void);
 
-/* Setters: the caller holds the lock of the slot (sys_device_slot_lock), else ERR_DEV_NOT_LOCKED{id}. */
+/* Setters: the caller holds the lock of slot `id` (sys_device_slot_lock, which checked the ID). They do not check it
+ * again; only what a driver reaches does, sys_device_slot_res_push() and sys_device_slot_use(). */
 
 /**
  * @brief The first step of CREATE and CREATE_REMOTE, before the device is built: the slot takes a new generation, so
  * what create() hands out by ID and generation (a timer) names this device and none before it. A CREATE that fails
  * after it leaves the generation used.
  * @param[in] id Device ID, not installed
- * @return ERR_DEV_BAD_ID{id} past SYS_DEVICE_COUNT, ERR_DEV_NOT_LOCKED{id} without the lock, ERR_DEV_ID_TAKEN{id} when
- *         the device exists
+ * @return ERR_DEV_ID_TAKEN{id} when the device exists
  */
 MUST_USE err_h sys_device_slot_begin_create(uint8_t id);
 
@@ -109,11 +109,8 @@ MUST_USE err_h sys_device_slot_begin_create(uint8_t id);
  * @param[in] instance The driver's struct; for a remote device its sys_device_remote_t
  * @param[in] flags    SYS_DEVICE_CREATE_*
  * @param[in] remote   true: a device of another board
- * @return ERR_DEV_BAD_ID{id} past SYS_DEVICE_COUNT, ERR_DEV_NOT_LOCKED{id} without the lock, ERR_DEV_ID_TAKEN{id} when
- *         the device exists already
  */
-MUST_USE err_h sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, uint8_t flags,
-                                       bool remote);
+void sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, uint8_t flags, bool remote);
 
 /**
  * @brief The first step of REMOVE, in one critical section with the declaring of a use (sys_device_slot_use): when no
@@ -128,18 +125,15 @@ bool sys_device_slot_begin_remove(uint8_t id, uint64_t* users);
  * @brief Makes slot `id` free: the devices it used are free of it, `installed` is cleared first, then the rest. The
  * lock and the generation stay. A free slot is left as it is.
  * @param[in] id Device ID
- * @return ERR_DEV_BAD_ID{id} past SYS_DEVICE_COUNT, ERR_DEV_NOT_LOCKED{id} without the lock
  */
-MUST_USE err_h sys_device_slot_uninstall(uint8_t id);
+void sys_device_slot_uninstall(uint8_t id);
 
 /**
  * @brief Sets or clears the safe state of an installed device.
- * @param[in] id        Device ID
+ * @param[in] id        Device ID, installed
  * @param[in] suspended true: the safe state
- * @return ERR_DEV_BAD_ID{id} past SYS_DEVICE_COUNT, ERR_DEV_NOT_LOCKED{id} without the lock, ERR_DEV_NOT_FOUND{id} when
- *         the device is not installed
  */
-MUST_USE err_h sys_device_slot_set_suspended(uint8_t id, bool suspended);
+void sys_device_slot_set_suspended(uint8_t id, bool suspended);
 
 /* Calls in flight: the NOLOCK ops (SYS_DEVICE_OP_NOLOCK) that run without the lock of the slot. Counted with atomics,
  * so a call leaves without the lock. */
@@ -147,14 +141,13 @@ MUST_USE err_h sys_device_slot_set_suspended(uint8_t id, bool suspended);
 /**
  * @brief Counts a NOLOCK call in flight on an installed device. The caller holds the lock of the slot (it made the
  * call's checks under it) and lets it go right after.
- * @param[in] id Device ID
- * @return ERR_DEV_BAD_ID{id} past SYS_DEVICE_COUNT, ERR_DEV_NOT_LOCKED{id} without the lock, ERR_DEV_NOT_FOUND{id} when
- *         the device is not installed
+ * @param[in] id Device ID, installed
+ * @return ERR_FULL{max} past UINT8_MAX calls at once
  */
 MUST_USE err_h sys_device_slot_enter(uint8_t id);
 
 /**
- * @brief The NOLOCK call counted by sys_device_slot_enter() returned. Any task, no lock.
+ * @brief The NOLOCK call counted by sys_device_slot_enter() returned: once per enter(). Any task, no lock.
  * @param[in] id Device ID
  */
 void sys_device_slot_leave(uint8_t id);

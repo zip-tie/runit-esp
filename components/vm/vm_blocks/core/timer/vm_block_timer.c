@@ -71,24 +71,6 @@ static inline void vm_block_timer_init_data(void* buffer, vm_timer_mode_e mode, 
   memcpy(buffer, &data, sizeof(data));
 }
 
-/**
- * @brief Initializes timer configuration in block custom data with an explicit time unit.
- * @param[out] buffer   Destination buffer of sizeof(vm_block_timer_data_t).
- * @param[in]  mode     Timer mode (vm_timer_mode_e).
- * @param[in]  unit     Time unit (vm_timer_unit_e).
- * @param[in]  pt       Preset time in `unit` units.
- * @param[in]  inverted true to invert the Q output.
- */
-static inline void vm_block_timer_init_data_ex(void* buffer, vm_timer_mode_e mode, vm_timer_unit_e unit, uint32_t pt, bool inverted) {
-  const vm_block_timer_data_t data = {
-      .mode = (uint8_t)mode,
-      .time_base = (uint8_t)unit,
-      .pt = pt,
-      .flags = inverted ? VM_TIMER_F_INVERTED : 0,
-  };
-  memcpy(buffer, &data, sizeof(data));
-}
-
 /** @brief The inputs of the TIMER block. */
 typedef enum vm_in_timer_e {
   VM_IN_TIMER_PT = 0,  /**< The preset time, in the chosen time unit */

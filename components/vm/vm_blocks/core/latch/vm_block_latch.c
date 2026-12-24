@@ -40,7 +40,6 @@ typedef struct __attribute__((aligned(4))) {
 } vm_block_latch_data_t;
 
 _Static_assert(sizeof(vm_block_latch_data_t) == 4, "vm_block_latch_data_t must be 4 bytes");
-#define VM_LATCH_CUSTOM_LEN sizeof(vm_block_latch_data_t)
 
 /** @brief The inputs of the LATCH block. */
 typedef enum vm_in_latch_e {

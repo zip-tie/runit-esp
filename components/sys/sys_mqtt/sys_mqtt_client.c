@@ -23,24 +23,13 @@
 #define SYS_MQTT_UNSUBACK_LEN 4u
 
 /**
- * @brief Whether a transport has both its send and its receive operation.
- * @param ops The transport operations, may be NULL.
- * @return true when `ops` is set and has both operations.
- */
-static bool transport_ops_valid(const sys_mqtt_transport_ops_t *ops)
-{
-    return ops != NULL && ops->send != NULL && ops->receive != NULL;
-}
-
-/**
  * @brief Takes the TX mutex, waiting up to SYS_MQTT_MUTEX_TIMEOUT_MS. The caller gives it back with xSemaphoreGive.
  * @param self The client.
- * @return NULL, or ERR_MQTT_MUTEX_TIMEOUT when there is no mutex or it is not taken in time.
+ * @return NULL, or ERR_MQTT_MUTEX_TIMEOUT when it is not taken in time.
  */
 static err_h lock_tx(sys_mqtt_client_t *self)
 {
-    if (self->mutex == NULL ||
-        xSemaphoreTake(self->mutex, pdMS_TO_TICKS(SYS_MQTT_MUTEX_TIMEOUT_MS)) != pdTRUE) {
+    if (xSemaphoreTake(self->mutex, pdMS_TO_TICKS(SYS_MQTT_MUTEX_TIMEOUT_MS)) != pdTRUE) {
         return ERR_NEW(ERR_MQTT_MUTEX_TIMEOUT, .wait_ms = SYS_MQTT_MUTEX_TIMEOUT_MS);
     }
     return NULL;
@@ -50,14 +39,10 @@ static err_h lock_tx(sys_mqtt_client_t *self)
  * @brief Sends the first `frame_len` bytes of tx_buffer through the transport. The caller holds the TX mutex.
  * @param self      The client.
  * @param frame_len Length of the frame in bytes.
- * @return NULL, or ERR_MQTT_TRANSPORT when the transport is not set up or sends another count.
+ * @return NULL, or ERR_MQTT_TRANSPORT when the transport sends another count.
  */
 static err_h send_tx_frame(sys_mqtt_client_t *self, size_t frame_len)
 {
-    if (!transport_ops_valid(self->transport_ops)) {
-        return ERR_NEW(ERR_MQTT_TRANSPORT, .code = -1);
-    }
-
     int sent = self->transport_ops->send(self->transport_ctx, self->tx_buffer, frame_len);
     if (sent < 0 || (size_t)sent != frame_len) {
         return ERR_NEW(ERR_MQTT_TRANSPORT, .code = (int32_t)sent);
@@ -110,20 +95,6 @@ static void parser_reset(sys_mqtt_client_t *self)
 }
 
 /**
- * @brief Checks that the client and the topic are given.
- * @param self  The client.
- * @param topic The topic, which must not be NULL.
- * @return NULL, or ERR_MQTT_BAD_ARG for a NULL argument.
- */
-static err_h validate_topic(const sys_mqtt_client_t *self, const char *topic)
-{
-    if (self == NULL || topic == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-    return NULL;
-}
-
-/**
  * @brief Takes the TX mutex of a CONNECTED client. The state is looked at with the mutex held: once
  * sys_mqtt_client_lost() has returned, nobody sends on the transport any more.
  * @param self The client.
@@ -142,59 +113,9 @@ static err_h lock_connected(sys_mqtt_client_t *self)
     return NULL;
 }
 
-/**
- * @brief Checks the arguments of a publish: a payload when `len` is above 0, a topic, and `len` within the limit.
- * @param self    The client.
- * @param topic   The topic.
- * @param payload The payload, may be NULL when `len` is 0.
- * @param len     Payload length in bytes.
- * @return NULL, ERR_MQTT_BAD_ARG, or ERR_MQTT_BUFFER_FULL for `len` above SYS_MQTT_MAX_MSG_SIZE.
- */
-static err_h validate_publish_args(const sys_mqtt_client_t *self, const char *topic,
-                                   const uint8_t *payload, size_t len)
-{
-    if (payload == NULL && len > 0u) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
-    err_h err = validate_topic(self, topic);
-    if (err != NULL) {
-        return err;
-    }
-
-    if (len > SYS_MQTT_MAX_MSG_SIZE) {
-        return ERR_NEW(ERR_MQTT_BUFFER_FULL, .needed_len = (uint32_t)len,
-                       .buffer_len = SYS_MQTT_MAX_MSG_SIZE);
-    }
-    return NULL;
-}
-
-/**
- * @brief Sends DISCONNECT on a best-effort basis, for deinit: the send's result is ignored and no mutex is taken.
- * @param self The client.
- */
-static void try_send_disconnect(sys_mqtt_client_t *self)
-{
-    size_t frame_len = 0u;
-    err_h build_err =
-        sys_mqtt_codec_build_disconnect(self->tx_buffer, sizeof(self->tx_buffer), &frame_len);
-    if (build_err != NULL) {
-        err_free(build_err);
-        return;
-    }
-
-    if (self->transport_ops != NULL && self->transport_ops->send != NULL) {
-        (void)self->transport_ops->send(self->transport_ctx, self->tx_buffer, frame_len);
-    }
-}
-
 err_h sys_mqtt_client_init(sys_mqtt_client_t *self, const sys_mqtt_transport_ops_t *transport_ops,
                            void *transport_ctx, const char *client_id)
 {
-    if (self == NULL || !transport_ops_valid(transport_ops) || client_id == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
     size_t id_len = strlen(client_id);
     if (id_len == 0u || id_len >= SYS_MQTT_CLIENT_ID_MAX) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
@@ -218,61 +139,18 @@ err_h sys_mqtt_client_init(sys_mqtt_client_t *self, const sys_mqtt_transport_ops
     return NULL;
 }
 
-err_h sys_mqtt_client_deinit(sys_mqtt_client_t *self)
+void sys_mqtt_client_set_keepalive(sys_mqtt_client_t *self, uint16_t keepalive_sec)
 {
-    if (self == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
-    if (self->state == SYS_MQTT_STATE_CONNECTED) {
-        try_send_disconnect(self);
-    }
-
-    if (self->mutex != NULL) {
-        vSemaphoreDelete(self->mutex);
-    }
-
-    memset(self, 0, sizeof(*self));
-    return NULL;
-}
-
-err_h sys_mqtt_client_set_transport(sys_mqtt_client_t *self,
-                                    const sys_mqtt_transport_ops_t *transport_ops,
-                                    void *transport_ctx)
-{
-    if (self == NULL || !transport_ops_valid(transport_ops)) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
-    self->transport_ops = transport_ops;
-    self->transport_ctx = transport_ctx;
-    return NULL;
-}
-
-err_h sys_mqtt_client_set_keepalive(sys_mqtt_client_t *self, uint16_t keepalive_sec)
-{
-    if (self == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
     self->keepalive_sec = keepalive_sec;
-    return NULL;
 }
 
 sys_mqtt_client_state_t sys_mqtt_client_get_state(const sys_mqtt_client_t *self)
 {
-    if (self == NULL) {
-        return SYS_MQTT_STATE_DISCONNECTED;
-    }
-
     return self->state;
 }
 
 err_h sys_mqtt_client_set_client_id(sys_mqtt_client_t *self, const char *client_id)
 {
-    if (self == NULL || client_id == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
     size_t len = strlen(client_id);
     if (len == 0u || len >= sizeof(self->client_id)) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
@@ -283,8 +161,7 @@ err_h sys_mqtt_client_set_client_id(sys_mqtt_client_t *self, const char *client_
 
 err_h sys_mqtt_client_set_credentials(sys_mqtt_client_t *self, const char *username, const char *password)
 {
-    if (self == NULL || username == NULL || password == NULL || strlen(username) >= sizeof(self->username) ||
-        strlen(password) >= sizeof(self->password)) {
+    if (strlen(username) >= sizeof(self->username) || strlen(password) >= sizeof(self->password)) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
     memset(self->username, 0, sizeof(self->username));
@@ -296,82 +173,26 @@ err_h sys_mqtt_client_set_credentials(sys_mqtt_client_t *self, const char *usern
 
 const char *sys_mqtt_client_get_username(const sys_mqtt_client_t *self)
 {
-    return (self == NULL) ? NULL : self->username;
+    return self->username;
 }
 
 uint16_t sys_mqtt_client_get_keepalive(const sys_mqtt_client_t *self)
 {
-    if (self == NULL) {
-        return 0u;
-    }
-
     return self->keepalive_sec;
 }
 
 bool sys_mqtt_client_is_connected(const sys_mqtt_client_t *self)
 {
-    return self != NULL && self->state == SYS_MQTT_STATE_CONNECTED;
+    return self->state == SYS_MQTT_STATE_CONNECTED;
 }
 
 const char *sys_mqtt_client_get_client_id(const sys_mqtt_client_t *self)
 {
-    if (self == NULL) {
-        return NULL;
-    }
-
     return self->client_id;
-}
-
-err_h sys_mqtt_client_set_message_callback(sys_mqtt_client_t *self, sys_mqtt_message_callback_t cb,
-                                           void *user_ctx)
-{
-    if (self == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
-    self->message_cb = cb;
-    self->user_ctx = user_ctx;
-    return NULL;
-}
-
-err_h sys_mqtt_client_set_subscribe_callback(sys_mqtt_client_t *self,
-                                             sys_mqtt_subscribe_callback_t cb)
-{
-    if (self == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
-    self->subscribe_cb = cb;
-    return NULL;
-}
-
-err_h sys_mqtt_client_set_publish_callback(sys_mqtt_client_t *self, sys_mqtt_publish_callback_t cb)
-{
-    if (self == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
-    self->publish_cb = cb;
-    return NULL;
-}
-
-err_h sys_mqtt_client_set_unsubscribe_callback(sys_mqtt_client_t *self,
-                                               sys_mqtt_unsubscribe_callback_t cb)
-{
-    if (self == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
-    self->unsubscribe_cb = cb;
-    return NULL;
 }
 
 err_h sys_mqtt_client_connect(sys_mqtt_client_t *self)
 {
-    if (self == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
     err_h err = lock_tx(self);
     if (err != NULL) {
         return err;
@@ -399,10 +220,6 @@ err_h sys_mqtt_client_connect(sys_mqtt_client_t *self)
 
 err_h sys_mqtt_client_disconnect(sys_mqtt_client_t *self)
 {
-    if (self == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
     if (self->state == SYS_MQTT_STATE_DISCONNECTED) {
         return NULL;
     }
@@ -445,12 +262,12 @@ err_h sys_mqtt_client_publish(sys_mqtt_client_t *self, const char *topic, const 
 err_h sys_mqtt_client_publish_ex(sys_mqtt_client_t *self, const char *topic, const uint8_t *payload,
                                  size_t len, sys_mqtt_qos_t qos, bool retain, uint16_t *out_msg_id)
 {
-    err_h err = validate_publish_args(self, topic, payload, len);
-    if (err != NULL) {
-        return err;
+    if (len > SYS_MQTT_MAX_MSG_SIZE) {
+        return ERR_NEW(ERR_MQTT_BUFFER_FULL, .needed_len = (uint32_t)len,
+                       .buffer_len = SYS_MQTT_MAX_MSG_SIZE);
     }
 
-    err = lock_connected(self);
+    err_h err = lock_connected(self);
     if (err != NULL) {
         return err;
     }
@@ -466,25 +283,14 @@ err_h sys_mqtt_client_publish_ex(sys_mqtt_client_t *self, const char *topic, con
         *out_msg_id = msg_id;
     }
 
-    sys_mqtt_publish_callback_t cb =
-        (err == NULL && qos == SYS_MQTT_QOS_0) ? self->publish_cb : NULL;
     (void)xSemaphoreGive(self->mutex);
-
-    if (cb != NULL) {
-        cb(self, 0u, self->user_ctx);
-    }
     return err;
 }
 
 err_h sys_mqtt_client_subscribe(sys_mqtt_client_t *self, const char *topic,
                                 sys_mqtt_message_callback_t cb, void *ctx, uint16_t *out_msg_id)
 {
-    err_h err = validate_topic(self, topic);
-    if (err != NULL) {
-        return err;
-    }
-
-    err = lock_connected(self);
+    err_h err = lock_connected(self);
     if (err != NULL) {
         return err;
     }
@@ -510,12 +316,7 @@ err_h sys_mqtt_client_subscribe(sys_mqtt_client_t *self, const char *topic,
 
 err_h sys_mqtt_client_unsubscribe(sys_mqtt_client_t *self, const char *topic, uint16_t *out_msg_id)
 {
-    err_h err = validate_topic(self, topic);
-    if (err != NULL) {
-        return err;
-    }
-
-    err = lock_connected(self);
+    err_h err = lock_connected(self);
     if (err != NULL) {
         return err;
     }
@@ -646,8 +447,7 @@ static err_h handle_publish(sys_mqtt_client_t *self)
 }
 
 /**
- * @brief Handles a SUBACK: calls the subscribe callback, then reports a refused subscription. The session goes on: the
- * broker refused one filter (0x80), the others work.
+ * @brief Handles a SUBACK: reports a refused subscription. The session goes on: the broker refused one filter (0x80), the others work.
  * @param self The client.
  * @return NULL, or a parse error.
  */
@@ -660,9 +460,6 @@ static err_h handle_suback(sys_mqtt_client_t *self)
         return err;
     }
 
-    if (self->subscribe_cb != NULL) {
-        self->subscribe_cb(self, msg_id, rc, self->user_ctx);
-    }
     if (rc == SYS_MQTT_SUBACK_FAIL) {
         err_report(ERR_NEW(ERR_MQTT_SUB_FAIL, .msg_id = msg_id, .return_code = rc));
     }
@@ -670,26 +467,18 @@ static err_h handle_suback(sys_mqtt_client_t *self)
 }
 
 /**
- * @brief Handles a PUBACK: calls the publish callback with its packet identifier.
+ * @brief Handles a PUBACK: checks it.
  * @param self The client.
  * @return NULL, or a parse error.
  */
 static err_h handle_puback(sys_mqtt_client_t *self)
 {
     uint16_t msg_id = 0u;
-    err_h err = sys_mqtt_codec_parse_puback(self->rx_buffer, self->rx_total_len, &msg_id);
-    if (err != NULL) {
-        return err;
-    }
-
-    if (self->publish_cb != NULL) {
-        self->publish_cb(self, msg_id, self->user_ctx);
-    }
-    return NULL;
+    return sys_mqtt_codec_parse_puback(self->rx_buffer, self->rx_total_len, &msg_id);
 }
 
 /**
- * @brief Handles an UNSUBACK: checks its length and packet identifier, then calls the unsubscribe callback.
+ * @brief Handles an UNSUBACK: checks its length and packet identifier.
  * @param self The client.
  * @return NULL, or ERR_MQTT_PROTOCOL for a bad length or a zero packet identifier.
  */
@@ -703,19 +492,11 @@ static err_h handle_unsuback(sys_mqtt_client_t *self)
     if (msg_id == 0u) {
         return ERR_NEW(ERR_MQTT_PROTOCOL, .packet_type = (uint8_t)SYS_MQTT_PKT_UNSUBACK);
     }
-
-    if (self->unsubscribe_cb != NULL) {
-        self->unsubscribe_cb(self, msg_id, self->user_ctx);
-    }
     return NULL;
 }
 
 MUST_USE err_h sys_mqtt_client_dispatch_packet(sys_mqtt_client_t *self)
 {
-    if (self == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
     sys_mqtt_packet_type_t pkt_type = SYS_MQTT_PKT_CONNECT;
     err_h err = sys_mqtt_codec_get_packet_type(self->rx_buffer, self->rx_total_len, &pkt_type);
     if (err != NULL) {
@@ -751,8 +532,7 @@ MUST_USE err_h sys_mqtt_client_dispatch_packet(sys_mqtt_client_t *self)
  */
 static err_h parser_handle_length(sys_mqtt_client_t *self, uint8_t byte)
 {
-    if (self->rx_consumed_len > SYS_MQTT_RL_MAX_BYTES ||
-        (self->rx_consumed_len == SYS_MQTT_RL_MAX_BYTES && (byte & SYS_MQTT_RL_CONT_BIT) != 0u)) {
+    if (self->rx_consumed_len == SYS_MQTT_RL_MAX_BYTES && (byte & SYS_MQTT_RL_CONT_BIT) != 0u) {
         uint8_t pkt_type = self->rx_buffer[0];
         parser_reset(self);
         return ERR_NEW(ERR_MQTT_PROTOCOL, .packet_type = pkt_type);
@@ -828,10 +608,6 @@ static err_h parser_step(sys_mqtt_client_t *self, uint8_t byte)
 
 err_h sys_mqtt_client_parser_feed(sys_mqtt_client_t *self, const uint8_t *data, size_t len)
 {
-    if (self == NULL || (data == NULL && len > 0u)) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-
     size_t i = 0u;
     while (i < len) {
         if (self->parser_state == SYS_MQTT_PARSER_SKIP) {
@@ -884,9 +660,6 @@ static err_h handle_keepalive(sys_mqtt_client_t *self)
 
 err_h sys_mqtt_client_yield(sys_mqtt_client_t *self)
 {
-    if (self == NULL) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
     if (self->state != SYS_MQTT_STATE_CONNECTED && self->state != SYS_MQTT_STATE_CONNECTING) {
         return ERR_NEW(ERR_MQTT_NOT_CONNECTED);
     }
@@ -894,11 +667,6 @@ err_h sys_mqtt_client_yield(sys_mqtt_client_t *self)
     err_h err = handle_keepalive(self);
     if (err != NULL) {
         return err;
-    }
-
-    if (!transport_ops_valid(self->transport_ops)) {
-        self->state = SYS_MQTT_STATE_ERROR;
-        return ERR_NEW(ERR_MQTT_TRANSPORT, .code = -1);
     }
 
     uint8_t chunk[SYS_MQTT_CLIENT_BUFFER_SIZE];

@@ -79,7 +79,7 @@ ID_KIND_INFO = {
 
 # field name -> id kind, for every module, then per module (what the number means to the app); errors_<module>.json and
 # `/* @id kind */` notes override them
-ID_KINDS = {"pin": "pin", "source_pin": "pin", "provider": "transport", "stream": "stream", "contract": "contract", "tag": "error_tag", "root_tag": "error_tag"}
+ID_KINDS = {"pin": "pin", "source_pin": "pin", "provider": "transport", "stream": "stream", "contract": "contract", "tag": "error_tag"}
 MODULE_ID_KINDS = {
     "MODULE_ID_I2C": {"bus": "device", "addr": "i2c_address"},
     "MODULE_ID_UART": {"port": "device", "owner": "device"},

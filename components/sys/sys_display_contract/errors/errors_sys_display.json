@@ -10,22 +10,9 @@
       "message": "{id} is still drawing the previous picture",
       "hint": "Wait until the picture is drawn before sending the next one, or refresh less often."
     },
-    "ERR_DISPLAY_TRANSFER": {
-      "message": "{id} could not send the picture: {code}",
-      "hint": "Check the display's wiring and power.",
-      "fields": {
-        "code": {
-          "id_kind": "esp_err"
-        }
-      }
-    },
     "ERR_DISPLAY_FLUSH_TIMEOUT": {
       "message": "{id} did not finish drawing within {timeout_ms}",
       "hint": "Check the display's wiring and power."
-    },
-    "ERR_DISPLAY_LOST": {
-      "message": "{id} does not work: {health}",
-      "hint": "Check the display's cable and power; it is restarted when it answers again."
     }
   }
 }

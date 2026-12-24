@@ -124,13 +124,12 @@ static void on_message(void *ctx, const char *topic, size_t topic_len, const uin
 static void mqtt_worker_task(void *arg)
 {
     (void)arg;
-    while (s_mgr.initialized) {
+    for (;;) {
         step();
         /* Not wanted and offline: nothing to do until a connect or a send wakes it. */
         bool idle = !s_mgr.connect_enabled && s_mgr.state == SYS_MQTT_LINK_STATE_OFFLINE;
         (void)ulTaskNotifyTake(pdTRUE, idle ? portMAX_DELAY : MSEC(CONFIG_SYS_MQTT_POLL_MS));
     }
-    vTaskDelete(NULL); /* a FreeRTOS task never returns */
 }
 
 /**
@@ -675,7 +674,7 @@ err_h sys_mqtt_link_set_login(const char *username, const char *password, uint16
     if (!s_mgr.initialized) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
-    ERR_TRY(sys_mqtt_client_set_keepalive(&s_mgr.mqtt, keepalive_sec));
+    sys_mqtt_client_set_keepalive(&s_mgr.mqtt, keepalive_sec);
     return sys_mqtt_client_set_credentials(&s_mgr.mqtt, username, password);
 }
 

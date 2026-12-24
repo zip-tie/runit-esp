@@ -61,8 +61,6 @@ void vm_store_reset(void) {
 }
 
 err_h vm_store_open(uint32_t total_size, const uint16_t counts[VM_REG_CNT]) {
-  ERR_CHECK(counts != NULL, ERR_NULL_PTR);
-
   /* The previous program goes first, whatever happens next: a failed open does not leave it
      behind (the load fails closed, see vm_loader_abort), so there is no reason to hold its pool
      while the new one is allocated -- doing so needed old + new at once and capped the program
@@ -96,11 +94,8 @@ err_h vm_store_open(uint32_t total_size, const uint16_t counts[VM_REG_CNT]) {
     if (n == 0) continue;  // a program with none of this kind is legal, just inert
 
     uint32_t reg_size = (uint32_t)n * sizeof(void*);
-    void** items = (void**)arena_carve(&g_vm_store.arena, reg_size);
-    if (!items) {
-      return ERR_NEW(ERR_VM_ALLOC_EXHAUSTED, .requested = reg_size, .remaining = g_vm_store.arena.capacity - g_vm_store.arena.offset);
-    }
-    memset(items, 0, (size_t)n * sizeof(void*));
+    void** items = (void**)arena_carve(&g_vm_store.arena, reg_size);  // fits: the sum was checked above
+    memset(items, 0, reg_size);
     g_vm_store.reg[r].items = items;
     g_vm_store.reg[r].count = n;
   }
@@ -115,9 +110,6 @@ err_h vm_store_alloc(void** out, vm_reg_e r, uint16_t id, uint32_t size) {
   // spent: a rejected id uses no arena, and a retry still has all of it.
   vm_registry_t* g = NULL;
   if (id != VM_ID_NONE) {
-    if ((unsigned)r >= VM_REG_CNT) {
-      return ERR_NEW(ERR_VM_REG_OOB, .kind = (uint8_t)r, .id = id, .count = 0);
-    }
     g = &g_vm_store.reg[r];
     if (id >= g->count || g->items == NULL) {
       return ERR_NEW(ERR_VM_REG_OOB, .kind = (uint8_t)r, .id = id, .count = g->count);
@@ -140,8 +132,4 @@ err_h vm_store_alloc(void** out, vm_reg_e r, uint16_t id, uint32_t size) {
 
 uint32_t vm_store_used(void) {
   return g_vm_store.arena.offset;
-}
-
-uint32_t vm_store_capacity(void) {
-  return g_vm_store.arena.capacity;
 }

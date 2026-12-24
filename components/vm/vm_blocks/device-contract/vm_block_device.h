@@ -137,8 +137,6 @@ typedef struct __attribute__((aligned(4))) {
 } vm_block_device_data_t;
 
 _Static_assert(sizeof(vm_block_device_data_t) == 56, "vm_block_device_data_t must be 56 bytes");
-/** @brief The size of the custom data of a device block: sizeof(vm_block_device_data_t). */
-#define VM_DEVICE_CUSTOM_LEN sizeof(vm_block_device_data_t)
 
 /**
  * @brief Runs one pass of a device block: sends its operation to the device when the operation's kind calls for it,

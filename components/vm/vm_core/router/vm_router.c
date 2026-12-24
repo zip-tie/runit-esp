@@ -238,7 +238,6 @@ ROUTER_READ(VM, OP_STATUS) {
                    .fault_latched = fault.latched,
                    .fault_device = fault.device_id,
                    .slowdown = vm_clock_slowdown(),
-                   .fault_root_tag = fault.root_tag,
                    .pass_count = vm_exec_pass_count(),
                    .last_pass_us = vm_exec_last_pass_us(),
                    .arena_used = vm_loader_used(),
@@ -263,7 +262,7 @@ static err_h on_safe(const sys_event_t* event, void* ctx) {
   (void)ctx;
   vm_exec_request_retain_save();  // before the stop: the VM task sees it once the pass let go
   if (event->key.channel == SYS_SAFE_FAULT) {
-    (void)vm_exec_fault_latch(event->key.source, 0);  // requests the stop; SAFE carries no error, so no root tag
+    vm_exec_fault_latch(event->key.source);  // requests the stop
   } else {
     vm_exec_note_cause(VM_EVENT_CAUSE_SAFE);
     vm_exec_request_stop();

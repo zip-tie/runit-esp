@@ -5,9 +5,6 @@
  */
 #include "vm_blocks.h"
 
-/** @brief The custom data size of a CLONE block: none. */
-#define VM_CLONE_CUSTOM_LEN 0u
-
 /*
  *           -------------
  *  ->EN     |           | ->ENO

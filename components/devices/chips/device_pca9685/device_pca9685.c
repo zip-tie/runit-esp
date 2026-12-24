@@ -43,9 +43,8 @@ typedef struct __attribute__((packed)) {
 #define MODE1_RESTART (1u << 7)  /**< Reads 1 after a sleep that stopped running channels; a 1 written starts them again */
 #define LED_FULL      (1u << 4)  /**< Full-on / full-off bit of the LED_ON_H / LED_OFF_H registers */
 
-/** @brief Internal oscillator frequency (Hz) and minimum prescaler register value. */
-#define OSC_HZ       25000000u
-#define MIN_PRESCALE 0x03u
+/** @brief Internal oscillator frequency (Hz). */
+#define OSC_HZ 25000000u
 
 /** @brief Driver context of one PCA9685: pins, optional active-low OE claim, I2C device and cached channel duties. */
 typedef struct {
@@ -122,18 +121,11 @@ static err_h chip_set_duty(pca_t* c, uint8_t ch, uint16_t duty) {
  * @return NULL on success, or I2C error.
  */
 static err_h chip_set_frequency(pca_t* c, uint16_t hz) {
-  // prescale = round(25 MHz / (4096 * f)) - 1; the range check keeps it inside 3..255
+  // prescale = round(25 MHz / (4096 * f)) - 1; the op's range check keeps it inside the chip's 3..255
   const uint32_t step = 4096u * (uint32_t)hz;
-  uint32_t pre = (OSC_HZ + step / 2u) / step - 1u;
-  if (pre < MIN_PRESCALE) {
-    pre = MIN_PRESCALE;
-  }
-  if (pre > 0xFFu) {
-    pre = 0xFFu;
-  }
+  const uint8_t prescale = (uint8_t)((OSC_HZ + step / 2u) / step - 1u);
   // The prescaler can only be written while the chip sleeps.
   ERR_TRY(chip_sleep(c));
-  const uint8_t prescale = (uint8_t)pre;
   err_h err = sys_i2c_reg_write(&c->i2c, REG_PRE_SCALE, &prescale, 1);
   ERR_KEEP_FIRST(err, chip_wake(c));
   return err;

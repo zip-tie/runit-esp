@@ -60,7 +60,7 @@
   X(M, ERR_VM_EXEC_BAD_SPAN,            42, ERR_SEV_LOW,      { uint16_t block_idx; uint16_t start; uint16_t end; })                                                                                    \
   X(M, ERR_VM_EXEC_CONTROL,             43, ERR_SEV_LOW,      { uint8_t command; /*@enum-ref vm_exec_command_e*/ uint8_t mode; })                                                                       \
   X(M, ERR_VM_EXEC_SELF_BARRIER,        44, ERR_SEV_LOW,      { uint8_t operation; })                                                                                                                   \
-  X(M, ERR_VM_EXEC_FAULT_LATCHED,       45, ERR_SEV_CRITICAL, { uint16_t device_id; /*@id device*/ uint32_t root_tag; /*@id error-tag*/ })                                                              \
+  X(M, ERR_VM_EXEC_FAULT_LATCHED,       45, ERR_SEV_CRITICAL, { uint16_t device_id; /*@id device*/ })                                                                                                   \
   X(M, ERR_VM_EVENT_OVERFLOW,           46, ERR_SEV_MEDIUM,   { uint16_t source; uint16_t depth; uint16_t dropped; })                                                                                   \
   X(M, ERR_VM_EXPR_BAD_CODE,            47, ERR_SEV_LOW,      { uint16_t block_idx; uint16_t pc; uint8_t opcode; /*@enum-ref vm_expr_op_e*/ uint8_t reason; })                                          \
   X(M, ERR_VM_EXPR_MATH,                48, ERR_SEV_LOW,      { uint16_t block_idx; uint16_t pc; uint8_t opcode; /*@enum-ref vm_expr_op_e*/ uint8_t reason; })                                          \
@@ -68,7 +68,6 @@
   X(M, ERR_VM_PERIODIC_OVERRUN,         50, ERR_SEV_LOW,      { uint16_t block_idx; uint32_t missed; uint32_t period_ms; })                                                                             \
   X(M, ERR_VM_DEV_HELD,                 51, ERR_SEV_MEDIUM,   { uint16_t block_idx; uint8_t field; float value; float min; float max; }) /* a device block's value held to its limit */                 \
   X(M, ERR_VM_OVERRIDE_PTR_UNSUPPORTED, 52, ERR_SEV_LOW,      { uint16_t obj_id; })                                                                                                                     \
-  X(M, ERR_VM_OVERRIDE_BAD_RECORD,      53, ERR_SEV_LOW,      { uint16_t obj_id; uint16_t declared_len; uint16_t item_size; })                                                                          \
   X(M, ERR_VM_RETAIN_UNNAMED,           54, ERR_SEV_LOW,      { uint16_t obj_id; })                                                                                                                     \
   X(M, ERR_VM_RETAIN_TOO_BIG,           55, ERR_SEV_LOW,      { uint16_t obj_id; uint32_t need; uint32_t max; })                                                                                        \
   X(M, ERR_VM_RETAIN_MISMATCH,          56, ERR_SEV_LOW,      { uint16_t obj_id; uint8_t type; /*@enum-ref vm_obj_t_e*/ uint16_t size; })                                                               \

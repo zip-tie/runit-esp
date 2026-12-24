@@ -55,10 +55,8 @@ typedef struct vm_exec_status_t {
 
 /** Stable snapshot of the first critical device fault since acknowledgment. */
 typedef struct vm_exec_fault_status_t {
-  bool     latched;      /**< A fault is latched until acknowledged */
-  uint16_t device_id;    /**< The device whose critical error it was; SYS_DEVICE_ID_NONE if none */
-  uint32_t root_tag;     /**< The chain's root cause (an ERR_TAG value) */
-  uint32_t occurrences;  /**< Faults seen since the first one (saturates at UINT32_MAX) */
+  bool     latched;    /**< A fault is latched until acknowledged */
+  uint16_t device_id;  /**< The device whose critical error it was; SYS_DEVICE_ID_NONE if none */
 } vm_exec_fault_status_t;
 
 #include "vm_blocks.h"
@@ -97,12 +95,11 @@ void vm_exec_request_retain_save(void);
 void vm_exec_note_cause(vm_event_cause_e cause);
 
 /**
- * @brief Latch a critical device fault and request cancellation immediately (STATE's cause FAULT).
+ * @brief Latch a critical device fault and request cancellation immediately (STATE's cause FAULT). While one is
+ * latched, the first device stays the one named.
  * @param device_id Device whose critical error it was.
- * @param root_tag  Root cause of the fault (an ERR_TAG value), or 0 when not known.
- * @return true only for the first fault in the current latched episode.
  */
-bool vm_exec_fault_latch(uint16_t device_id, uint32_t root_tag);
+void vm_exec_fault_latch(uint16_t device_id);
 
 /**
  * @brief Copies the persistent critical-fault snapshot.
