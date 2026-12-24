@@ -48,6 +48,7 @@ void setUp(void) {
   host_idle();
   fake_uart_clear(UART);
   g_usb = (fake_usb_t){.installed = true, .connected = true};
+  host_ms(2); /* the console sees the USB host */
   memset(&s_in, 0, sizeof s_in);
 }
 
@@ -139,6 +140,45 @@ void test_frames_without_a_usb_host_go_on_the_uart(void) {
 
   TEST_ASSERT_GREATER_THAN_UINT32(0, g_uart[UART].line_len);
   TEST_ASSERT_EQUAL_UINT32(0, g_usb.got_len);
+}
+
+void test_frame_waits_for_a_usb_host_that_seems_gone_for_a_tick(void) {
+  g_usb.connected = false;
+  push('a', 4, 0);
+  host_ms(1);
+
+  g_usb.connected = true;
+  host_ms(5);
+
+  uint32_t at = 0;
+  TEST_ASSERT_EQUAL_INT('a', next_frame(&at));
+}
+
+void test_without_a_usb_host_only_the_first_frame_waits_for_one(void) {
+  g_usb.connected = false;
+  push('a', 4, 0);
+  host_ms(20);
+  fake_uart_clear(UART);
+
+  for (int i = 0; i < 10; i++) {
+    push('b', 4, 0);
+  }
+  host_ms(1);
+
+  TEST_ASSERT_EQUAL_UINT32(10, g_uart[UART].writes);
+}
+
+void test_usb_host_that_comes_back_gets_the_next_frame(void) {
+  g_usb.connected = false;
+  push('a', 4, 0);
+  host_ms(20);
+
+  g_usb.connected = true;
+  push('b', 4, 0);
+  host_ms(5);
+
+  uint32_t at = 0;
+  TEST_ASSERT_EQUAL_INT('b', next_frame(&at));
 }
 
 void test_nowait_frame_is_lost_at_once_when_the_queue_is_full(void) {
