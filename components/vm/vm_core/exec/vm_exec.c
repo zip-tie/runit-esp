@@ -45,6 +45,7 @@ static struct {
   bool waiting;                 /**< True while blocked inside block_gate() */
   vm_run_mode_e resume;         /**< Mode restored by VM_EXEC_RESUME */
   volatile bool save_req;       /**< Pending retentive save requested for safe state */
+  volatile bool fresh;          /**< The program starts from the beginning: the next pass clears every VM_BLK_RT_RAN */
   volatile uint8_t cause;       /**< vm_event_cause_e of the last mode change asked for (STATE's cause) */
   vm_run_mode_e published;      /**< Last VM_EV_STATE mode published (VM task only) */
 } s_exec;
@@ -55,6 +56,21 @@ static struct {
   vm_run_mode_e selected;       /**< Operator-selected run mode (RUNNING, SCAN, BLOCK) */
   volatile uint16_t wd_quiet;   /**< Block index silenced after a watchdog report, or VM_ID_NONE */
 } s_exec_preset = {.next_block = UINT16_MAX, .selected = VM_RUN_RUNNING, .wd_quiet = VM_ID_NONE};
+
+/**
+ * @brief Block watchdog state: `(seq << 16) | block_id` sampled periodically by a board timer.
+ *
+ * A block reported hung stays silenced (`s_exec_preset.wd_quiet`) until one of its calls finishes within the period or
+ * the program starts again, preventing repeated reports on every pass.
+ */
+static struct {
+  volatile uint32_t word;  /**< `(seq << 16) | block_index`; 0 = idle */
+  uint16_t seq;            /**< Wrapping sequence counter (never 0) */
+  board_timer_t timer;     /**< Periodic watchdog sampling timer */
+  uint32_t last;           /**< Previously sampled `word` */
+  bool reported;           /**< Sampler-owned flag preventing duplicate reports for one stall */
+  volatile bool rearm;     /**< Set on start command so the next pass clears per-block reported flags */
+} s_wd;
 
 /** @brief Spinlock guarding s_exec mode, barrier and pass state. */
 static portMUX_TYPE s_program_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -105,42 +121,72 @@ static bool caller_owns_active_pass(void) {
   return s_exec.pass_active && s_exec.pass_task == caller;
 }
 
-/** @brief Spins/sleeps until no pass is active and no task is waiting in block_gate(). */
-static void wait_for_quiescence(void) {
-  for (;;) {
-    {
-      U_CRITICAL_GUARD(&s_program_mux);
-      if (!s_exec.pass_active && !s_exec.waiting) return;
-    }
-    vTaskDelay(1);
-  }
+/**
+ * @brief Takes the program barrier and asks the running pass to end at the next block boundary.
+ * @param[out] out_previous The mode to restore.
+ * @return true when the barrier is held, false while another task has it.
+ */
+static bool try_barrier(vm_run_mode_e* out_previous) {
+  U_CRITICAL_GUARD(&s_program_mux);
+  if (s_exec.program_locked) return false;
+  s_exec.program_locked = true;
+  *out_previous = s_exec.mode;
+  s_exec.cancel = true;
+  return true;
+}
+
+/**
+ * @brief Checks that no pass is active and no task waits in block_gate(). Then the program is stopped.
+ * @return true when quiescent.
+ */
+static bool try_quiescent(void) {
+  U_CRITICAL_GUARD(&s_program_mux);
+  if (s_exec.pass_active || s_exec.waiting) return false;
+  s_exec.mode = VM_RUN_STOPPED;
+  return true;
+}
+
+/** @brief Gives the barrier back without a change: the pass did not end in time. A stop asked for meanwhile holds. */
+static void drop_barrier(void) {
+  U_CRITICAL_GUARD(&s_program_mux);
+  s_exec.program_locked = false;
+  s_exec.cancel = s_exec.stop_requested;
+}
+
+/**
+ * @brief ERR_VM_EXEC_BUSY with the block that is running.
+ * @return The error, never NULL.
+ */
+static err_h busy_err(void) {
+  const uint32_t running = s_wd.word;
+  return ERR_NEW(ERR_VM_EXEC_BUSY, .block_idx = running != 0 ? (uint16_t)running : VM_ID_NONE,
+                 .ms = CONFIG_VM_EXEC_LOCK_TIMEOUT_MS);
 }
 
 /* Cancel at a block boundary and wait for the stack to release all handles
    before the loader can replace the program. The caller/task check covers
-   both the supervisor and a task executing vm_exec_pass() directly. */
+   both the supervisor and a task executing vm_exec_pass() directly. A block
+   that does not return (a device call it waits for) must not hold the caller,
+   the router's task, for ever: the wait has a limit. */
 err_h vm_exec_program_lock(vm_run_mode_e* out_previous) {
   ERR_CHECK(out_previous != NULL, ERR_NULL_PTR);
   if (caller_owns_active_pass()) {
     return ERR_NEW(ERR_VM_EXEC_SELF_BARRIER, .operation = 1);
   }
 
-  for (;;) {
-    {
-      U_CRITICAL_GUARD(&s_program_mux);
-      if (!s_exec.program_locked) {
-        s_exec.program_locked = true;
-        *out_previous = s_exec.mode;
-        s_exec.cancel = true;
-        break;
-      }
+  const TickType_t start = xTaskGetTickCount();
+  const TickType_t limit = MSEC(CONFIG_VM_EXEC_LOCK_TIMEOUT_MS);
+  while (!try_barrier(out_previous)) {
+    if (xTaskGetTickCount() - start >= limit) return busy_err();
+    vTaskDelay(1);
+  }
+  while (!try_quiescent()) {
+    if (xTaskGetTickCount() - start >= limit) {
+      drop_barrier();
+      return busy_err();
     }
     vTaskDelay(1);
   }
-
-  wait_for_quiescence();
-  U_CRITICAL_GUARD(&s_program_mux);
-  s_exec.mode = VM_RUN_STOPPED;
   return NULL;
 }
 
@@ -162,21 +208,6 @@ void vm_exec_program_unlock(vm_run_mode_e mode) {
   }
   wake_supervisor();
 }
-
-/**
- * @brief Block watchdog state: `(seq << 16) | block_id` sampled periodically by a board timer.
- *
- * A block reported hung stays silenced (`s_exec_preset.wd_quiet`) until one of its calls finishes within the period or
- * the program starts again, preventing repeated reports on every pass.
- */
-static struct {
-  volatile uint32_t word;  /**< `(seq << 16) | block_index`; 0 = idle */
-  uint16_t seq;            /**< Wrapping sequence counter (never 0) */
-  board_timer_t timer;     /**< Periodic watchdog sampling timer */
-  uint32_t last;           /**< Previously sampled `word` */
-  bool reported;           /**< Sampler-owned flag preventing duplicate reports for one stall */
-  volatile bool rearm;     /**< Set on start command so the next pass clears per-block reported flags */
-} s_wd;
 
 /**
  * @brief Publishes a fresh watchdog token when entering block `blk_id`.
@@ -220,13 +251,18 @@ void vm_exec_report(err_h chain) {
   if (timed) wd_enter((uint16_t)timed);
 }
 
-/** @brief Clears per-block reported flags and watchdog quiet state at the start of a pass after a start command. */
+/**
+ * @brief Clears per-block reported flags and watchdog quiet state at the start of a pass after a start command, and what
+ * says that a block ran, when the program starts from the beginning.
+ */
 static void rearm(void) {
+  const uint8_t clear = VM_BLK_RT_REPORTED | (s_exec.fresh ? VM_BLK_RT_RAN : 0u);
   s_wd.rearm = false;
+  s_exec.fresh = false;
   s_exec_preset.wd_quiet = VM_ID_NONE;
   for (uint16_t i = 0; i < g_vm_store.reg[VM_REG_BLK].count; i++) {
     vm_block_h b = vm_block_get_by_id(i);
-    if (b) b->cfg.rt &= (uint8_t)~VM_BLK_RT_REPORTED;
+    if (b) b->cfg.rt &= (uint8_t)~clear;
   }
 }
 
@@ -343,6 +379,7 @@ static void run_block(vm_block_h b, vm_block_fn fn) {
   } else {
     b->cfg.rt &= (uint8_t)~VM_BLK_RT_REPORTED;  // a call that passed ends the episode
   }
+  b->cfg.rt |= VM_BLK_RT_RAN;
 }
 
 void vm_exec_run_range(uint16_t start, uint16_t end) {
@@ -563,17 +600,21 @@ void vm_exec_note_cause(vm_event_cause_e cause) {
 
 bool vm_exec_fault_latch(uint16_t device_id, uint32_t root_tag) {
   s_exec.cause = VM_EVENT_CAUSE_FAULT;
-  U_CRITICAL_GUARD(&s_program_mux);
-  bool first = !s_exec.fault.latched;
-  if (first) {
-    s_exec.fault.latched = true;
-    s_exec.fault.device_id = device_id;
-    s_exec.fault.root_tag = root_tag;
-    s_exec.fault.occurrences = 1;
-  } else if (s_exec.fault.occurrences != UINT32_MAX) {
-    s_exec.fault.occurrences++;
+  bool first = false;
+  {
+    U_CRITICAL_GUARD(&s_program_mux);
+    first = !s_exec.fault.latched;
+    if (first) {
+      s_exec.fault.latched = true;
+      s_exec.fault.device_id = device_id;
+      s_exec.fault.root_tag = root_tag;
+      s_exec.fault.occurrences = 1;
+    } else if (s_exec.fault.occurrences != UINT32_MAX) {
+      s_exec.fault.occurrences++;
+    }
+    request_stop_locked();
   }
-  request_stop_locked();
+  wake_supervisor();
   return first;
 }
 
@@ -605,9 +646,23 @@ vm_exec_status_t vm_exec_status(void) {
                             s_exec.stop_requested};
 }
 
+/**
+ * @brief What a start does before the first pass: after a load the stored retained values go in (a failed restore is
+ * reported and the program starts anyway), and the blocks' reports start afresh. From the beginning, the events from
+ * before are dropped and every block is told that it runs for the first time.
+ * @param[in] fresh The program starts from the beginning (it was stopped, or goes back to the start).
+ */
+static void prepare_start(bool fresh) {
+  err_report(vm_retain_restore());
+  if (fresh) {
+    vm_event_clear();
+    s_exec.fresh = true;
+  }
+  s_wd.rearm = true;
+}
+
 err_h vm_exec_control(vm_exec_command_e command) {
   if (command == VM_EXEC_ACK_FAULT) return vm_exec_fault_acknowledge();
-  s_exec.cause = VM_EVENT_CAUSE_COMMAND;
 
   const vm_exec_fault_status_t fault = vm_exec_fault_status();
   if (fault.latched) {
@@ -617,15 +672,14 @@ err_h vm_exec_control(vm_exec_command_e command) {
   if (command == VM_EXEC_RESET_TO_START) {
     vm_run_mode_e previous;
     ERR_TRY(vm_exec_program_lock(&previous));
+    prepare_start(true);
+    s_exec.cause = VM_EVENT_CAUSE_COMMAND;
     s_exec.resume = s_exec_preset.selected;
     vm_exec_program_unlock(s_exec_preset.selected == VM_RUN_RUNNING ? VM_RUN_FROZEN : s_exec_preset.selected);
     return NULL;
   }
-  /* First start after a load: stored retained values go in before the first
-     pass. A failed restore is reported and the program starts anyway. */
   if (command == VM_EXEC_NORMAL_MODE || command == VM_EXEC_SCAN_MODE || command == VM_EXEC_BLOCK_MODE) {
-    err_report(vm_retain_restore());
-    s_wd.rearm = true;
+    prepare_start(vm_exec_mode() == VM_RUN_STOPPED);
   }
 
   bool valid = false;
@@ -653,7 +707,11 @@ err_h vm_exec_control(vm_exec_command_e command) {
         if (valid) s_exec.mode = VM_RUN_BLOCK_STEP;
         break;
       case VM_EXEC_PAUSE:
-        if (s_exec.mode != VM_RUN_FROZEN) { s_exec.resume = s_exec.mode; s_exec.mode = VM_RUN_FROZEN; }
+        // A stopped program has nothing to pause, and frozen it could be resumed without a start.
+        if (s_exec.mode != VM_RUN_FROZEN && s_exec.mode != VM_RUN_STOPPED) {
+          s_exec.resume = s_exec.mode;
+          s_exec.mode = VM_RUN_FROZEN;
+        }
         break;
       case VM_EXEC_RESUME:
         if (s_exec.mode == VM_RUN_FROZEN) s_exec.mode = s_exec.resume;
@@ -663,6 +721,7 @@ err_h vm_exec_control(vm_exec_command_e command) {
         break;
     }
     mode = (uint8_t)s_exec.mode;
+    if (valid) s_exec.cause = VM_EVENT_CAUSE_COMMAND;  // a refused command changes nothing, so it causes nothing
   }
   if (!valid) return ERR_NEW(ERR_VM_EXEC_CONTROL, .command = (uint8_t)command, .mode = mode);
   wake_supervisor();

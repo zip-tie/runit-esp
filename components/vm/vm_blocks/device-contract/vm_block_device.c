@@ -300,7 +300,11 @@ void vm_device_run(vm_block_h b, const vm_dev_contract_t* c) {
   vm_block_device_data_t* d = (vm_block_device_data_t*)vm_block_get_custom_data(b);
   const vm_dev_op_t* op = op_find(c, d->op, d->dir);  // checked at load
   const bool en = vm_block_is_enabled(b);
-  const bool rising = en && !(d->flags & VM_DEV_F_PREV_EN);
+  const bool first = vm_block_first_run(b);
+  const bool rising = en && (first || !(d->flags & VM_DEV_F_PREV_EN));
+  if (first) {
+    d->flags |= VM_DEV_F_RESEND;  // the device may have been reset or in the safe state since `last`
+  }
   d->flags = (uint8_t)(en ? (d->flags | VM_DEV_F_PREV_EN) : (d->flags & ~VM_DEV_F_PREV_EN));
 
   if (op == NULL) {
@@ -332,7 +336,8 @@ void vm_device_run(vm_block_h b, const vm_dev_contract_t* c) {
   if (op->act == VM_DEV_ACT_EDGE) {
     fired = rising;
   } else if (op->act == VM_DEV_ACT_CHANGE) {
-    fired = !(d->flags & VM_DEV_F_SENT) || memcmp(v, d->last, sizeof(int32_t) * op->nfield) != 0;
+    fired = (d->flags & (VM_DEV_F_SENT | VM_DEV_F_RESEND)) != VM_DEV_F_SENT ||
+            memcmp(v, d->last, sizeof(int32_t) * op->nfield) != 0;
   }
   if (!fired) {
     vm_block_set_eno(b, op->act != VM_DEV_ACT_EDGE);
@@ -372,7 +377,7 @@ void vm_device_run(vm_block_h b, const vm_dev_contract_t* c) {
     }
   } else {
     memcpy(d->last, v, sizeof(d->last));
-    d->flags |= VM_DEV_F_SENT;
+    d->flags = (uint8_t)((d->flags | VM_DEV_F_SENT) & ~VM_DEV_F_RESEND);
   }
   vm_block_set_eno(b, !vm_block_failed(b));
 }

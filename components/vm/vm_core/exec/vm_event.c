@@ -7,6 +7,7 @@
 #include <string.h>
 #include "kconfig/vm_core.h"
 #include "vm_errors.h"
+#include "vm_exec.h"
 #include "sys_device.h"
 #include "utils.h"
 
@@ -25,7 +26,8 @@ static struct {
 } s_vm_event;
 
 /**
- * @brief Inline wildcard subscriber: pushes every event into s_vm_event_q while `wanted` is true.
+ * @brief Inline wildcard subscriber: pushes every event into s_vm_event_q while `wanted` is true and the program is
+ * started. An event is a pulse of one pass: one from before the start is no news to the program.
  *
  * When the program has no ON_EVENT block nothing is queued, avoiding spurious overflow reports during safe-state
  * sweeps that suspend every device.
@@ -36,7 +38,7 @@ static struct {
  */
 static err_h on_event(const sys_event_t* ev, void* ctx) {
   (void)ctx;
-  if (!s_vm_event.wanted) {
+  if (!s_vm_event.wanted || vm_exec_mode() == VM_RUN_STOPPED) {
     return NULL;
   }
   vm_event_t e = {.key = ev->key};
@@ -89,10 +91,14 @@ err_h vm_event_take_overflow(void) {
                  .dropped = dropped > UINT16_MAX ? UINT16_MAX : (uint16_t)dropped);
 }
 
-void vm_event_reset(void) {
+void vm_event_clear(void) {
   s_vm_event.cycle_cnt = 0;
   xQueueReset(s_vm_event_q);
   s_vm_event.dropped_reported = s_vm_event.dropped;
   s_vm_event.overflowing = false;
+}
+
+void vm_event_reset(void) {
+  vm_event_clear();
   s_vm_event.wanted = false;  // the next program says again (its ON_EVENT blocks)
 }

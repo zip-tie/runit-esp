@@ -719,3 +719,41 @@ void test_no_program_starts_in_the_safe_state(void) {
   TEST_ASSERT_EQUAL_UINT8(1, vmh_status().ready); /* the program stays loaded */
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));
 }
+
+void test_back_to_the_start_of_an_incomplete_program_is_refused(void) {
+  vmh_prog_t p;
+  uint16_t a, b;
+  prog_copy(&p, &a, &b);
+  p.blks++;
+  TEST_ASSERT_NULL(vmh_load(&p));
+  TEST_ASSERT_EQUAL_UINT8(0, vmh_status().ready);
+  TEST_ASSERT_TRUE(vmh_has(vmh_exec(VM_EXEC_RESET_TO_START), ERR_VM_LOAD_ABORTED));
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RESUME));
+  host_ms(VMH_NOTICE_MS);
+  TEST_ASSERT_NOT_EQUAL(VM_RUN_RUNNING, vm_exec_mode());
+}
+
+void test_back_to_the_start_after_a_load_puts_the_retained_values_in(void) {
+  vmh_prog_t p;
+  uint16_t kept;
+  prog_kept(&p, &kept);
+  vmh_start_scan(&p);
+  TEST_ASSERT_NULL(vmh_write_f(kept, 42.0f));
+  vmh_pass();
+  TEST_ASSERT_NULL(vmh_op(VM_OP_RESET, NULL, 0));
+  host_idle();
+  TEST_ASSERT_NULL(vmh_load(&p));
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RESET_TO_START));
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RESUME));
+  host_ms(VMH_NOTICE_MS);
+  TEST_ASSERT_EQUAL_FLOAT(42.0f, vmh_get_f(kept, 0));
+}
+
+void test_a_stopped_program_is_not_paused(void) {
+  vmh_prog_t p;
+  uint16_t a, b;
+  prog_copy(&p, &a, &b);
+  TEST_ASSERT_NULL(vmh_load(&p));
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_PAUSE));
+  TEST_ASSERT_EQUAL_INT(VM_RUN_STOPPED, vm_exec_mode());
+}

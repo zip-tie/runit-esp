@@ -52,6 +52,8 @@ typedef enum vm_blk_on_error_e {
 #define VM_BLK_RT_FAULT     (1u << 2u)
 /** @brief Sticky: an error was reported (cfg.err_key) and no call has passed since. */
 #define VM_BLK_RT_REPORTED  (1u << 3u)
+/** @brief Sticky: the block ran since the program was started; cleared by the next start from the beginning. */
+#define VM_BLK_RT_RAN       (1u << 4u)
 /** @brief Sticky: a malformed span was reported, once per load. */
 #define VM_BLK_RT_SPAN_BAD  (1u << 7u)
 
@@ -286,6 +288,16 @@ static inline void vm_block_mark_failed(vm_block_h b) {
  */
 static inline bool vm_block_failed(vm_block_h b) {
   return (b->cfg.rt & VM_BLK_RT_FAULT) != 0;
+}
+
+/**
+ * @brief True in the first call of @p b since the program was started. What a block remembers of the pass before (its
+ * enable, what it sent) is of the program before the stop: the devices may have been in the safe state since.
+ * @param b Block handle.
+ * @return true until the first call has returned.
+ */
+static inline bool vm_block_first_run(vm_block_h b) {
+  return (b->cfg.rt & VM_BLK_RT_RAN) == 0;
 }
 
 /**

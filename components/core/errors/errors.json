@@ -6617,6 +6617,31 @@
           ],
           "message": "The kept values are damaged at byte {offset}",
           "hint": "The kept values are dropped: the program starts with its initial values."
+        },
+        {
+          "code": 58,
+          "tag": 3407930,
+          "name": "ERR_VM_EXEC_BUSY",
+          "severity": 2,
+          "size": 4,
+          "fields": [
+            {
+              "name": "block_idx",
+              "type": "u16",
+              "offset": 0,
+              "size": 2,
+              "id_kind": "vm_block"
+            },
+            {
+              "name": "ms",
+              "type": "u16",
+              "offset": 2,
+              "size": 2
+            }
+          ],
+          "description": "the running block did not return in time: the command changed nothing",
+          "message": "The program did not stop within {ms}: block {block_idx} is still running",
+          "hint": "The block waits for a device that does not answer. Try again; check the device if it stays so."
         }
       ]
     },

@@ -59,6 +59,9 @@ void vm_event_listen(bool on);
  */
 MUST_USE err_h vm_event_take_overflow(void);
 
+/** @brief Empties the queue and the snapshot; drops counted so far are not reported. Only while no pass runs. */
+void vm_event_clear(void);
+
 /** @brief Empties the queue and the snapshot and stops listening; drops counted so far are not reported. VM task only. */
 void vm_event_reset(void);
 

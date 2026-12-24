@@ -10,7 +10,14 @@
     "../vm_screen_adapter",
     "../vm_screen_adapter/errors",
     "../../sys/sys_mqtt",
-    "../../sys/sys_mqtt/errors"
+    "../../sys/sys_mqtt/errors",
+    "device-contract",
+    "device-contract/hbridge",
+    "../../sys/sys_hbridge_contract",
+    "../../sys/sys_hbridge_contract/errors",
+    "../../sys/sys_watch",
+    "../../sys/sys_watch/errors",
+    "../../sys/sys_system"
   ],
   "deps": [
     "vm_core",
