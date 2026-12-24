@@ -13,12 +13,14 @@
 #define LANE_URGENT 1u
 #define LANES       2u
 
-/** @brief A queue. In internal RAM: it holds a semaphore. */
+/** @brief A queue. In internal RAM: it holds FreeRTOS objects. The lanes' bytes are in PSRAM: only tasks touch them. */
 struct link_txq {
-  RingbufHandle_t rb[LANES];  /**< The lanes; no urgent one: NULL */
-  uint32_t cap[LANES];        /**< Their sizes in bytes */
-  SemaphoreHandle_t wake;     /**< Given by every push and by link_txq_wake() */
-  StaticSemaphore_t wake_mem; /**< Its memory */
+  RingbufHandle_t rb[LANES];        /**< The lanes; no urgent one: NULL */
+  uint32_t cap[LANES];              /**< Their sizes in bytes */
+  uint8_t* bytes[LANES];            /**< Their bytes */
+  StaticRingbuffer_t rb_mem[LANES]; /**< Their control data */
+  SemaphoreHandle_t wake;           /**< Given by every push and by link_txq_wake() */
+  StaticSemaphore_t wake_mem;       /**< Its memory */
 };
 
 /**
@@ -78,11 +80,12 @@ link_txq_h link_txq_create(uint32_t bytes, uint32_t urgent_bytes) {
     if (q->cap[lane] == 0) {
       continue;
     }
-    q->rb[lane] = xRingbufferCreate(q->cap[lane], RINGBUF_TYPE_NOSPLIT);
-    if (q->rb[lane] == NULL) {
+    q->bytes[lane] = board_mem_alloc(q->cap[lane], BOARD_MEM_SPIRAM);
+    if (q->bytes[lane] == NULL) {
       link_txq_free(q);
       return NULL;
     }
+    q->rb[lane] = xRingbufferCreateStatic(q->cap[lane], RINGBUF_TYPE_NOSPLIT, q->bytes[lane], &q->rb_mem[lane]);
   }
   return q;
 }
@@ -95,6 +98,7 @@ void link_txq_free(link_txq_h q) {
     if (q->rb[lane] != NULL) {
       vRingbufferDelete(q->rb[lane]);
     }
+    board_mem_free(q->bytes[lane]);
   }
   vSemaphoreDelete(q->wake);
   board_mem_free(q);

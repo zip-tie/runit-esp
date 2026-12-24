@@ -11,5 +11,5 @@ Shared building blocks with no logic of their own: module numbers, linker sets, 
 ## Constraints
 - A module number is wire format: never renumber it.
 - A source that adds a linker-set entry must be linked whole, or the linker drops it.
-- Large PSRAM tables are for tasks only, never an ISR or an RTOS object.
+- Large PSRAM tables and ring buffer bytes are for tasks only, never an ISR or an RTOS object (a ring buffer's own object stays in internal RAM).
 - On the classic ESP32 task stacks come from the heap (static RAM is too small); elsewhere they are static.

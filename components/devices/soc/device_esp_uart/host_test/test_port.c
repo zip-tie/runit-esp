@@ -314,5 +314,5 @@ void test_port_without_memory_gives_back_what_it_made(void) {
       TEST_ASSERT_FALSE(g_uart[UART].installed);
     }
   }
-  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(8, failed); /* the TX queue's five, the RX ring's two, the tasks */
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(6, failed); /* the TX queue's three, the RX ring's two, the tasks */
 }

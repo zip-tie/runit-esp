@@ -22,8 +22,8 @@ _Static_assert(CONFIG_ROUTER_PEER_QUEUE_SIZE % 4 == 0, "ROUTER_PEER_QUEUE_SIZE m
 _Static_assert(CONFIG_ROUTER_URGENT_QUEUE_SIZE % 4 == 0, "ROUTER_URGENT_QUEUE_SIZE must be a multiple of 4");
 _Static_assert(ERR_RECORD_MAX <= CMD_DATA_MAX, "an error record must fit an answer");
 
-U_RINGBUFFER_DEFINE(router_work_rb, CONFIG_ROUTER_WORK_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
-U_RINGBUFFER_DEFINE(router_peer_rb, CONFIG_ROUTER_PEER_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
+U_RINGBUFFER_PSRAM_DEFINE(router_work_rb, CONFIG_ROUTER_WORK_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
+U_RINGBUFFER_PSRAM_DEFINE(router_peer_rb, CONFIG_ROUTER_PEER_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
 U_RINGBUFFER_DEFINE(router_urgent_rb, CONFIG_ROUTER_URGENT_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
 U_TASK_DEFINE(router_work_task_h, CONFIG_ROUTER_WORK_TASK_STACK);
 U_TASK_DEFINE(router_peer_task_h, CONFIG_ROUTER_PEER_TASK_STACK);
@@ -44,15 +44,19 @@ typedef struct {
   data_matrix_port_id_t port;  /**< The port it came from (done NULL); 0: none */
 } item_t;
 
-/** @brief The dispatch state: the fn waiting for the urgent task, the seq of the board's own commands, the answer buffers. */
+/** @brief The dispatch state: the fn waiting for the urgent task, the seq of the board's own commands. */
 static struct {
   void (*urgent_fn)(void);     /**< router_run_urgent: the fn waiting to run, NULL when none */
   uint16_t inject_seq;         /**< The seq of the board's own commands */
-  /** One answer buffer per task (they run at the same time): the answer's header, then its data. */
-  uint8_t buf_work[CMD_FRAME_MAX];
-  uint8_t buf_peer[CMD_FRAME_MAX];
-  uint8_t buf_urgent[CMD_FRAME_MAX];
 } s_dispatch;
+
+/**
+ * @brief One answer buffer per task (they run at the same time): the answer's header, then its data. What the urgent
+ * task needs, its ring and its buffer, is in internal RAM.
+ */
+static U_PSRAM_BSS uint8_t s_buf_work[CMD_FRAME_MAX];
+static U_PSRAM_BSS uint8_t s_buf_peer[CMD_FRAME_MAX];
+static uint8_t s_buf_urgent[CMD_FRAME_MAX];
 
 /** @brief The command the calling router task is routing; NULL between commands. Per task. */
 static __thread const cmd_req_t* s_route;
@@ -354,7 +358,7 @@ static void route_ring(RingbufHandle_t rb, uint8_t* buf) {
  */
 static void work_task(void* arg) {
   (void)arg;
-  route_ring(router_work_rb, s_dispatch.buf_work);
+  route_ring(router_work_rb, s_buf_work);
 }
 
 /**
@@ -364,7 +368,7 @@ static void work_task(void* arg) {
  */
 static void peer_task(void* arg) {
   (void)arg;
-  route_ring(router_peer_rb, s_dispatch.buf_peer);
+  route_ring(router_peer_rb, s_buf_peer);
 }
 
 /**
@@ -380,7 +384,7 @@ static void urgent_task(void* arg) {
     size_t size = 0;
     uint8_t* slot = xRingbufferReceive(router_urgent_rb, &size, NO_WAIT);
     while (slot != NULL) {
-      process(slot, size, s_dispatch.buf_urgent);
+      process(slot, size, s_buf_urgent);
       vRingbufferReturnItem(router_urgent_rb, slot);
       slot = xRingbufferReceive(router_urgent_rb, &size, NO_WAIT);
     }

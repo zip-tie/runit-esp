@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "board_mem.h"
 #include "host/ble_hs.h"
 #include "kconfig/sys_ble.h"
 #include "sys_ble_internal.h"
@@ -27,6 +28,7 @@ U_MUTEX_DEFINE(g_ble_lock);
 U_MUTEX_DEFINE(g_ble_calls);
 /** @brief Wakes the BLE task. */
 U_BINARY_SEM_DEFINE(g_ble_wake);
+U_PSRAM_BSS uint8_t g_ble_host_pkt[BLE_ATT_ATTR_MAX_LEN];
 /** @brief The BLE task: its stack and TCB (CONFIG_SYS_BLE_TASK_STACK); started by sys_ble_start. */
 U_TASK_DEFINE(ble_task_h, CONFIG_SYS_BLE_TASK_STACK);
 
@@ -87,7 +89,7 @@ static ble_char_t* find_char(uint16_t uuid, ble_svc_t** svc) {
  */
 static void free_char(ble_char_t* c) {
   link_txq_free(c->tx);
-  free(c->rx);
+  board_mem_free(c->rx);
   free(c->name);
   free(c);
 }
@@ -274,7 +276,7 @@ static ble_char_t* new_char(uint16_t uuid, uint8_t flags, uint16_t tx, const cha
     ok = c->tx != NULL;
   }
   if (ok && (flags & SYS_BLE_CHR_FRAMED) && (flags & SYS_BLE_CHR_WRITE)) {
-    c->rx = malloc(sizeof(*c->rx));
+    c->rx = board_mem_alloc(sizeof(*c->rx), BOARD_MEM_SPIRAM);
     ok = c->rx != NULL;
     if (ok) {
       sys_ble_rx_init(c->rx);

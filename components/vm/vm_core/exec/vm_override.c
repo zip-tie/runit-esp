@@ -18,7 +18,7 @@
 static const char* TAG = "vm_override";
 
 /** @brief Static ringbuffer initialized at startup via constructor macro. */
-U_RINGBUFFER_DEFINE(s_override_rb, CONFIG_VM_OVERRIDE_BUF_SIZE, RINGBUF_TYPE_NOSPLIT);
+U_RINGBUFFER_PSRAM_DEFINE(s_override_rb, CONFIG_VM_OVERRIDE_BUF_SIZE, RINGBUF_TYPE_NOSPLIT);
 
 /**
  * @brief Validates that object `id` exists, is not a pointer, is user-writable and covers `[start_idx, len]`.

@@ -10,7 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "host/ble_gatt.h"
+#include "host/ble_hs.h"
 #include "link_frame.h"
 #include "link_txq.h"
 #include "sys_ble.h"
@@ -72,6 +72,8 @@ extern SemaphoreHandle_t g_ble_lock;
 extern SemaphoreHandle_t g_ble_calls;
 /** @brief Wakes the BLE task (sys_ble.c). */
 extern SemaphoreHandle_t g_ble_wake;
+/** @brief A packet of NimBLE's host task (that task only; too large for its stack): one a peer sent, or a name read. */
+extern uint8_t g_ble_host_pkt[BLE_ATT_ATTR_MAX_LEN];
 
 /** @brief Takes g_ble_lock. */
 static inline void lock(void) {

@@ -8,6 +8,7 @@
  */
 #include <string.h>
 
+#include "board_mem.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "link_txq.h"
@@ -369,6 +370,14 @@ void test_create_rounds_a_size_up_to_4(void) {
   TEST_ASSERT_TRUE(push('t', 32, CMD_SEND_SPARE, 0));
 }
 
+void test_lanes_take_no_internal_ram(void) {
+  const uint32_t before = board_mem_free_size(BOARD_MEM_INTERNAL);
+
+  make(4096, 2048);
+
+  TEST_ASSERT_LESS_THAN_UINT32(1024, before - board_mem_free_size(BOARD_MEM_INTERNAL)); /* what they are run with */
+}
+
 void test_free_gives_all_memory_back(void) {
   TEST_ASSERT_NO_LEAK({
     link_txq_h q = link_txq_create(256, 64);
@@ -382,7 +391,7 @@ void test_free_of_no_queue_does_nothing(void) {
 }
 
 void test_create_keeps_nothing_when_the_heap_has_no_room(void) {
-  for (int after = 0; after < 5; after++) { /* the queue, two blocks for each lane: each of the five fails once */
+  for (int after = 0; after < 3; after++) { /* the queue, then the bytes of each lane: each of the three fails once */
     TEST_ASSERT_NO_LEAK({
       host_heap_fail_after(after);
       TEST_ASSERT_NULL(link_txq_create(256, 64));

@@ -74,10 +74,12 @@ static struct {
   uint16_t session_cccd;
   bool in_session;  // discovery: the last characteristic found is the session's, the next one ends it
   link_txq_h tx;
-  ble_rx_t rx;  // host task only
   sys_ble_rx_f cb;
   void* ctx;
 } s_cl = {.mtu = BLE_ATT_MTU_DFLT};
+
+/** @brief The central link's way in (NimBLE's host task only). */
+static U_PSRAM_BSS ble_rx_t s_rx;
 
 /** @brief Whether a connect attempt may start: a link is wanted, and no attempt or scan is on. Under g_ble_lock. */
 static bool may_connect(void) {
@@ -497,7 +499,7 @@ static void on_attempt_end(int status, uint16_t conn, uint8_t link) {
     s_cl.session_end = 0;
     s_cl.session_cccd = 0;
     s_cl.in_session = false;
-    sys_ble_rx_init(&s_cl.rx);
+    sys_ble_rx_init(&s_rx);
   }
   reconnect_in(mine ? CENTRAL_RECONNECT_MS : 0);  // the link opened since has not been tried yet
   unlock();
@@ -551,12 +553,11 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
     }
 
     case BLE_GAP_EVENT_NOTIFY_RX: {
-      uint8_t buf[BLE_ATT_ATTR_MAX_LEN];
       uint32_t len = OS_MBUF_PKTLEN(event->notify_rx.om);
-      if (len == 0 || len > sizeof(buf)) {
+      if (len == 0 || len > sizeof(g_ble_host_pkt)) {
         return 0;
       }
-      os_mbuf_copydata(event->notify_rx.om, 0, (int)len, buf);
+      os_mbuf_copydata(event->notify_rx.om, 0, (int)len, g_ble_host_pkt);
 
       U_MUTEX_GUARD(g_ble_calls);
       lock();
@@ -567,9 +568,9 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
       const uint16_t chr_uuid = s_cl.chr_uuid;
       unlock();
       if (is_session) {
-        len = sys_ble_rx_packet(&s_cl.rx, chr_uuid, buf, len);
+        len = sys_ble_rx_packet(&s_rx, chr_uuid, g_ble_host_pkt, len);
         if (len > 0) {
-          cb(ctx, s_cl.rx.buf, len);
+          cb(ctx, s_rx.buf, len);
         }
       }
       return 0;
