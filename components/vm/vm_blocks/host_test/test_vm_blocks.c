@@ -1407,6 +1407,42 @@ void test_mqtt_json_folder_send_and_recv_pointer_roundtrip(void) {
   TEST_ASSERT_EQUAL_STRING("{\"motor\":{\"speed\":125},\"ok\":false}", s_mqtt_tx_buf);
 }
 
+/* A pin reads a field of the message by name; a message without that field fails only the read, until one has it again. */
+void test_mqtt_recv_field_is_read_by_name_when_the_message_has_it(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t message = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, "");
+  const uint16_t received = vmh_b(&p, false), step = vmh_f(&p, 5.0f), eno = vmh_b(&p, false);
+  uint8_t steps[16];
+  const vm_wire_idx_literal_t slot = {.kind = VM_IDX_LITERAL, .value = 0};
+  const vm_wire_idx_name_t name = {.kind = VM_IDX_NAME, .name_len = 4};
+  memcpy(steps, &slot, sizeof slot);
+  memcpy(steps + sizeof slot, &name, sizeof name);
+  memcpy(steps + sizeof slot + sizeof name, "temp", 4);
+  const uint16_t temp = vmh_acc(&p, message, 2, steps, sizeof slot + sizeof name + 4);
+
+  static const vm_block_mqtt_recv_data_t recv_cfg = {.channel = 0x15u};
+  static const vm_block_increment_data_t inc_cfg = {.step = 5.0f, .dir = VM_INC_UP};
+  const vmh_blk_t b_recv = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {message},
+                            .state = &recv_cfg, .state_len = sizeof(recv_cfg), .has_eno = true, .eno = received};
+  const vmh_blk_t b_inc = {.type = VM_BLK_INCREMENT, .nin = 2, .in = {temp, vmh_pin(&p, step)}, .nen = 1, .en = {vmh_pin(&p, received)},
+                           .on_error = VM_BLK_ERR_CONTINUE, .state = &inc_cfg, .state_len = sizeof(inc_cfg), .has_eno = true, .eno = eno};
+  vmh_block(&p, &b_recv);
+  vmh_block(&p, &b_inc);
+  vmh_start_scan(&p);
+
+  mqtt_inject_rx(0x15u, "{\"hum\":40}");
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(received));
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+
+  mqtt_inject_rx(0x15u, "{\"hum\":40,\"temp\":20}");
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+  const vm_obj_h root = ((vm_obj_h*)vmh_object(message)->payload)[0];
+  TEST_ASSERT_EQUAL_INT32(25, *(const int32_t*)((vm_obj_h*)root->payload)[1]->payload);
+}
+
 void test_json_text_past_the_basic_plane_is_one_utf8_character(void) {
   static const char k_json[] = "\"a\\uD83D\\uDE00\\u20AC\"";  // a, U+1F600 as two escapes, U+20AC
   vm_obj_h parsed = NULL;

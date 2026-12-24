@@ -13,19 +13,19 @@
 /*
  *           -------------
  *  ->EN     |           | ->ENO
- *           | MQTT_RECV | ->VALUE
+ *           | MQTT_RECV | ->MESSAGE
  *           -------------
  *
  *  VM_BLK_MQTT_RECV -- Polls an MQTT channel (provider ID created in Connections) for incoming messages via
  *  sys_mqtt_link_poll_rx.
  *
  *  - Runs every enabled pass: when a newer message arrived on `channel` since this block's `last_seq`,
- *    writes/links it to VALUE and pulses ENO for one pass.
- *  - If VALUE is a pointer cell (VM_OBJ_PTR — default owned output or a user Reference variable): parses the
+ *    writes/links it to MESSAGE and pulses ENO for one pass.
+ *  - If MESSAGE is a pointer cell (VM_OBJ_PTR — default owned output or a user Reference variable): parses the
  *    incoming UTF-8 JSON payload into a dynamic VM object/folder tree via vm_obj_from_json() and links it into
  *    slot 0 via vm_obj_link_direct() (automatically releasing the previous dynamic tree).
- *  - If VALUE is a text variable (VM_OBJ_STR), copies the raw UTF-8 payload (NUL-padded to the object's size).
- *  - If VALUE is a number or boolean, parses "true"/"on"/"false"/"off", a whole number (exact) or a decimal float
+ *  - If MESSAGE is a text variable (VM_OBJ_STR), copies the raw UTF-8 payload (NUL-padded to the object's size).
+ *  - If MESSAGE is a number or boolean, parses "true"/"on"/"false"/"off", a whole number (exact) or a decimal float
  *    and writes the converted scalar. Any other text is an error: the variable stays, and ENO does not pulse.
  *  - Multiple MQTT_RECV blocks may listen to the same channel independently (each keeps its own `last_seq`).
  */
@@ -39,7 +39,7 @@ typedef struct __attribute__((aligned(4))) {
 _Static_assert(sizeof(vm_block_mqtt_recv_data_t) == 8, "vm_block_mqtt_recv_data_t must be 8 bytes");
 
 typedef enum vm_out_mqtt_recv_e {
-  VM_OUT_MQTT_RECV_VALUE = 0,
+  VM_OUT_MQTT_RECV_MESSAGE = 0,
 } vm_out_mqtt_recv_e;
 
 /* Single-threaded VM task scratch buffer in PSRAM so 512+ bytes stay off the VM stack and internal DRAM. */
@@ -152,8 +152,8 @@ static void vm_blk_mqtt_recv(vm_block_h b) {
   memcpy(vm_block_get_custom_data(b), &state, sizeof(state));
   s_mqtt_recv_buf[len] = '\0';
 
-  if (b->cfg.q_cnt > VM_OUT_MQTT_RECV_VALUE) {
-    vm_obj_h out = vm_block_get_outputs(b)[VM_OUT_MQTT_RECV_VALUE];
+  if (b->cfg.q_cnt > VM_OUT_MQTT_RECV_MESSAGE) {
+    vm_obj_h out = vm_block_get_outputs(b)[VM_OUT_MQTT_RECV_MESSAGE];
     if (out != NULL && out->head.d.obj_t == VM_OBJ_PTR) {
       vm_obj_h parsed = NULL;
       err_h e = vm_obj_from_json(&parsed, (const char*)s_mqtt_recv_buf, len);
