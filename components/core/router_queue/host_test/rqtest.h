@@ -26,6 +26,7 @@
 #include "host_test.h"
 
 extern TaskHandle_t router_work_task_h;
+extern TaskHandle_t router_peer_task_h;
 extern TaskHandle_t router_urgent_task_h;
 
 /** @brief The test module's key at the root. */
@@ -38,12 +39,18 @@ extern TaskHandle_t router_urgent_task_h;
  * FAIL  R  -> ERR_FULL{max 7}
  * NOTE  W  u8: appended to s_order, then where it ran is kept
  * BIG   R  -> CMD_DATA_MAX bytes, byte i = i * 3
+ * GATE  W  u8 letter: appended to s_order, then waits for a notification of its task, then the letter in upper case
+ * CALL  W  u8 letter: as GATE, but what it waits for is the answer of a request to port A (100 ms at most)
+ * STEP  W  as CALL, with router_turn_resume after the answer, as a replay does before its next command
  */
 #define QT_OPERATIONS(X, P)                          \
   X(P, OP_ECHO, 0x01, uint8_t,    uint16_t,   0)     \
   X(P, OP_FAIL, 0x02, cmd_none_t, cmd_none_t, 0)     \
   X(P, OP_NOTE, 0x03, cmd_none_t, uint8_t,    0)     \
-  X(P, OP_BIG,  0x04, cmd_none_t, cmd_none_t, 0)
+  X(P, OP_BIG,  0x04, cmd_none_t, cmd_none_t, 0)     \
+  X(P, OP_GATE, 0x05, cmd_none_t, uint8_t,    0)     \
+  X(P, OP_CALL, 0x06, cmd_none_t, uint8_t,    0)     \
+  X(P, OP_STEP, 0x07, cmd_none_t, uint8_t,    0)
 CMD_TABLE_DECLARE(QT)
 
 /** @brief Where the last op ran: its task, router_is_task, a copy of router_origin, and who it says sent it. */
@@ -58,9 +65,15 @@ static struct {
   uint8_t peer;         /**< of router_origin_peer, 0x42 when it wrote none */
   uint32_t peer_err;    /**< tag of its error, 0 for none */
 } s_ran;
-/** @brief NOTE's values in the order they ran. */
+/** @brief The values of NOTE, GATE, CALL and STEP in the order they ran. */
 static char s_order[64];
 static uint32_t s_order_len;
+
+static void note(char letter) {
+  if (s_order_len < sizeof s_order - 1) {
+    s_order[s_order_len++] = letter;
+  }
+}
 
 static void note_where(void) {
   s_ran.runs++;
@@ -97,10 +110,47 @@ ROUTER_READ(QT, OP_FAIL) {
 ROUTER_WRITE(QT, OP_NOTE) {
   (void)c;
   (void)out;
-  if (s_order_len < sizeof s_order - 1) {
-    s_order[s_order_len++] = (char)*args;
-  }
+  note((char)*args);
   note_where();
+  return NULL;
+}
+
+/** @brief A letter of s_order in upper case: the end of the op that wrote it. */
+#define END_OF(letter) (char)((letter) - 'a' + 'A')
+
+ROUTER_WRITE(QT, OP_GATE) {
+  (void)c;
+  (void)out;
+  note((char)*args);
+  (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  note(END_OF(*args));
+  return NULL;
+}
+
+/** @brief A request to port A, waited for: what a command that uses another board does. */
+static err_h ask_port_a(void) {
+  static const uint8_t req[] = {QT_KEY, CMD_DIR_READ, 0x01, 0x05};
+  uint8_t buf[4];
+  uint32_t len = 0;
+  return router_request_wait(0x8101, (cmd_in_t){req, sizeof req}, 0, 100, buf, sizeof buf, &len);
+}
+
+ROUTER_WRITE(QT, OP_CALL) {
+  (void)c;
+  (void)out;
+  note((char)*args);
+  ERR_TRY(ask_port_a());
+  note(END_OF(*args));
+  return NULL;
+}
+
+ROUTER_WRITE(QT, OP_STEP) {
+  (void)c;
+  (void)out;
+  note((char)*args);
+  ERR_TRY(ask_port_a());
+  router_turn_resume();
+  note(END_OF(*args));
   return NULL;
 }
 
@@ -120,6 +170,9 @@ static const router_op_t k_qt_ops[] = {
     ROUTER_ENTRY_R(QT, OP_FAIL),
     ROUTER_ENTRY_W(QT, OP_NOTE),
     ROUTER_ENTRY_R(QT, OP_BIG),
+    ROUTER_ENTRY_W(QT, OP_GATE),
+    ROUTER_ENTRY_W(QT, OP_CALL),
+    ROUTER_ENTRY_W(QT, OP_STEP),
 };
 ROUTER_MODULE(static qt_router, k_qt_ops)
 ROUTER_MODULE_REGISTER(QT_KEY, qt_router)

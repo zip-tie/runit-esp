@@ -33,6 +33,9 @@ The first build takes minutes, a later one under a minute, and the tests about a
 - Each device's driver on the simulated hardware: what is set is what it reads, what it drives is shown, and an alert, a
   fault or an edge reaches the firmware as its event.
 - A stored record is there after a restart.
+- Two boards linked over a UART use each other at the same time, by forwarded commands and by each other's devices, and
+  every command is answered; a command for a third board is refused at once. The task that runs another board's commands
+  keeps its stack's margin under the load of the stack test, sent through the other board.
 
 A panic fails the test and shows what the board printed, with its backtrace as files and lines.
 
@@ -61,6 +64,7 @@ A panic fails the test and shows what the board printed, with its backtrace as f
 - `board.py` makes the flash image, starts QEMU, speaks the session on its console and sets the simulated hardware.
 - `test_firmware.py` holds the tests of the image, `test_devices.py` the ones of the devices on the simulated hardware.
   Each has a board of its own, just started, so they do not depend on each other.
+- `test_boards.py` holds the tests of two boards: it starts both and carries the bytes of their UARTs over.
 
 ## Simulated hardware
 
@@ -125,7 +129,8 @@ The console speaks the session's frames between the log's text (`components/core
 ## Adding a test
 
 A new test is a method of `Firmware`, or of `FirmwareRestart` when it restarts the board. One of a device's driver goes
-to `test_devices.py`: `board.set()` sets a control and `board.shown()` waits for one. A module's logic belongs in a host
-test: it is faster and says more when it fails. These tests wait for real time, so they give the board longer than it
-needs and never check how long something took. When the load in the stack test does not reach a module's deepest call,
-add it there.
+to `test_devices.py`: `board.set()` sets a control and `board.shown()` waits for one. One of two boards goes to
+`test_boards.py`: `pair.ask()` sends requests to both at the same time. A module's logic belongs in a host test: it is
+faster and says more when it fails. These tests wait for real time, so they give the board longer than it needs and
+never check how long something took, but that a refusal came before a call's timeout. When the load in the stack test
+does not reach a module's deepest call, add it there.

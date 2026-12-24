@@ -1,7 +1,7 @@
 /**
  * @file router_queue.h
- * @brief The commands of this board with their origin and their answers: the queue and the two tasks that run them (the
- * work task and the urgent one), the router's port in the data matrix, and this board's calls. A command comes from the
+ * @brief The commands of this board with their origin and their answers: the queue and the tasks that run them (the
+ * work task, the peer task and the urgent one), the router's port in the data matrix, and this board's calls. A command comes from the
  * port (a frame, answered to the port it came from) or from this board's C (router_inject: answered to a callback,
  * router_done_f). The routing itself, the handler type and the op tables are router.h's. router_queue.md.
  */
@@ -110,7 +110,8 @@ MUST_USE err_h router_request(data_matrix_port_id_t to, cmd_in_t req, uint8_t fl
 
 /**
  * @brief router_request, waited for: the caller's task sleeps until the call ends, at most its timeout and a margin of
- * its own, so a wait never hangs, also on a task the answer or the timer would need.
+ * its own, so a wait never hangs, also on a task the answer or the timer would need. In a normal command it gives the
+ * turn away, for the rest of the handler too (router_turn_resume).
  * @param[in]  to         As router_request.
  * @param[in]  req        As router_request.
  * @param[in]  flags      As router_request.
@@ -167,10 +168,21 @@ uint8_t router_origin_or(uint8_t fallback);
 MUST_USE err_h router_origin_peer(uint8_t* peer);
 
 /**
- * @brief Whether the caller runs on a router task (urgent or work): what waits for an answer must not run there.
+ * @brief Whether the caller runs on a router task (work, peer or urgent): what waits for an answer must not run there.
  * @return true on a router task
  */
 bool router_is_task(void);
+
+/* ----------------------------------------------------------------------------
+ * The turn: normal commands run one at a time, but for the time one waits for another board
+ * ------------------------------------------------------------------------- */
+
+/**
+ * @brief Takes the turn back when the calling command gave it away in a router_request_wait; else nothing. For a handler
+ * that routes further commands itself, before each one (a stored record's replay). Call it with no lock held: it waits
+ * for the command that has the turn, and that one may want the lock.
+ */
+void router_turn_resume(void);
 
 /* ----------------------------------------------------------------------------
  * Urgent work: what must not wait behind a command (the safe state of sys_system)

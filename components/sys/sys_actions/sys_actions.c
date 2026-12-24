@@ -271,6 +271,7 @@ static err_h replay(uint32_t id, const uint8_t* img, uint16_t count, uint8_t* sc
     uint16_t flen;
     memcpy(&flen, img + pos, LEN_BYTES);
     cmd_out_t out = {.data = scratch, .cap = CMD_DATA_MAX};
+    router_turn_resume();  // the step before may have waited for another board
     err_h err = router_route((cmd_in_t){img + pos + LEN_BYTES, flen}, &out);
     pos += LEN_BYTES + flen;
     if (err == NULL) {

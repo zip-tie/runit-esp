@@ -17,5 +17,5 @@ The tree of routers: a root table of module keys, then each module's own table o
 ## Constraints
 - One request, one answer, at most one frame. Longer data is paged by the command itself (the request says where to start).
 - Work that takes long, or waits on something outside, is a job: the write starts it and answers at once; progress comes on a stream or by a read.
-- Urgent and normal commands run at the same time on two tasks, so every module router must be thread-safe.
+- Urgent and normal commands run at the same time on different tasks, so every module router must be thread-safe.
 - One frame size for every link, shared with the app, so nothing is sized per link.

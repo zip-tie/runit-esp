@@ -46,7 +46,7 @@ def main():
     if not args.no_build:
         build()
     os.environ |= {"RUNIT_QEMU": str(qemu), "RUNIT_QEMU_BUILD": str(ESP / f"build_qemu_{TARGET}")}
-    tests = ["test_firmware", "test_devices"]
+    tests = ["test_firmware", "test_devices", "test_boards"]
     unittest.main(module=None, argv=["run.py", "-v", *(f"-k{k}" for k in args.k or []), *tests])
 
 
