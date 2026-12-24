@@ -27,6 +27,9 @@ typedef struct {
   uint32_t count;
   uint8_t answer[16];         /**< What the board has not read yet */
   uint32_t answer_len;
+  bool unreachable;           /**< A connection to it fails */
+  uint32_t tries;             /**< The connections tried, failed ones too */
+  void (*on_try)(void);       /**< Called once, on the link's worker, during the next try; NULL: none */
 } fake_broker_t;
 
 extern fake_broker_t g_broker;

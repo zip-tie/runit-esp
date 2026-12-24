@@ -122,6 +122,16 @@ int fake_fcntl(int fd, int cmd, ...) {
 
 int fake_connect(int fd, const struct sockaddr* addr, socklen_t len) {
   (void)fd, (void)addr, (void)len;
+  g_broker.tries++;
+  void (*hook)(void) = g_broker.on_try;
+  g_broker.on_try = NULL;
+  if (hook != NULL) {
+    hook();
+  }
+  if (g_broker.unreachable) {
+    errno = ECONNREFUSED;
+    return -1;
+  }
   return 0;
 }
 
