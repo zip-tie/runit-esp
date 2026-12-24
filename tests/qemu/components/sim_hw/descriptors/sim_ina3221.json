@@ -1,0 +1,19 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "ina3221",
+  "summary": [
+    "voltage_{n}"
+  ],
+  "groups": [
+    {
+      "title": "Channel {n}",
+      "help": "What the channel measures.",
+      "controls": [
+        { "key": "voltage_{n}", "label": "Voltage", "control": "slider" },
+        { "key": "current_{n}", "label": "Current" }
+      ]
+    }
+  ]
+}

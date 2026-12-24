@@ -5,6 +5,7 @@
   <bundle>/services/    contract_*.json with scope "system"
   <bundle>/providers/   provider_*.json                       (components/providers/**/)
   <bundle>/blocks/      block_*.json                          (components/vm/vm_blocks/**/)
+  <bundle>/simulation/  sim_*.json                            (tests/qemu/components/sim_hw/descriptors/)
   <bundle>/common/      errors.json, enums.json, limits.json (the last two written by their generators), board*.json (--boards)
   <bundle>/schemas/     the schemas, so the bundle validates on its own
   <bundle>/bundle.json  what the bundle is: its format version and the firmware version (git describe) it was made from
@@ -22,7 +23,7 @@ import subprocess
 
 from _blocks import block_numbers, state_lengths
 from _common import (BOARDS_DIR, BUNDLE, COMPONENTS_DIR, ROOT, SCHEMAS_DIR, fail, load_json, read, rel, render,
-                     schema_ref, sources, write_text)
+                     schema_ref, sim_sources, sources, write_text)
 
 BUNDLE_FORMAT = 1
 ERRORS = COMPONENTS_DIR / "core" / "errors" / "errors.json"
@@ -62,6 +63,7 @@ def plan():
         if target in files:
             fail(f"{rel(path)} and {rel(files[target][0])} would both become {target} of the bundle")
         files[target] = (path, schema)
+    files.update({f"simulation/{path.name}": (path, "sim-device.schema.json") for path in sim_sources()})
     files["common/errors.json"] = (ERRORS, "errors.schema.json")
     if BOARDS_DIR is not None:
         if not BOARDS_DIR.is_dir():
@@ -119,11 +121,11 @@ def main():
     texts.update({f"schemas/{path.name}": read(path) for path in schemas})
     texts[MANIFEST] = render({"kind": "bundle", "format": BUNDLE_FORMAT, "firmware": firmware_version()})
     changed = [target for target, text in texts.items() if write_text(BUNDLE / target, text)]
-    # Single compact gzip-9 pack (~100 KB) of all descriptors (excluding schemas/) for board flash storage (<= 1.5-2 MB budget)
+    # Single compact gzip-9 pack (~100 KB) of all descriptors (excluding schemas/ and simulation/: a real board has none) for board flash storage (<= 1.5-2 MB budget)
     # so loading one blob from the board reconstructs the entire app UI and protocol.
     packed_docs = {}
     for target, text in sorted(texts.items()):
-        if target.startswith("schemas/") or target == MANIFEST:
+        if target.startswith(("schemas/", "simulation/")) or target == MANIFEST:
             continue
         doc = json.loads(text)
         if isinstance(doc, dict):

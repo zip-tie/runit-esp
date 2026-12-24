@@ -22,7 +22,7 @@ Every module has a `<module>.md` next to its code, for example `components/sys/w
 
 ## Descriptors
 
-The JSON descriptors (devices, contracts, providers, VM blocks, error texts) live next to their code. Their schemas are in `schemas/`. After you change one, or a marked enum, a `#@limit` option or an error map, run `tools/descriptors/sync.sh` (or `sync.ps1`, or the VS Code task "runIT: sync descriptors") and commit the updated `errors.json`. See `tools/descriptors/README.md`.
+The JSON descriptors (devices, contracts, providers, VM blocks, error texts, simulated hardware) live next to their code. Their schemas are in `schemas/`. After you change one, or a marked enum, a `#@limit` option or an error map, run `tools/descriptors/sync.sh` (or `sync.ps1`, or the VS Code task "runIT: sync descriptors") and commit the updated `errors.json`. See `tools/descriptors/README.md`.
 
 ## Tests
 

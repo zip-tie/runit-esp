@@ -1,0 +1,28 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "tps55289",
+  "summary": [
+    "voltage"
+  ],
+  "groups": [
+    {
+      "title": "Output",
+      "help": "What the regulator gives.",
+      "controls": [
+        { "key": "voltage" },
+        { "key": "limit" }
+      ]
+    },
+    {
+      "title": "Faults",
+      "help": "A protection trips when its switch goes on, while the output is on.",
+      "controls": [
+        { "key": "overvoltage" },
+        { "key": "overcurrent" },
+        { "key": "short" }
+      ]
+    }
+  ]
+}

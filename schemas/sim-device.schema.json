@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runit.local/schema/sim-device.schema.json",
+  "title": "runIT simulated device",
+  "description": "How the app shows the simulated hardware of a device type: its controls in titled groups. What a control is (its unit, range, value) the simulated board says itself (tests/qemu/README.md 'The hardware's line'). sim_<id>.json sits next to the model in tests/qemu/components/sim_hw/descriptors/; generate_bundle.py copies it into the bundle. A control that no group names is shown after the groups.",
+  "type": "object",
+  "required": ["$schema", "schemaVersion", "kind", "id", "groups"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "sim-device" },
+    "id": { "type": "string", "description": "The device type it is of: the 'id' of its device_<id>.json." },
+    "summary": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/key" },
+      "description": "The controls whose values stand beside the device's name in the list. Without it the list shows how many controls there are."
+    },
+    "groups": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/group" } }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9]*(_\\{(n|pin)\\})?$",
+      "description": "A control's ID without its device: 'charger'. '{n}' stands for the number of a channel: 'voltage_{n}' is voltage_1, voltage_2, ... '{pin}' stands for the number of a pin of the device ('level_{pin}'): the app then has the project's name of that pin beside it, and shows the control on the pin's own panel too."
+    },
+    "group": {
+      "type": "object",
+      "required": ["title", "controls"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "description": "The group's heading. With '{n}' in it there is one group for each number: 'Channel {n}'." },
+        "help": { "type": "string", "description": "What the group does, shown in the help mode." },
+        "controls": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/control" } }
+      },
+      "additionalProperties": false
+    },
+    "control": {
+      "type": "object",
+      "required": ["key"],
+      "properties": {
+        "key": { "$ref": "#/$defs/key" },
+        "side": {
+          "enum": ["set", "driven", "output"],
+          "description": "Only the controls the user sets, the inputs another chip drives, or what the board drives: a pin's level is any of them, as the pin is set up. Without it, all of them."
+        },
+        "label": { "type": "string", "minLength": 1, "description": "Its name in the group. Without it, the name the board gives." },
+        "control": { "const": "slider", "description": "A slider over the control's range, under its number field." }
+      },
+      "additionalProperties": false
+    }
+  }
+}

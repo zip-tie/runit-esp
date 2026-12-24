@@ -1,0 +1,18 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "dac53202",
+  "summary": [
+    "output_{pin}"
+  ],
+  "groups": [
+    {
+      "title": "Outputs",
+      "help": "The voltage on each output.",
+      "controls": [
+        { "key": "output_{pin}" }
+      ]
+    }
+  ]
+}

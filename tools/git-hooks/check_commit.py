@@ -114,7 +114,7 @@ def check_staged_content(files: list[str]) -> list[str]:
 
 def needs_descriptor_sync(files: list[str]) -> bool:
     for f in files:
-        if f.startswith(("schemas/", "tools/descriptors/")) or f == "config/runit.config":
+        if f.startswith(("schemas/", "tools/descriptors/", "tests/qemu/components/sim_hw/descriptors/")) or f == "config/runit.config":
             return True
         if f.endswith(("Kconfig.runit", ".json")) and f.startswith("components/"):
             return True
