@@ -100,6 +100,21 @@ static inline void cmd_push_head(uint8_t* packet, uint8_t key, uint8_t urgent) {
   memcpy(packet, &hdr, CMD_HEAD);
 }
 
+/**
+ * @brief Writes request `req` as a frame: [hdr REQUEST, key, seq] and the request after its key.
+ * @param[out] frame CMD_HEAD + req.len - 1 bytes.
+ * @param[in]  req   [key][dir][...], 2..CMD_DATA_MAX + 1 bytes.
+ * @param[in]  flags ROUTER_FLAG_* of its type byte.
+ * @param[in]  src   Who makes it (CMD_SRC_*).
+ * @param[in]  seq   Its number, 0 when nobody answers it.
+ */
+static inline void cmd_frame_request(uint8_t* frame, cmd_in_t req, uint8_t flags, uint8_t src, uint16_t seq) {
+  const cmd_hdr_t hdr = {
+      .type = (uint8_t)(CMD_TYPE(CMD_REQUEST) | flags), .src = src, .key = req.data[0], .seq = seq};
+  memcpy(frame, &hdr, CMD_HEAD);
+  memcpy(frame + CMD_HEAD, req.data + 1, req.len - 1u);
+}
+
 /* The send flags (CMD_SEND_*): cmd_types.h (utils), with the stream ports that carry them. */
 
 /* A handler's input and answer, cmd_in_t and cmd_out_t: cmd_types.h (utils). */

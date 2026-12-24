@@ -8,5 +8,7 @@ The command contract shared by the router, the system modules and the drivers: t
 - The source is the board or client that made the frame. It is set once, by the session that first puts the frame on a line, and nobody changes it after. So source and key go end to end, while the sequence number is per link.
 - Some sources are local only (the board's own commands, "every peer") and never reach a line.
 
+- A command the board sends itself is built from the op's table, as its handler is: the compiler checks the arguments of both.
+
 ## Constraints
 - The header is a wire format shared with the app: firmware and app change it together.

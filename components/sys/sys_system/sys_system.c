@@ -236,13 +236,12 @@ void sys_system_safe_state_get(uint8_t* reason, uint32_t* for_ms) {
 
 /**
  * @brief Broadcasts a fire-and-forget command to every open board session except `except`.
- * @param[in] req    Encoded command frame.
- * @param[in] len    Frame length in bytes.
+ * @param[in] req    The command (CMD_REQUEST_WRITE).
  * @param[in] flags  Router flags (e.g., ROUTER_FLAG_URGENT).
  * @param[in] except Peer source ID to skip, or CMD_SRC_NONE.
  */
-static void broadcast(const uint8_t* req, uint32_t len, uint8_t flags, uint8_t except) {
-  err_report(sys_session_broadcast_except((cmd_in_t){req, len}, flags, except));
+static void broadcast(cmd_in_t req, uint8_t flags, uint8_t except) {
+  err_report(sys_session_broadcast_except(req, flags, except));
 }
 
 /**
@@ -255,8 +254,7 @@ static err_h on_gone(const sys_event_t* event, void* ctx) {
   (void)ctx;
   if (SYS_EVENT_DATA(event, SESSION_EV_GONE)->safety != 0u) {
     sys_system_request_safe_state(SYS_SAFE_DEADMAN, SYS_DEVICE_ID_NONE);
-    const uint8_t req[] = {MODULE_ID_SYS, CMD_DIR_WRITE, SYS_OP_STOP};
-    broadcast(req, sizeof(req), ROUTER_FLAG_URGENT, CMD_SRC_NONE);
+    broadcast(CMD_REQUEST_WRITE(SYS, OP_STOP), ROUTER_FLAG_URGENT, CMD_SRC_NONE);
   }
   return NULL;
 }
@@ -274,9 +272,7 @@ static void send_time(uint8_t except) {
   if (unix_ms == 0) {
     return;
   }
-  uint8_t req[3 + sizeof(unix_ms)] = {MODULE_ID_SYS, CMD_DIR_WRITE, SYS_OP_TIME};
-  memcpy(req + 3, &unix_ms, sizeof(unix_ms));
-  broadcast(req, sizeof(req), 0, except);
+  broadcast(CMD_REQUEST_WRITE(SYS, OP_TIME, .unix_ms = unix_ms), 0, except);
 }
 
 err_h sys_system_time_set(uint64_t unix_ms, uint8_t from) {
@@ -347,8 +343,7 @@ static err_h on_reached(const sys_event_t* event, void* ctx) {
   if (gives_time()) {
     send_time(CMD_SRC_NONE);
   } else if (!board_time_is_set()) {
-    static const uint8_t k_req[] = {MODULE_ID_SYS, CMD_DIR_READ, SYS_OP_TIME};
-    return sys_session_request(peer, (cmd_in_t){k_req, sizeof(k_req)}, 0, 0, on_time_answer, (void*)(uintptr_t)peer);
+    return sys_session_request(peer, CMD_REQUEST_READ(SYS, OP_TIME), 0, 0, on_time_answer, (void*)(uintptr_t)peer);
   }
   return NULL;
 }

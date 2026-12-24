@@ -46,6 +46,28 @@ typedef struct __attribute__((packed)) {
 #define CMD_REPLY(P, name, ...) \
   cmd_reply(out, &(const P##_value_##name##_t){__VA_ARGS__}, sizeof(P##_value_##name##_t))
 
+/** @brief A request's bytes before its args: [key][dir][op]. */
+#define CMD_REQUEST_HEAD 3u
+
+/** @brief A request to op OP_NAME of the module MODULE_ID_P as a cmd_in_t: its args_t built from the fields given. */
+#define CMD__REQUEST(P, name, dir_, args_t, ...)                                                       \
+  ((cmd_in_t){.data = (const uint8_t*)&(const struct __attribute__((packed)) {                         \
+                  uint8_t key, dir, op;                                                                \
+                  args_t args;                                                                         \
+              }){.key = MODULE_ID_##P, .dir = (dir_), .op = P##_##name, .args = (args_t){__VA_ARGS__}}, \
+              .len = CMD_REQUEST_HEAD + sizeof(args_t)})
+
+/**
+ * @brief A write of op OP_NAME of table P, sent by the board itself: [MODULE_ID_P][write][op][value_t], the value from
+ * the fields given (nothing for cmd_none_t). The bytes live until the end of the enclosing block. One with a tail is
+ * copied into a buffer, the tail after it.
+ * @usage return router_inject(CMD_REQUEST_WRITE(ACTIONS, OP_RUN, .id = id), 0, NULL, NULL);
+ */
+#define CMD_REQUEST_WRITE(P, name, ...) CMD__REQUEST(P, name, CMD_DIR_WRITE, P##_value_##name##_t, __VA_ARGS__)
+
+/** @brief CMD_REQUEST_WRITE for a read: [MODULE_ID_P][read][op][key_t]. */
+#define CMD_REQUEST_READ(P, name, ...) CMD__REQUEST(P, name, CMD_DIR_READ, P##_key_##name##_t, __VA_ARGS__)
+
 /** @brief On a parameter of a handler's body a macro writes: the body need not use it. */
 #define CMD_UNUSED __attribute__((unused))
 

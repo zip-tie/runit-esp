@@ -53,6 +53,17 @@ void test_cmd_dir_is_the_wire_byte_after_the_root_key(void) {
   TEST_ASSERT_EQUAL_UINT8(1, CMD_DIR_WRITE);
 }
 
+void test_cmd_frame_request_is_the_header_and_the_request_after_its_key(void) {
+  static const uint8_t req[] = {0x28, 0x01, 0x07, 0xAB};
+  static const uint8_t want[] = {0x01, 0x22, 0x28, 0xEF, 0xBE, 0x01, 0x07, 0xAB};
+  uint8_t frame[sizeof want + 1] = {[sizeof want] = 0x5A};
+
+  cmd_frame_request(frame, (cmd_in_t){req, sizeof req}, CMD_SEND_URGENT, 0x22, 0xBEEF);
+
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, frame, sizeof want);
+  TEST_ASSERT_EQUAL_HEX8(0x5A, frame[sizeof want]);
+}
+
 /* ---- answers ---------------------------------------------------------------------------------------------------- */
 
 void test_cmd_reply_writes_the_whole_answer(void) {
@@ -309,6 +320,7 @@ typedef struct __attribute__((packed)) {
   X(P, OP_PSU,    0x03, cmd_none_t, psu_t, 0) \
   X(P, OP_LEVEL,  0x07, uint8_t,    uint16_t, 0)
 CMD_TABLE_DECLARE(TT)
+#define MODULE_ID_TT 0x55
 
 static err_h read_psu(cmd_out_t* out) {
   return CMD_REPLY(TT, OP_PSU, .mv = 0x1234, .on = 1);
@@ -332,4 +344,30 @@ void test_cmd_reply_of_a_table_writes_its_value_type_from_the_fields(void) {
 
   TEST_ASSERT_EQUAL_UINT32(3, out.len);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(want, buf, sizeof want);
+}
+
+void test_cmd_request_write_is_the_key_the_side_the_op_and_the_packed_value(void) {
+  static const uint8_t psu[] = {0x55, 0x01, 0x03, 0x34, 0x12, 0x01};
+  static const uint8_t level[] = {0x55, 0x01, 0x07, 0xCD, 0xAB};
+
+  const cmd_in_t fields = CMD_REQUEST_WRITE(TT, OP_PSU, .mv = 0x1234, .on = 1);
+  const cmd_in_t scalar = CMD_REQUEST_WRITE(TT, OP_LEVEL, 0xABCD);
+
+  TEST_ASSERT_EQUAL_UINT32(sizeof psu, fields.len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(psu, fields.data, sizeof psu);
+  TEST_ASSERT_EQUAL_UINT32(sizeof level, scalar.len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(level, scalar.data, sizeof level);
+}
+
+void test_cmd_request_read_has_the_ops_key_or_nothing_after_the_op(void) {
+  static const uint8_t level[] = {0x55, 0x00, 0x07, 0x09};
+  static const uint8_t psu[] = {0x55, 0x00, 0x03};
+
+  const cmd_in_t keyed = CMD_REQUEST_READ(TT, OP_LEVEL, 9);
+  const cmd_in_t bare = CMD_REQUEST_READ(TT, OP_PSU);
+
+  TEST_ASSERT_EQUAL_UINT32(sizeof level, keyed.len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(level, keyed.data, sizeof level);
+  TEST_ASSERT_EQUAL_UINT32(CMD_REQUEST_HEAD, bare.len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(psu, bare.data, sizeof psu);
 }

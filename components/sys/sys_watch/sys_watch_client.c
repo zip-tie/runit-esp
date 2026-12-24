@@ -108,16 +108,13 @@ static err_h on_added(void* ctx, const cmd_req_t* cmd, uint8_t status, const uin
  * @param[in] read Read command to watch.
  */
 static void send_add(uint8_t slot, uint8_t gen, uint8_t board, cmd_in_t read) {
-  const sys_watch_head_t head = {
-      .id = (uint8_t)(slot + 1u),
-      .trigger = SYS_WATCH_ON_CHANGE,
-      .period = (uint16_t)PERIOD_TICKS,
-      .max_silence = (uint16_t)(2u * PERIOD_TICKS),
-  };
-  uint8_t req[3u + sizeof(head) + SYS_WATCH_READ_MAX] = {MODULE_ID_WATCH, CMD_DIR_WRITE, WATCH_OP_ADD};
-  memcpy(req + 3u, &head, sizeof(head));
-  memcpy(req + 3u + sizeof(head), read.data, read.len);
-  err_free(sys_session_request(board, (cmd_in_t){req, 3u + sizeof(head) + read.len}, 0, 0, on_added,
+  const cmd_in_t head = CMD_REQUEST_WRITE(WATCH, OP_ADD, .id = (uint8_t)(slot + 1u), .trigger = SYS_WATCH_ON_CHANGE,
+                                          .period = (uint16_t)PERIOD_TICKS,
+                                          .max_silence = (uint16_t)(2u * PERIOD_TICKS));
+  uint8_t req[CMD_REQUEST_HEAD + sizeof(WATCH_value_OP_ADD_t) + SYS_WATCH_READ_MAX];
+  memcpy(req, head.data, head.len);
+  memcpy(req + head.len, read.data, read.len);
+  err_free(sys_session_request(board, (cmd_in_t){req, head.len + read.len}, 0, 0, on_added,
                                SYS_WATCH_CTX(slot, gen)));
 }
 
@@ -211,8 +208,8 @@ static void on_idle_tick(void* arg) {
       }
     }
     if (send_remove) {
-      const uint8_t req[] = {MODULE_ID_WATCH, CMD_DIR_WRITE, WATCH_OP_REMOVE, (uint8_t)(s - s_cl.slots + 1)};
-      err_free(sys_session_request(board, (cmd_in_t){req, sizeof(req)}, 0, 0, NULL, NULL));
+      const cmd_in_t req = CMD_REQUEST_WRITE(WATCH, OP_REMOVE, .id = (uint8_t)(s - s_cl.slots + 1));
+      err_free(sys_session_request(board, req, 0, 0, NULL, NULL));
     }
   }
 }

@@ -25,9 +25,8 @@ ERR_MODULE_DEFINE(MODULE_ID_VM_SCREEN, ERR_VM_SCREEN_MAP)
 
 _Static_assert(CONFIG_VM_SCREEN_BINDS_MAX <= UINT8_MAX, "an error carries it in a u8");
 
-/** @brief A SET as sys_screen's router takes it: [MODULE_ID_SCREEN][write][OP_SET][sys_screen_set_t]
- * [the value's bytes]. SET_HEAD is the part before the value. */
-#define SET_HEAD (3u + sizeof(sys_screen_set_t))
+/** @brief The bytes of a SET request before the value's (CMD_REQUEST_WRITE). */
+#define SET_HEAD (CMD_REQUEST_HEAD + sizeof(SCREEN_value_OP_SET_t))
 _Static_assert(SET_HEAD + CONFIG_SYS_SCREEN_TEXT_MAX <= CMD_DATA_MAX + 1u, "a SET is one request");
 
 /** @brief A binding: a VM value (or a template) that sets one property of a widget on a board's screen. */
@@ -112,8 +111,7 @@ err_h vm_screen_adapter_bind_template(uint8_t board, uint8_t widget_id, uint8_t 
 }
 
 err_h vm_screen_adapter_show(uint8_t screen_id) {
-  const uint8_t req[3u + sizeof(sys_screen_id_t)] = {MODULE_ID_SCREEN, CMD_DIR_WRITE, SCREEN_OP_SHOW, screen_id};
-  return router_inject((cmd_in_t){req, sizeof(req)}, 0u, NULL, NULL);
+  return router_inject(CMD_REQUEST_WRITE(SCREEN, OP_SHOW, .id = screen_id), 0u, NULL, NULL);
 }
 
 void vm_screen_adapter_clear(void) {
@@ -210,9 +208,8 @@ static err_h on_answer(void *ctx, const cmd_req_t *cmd, uint8_t status, const ui
  * taken, a full queue, no session to its board): it stays dirty, and a later pass sends its newest value.
  */
 static bool send(uint32_t i, bind_t *b) {
-  uint8_t req[SET_HEAD + CONFIG_SYS_SCREEN_TEXT_MAX] = {MODULE_ID_SCREEN, CMD_DIR_WRITE, SCREEN_OP_SET};
-  const sys_screen_set_t head = {.id = b->widget_id, .prop = b->prop};
-  memcpy(&req[3], &head, sizeof(head));
+  uint8_t req[SET_HEAD + CONFIG_SYS_SCREEN_TEXT_MAX];
+  memcpy(req, CMD_REQUEST_WRITE(SCREEN, OP_SET, .id = b->widget_id, .prop = b->prop).data, SET_HEAD);
   uint32_t len;
   if (!bind_encode(b, &req[SET_HEAD], &len)) {
     return true;  // nothing to show: nothing waits
