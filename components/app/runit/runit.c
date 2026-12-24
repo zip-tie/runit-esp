@@ -52,6 +52,7 @@ static void error_sink(err_h chain, const cmd_req_t* cmd) {
 }
 
 void runit_start(void) {
+  board_time_start();
   ESP_LOGI(TAG, "runIT rework: up, uptime %llu ms", (unsigned long long)board_time_now_ms());
   // The store's partitions: "nvs" (identity, retained values) and the project's (records, the profile's JSON). An erased
   // one is reported once the error sink runs, so the log keeps it for the app.

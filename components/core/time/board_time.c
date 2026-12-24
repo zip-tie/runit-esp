@@ -14,6 +14,12 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+void board_time_start(void) {
+  if (!board_time_is_set()) {
+    (void)board_time_set(board_time_uptime_ms());
+  }
+}
+
 uint64_t board_time_now_ms(void) {
   struct timeval tv;
   gettimeofday(&tv, NULL);
