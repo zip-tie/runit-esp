@@ -21,6 +21,9 @@
 #include "sdkconfig.h"
 #include "soc/gpio_struct.h"
 #include "soc/soc_caps.h"
+#if defined(CONFIG_SPIRAM_MODE_OCT) && CONFIG_SPIRAM_MODE_OCT
+#include "esp_private/spi_flash_os.h"
+#endif
 #if defined(CONFIG_USJ_ENABLE_USB_SERIAL_JTAG) && CONFIG_USJ_ENABLE_USB_SERIAL_JTAG
 #include "soc/usb_pins.h"
 #endif
@@ -764,7 +767,7 @@ static err_h instance_release(void* arg) {
 
 /**
  * @brief CREATE (init): registers the singleton instance resource, builds the valid SoC pin mask, locks the reserved
- * native and USB-JTAG pins, installs the ISR service and starts the ADC task.
+ * native, octal PSRAM and USB-JTAG pins, installs the ISR service and starts the ADC task.
  * @param id The device id.
  * @param c The device.
  * @param cfg The CREATE config (none).
@@ -779,6 +782,13 @@ static err_h create(uint8_t id, gpio_t* c, const esp_gpio_cfg_t* cfg) {
 #if defined(CONFIG_USJ_ENABLE_USB_SERIAL_JTAG) && CONFIG_USJ_ENABLE_USB_SERIAL_JTAG
   // The USB-Serial-JTAG holds D- / D+ without reserving them in ESP-IDF: reserved here for it.
   (void)esp_gpio_reserve(BIT64(USBPHY_DM_NUM) | BIT64(USBPHY_DP_NUM));
+#endif
+#if defined(CONFIG_SPIRAM_MODE_OCT) && CONFIG_SPIRAM_MODE_OCT
+  // ESP-IDF reserves the upper data lines and DQS for an octal flash only: next to a quad flash the octal PSRAM holds
+  // them unreserved.
+  for (esp_mspi_io_t io = ESP_MSPI_IO_DQS; io <= ESP_MSPI_IO_D7; io++) {
+    (void)esp_gpio_reserve(BIT64(esp_mspi_get_io(io)));
+  }
 #endif
   // The pins a native peripheral holds (flash, PSRAM, USB) are locked for no device (owner SYS_DEVICE_ID_NONE): no one
   // writes them. MODE checks the reservation again, for a peripheral started later.
