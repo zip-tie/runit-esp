@@ -168,7 +168,7 @@ def extract_slot_formats() -> dict[str, int]:
 
 
 def extract_lvgl() -> dict:
-    dpi = extract_int_define("components/sys/sys_render/lvgl_impl/lv_conf.h", "LV_DPI_DEF")
+    dpi = extract_int_define("components/sys/display/sys_render/lvgl_impl/lv_conf.h", "LV_DPI_DEF")
 
     # LVGL managed component headers (present after idf.py reconfigure/build; fall back to LVGL 9.3 defaults if absent).
     lvgl_dir = ROOT / "managed_components" / "lvgl__lvgl" / "src"
@@ -238,7 +238,7 @@ def build_firmware() -> dict:
         "RUNIT_PROVIDER_MQTT_LOGS": extract_int_define("components/app/runit/runit_ids.h", "RUNIT_PROVIDER_MQTT_LOGS"),
         "RUNIT_PROVIDER_MQTT_TELEMETRY": extract_int_define("components/app/runit/runit_ids.h", "RUNIT_PROVIDER_MQTT_TELEMETRY"),
         "SYS_DEVICE_COUNT": extract_int_define("components/sys/sys_device/sys_device.h", "SYS_DEVICE_COUNT"),
-        "SYS_SCREEN_RADIUS_ROUND": extract_int_define("components/sys/sys_screen/sys_screen.h", "SYS_SCREEN_RADIUS_ROUND"),
+        "SYS_SCREEN_RADIUS_ROUND": extract_int_define("components/sys/display/sys_screen/sys_screen.h", "SYS_SCREEN_RADIUS_ROUND"),
         "SYS_WATCH_ENTRY_HEAD": extract_int_define("components/sys/sys_watch/internal/sys_watch_internal.h", "SYS_WATCH_ENTRY_HEAD"),
         "UART_PROVIDER_BASE": extract_int_define("components/providers/provider_uart/provider_uart.c", "AUTO_BASE"),
         "VM_DEV_FIELDS_MAX": vm_dev_fields_max,

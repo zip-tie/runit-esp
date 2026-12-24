@@ -8,7 +8,7 @@
  * the frame it has, and what is sent then waits in the port's queue.
  */
 #include "host_err.h"
-#include "../../../../sys/sys_io_contract/host_test/iotest.h"
+#include "../../../../sys/devices_contracts/sys_io_contract/host_test/iotest.h"
 
 #include "fake_uart.h"
 #include "kconfig/device_esp_uart.h"

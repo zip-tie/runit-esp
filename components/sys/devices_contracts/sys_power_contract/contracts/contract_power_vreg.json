@@ -1,0 +1,171 @@
+{
+  "$schema": "../../../../../schemas/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "contract-definition",
+  "id": "POWER_VREG",
+  "contract_id": 7,
+  "alias": "Regulator",
+  "description": "An adjustable regulator: enable, voltage, current limit",
+  "category": "power",
+  "commands": [
+    {
+      "id": "ENABLE",
+      "op": 0,
+      "symbol": "CONTRACT_VREG_OP_ENABLE",
+      "label": "Enable",
+      "description": "Switches the regulator output on or off.",
+      "write": {
+        "args": {
+          "fields": [
+            {
+              "id": "enable",
+              "label": "Output",
+              "type": "choice",
+              "control": "switch",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "options": [
+                {
+                  "label": "Off",
+                  "value": 0
+                },
+                {
+                  "label": "On",
+                  "value": 1
+                }
+              ]
+            }
+          ],
+          "struct": "vreg_enable_args_t"
+        }
+      }
+    },
+    {
+      "id": "VOLTAGE",
+      "op": 1,
+      "symbol": "CONTRACT_VREG_OP_VOLTAGE",
+      "label": "Output voltage",
+      "description": "Sets the wanted output voltage; the output follows when it is enabled.",
+      "write": {
+        "args": {
+          "fields": [
+            {
+              "id": "voltage_mV",
+              "label": "Voltage",
+              "type": "number",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 0,
+              "description": "The wanted output voltage",
+              "unit": "V",
+              "scale": 1000,
+              "control": "slider",
+              "default": 0
+            }
+          ],
+          "struct": "vreg_voltage_args_t"
+        }
+      }
+    },
+    {
+      "id": "CURRENT",
+      "op": 2,
+      "symbol": "CONTRACT_VREG_OP_CURRENT",
+      "label": "Current limit",
+      "description": "Sets the wanted output current limit.",
+      "write": {
+        "args": {
+          "fields": [
+            {
+              "id": "current_mA",
+              "label": "Current limit",
+              "type": "number",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 0,
+              "description": "The wanted output current limit",
+              "unit": "A",
+              "scale": 1000,
+              "control": "slider",
+              "default": 0
+            }
+          ],
+          "struct": "vreg_current_args_t"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "OVP",
+      "event": 1,
+      "code": 458753,
+      "label": "Over-voltage",
+      "description": "The output went above its limit",
+      "notify": true,
+      "symbol": "VREG_EV_OVP",
+      "value": {
+        "description": "The wanted voltage",
+        "unit": "mV"
+      }
+    },
+    {
+      "id": "OCP",
+      "event": 5,
+      "code": 458757,
+      "label": "Over-current",
+      "description": "The output passed its current limit",
+      "notify": true,
+      "symbol": "VREG_EV_OCP",
+      "value": {
+        "description": "The current limit",
+        "unit": "mA"
+      }
+    },
+    {
+      "id": "SCP",
+      "event": 3,
+      "code": 458755,
+      "label": "Short circuit",
+      "description": "The output is shorted",
+      "notify": true,
+      "symbol": "VREG_EV_SCP"
+    },
+    {
+      "id": "UVP",
+      "event": 2,
+      "code": 458754,
+      "label": "Under-voltage",
+      "description": "The output fell below its limit",
+      "notify": true,
+      "symbol": "VREG_EV_UVP",
+      "value": {
+        "description": "The wanted voltage",
+        "unit": "mV"
+      }
+    },
+    {
+      "id": "OTP",
+      "event": 6,
+      "code": 458758,
+      "label": "Over-temperature",
+      "description": "The regulator is too hot",
+      "notify": true,
+      "symbol": "VREG_EV_OTP"
+    },
+    {
+      "id": "READY",
+      "event": 16,
+      "code": 458768,
+      "label": "Output ready",
+      "description": "The output settled at the wanted voltage",
+      "notify": false,
+      "symbol": "VREG_EV_READY",
+      "value": {
+        "description": "The voltage",
+        "unit": "mV"
+      }
+    }
+  ]
+}

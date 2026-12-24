@@ -2,7 +2,7 @@
   "sources": [
     "vm_screen_adapter.c",
     "vm_screen_template.c",
-    "../../sys/sys_screen/sys_screen_props.c"
+    "../../sys/display/sys_screen/sys_screen_props.c"
   ],
   "includes": [
     ".",
@@ -15,9 +15,9 @@
     "../vm_core/exec",
     "../vm_core/block",
     "../vm_core/store",
-    "../../sys/sys_screen",
-    "../../sys/sys_screen/errors",
-    "../../sys/sys_screen/router",
+    "../../sys/display/sys_screen",
+    "../../sys/display/sys_screen/errors",
+    "../../sys/display/sys_screen/router",
     "../../core/router_queue",
     "../../core/router_queue/errors",
     "../../sys/sys_session",
