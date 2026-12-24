@@ -86,8 +86,8 @@ static err_h chip_write_regs(tca_t* c, uint8_t reg0, const uint8_t regs[3]) {
 }
 
 /**
- * @brief Updates bits selected by `mask` to `state` across a 3-byte port register cache.
- * @param[in,out] port  Cached 3-byte port array.
+ * @brief Updates bits selected by `mask` to `state` across 3 port bytes.
+ * @param[in,out] port  The 3 port bytes.
  * @param[in]     mask  24-bit bitmask of bits to change.
  * @param[in]     state 24-bit target bit values.
  */
@@ -100,27 +100,44 @@ static void port_update(uint8_t port[3], uint32_t mask, uint32_t state) {
 }
 
 /**
- * @brief Updates the output latch cache for `mask` and writes all 3 output port registers.
+ * @brief Writes the pins of `mask` in 3 port registers, then in their cache: a write that failed is not in the cache, so
+ * the next one, of another pin, does not bring it.
+ * @param[in]     c     Driver context.
+ * @param[in]     reg0  Base register address.
+ * @param[in,out] cache The registers as last written.
+ * @param[in]     mask  24-bit pin bitmask.
+ * @param[in]     state 24-bit target bit values.
+ * @return NULL on success, or I2C error.
+ */
+static err_h chip_update(tca_t* c, uint8_t reg0, uint8_t cache[3], uint32_t mask, uint32_t state) {
+  uint8_t next[3];
+  memcpy(next, cache, sizeof(next));
+  port_update(next, mask, state);
+  ERR_TRY(chip_write_regs(c, reg0, next));
+  memcpy(cache, next, sizeof(next));
+  return NULL;
+}
+
+/**
+ * @brief Writes the output latches of the pins of `mask`.
  * @param[in,out] c     Driver context.
  * @param[in]     mask  24-bit pin bitmask.
  * @param[in]     state 24-bit output levels.
  * @return NULL on success, or I2C error.
  */
 static err_h chip_set_pins(tca_t* c, uint32_t mask, uint32_t state) {
-  port_update(c->output, mask, state);
-  return chip_write_regs(c, REG_OUTPUT_PORT0, c->output);
+  return chip_update(c, REG_OUTPUT_PORT0, c->output, mask, state);
 }
 
 /**
- * @brief Updates the direction configuration cache for `mask` and writes all 3 config port registers.
+ * @brief Writes the directions of the pins of `mask`.
  * @param[in,out] c     Driver context.
  * @param[in]     mask  24-bit pin bitmask.
  * @param[in]     state 24-bit direction bits (1 = input).
  * @return NULL on success, or I2C error.
  */
 static err_h chip_set_config(tca_t* c, uint32_t mask, uint32_t state) {
-  port_update(c->config, mask, state);
-  return chip_write_regs(c, REG_CONFIG_PORT0, c->config);
+  return chip_update(c, REG_CONFIG_PORT0, c->config, mask, state);
 }
 
 /**
