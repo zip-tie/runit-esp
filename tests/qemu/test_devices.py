@@ -414,6 +414,22 @@ class Lines(DeviceTest):
 
         self.sees(320, 240)
 
+    def test_a_moving_picture_is_seen_whole(self):
+        self.make_display()
+        self.draw()
+        self.sees(240, 320)
+
+        self.board.service(SCREEN, SCREEN_REMOVE, b"\2")  # the screen alone, of one colour
+        seen = set()
+        for turn in range(60):
+            self.board.service(SCREEN, SCREEN_SET, struct.pack("<BBI", 1, BG_COLOR, 0x0000FF if turn % 2 else 0xFF0000))
+            self.board.run(0.02 + turn % 4 * 0.01)
+            colours = {c for row in self.board.pictures[f"{CHIP}.picture"].values() for c in row}
+            if turn > 10:
+                self.assertEqual(1, len(colours))
+            seen |= colours
+        self.assertEqual({RED, BLUE}, seen)
+
     def test_a_small_glass_shows_its_part_of_the_panel(self):
         self.make_display(170, 320, x=35, panel=1)
         self.draw(orientation=3)

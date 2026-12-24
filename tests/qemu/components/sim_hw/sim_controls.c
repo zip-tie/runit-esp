@@ -1,6 +1,7 @@
 /**
  * @file sim_controls.c
- * @brief The controls of the simulated hardware and their serial line (UART1, 8N1): one line of text per message.
+ * @brief The controls of the simulated hardware and their line, one line of text per message: out on QEMU's standard output,
+ * in on UART1 (8N1).
  *
  * The board sends JSON, one object per line:
  *   {"boot":1}                                                     the simulation started: every control is told again
@@ -9,8 +10,9 @@
  *   {"id":"20.voltage_1","value":10000}                            its value changed
  *   {"id":"20.voltage_1","gone":true}                              its device is gone
  *   {"id":"30.line","tx":"6869"}                                   bytes a serial line put out, hex
- *   {"id":"21.picture","row":0,"runs":"f0ffff"}                    a row of a display's picture, hex; its description also has
- *                                                                  `width` and `height`
+ *   {"id":"21.picture","row":0,"runs":"f0ffff"}                    a row of a display's next picture, hex; its description also
+ *                                                                  has `width` and `height`
+ *   {"id":"21.picture","shown":true}                               the rows since the last one of these are a whole picture
  * and takes these lines:
  *   set <id> <value>     an input's value, also before the device exists: it is there when the device is created
  *   send <id> <hex>      bytes into a serial line
@@ -32,7 +34,8 @@
 
 #define LINE_PORT     UART_NUM_1
 #define LINE_RX_BUF   2048
-#define LINE_TX_BUF   4096
+#define SIMCALL_WRITE  4
+#define SIMCALL_STDOUT 1
 #define TEXT_MAX      600u  // a `send` line with 256 bytes in hex, or a description
 #define ROW_MAX       2048u  // a display's row of 320 pixels with no two alike, in hex
 #define CONTROLS_MAX  320u  // about what a board full of expanders shows
@@ -212,9 +215,20 @@ void sim_pin_release(sys_io_pin_t pin, bool analog) {
 
 /* ---- The line: out ---- */
 
-/** @brief One line out: no other task writes a part of one between (the driver's own lock is per call). */
+/** @brief Text out, in one call to the emulator (Xtensa's simcall): a UART's bytes cost it as much each. This task only. */
 static void put_line(const char* line, int len) {
-  (void)uart_write_bytes(LINE_PORT, line, (size_t)len);
+  while (len > 0) {
+    register int op __asm__("a2") = SIMCALL_WRITE;  // the bytes written after it, or less than 0
+    register int fd __asm__("a3") = SIMCALL_STDOUT;
+    register const char* from __asm__("a4") = line;
+    register int count __asm__("a5") = len;
+    __asm__ volatile("simcall" : "+r"(op), "+r"(fd) : "r"(from), "r"(count) : "memory");
+    if (op <= 0) {
+      return;  // nobody listens
+    }
+    line += op;
+    len -= op;
+  }
 }
 
 /** @brief Tells one control: its description, its value, or that it is gone. */
@@ -272,13 +286,17 @@ static int put_hex(char* out, const uint8_t* data, size_t len) {
   return (int)(2 * len);
 }
 
-size_t sim_row_out(const sim_ctl_t* ctl, uint16_t row, const uint8_t* runs, size_t len) {
+void sim_row_out(const sim_ctl_t* ctl, uint16_t row, const uint8_t* runs, size_t len) {
   static char line[ROW_MAX];  // the line's task only
   int n = snprintf(line, sizeof(line), "{\"id\":\"%s\",\"row\":%u,\"runs\":\"", ctl->id, (unsigned)row);
   n += put_hex(line + n, runs, len);
   n += snprintf(line + n, sizeof(line) - (size_t)n, "\"}\n");
   put_line(line, n);
-  return (size_t)n;
+}
+
+void sim_picture_out(const sim_ctl_t* ctl) {
+  char line[SIM_ID_MAX + 32];
+  put_line(line, snprintf(line, sizeof(line), "{\"id\":\"%s\",\"shown\":true}\n", ctl->id));
 }
 
 void sim_serial_out(const sim_ctl_t* ctl, const uint8_t* data, size_t len) {
@@ -359,7 +377,7 @@ static void line_task(void* arg) {
                                       .parity = UART_PARITY_DISABLE,
                                       .stop_bits = UART_STOP_BITS_1,
                                       .source_clk = UART_SCLK_DEFAULT};
-  ESP_ERROR_CHECK(__real_uart_driver_install(LINE_PORT, LINE_RX_BUF, LINE_TX_BUF, 0, NULL, 0));
+  ESP_ERROR_CHECK(__real_uart_driver_install(LINE_PORT, LINE_RX_BUF, 0, 0, NULL, 0));
   ESP_ERROR_CHECK(__real_uart_param_config(LINE_PORT, &k_cfg));
   static const char k_boot[] = "\n{\"boot\":1}\n";
   put_line(k_boot, sizeof(k_boot) - 1);
@@ -411,6 +429,11 @@ static void irq_task(void* arg) {
 void sim_interrupt(void (*fn)(void*), void* arg) {
   const irq_t work = {.fn = fn, .arg = arg};
   (void)xQueueSend(sim_irq_queue, &work, portMAX_DELAY);
+}
+
+/** @brief The task above is on this core and more urgent than the caller: it is done with all that it took from the queue. */
+bool sim_interrupts_done(void) {
+  return uxQueueMessagesWaiting(sim_irq_queue) == 0;
 }
 
 /** @brief Starts the simulation before app_main: the firmware does not know of it. */

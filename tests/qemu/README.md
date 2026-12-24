@@ -100,8 +100,10 @@ files into the app's bundle, and a test here compares them with the controls the
 
 ## The hardware's line
 
-The board's UART1 is QEMU's second serial line. It carries lines of text; the board describes the controls itself, so
-the program on the other side knows no chip (runit-app `src/backend/sim/simHardware.ts`, `board.py`).
+It carries lines of text. The board tells on QEMU's standard output, a line in one call to the emulator (semihosting): a
+UART takes QEMU as long for each byte, and a moving picture would hold up the firmware. It listens on its UART1, QEMU's
+second serial line. The board describes the controls itself, so the program on the other side knows no chip (runit-app
+`src/backend/sim/simHardware.ts`, `board.py`).
 
 | Board sends | Meaning |
 |---|---|
@@ -110,7 +112,8 @@ the program on the other side knows no chip (runit-app `src/backend/sim/simHardw
 | `{"id":"12.voltage_1","value":10000}` | Its new value |
 | `{"id":"12.voltage_1","gone":true}` | Its device is removed |
 | `{"id":"30.line","tx":"68690a"}` | What the board sent on a UART, in hex |
-| `{"id":"21.picture","row":0,"runs":"f0f800"}` | A row of a display's picture, in hex: runs of one colour, 3 bytes each, how many pixels (1 to 255) and their RGB565, high byte first. Only rows that changed; all of them after a description |
+| `{"id":"21.picture","row":0,"runs":"f0f800"}` | A row of a display's next picture, in hex: runs of one colour, 3 bytes each, how many pixels (1 to 255) and their RGB565, high byte first. Only rows that changed; all of them after a description |
+| `{"id":"21.picture","shown":true}` | The rows since the last one are a whole picture, taken between two of LVGL's: only now they are to be seen |
 
 | Board takes | Meaning |
 |---|---|
@@ -127,7 +130,8 @@ The build writes `build_qemu_esp32s3/twin.json`, so a program that starts the bo
 the flash's layout:
 
 - `qemu`: the emulator; `args`: its arguments, where the program puts in `{flash}` and `{efuse}` (files) and `{console}`
-  and `{hardware}` (TCP ports on 127.0.0.1 that it listens on: QEMU connects to them)
+  and `{hardware}` (TCP ports on 127.0.0.1 that it listens on: QEMU connects to them). It also reads QEMU's standard output,
+  what the hardware tells: the board stands still while nobody takes it
 - `flashSize`, and `flash`: the parts of the firmware, each a `file` of the build and `at`, its place in the flash. The
   rest of the flash is 0xFF, or what the board stored in it before
 - `efuse`: a file of the build with the chip's fuses

@@ -99,12 +99,17 @@ void sim_ctl_show(sim_ctl_t* ctl, int32_t value);
 /** @brief Sends the bytes a serial line of the board put out to the user. */
 void sim_serial_out(const sim_ctl_t* ctl, const uint8_t* data, size_t len);
 
-/** @brief Sends a row of a display's picture: runs of one colour, 3 bytes each (how many pixels, RGB565 high byte first).
- * Returns the bytes it took on the line. */
-size_t sim_row_out(const sim_ctl_t* ctl, uint16_t row, const uint8_t* runs, size_t len);
+/** @brief Sends a row of a display's next picture: runs of one colour, 3 bytes each (how many pixels, RGB565 high byte first). */
+void sim_row_out(const sim_ctl_t* ctl, uint16_t row, const uint8_t* runs, size_t len);
+
+/** @brief The rows sent since the last call are a whole picture: the user sees it now. */
+void sim_picture_out(const sim_ctl_t* ctl);
 
 /** @brief Runs `fn(arg)` soon in an interrupt, as the hardware's own interrupt would. From a task. */
 void sim_interrupt(void (*fn)(void*), void* arg);
+
+/** @brief Whether every one asked for has run. From the simulation's task. */
+bool sim_interrupts_done(void);
 
 /* ---- Devices and pins (sim_devices.c) ---- */
 

@@ -9,6 +9,7 @@ import socket
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -77,7 +78,7 @@ class Board:
     def __init__(self, build, qemu):
         self._text, self.pushes, self.answers, self.hello = "", [], {}, None
         self._rest, self._seq, self.boot_id = b"", 0, None
-        self.controls, self.sent, self.pictures, self._sim_rest = {}, {}, {}, b""
+        self.controls, self.sent, self.pictures, self._rows, self._sim_rest = {}, {}, {}, {}, b""
         self._build = build
         self._dir = tempfile.TemporaryDirectory(prefix="runit_qemu_", ignore_cleanup_errors=True)
         twin = json.loads((build / "twin.json").read_text(encoding="utf-8"))
@@ -90,12 +91,14 @@ class Board:
             sim_server.settimeout(20)
             ports = {"console": server.getsockname()[1], "hardware": sim_server.getsockname()[1]}
             args = [arg.format(**files, **ports) for arg in twin["args"]]
-            self._qemu = subprocess.Popen([qemu, *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                          stderr=subprocess.DEVNULL)
+            self._qemu = subprocess.Popen([qemu, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                          stderr=subprocess.DEVNULL, bufsize=0)
             atexit.register(self._qemu.kill)  # a script that ends without close() leaves no emulator behind
             try:
                 self._line = server.accept()[0]
                 self._sim_line = sim_server.accept()[0]
+                self._sim_out, told = socket.socketpair()
+                threading.Thread(target=self._carry, args=(self._qemu.stdout, told), daemon=True).start()
             except OSError as e:
                 self.close()
                 raise BoardError(f"QEMU did not start: {e}") from e
@@ -103,7 +106,7 @@ class Board:
     def close(self):
         self._qemu.kill()
         self._qemu.wait()
-        for line in ("_line", "_sim_line"):
+        for line in ("_line", "_sim_line", "_sim_out"):
             if hasattr(self, line):
                 getattr(self, line).close()
         self._dir.cleanup()
@@ -117,8 +120,8 @@ class Board:
 
     def _pump(self, seconds):
         """Takes what the board sends within `seconds`; whether its console sent anything."""
-        ready = select.select([self._line, self._sim_line], [], [], max(seconds, 0))[0]
-        if self._sim_line in ready:
+        ready = select.select([self._line, self._sim_out], [], [], max(seconds, 0))[0]
+        if self._sim_out in ready:
             self._sim_pump()
         if self._line not in ready:
             return False
@@ -172,8 +175,18 @@ class Board:
 
     # ---- The simulated hardware's line (components/sim_hw/sim_controls.c) -----------------------------------------
 
+    @staticmethod
+    def _carry(out, told):
+        """QEMU's output into a socket, which select() takes also on Windows."""
+        with out, told:
+            try:
+                while data := out.read(65536):
+                    told.sendall(data)
+            except OSError:
+                pass  # closed
+
     def _sim_pump(self):
-        *lines, self._sim_rest = (self._sim_rest + self._sim_line.recv(65536)).split(b"\n")
+        *lines, self._sim_rest = (self._sim_rest + self._sim_out.recv(65536)).split(b"\n")
         for told in (json.loads(line) for line in lines if line.startswith(b"{")):
             if "boot" in told:
                 self.controls.clear()
@@ -184,7 +197,9 @@ class Board:
                 self.sent[told["id"]] = self.sent.get(told["id"], b"") + bytes.fromhex(told["tx"])
             elif "row" in told:
                 runs = struct.iter_unpack(">BH", bytes.fromhex(told["runs"]))
-                self.pictures.setdefault(told["id"], {})[told["row"]] = [c for count, c in runs for _ in range(count)]
+                self._rows.setdefault(told["id"], {})[told["row"]] = [c for count, c in runs for _ in range(count)]
+            elif "shown" in told:
+                self.pictures[told["id"]].update(self._rows.pop(told["id"], {}))
             else:
                 self.controls.setdefault(told["id"], {}).update(told)
                 if "width" in told:
