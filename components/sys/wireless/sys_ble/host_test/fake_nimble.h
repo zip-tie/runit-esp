@@ -30,6 +30,9 @@ typedef struct {
   bool attempt;            /**< A connect attempt is on */
   void (*on_connect)(void); /**< Called once, before a connect is taken; NULL: nothing */
   ble_addr_t target;       /**< Of the last connect */
+  struct ble_gap_conn_params params; /**< Of the last connect */
+  uint16_t itvl_free;      /**< Connects with a shorter interval are refused: no room beside another link */
+  int no_room_calls;       /**< Those refused */
   int cancel_calls;
   int terminate_calls;
   int scan_calls;

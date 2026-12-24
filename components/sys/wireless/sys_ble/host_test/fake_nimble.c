@@ -81,7 +81,7 @@ void fake_peer_notifies(uint16_t conn, uint16_t handle, const uint8_t* data, uin
 
 int ble_gap_connect(uint8_t own_addr_type, const ble_addr_t* peer_addr, int32_t duration_ms,
                     const struct ble_gap_conn_params* params, ble_gap_event_fn* cb, void* cb_arg) {
-  (void)own_addr_type, (void)duration_ms, (void)params;
+  (void)own_addr_type, (void)duration_ms;
   void (*on_connect)(void) = g_peer.on_connect;
   g_peer.on_connect = NULL;
   if (on_connect != NULL) {
@@ -93,9 +93,14 @@ int ble_gap_connect(uint8_t own_addr_type, const ble_addr_t* peer_addr, int32_t 
   if (g_peer.scan) {
     return BLE_HS_EBUSY;
   }
+  if (params->itvl_max < g_peer.itvl_free) {
+    g_peer.no_room_calls++;
+    return BLE_HS_HCI_ERR(BLE_ERR_CONN_REJ_RESOURCES);
+  }
   g_peer.connect_calls++;
   g_peer.attempt = true;
   g_peer.target = *peer_addr;
+  g_peer.params = *params;
   g_peer.gap = cb;
   g_peer.gap_arg = cb_arg;
   return 0;
