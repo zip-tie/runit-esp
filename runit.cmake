@@ -18,6 +18,19 @@ endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
+# ESP-IDF v6.1's component validation takes most of the configure time: tools/component_validation.cmake replaces its
+# slow lookup. ESP-IDF includes its own file and runs the checks at once, with no hook between the two, so the
+# replacement goes in at the checks' first step, the only read of __BUILD_COMPONENT_TARGETS once they are defined.
+# Another ESP-IDF version keeps its own lookup. (CMake keeps the overridden function under its name with a "_".)
+if("${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}" STREQUAL "6.1" AND NOT COMMAND _idf_build_get_property)
+    macro(idf_build_get_property)
+        if("${ARGV1}" STREQUAL "__BUILD_COMPONENT_TARGETS" AND COMMAND __component_validation_run_checks)
+            include("${RUNIT_ESP}/tools/component_validation.cmake")
+        endif()
+        _idf_build_get_property(${ARGV})
+    endmacro()
+endif()
+
 # The managed components' versions (lvgl) are locked per target, in git: config/dependencies.lock.esp32s3
 # and config/dependencies.lock.esp32. One lock for both would be rewritten by each target's build (it names its target).
 if(NOT IDF_TARGET)
