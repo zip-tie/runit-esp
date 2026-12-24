@@ -1,0 +1,44 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "esp32s3_gpio",
+  "groups": [
+    {
+      "title": "Inputs",
+      "help": "The level each input pin sees.",
+      "controls": [
+        { "key": "level_{pin}", "side": "set" }
+      ]
+    },
+    {
+      "title": "Driven by other chips",
+      "help": "Inputs wired to a simulated chip, such as an alert line: the chip sets them.",
+      "controls": [
+        { "key": "level_{pin}", "side": "driven" }
+      ]
+    },
+    {
+      "title": "Analog inputs",
+      "help": "The voltage on each pin the ADC reads.",
+      "controls": [
+        { "key": "mV_{pin}", "control": "slider" }
+      ]
+    },
+    {
+      "title": "Outputs",
+      "help": "The level the board drives on each output pin.",
+      "controls": [
+        { "key": "level_{pin}", "side": "output" }
+      ]
+    },
+    {
+      "title": "PWM outputs",
+      "help": "The duty and the frequency of each PWM pin.",
+      "controls": [
+        { "key": "duty_{pin}" },
+        { "key": "frequency_{pin}" }
+      ]
+    }
+  ]
+}

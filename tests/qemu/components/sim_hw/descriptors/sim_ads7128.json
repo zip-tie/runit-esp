@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "ads7128",
+  "groups": [
+    {
+      "title": "Channels",
+      "help": "The voltage on each channel's input.",
+      "controls": [
+        { "key": "mV_{pin}", "control": "slider" }
+      ]
+    }
+  ]
+}

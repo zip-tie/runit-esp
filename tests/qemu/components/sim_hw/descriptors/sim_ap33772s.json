@@ -1,0 +1,37 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "ap33772s",
+  "summary": [
+    "voltage"
+  ],
+  "groups": [
+    {
+      "title": "Charger",
+      "help": "The USB-C charger, plugged in or not, and the current drawn from it.",
+      "controls": [
+        { "key": "charger", "label": "Plugged in" },
+        { "key": "current", "label": "Current drawn", "control": "slider" }
+      ]
+    },
+    {
+      "title": "Output",
+      "help": "What the charger gives to the board.",
+      "controls": [
+        { "key": "voltage" },
+        { "key": "output", "label": "Switched on" }
+      ]
+    },
+    {
+      "title": "Faults",
+      "help": "A protection trips when its switch goes on.",
+      "controls": [
+        { "key": "undervoltage" },
+        { "key": "overvoltage" },
+        { "key": "overcurrent" },
+        { "key": "overheating" }
+      ]
+    }
+  ]
+}

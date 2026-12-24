@@ -1,0 +1,16 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "pca9685",
+  "groups": [
+    {
+      "title": "PWM outputs",
+      "help": "The frequency of all channels and the duty of each.",
+      "controls": [
+        { "key": "frequency" },
+        { "key": "duty_{pin}" }
+      ]
+    }
+  ]
+}

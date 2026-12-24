@@ -4,6 +4,7 @@
   contract.schema.json     components/**/contract_*.json
   provider.schema.json     components/providers/**/provider_*.json (its config fields are contract.schema.json's)
   vm-block.schema.json     components/vm/vm_blocks/**/block_*.json
+  sim-device.schema.json   tests/qemu/components/sim_hw/descriptors/sim_*.json
   errors.schema.json       components/core/errors/errors.json
   error-texts.schema.json  components/**/errors_<module>.json (the message templates of a module's errors)
   board.schema.json        <--boards DIR>/board*.json (only with --boards)
@@ -18,7 +19,7 @@ Usage: python tools/descriptors/validate_schemas.py [--out DIR] [--boards DIR]
 """
 import posixpath
 
-from _common import BOARDS_DIR, BUNDLE, COMPONENTS_DIR, SCHEMAS_DIR, fail, load_json, rel, sources
+from _common import BOARDS_DIR, BUNDLE, COMPONENTS_DIR, SCHEMAS_DIR, SIM_DIR, fail, load_json, rel, sim_sources, sources
 from generate_enums import scan as scan_enums
 
 try:
@@ -43,6 +44,7 @@ def checks():
         ("contract.schema.json", descriptors("contract_")),
         ("provider.schema.json", descriptors("provider_")),
         ("vm-block.schema.json", descriptors("block_")),
+        ("sim-device.schema.json", sim_sources()),
         ("errors.schema.json", [COMPONENTS_DIR / "core" / "errors" / "errors.json"]),
         ("error-texts.schema.json", descriptors("errors_")),
     ]
@@ -71,13 +73,11 @@ def enum_names(node):
 
 
 def schema_problem(path, document, schema_name):
-    """A problem when a file in components/ does not point its `$schema` at schemas/<schema_name>."""
+    """A problem when a file next to the code does not point its `$schema` at schemas/<schema_name>."""
     ref = document.get("$schema")
     if not isinstance(ref, str):
         return "no $schema"
-    try:
-        path.resolve().relative_to(COMPONENTS_DIR)
-    except ValueError:
+    if not {COMPONENTS_DIR, SIM_DIR} & set(path.resolve().parents):
         return None
     if posixpath.basename(ref) != schema_name or (path.parent / ref).resolve() != (SCHEMAS_DIR / schema_name).resolve():
         return f"$schema is {ref}, expected the path to schemas/{schema_name}"

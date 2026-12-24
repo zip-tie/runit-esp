@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "drv8962",
+  "summary": [
+    "current_{n}"
+  ],
+  "groups": [
+    {
+      "title": "Motor currents",
+      "help": "The current of each half bridge that has its IPROPI pin wired.",
+      "controls": [
+        { "key": "current_{n}", "control": "slider" }
+      ]
+    },
+    {
+      "title": "Faults",
+      "help": "The driver pulls its nFAULT pin low while the switch is on.",
+      "controls": [
+        { "key": "fault", "label": "Driver fault" }
+      ]
+    }
+  ]
+}

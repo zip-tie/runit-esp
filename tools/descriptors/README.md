@@ -4,7 +4,7 @@ The tools that check the JSON descriptors against `schemas/` and publish what th
 
 ## Logic
 
-- A descriptor is written by hand next to its code and found by its file name: `device_*.json`, `contract_*.json`, `provider_*.json`, `block_*.json` and `errors_<module>.json`. A new one needs no registration.
+- A descriptor is written by hand next to its code and found by its file name: `device_*.json`, `contract_*.json`, `provider_*.json`, `block_*.json` and `errors_<module>.json` in `components/`, `sim_*.json` in `tests/qemu/components/sim_hw/descriptors/`. A new one needs no registration.
 - Each descriptor names its schema in `$schema`, a relative path to `schemas/`. The schemas' own `description` fields document the format.
 - What lives in C is generated, never written twice:
   - **enums**: enums and `#define` groups marked `//#ref-enum`, `//#ref-defines` or `//#ref-streams`, plus every `MODULE_ID_DECLARE` and `STATS_COUNTER_REGISTER`. Only marked groups are published, and every member needs an `@alias`.
@@ -18,9 +18,9 @@ The tools that check the JSON descriptors against `schemas/` and publish what th
 ## Flow
 
 1. `sync` runs, in order: enums, limits, errors, the bundle, schema validation, cross-checks.
-2. The bundle (default `dist/descriptors/`, which git ignores) gets these folders: `devices/`, `contracts/` (scope device), `services/` (scope system), `providers/`, `blocks/`, `common/` (enums, limits, errors and boards), `schemas/` and `bundle.json` (the format and firmware version). Files that no longer come from anything are removed.
+2. The bundle (default `dist/descriptors/`, which git ignores) gets these folders: `devices/`, `contracts/` (scope device), `services/` (scope system), `providers/`, `blocks/`, `simulation/`, `common/` (enums, limits, errors and boards), `schemas/` and `bundle.json` (the format and firmware version). Files that no longer come from anything are removed.
 3. Validation checks every descriptor and every bundle file against its schema. It also checks that each enum a descriptor names is published.
-4. The cross-checks cover what no single schema can see: references between devices, contracts, providers and blocks, mirrored commands, controls, and block numbers. They also compare every command with the C code: symbol, number, module, sides, and the size, offset, name and type of its fields. An op in C without a command fails too, unless it is local to C.
+4. The cross-checks cover what no single schema can see: references between devices, contracts, providers and blocks, mirrored commands, controls, block numbers, and the groups of a simulated device. They also compare every command with the C code: symbol, number, module, sides, and the size, offset, name and type of its fields. An op in C without a command fails too, unless it is local to C.
 
 ```sh
 tools/descriptors/sync.sh [--check] [--out DIR] [--boards DIR]     # Linux, macOS, Git Bash

@@ -19,6 +19,7 @@
              "fixed" / "default" / condition values fit the enum group, the options or the contract choice they refer to
              "{name}" in a header or body is a field, an argument, a pin, "device" or "variant"
              conditions name a field of the block, "device.<config id>" of the device, or a variant of the block
+  sim-device "id" is a device type, and its file is named after it; no control is in two groups
 
 Blocks without a descriptor are listed, not failed: descriptors are written one block at a time.
 
@@ -27,7 +28,7 @@ Usage: python tools/descriptors/crosscheck.py
 import re
 
 from _blocks import block_numbers
-from _common import fail, load_json, rel, sources
+from _common import fail, load_json, rel, sim_sources, sources
 from _ops import device_types, op_code, ops, sides, table_modules
 from _structs import C_SCALARS, struct
 from generate_enums import scan as scan_enums
@@ -411,6 +412,26 @@ class Checker:
                 if r["min"] >= r["max"]:
                     self.error(path, f"ranges/{key}", "min must be below max")
 
+    def simulation_check(self):
+        for path in sim_sources():
+            document = load_json(path)
+            if document["id"] not in self.devices:
+                self.error(path, "id", f"'{document['id']}' is no device type")
+            if path.name != f"sim_{document['id']}.json":
+                self.error(path, "id", f"the file of '{document['id']}' is sim_{document['id']}.json")
+            placed = {}
+            for i, group in enumerate(document["groups"]):
+                for control in group["controls"]:
+                    sides = {control["side"]} if "side" in control else {"set", "driven", "output"}
+                    if sides & placed.setdefault(control["key"], set()):
+                        self.error(path, f"groups/{i}", f"'{control['key']}' is in the groups twice")
+                    placed[control["key"]] |= sides
+                    if "{n}" in group["title"] and "{n}" not in control["key"]:
+                        self.error(path, f"groups/{i}", f"a group for each number has '{control['key']}', which has no number")
+            for key in document.get("summary", []):
+                if key not in placed:
+                    self.error(path, "summary", f"'{key}' is in no group")
+
 
 def main():
     checker = Checker()
@@ -420,6 +441,7 @@ def main():
     checker.mirrors_check()
     checker.ops_check()
     checker.controls_check()
+    checker.simulation_check()
     count, missing = checker.blocks()
     if checker.problems:
         fail(f"{len(checker.problems)} broken reference(s):\n  " + "\n  ".join(checker.problems))

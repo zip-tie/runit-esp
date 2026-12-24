@@ -90,7 +90,11 @@ from the chip. A control keeps its value while its device is removed and made ag
 Pins that a driver sets by writing the chip's registers itself (`gpio_ll`) are not shown.
 
 A device with no hardware of its own (a servo, a DC motor, a power mux) needs no model: it works on the pins of others.
-To add a chip, write its registers and its controls in `sim_chips.c` and put its type in the table there.
+To add a chip, write its registers and its controls in `sim_chips.c` and put its type in the table there. How the app
+shows its controls is `components/sim_hw/descriptors/sim_<device type>.json` (`schemas/sim-device.schema.json`): the
+groups, in order, with their titles, and which controls are in each. It holds no unit, range or value: those the board
+says. A control in no group is shown after them, and a chip without the file has all its controls there. `sync` puts the
+files into the app's bundle, and a test here compares them with the controls the board has.
 
 ## The hardware's line
 
@@ -111,7 +115,8 @@ the program on the other side knows no chip (runit-app `src/backend/sim/simHardw
 | `send 30.line 68690a` | Bytes for a UART, in hex |
 | `list` | Describe every control again |
 
-An ID is the device's ID, a dot and a key. On a device with pins, a key that ends in `_<n>` is of its pin n.
+An ID is the device's ID, a dot and a key. A key that ends in `_<n>` is of the device's pin or channel n: which of the two,
+its descriptor says (`level_{pin}`, `voltage_{n}`).
 
 ## Starting the board from a program
 

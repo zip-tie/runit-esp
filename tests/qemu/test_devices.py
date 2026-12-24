@@ -1,8 +1,11 @@
 """The board's drivers on the simulated hardware (README.md "Simulated hardware"): what is set on a chip or a pin is what
 the firmware reads, what the firmware drives is what is shown."""
 
+import json
+import re
 import struct
 from collections import namedtuple
+from pathlib import Path
 
 from board import READ, BoardError
 from test_firmware import (IO_LEVEL, IO_MODE, IO_MODE_OUTPUT, IO_PWM_DUTY, NO_PIN, PCA9685, BoardTest)
@@ -32,6 +35,8 @@ A_SCREEN, A_LABEL, LABEL_TEXT = 0, 2, 5
 
 EVENTS = 0x2E  # the events' module: the key of its commands and of its packets
 ANY = struct.pack("<IHH", 0xFFFFFFFF, 0xFFFF, 0xFFFF)
+
+DESCRIPTORS = Path(__file__).parent / "components" / "sim_hw" / "descriptors"
 
 Event = namedtuple("Event", "module code source channel data")
 
@@ -293,6 +298,51 @@ class Chips(DeviceTest):
         found = self.board.device(BUS, 0x0204, dir=READ)
 
         self.assertEqual([0x40], [a for a in range(128) if found[a // 8] >> a % 8 & 1])
+
+
+class Descriptors(DeviceTest):
+    """How the app groups the controls (descriptors/sim_<type>.json) against the controls the board has."""
+
+    @staticmethod
+    def side(control):
+        return "output" if control["kind"] == "output" else "driven" if control["driven"] else "set"
+
+    def test_every_control_has_its_group_and_every_key_its_control(self):
+        def ina(critical):
+            return struct.pack("<B2s2sBH", 0x40, critical, NO_PIN, 0, 10)
+        half_bridges = [pin(n) for n in (10, 11, 12, 13)] + [NO_PIN] * 4 + [pin(4), pin(5)] + [NO_PIN] * 5
+        half_bridges[13] = pin(INT_2)
+        on_bus = {"tca6424a": (22, TCA6424A, b"\x22" + pin(INT) + NO_PIN),
+                  "ina3221": (23, INA3221, ina(pin(6, device=22))),  # its alert drives a pin of the expander
+                  "ads7128": (24, ADS7128, b"\x10" + NO_PIN + struct.pack("<H", 3300)),
+                  "pca9685": (25, PCA9685, b"\x41" + NO_PIN),
+                  "dac53202": (26, DAC53202, b"\x48"),
+                  "ap33772s": (27, AP33772S, b"\x52" + NO_PIN),
+                  "tps55289": (28, TPS55289, b"\x74" + NO_PIN + NO_PIN)}
+        self.board.create(BUS, ESP_I2C, bytes([0]) + pin(SDA) + pin(SCL) + b"\1")
+        for device, type_id, config in on_bus.values():
+            self.board.create(device, type_id, bytes([BUS]) + config)
+        self.board.create(29, DRV8962, b"\1" + b"".join(half_bridges) + struct.pack("<I4IIB", 20000, *[0] * 4, 0, 1))
+        self.board.create(30, ESP_UART, struct.pack("<BBIBB", 1, 0, 115200, 0, 1) + pin(17) + pin(18) + NO_PIN * 2)
+        self.board.device(22, IO_MODE, bytes([17, IO_MODE_OUTPUT]))
+        self.board.device(GPIO, IO_MODE, bytes([6, MODE_INPUT]))
+        self.board.device(GPIO, IO_MODE, bytes([7, IO_MODE_OUTPUT]))
+        self.board.run(0.5)
+        devices = {name: device for name, (device, _, _) in on_bus.items()}
+        devices |= {"drv8962": 29, "esp32s3_uart": 30, "esp32s3_gpio": GPIO}
+
+        described = {path.stem.removeprefix("sim_"): json.loads(path.read_text(encoding="utf-8"))
+                     for path in DESCRIPTORS.glob("sim_*.json")}
+        self.assertEqual(set(devices), set(described))
+        for name, device in devices.items():
+            controls = [c for c in self.board.controls.values() if c["device"] == device]
+            placed = [c for group in described[name]["groups"] for c in group["controls"]]
+            fits = {(place["key"], place.get("side")): [
+                c["id"] for c in controls if place.get("side", self.side(c)) == self.side(c)
+                and re.fullmatch(re.sub(r"\{(n|pin)\}", r"\\d+", place["key"]), c["id"].partition(".")[2])] for place in placed}
+            with self.subTest(device=name):
+                self.assertEqual([], [key for key, found in fits.items() if not found], "a key of no control")
+                self.assertEqual(sorted(c["id"] for c in controls), sorted(sum(fits.values(), [])))
 
 
 class Lines(DeviceTest):

@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]  # runit-esp
 COMPONENTS_DIR = ROOT / "components"
 CONFIG_DIR = ROOT / "config"
 SCHEMAS_DIR = ROOT / "schemas"
+SIM_DIR = ROOT / "tests" / "qemu" / "components" / "sim_hw" / "descriptors"
 SKIP_DIRS = {"build", ".git", "host", "host_test"}
 
 
@@ -75,6 +76,11 @@ def sources(*suffixes):
          if p.is_file() and p.suffix in suffixes and not SKIP_DIRS & set(p.relative_to(COMPONENTS_DIR).parts)),
         key=lambda p: p.relative_to(COMPONENTS_DIR).as_posix(),
     ))
+
+
+def sim_sources():
+    """The descriptors of the simulated hardware (sim_*.json), in a stable order."""
+    return tuple(sorted(SIM_DIR.glob("sim_*.json")))
 
 
 @lru_cache(maxsize=None)

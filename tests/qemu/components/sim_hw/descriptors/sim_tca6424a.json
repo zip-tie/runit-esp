@@ -1,0 +1,29 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "tca6424a",
+  "groups": [
+    {
+      "title": "Inputs",
+      "help": "The level each input pin sees.",
+      "controls": [
+        { "key": "level_{pin}", "side": "set" }
+      ]
+    },
+    {
+      "title": "Driven by other chips",
+      "help": "Inputs wired to a simulated chip, such as an alert line: the chip sets them.",
+      "controls": [
+        { "key": "level_{pin}", "side": "driven" }
+      ]
+    },
+    {
+      "title": "Outputs",
+      "help": "The level the board drives on each output pin.",
+      "controls": [
+        { "key": "level_{pin}", "side": "output" }
+      ]
+    }
+  ]
+}
