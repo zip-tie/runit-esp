@@ -1,5 +1,5 @@
 include("${CMAKE_CURRENT_LIST_DIR}/../provider.cmake")
-set(_console_requires cmd errors link_txq link_frame sys_data_provider utils esp_driver_uart)
+set(_console_requires cmd errors link_txq link_frame sys_data_provider uart_fifo utils esp_driver_uart)
 if(NOT IDF_TARGET STREQUAL "esp32")
     list(APPEND _console_requires esp_driver_usb_serial_jtag)
 endif()

@@ -9,6 +9,7 @@
 #include "freertos/task.h"
 
 #include "host_test.h"
+#include "uart_fifo.h"
 
 fake_uart_t g_uart[SOC_UART_NUM];
 
@@ -20,6 +21,7 @@ void fake_uart_clear(uart_port_t port) {
   u->stuck = false;
   u->tx_free = 4096;
   u->in_len = 0;
+  u->behind = false;
 }
 
 void fake_uart_hears(uart_port_t port, const uint8_t* data, uint32_t len) {
@@ -152,7 +154,8 @@ int uart_read_bytes(uart_port_t uart_num, void* buf, uint32_t length, uint32_t t
   if (u->in_len == 0 && ticks_to_wait > 0) {
     vTaskDelay(ticks_to_wait);  // first-ok: the driver blocks its caller, in the simulated time
   }
-  const uint32_t n = length < u->in_len ? length : u->in_len;
+  const uint32_t held = u->behind ? 0 : u->in_len;
+  const uint32_t n = length < held ? length : held;
   memcpy(buf, u->in, n);
   u->in_len -= n;
   memmove(u->in, u->in + n, u->in_len);
@@ -160,8 +163,18 @@ int uart_read_bytes(uart_port_t uart_num, void* buf, uint32_t length, uint32_t t
 }
 
 esp_err_t uart_get_buffered_data_len(uart_port_t uart_num, size_t* size) {
-  *size = g_uart[uart_num].in_len;
+  *size = g_uart[uart_num].behind ? 0 : g_uart[uart_num].in_len;
   return ESP_OK;
+}
+
+bool uart_fifo_repair(uart_port_t uart) {
+  fake_uart_t* u = &g_uart[uart];
+  const bool was = u->behind;
+  if (was) {
+    u->behind = false;
+    u->in_len = 0;
+  }
+  return was;
 }
 
 esp_err_t uart_flush_input(uart_port_t uart_num) {

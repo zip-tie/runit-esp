@@ -19,6 +19,7 @@
 #include "link_txq.h"
 #include "sys_io_driver.h"
 #include "sys_uart_contract.h"
+#include "uart_fifo.h"
 #include "utils.h"
 
 SYS_DEVICE_TYPE_DECLARE(ESP_UART, 0x004D)
@@ -186,7 +187,7 @@ static void feed_raw(port_t* c, const uint8_t* buf, uint32_t n, uint32_t* len, u
 
 /**
  * @brief The RX task: takes the driver's events and assembles the bytes into messages. On a FIFO overflow or a full buffer it
- * flushes, and a FRAMED port skips to where a frame can start. Ends when `stopping` is set, giving `exited`.
+ * flushes, and a FRAMED port skips to where a frame can start; the same when the FIFO had to be put right (uart_fifo.h). Ends when `stopping` is set, giving `exited`.
  * @param arg The port (port_t*).
  */
 static void rx_task(void* arg) {
@@ -198,6 +199,10 @@ static void rx_task(void* arg) {
   uint32_t seq = c->flush_seq;
   uart_event_t ev;
   while (!c->stopping) {
+    if (uart_fifo_repair(c->uart)) {
+      len = 0;
+      link_frame_rx_skip(&frame);
+    }
     if (xQueueReceive(c->events, &ev, MSEC(RX_POLL_MS)) != pdTRUE) {
       continue;
     }
