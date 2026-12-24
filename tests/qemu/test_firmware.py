@@ -78,7 +78,7 @@ def start_program(board):
 
 
 def passes(board):
-    return struct.unpack_from("<I", board.service(VM, 10, dir=READ), 12)[0]
+    return struct.unpack_from("<I", board.service(VM, 10, dir=READ), 8)[0]
 
 
 def errors_reported(board):

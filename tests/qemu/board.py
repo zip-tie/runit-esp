@@ -116,11 +116,12 @@ class Board:
         return self._text + self._rest.decode("latin1")
 
     def _pump(self, seconds):
+        """Takes what the board sends within `seconds`; whether its console sent anything."""
         ready = select.select([self._line, self._sim_line], [], [], max(seconds, 0))[0]
         if self._sim_line in ready:
             self._sim_pump()
         if self._line not in ready:
-            return
+            return False
         data = self._line.recv(65536)
         if not data:
             raise BoardError("QEMU ended; the board printed:\n" + self.printed())
@@ -131,6 +132,7 @@ class Board:
                 self._take(frame[:-2])
             else:
                 self._text += chunk.decode("latin1")
+        return True
 
     def _take(self, frame):
         kind, src, key, seq = struct.unpack_from("<BBBH", frame)
@@ -157,7 +159,9 @@ class Board:
             left = end - time.monotonic()
             if left <= 0:
                 raise BoardError(f"{what}: nothing in {seconds} s; the board printed:\n{self.printed()}")
-            self._pump(min(left, 0.2))
+            if not self._pump(min(left, 0.2)):
+                # QEMU's UART now and then keeps the last bytes it took until one more comes. This one is no frame.
+                self._line.sendall(b"\0")
         return got
 
     def run(self, seconds):
