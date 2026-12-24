@@ -417,9 +417,9 @@ void test_packet_goes_again_when_nimble_has_no_buffer(void) {
   g_peer.write_nomem = 2;
   TEST_ASSERT_NULL(send('a', 4, 0, 0));
 
-  host_ms(15); /* again every 10 ms */
+  host_ms(7); /* again every 5 ms */
   TEST_ASSERT_EQUAL_INT(0, g_peer.write_calls);
-  host_ms(10);
+  host_ms(5);
 
   TEST_ASSERT_EQUAL_INT(1, g_peer.write_calls);
 }

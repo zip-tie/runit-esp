@@ -1,8 +1,9 @@
 /**
  * @file test_tx.c
  * @brief The way out to the client (sys_ble.md, Send): the order of urgent items, what SPARE leaves free, waiting for
- *        room, items without a client, packets with and without the packet header, NimBLE's refusals, and a busy
- *        client that holds up neither the table nor the central link.
+ *        room, items without a client, packets with and without the packet header, NimBLE's refusals, a busy
+ *        client that holds up neither the table nor the central link, and links whose packets NimBLE has no buffers
+ *        for.
  *
  * Every queue here holds four frames of 512 bytes: 2080 bytes, an item of n bytes taking n rounded up to 4, and 8 more.
  * Items wait in it until the client subscribes, so a test sees them all before the first one goes.
@@ -316,24 +317,140 @@ static void ignore_rx(void* ctx, const uint8_t* data, uint32_t len) {
   (void)ctx, (void)data, (void)len;
 }
 
-void test_busy_client_does_not_hold_up_the_central_link(void) {
+/** @brief The central link up, to a peer with connection handle 9. */
+static void link_up(void) {
   const uint8_t addr[6] = {1, 2, 3, 4, 5, 6};
   fake_peer_reset(0xFFE0, 0xFFE1, 0);
   sys_ble_central_on_sync(0, SVC);
   TEST_ASSERT_NULL(sys_ble_central_open(0, addr, 0xFFE0, 0xFFE1, SYS_BLE_TX_BYTES(4), ignore_rx, &g_peer));
   host_idle();
   fake_peer_connected(9);
+}
+
+static void link_down(void) {
+  sys_ble_central_close(&g_peer);
+  fake_peer_disconnected();
+}
+
+static void send_to_peer(uint32_t len) {
+  const uint8_t bytes[512] = {'P'};
+  TEST_ASSERT_NULL(sys_ble_central_send((cmd_in_t){bytes, len}, 0, 0));
+}
+
+void test_busy_client_does_not_hold_up_the_central_link(void) {
+  link_up();
   g_fble.on_notify = refill;
   subscribe(FRAMED);
   refill();
   host_ms(10);
 
-  const uint8_t stop[] = {'X'};
-  TEST_ASSERT_NULL(sys_ble_central_send((cmd_in_t){stop, 1}, CMD_SEND_URGENT, 0));
+  send_to_peer(1);
   host_ms(2);
 
   TEST_ASSERT_EQUAL_INT(1, g_peer.write_calls);
   g_fble.on_notify = NULL;
-  sys_ble_central_close(&g_peer);
-  fake_peer_disconnected();
+  link_down();
+}
+
+/* ---- NimBLE without buffers ------------------------------------------------------------------------------------- */
+
+#define NEVER 1000000 /* refusals that outlast the test */
+
+void test_client_without_buffers_does_not_hold_up_the_central_link(void) {
+  link_up();
+  subscribe(FRAMED);
+  g_fble.notify_nomem_once = NEVER;
+  TEST_ASSERT_NULL(send(FRAMED, 'a', 512, 0, 0));
+  host_ms(2);
+
+  send_to_peer(1);
+  host_ms(2);
+
+  TEST_ASSERT_EQUAL_INT(1, g_peer.write_calls);
+  TEST_ASSERT_EQUAL_INT(0, g_fble.notify_calls);
+  link_down();
+}
+
+void test_central_link_without_buffers_does_not_hold_up_the_client(void) {
+  link_up();
+  subscribe(FRAMED);
+  g_peer.write_nomem = NEVER;
+  send_to_peer(1);
+  host_ms(2);
+
+  TEST_ASSERT_NULL(send(FRAMED, 'a', 4, 0, 0));
+  host_ms(2);
+
+  TEST_ASSERT_EQUAL_INT(1, g_fble.notify_calls);
+  link_down();
+}
+
+static void no_buffers_from_here(void) {
+  g_fble.on_notify = NULL;
+  g_fble.notify_nomem_once = NEVER;
+}
+
+/** @brief A frame of three packets whose first one goes; another frame waits behind it. */
+static void stop_after_a_packet(void) {
+  uint8_t bytes[50];
+  for (uint32_t i = 0; i < sizeof bytes; i++) {
+    bytes[i] = (uint8_t)i;
+  }
+  sys_ble_on_mtu(23); /* a header and 19 bytes in a packet */
+  subscribe(FRAMED);
+  g_fble.on_notify = no_buffers_from_here;
+  TEST_ASSERT_NULL(sys_ble_send(FRAMED, (cmd_in_t){bytes, sizeof bytes}, 0, 0));
+  TEST_ASSERT_NULL(send(FRAMED, 'b', 4, CMD_SEND_URGENT, 0));
+  host_ms(20);
+}
+
+void test_item_goes_on_where_it_stopped(void) {
+  stop_after_a_packet();
+  const int before = g_fble.notify_calls;
+
+  g_fble.notify_nomem_once = 0;
+  host_ms(10); /* nobody sends: the BLE task looks by itself */
+
+  TEST_ASSERT_EQUAL_INT(4, g_fble.notify_calls);
+  TEST_ASSERT_LESS_THAN_INT(4, before);
+  const int first = g_fble.notify_pkts[0][0] == 0xC0 ? 1 : 0; /* the urgent frame may be taken first */
+  static const uint8_t HDR[] = {0x40, 0x01, 0x82};
+  for (int i = 0; i < 3; i++) {
+    TEST_ASSERT_EQUAL_HEX8(HDR[i], g_fble.notify_pkts[first + i][0]);
+    TEST_ASSERT_EQUAL_UINT8(19 * i, g_fble.notify_pkts[first + i][1]);
+  }
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_with(ERR_BLE_STACK));
+}
+
+void test_rest_of_an_item_is_not_for_the_next_client(void) {
+  stop_after_a_packet();
+  const int before = g_fble.notify_calls;
+
+  sys_ble_on_disconnect();
+  host_ms(10); /* a new connection takes longer */
+  sys_ble_on_connect(1, 23); /* the same handle */
+  subscribe(FRAMED);
+  g_fble.notify_nomem_once = 0;
+  host_ms(20);
+
+  TEST_ASSERT_EQUAL_INT(before, g_fble.notify_calls);
+}
+
+void test_rest_of_an_item_goes_with_its_characteristic(void) {
+  TEST_ASSERT_NULL(sys_ble_service_create(0x1902, true));
+  TEST_ASSERT_NULL(sys_ble_char_create(0x1902, 0x2B02, SYS_BLE_CHR_NOTIFY, SYS_BLE_TX_BYTES(2), NULL));
+  sys_ble_apply();
+  host_ms(250);
+  subscribe(0x2B02);
+  g_fble.notify_nomem_once = NEVER;
+  TEST_ASSERT_NULL(send(0x2B02, 'a', 4, 0, 0));
+  host_ms(2);
+
+  TEST_ASSERT_NULL(sys_ble_service_remove(0x1902));
+  sys_ble_apply();
+  host_ms(250);
+  g_fble.notify_nomem_once = 0;
+  host_ms(20);
+
+  TEST_ASSERT_EQUAL_INT(0, g_fble.notify_calls);
 }

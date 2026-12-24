@@ -683,29 +683,30 @@ static int peer_write(const ble_out_t* o, const uint8_t* pkt, uint32_t len) {
   return ble_gattc_write_no_rsp_flat(o->conn, o->val_handle, pkt, (uint16_t)len);
 }
 
-/** @brief Whether `conn` is still the peer's, and ready (ble_link_t, under g_ble_lock). */
-static bool peer_alive(uint16_t conn) {
-  return s_cl.connected && s_cl.ready && s_cl.conn == conn;
+/** @brief Whether the peer is still the same, and ready (ble_link_t, under g_ble_lock). */
+static bool peer_alive(const ble_out_t* o) {
+  return s_cl.connected && s_cl.ready && s_cl.conn == o->conn;
 }
 
-/** @brief The central link (BLE task only). */
-static ble_link_t s_peer = {.write = peer_write, .alive = peer_alive};
+/** @brief The peer's next frame (ble_link_t, under g_ble_lock). */
+static uint32_t peer_take(ble_link_t* link) {
+  if (!s_cl.ready || !s_cl.connected || s_cl.tx == NULL || s_cl.session_val == 0) {
+    return 0;
+  }
+  const ble_out_t o = {.conn = s_cl.conn,
+                       .val_handle = s_cl.session_val,
+                       .room = (uint16_t)(s_cl.mtu - SYS_BLE_ATT_HDR),
+                       .framed = true};
+  return sys_ble_tx_take(link, s_cl.tx, &o);
+}
 
-bool sys_ble_central_send_next(void) {
-  ble_out_t o = {.framed = true};
-  uint32_t len = 0;
-  lock();
-  if (s_cl.ready && s_cl.connected && s_cl.tx != NULL && s_cl.session_val != 0) {
-    len = sys_ble_tx_take(s_cl.tx);
-    o.conn = s_cl.conn;
-    o.val_handle = s_cl.session_val;
-    o.room = (uint16_t)(s_cl.mtu - SYS_BLE_ATT_HDR);
-  }
-  unlock();
-  if (len > 0) {
-    sys_ble_tx_packets(&s_peer, &o, len);
-  }
-  return len > 0;
+/** @brief The central link's item (BLE task only). */
+static U_PSRAM_BSS uint8_t s_peer_item[CMD_FRAME_MAX];
+/** @brief The central link (BLE task only). */
+static ble_link_t s_peer = {.take = peer_take, .write = peer_write, .alive = peer_alive, .item = s_peer_item};
+
+ble_tx_e sys_ble_central_send_next(void) {
+  return sys_ble_tx_next(&s_peer);
 }
 
 void sys_ble_central_step(void) {

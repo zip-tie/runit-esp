@@ -22,6 +22,7 @@
 #include "utils.h"
 
 #define TAG __FILE_NAME__
+#define BACKLOG_BLOCKS 6  // NimBLE buffers in use up to which the client gets another packet; a long one takes 2 or 3
 
 #define ADV_ITVL_MIN_MS    20u      // the fastest advertising the spec allows: quick (re)connects
 #define ADV_ITVL_MAX_MS    30u
@@ -359,7 +360,19 @@ err_h sys_ble_stack_delete(uint16_t uuid) {
   return NULL;
 }
 
+/**
+ * @brief Whether NimBLE still holds packets it could not pass on to the controller. It keeps those of all connections
+ * in one pool and serves the connections in a fixed order, so a slow client's backlog there would stop the central
+ * link.
+ */
+static bool backlog(void) {
+  return os_msys_count() - os_msys_num_free() > BACKLOG_BLOCKS;
+}
+
 int sys_ble_stack_notify(uint16_t conn, uint16_t val_handle, const uint8_t* data, uint32_t len, bool indicate) {
+  if (backlog()) {
+    return BLE_HS_ENOMEM;
+  }
   struct os_mbuf* om = ble_hs_mbuf_from_flat(data, (uint16_t)len);
   if (om == NULL) {
     return BLE_HS_ENOMEM;

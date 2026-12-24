@@ -15,7 +15,8 @@
 
 ERR_MODULE_DEFINE(MODULE_ID_BLE, ERR_SYS_BLE_MAP)
 
-#define TX_ROUNDS 16u  // items of each link the BLE task sends before it looks at its other work
+#define TX_ROUNDS     16u  // items of each link the BLE task sends before it looks at its other work
+#define HELD_RETRY_MS 5u   // NimBLE out of buffers: the packet again
 
 /** @brief The BLE state: the staged services, the connection, the pending apply. Guarded by g_ble_lock. */
 ble_t g_ble = {.mtu = BLE_ATT_MTU_DFLT};
@@ -536,37 +537,47 @@ static int client_write(const ble_out_t* o, const uint8_t* pkt, uint32_t len) {
   return sys_ble_stack_notify(o->conn, o->val_handle, pkt, len, o->indicate);
 }
 
-/** @brief Whether `conn` is still the client's (ble_link_t, under g_ble_lock). */
-static bool client_alive(uint16_t conn) {
-  return g_ble.connected && g_ble.conn == conn;
+/** @brief Whether the client takes what a characteristic sends: it is live and subscribed. Under g_ble_lock. */
+static bool takes(const ble_svc_t* s, const ble_char_t* c) {
+  return s->registered && !c->adding && !c->removing && c->tx != NULL && c->val_handle != 0 && c->subscribed;
 }
 
-/** @brief The client's link (BLE task only). */
-static ble_link_t s_client = {.write = client_write, .alive = client_alive};
+/** @brief Whether the client is the same and still takes the characteristic's items (ble_link_t, under g_ble_lock). */
+static bool client_alive(const ble_out_t* o) {
+  if (!g_ble.connected || g_ble.conn != o->conn) {
+    return false;
+  }
+  const ble_svc_t* s;
+  LL_FOREACH(g_ble.services, s) {
+    const ble_char_t* c;
+    LL_FOREACH(s->chars, c) {
+      if (c->val_handle == o->val_handle && takes(s, c)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
-/**
- * @brief Takes one queued item of a subscribed characteristic. The caller holds g_ble_lock.
- * @param[out] o Where the item goes; written when one is taken
- * @return The item's length, 0 when none is ready.
- */
-static uint32_t take_item(ble_out_t* o) {
+/** @brief The next item of a characteristic the client takes (ble_link_t, under g_ble_lock). */
+static uint32_t client_take(ble_link_t* link) {
   if (!g_ble.connected) {
     return 0;
   }
-  ble_svc_t* s;
+  const ble_svc_t* s;
   LL_FOREACH(g_ble.services, s) {
-    ble_char_t* c;
+    const ble_char_t* c;
     LL_FOREACH(s->chars, c) {
-      if (!s->registered || c->adding || c->removing || c->tx == NULL || c->val_handle == 0 || !c->subscribed) {
+      if (!takes(s, c)) {
         continue;
       }
-      const uint32_t len = sys_ble_tx_take(c->tx);
+      const ble_out_t o = {.conn = g_ble.conn,
+                           .val_handle = c->val_handle,
+                           .room = (uint16_t)(g_ble.mtu - SYS_BLE_ATT_HDR),
+                           .indicate = (c->flags & SYS_BLE_CHR_INDICATE) != 0,
+                           .framed = (c->flags & SYS_BLE_CHR_FRAMED) != 0};
+      const uint32_t len = sys_ble_tx_take(link, c->tx, &o);
       if (len > 0) {
-        *o = (ble_out_t){.conn = g_ble.conn,
-                         .val_handle = c->val_handle,
-                         .room = (uint16_t)(g_ble.mtu - SYS_BLE_ATT_HDR),
-                         .indicate = (c->flags & SYS_BLE_CHR_INDICATE) != 0,
-                         .framed = (c->flags & SYS_BLE_CHR_FRAMED) != 0};
         return len;
       }
     }
@@ -574,23 +585,15 @@ static uint32_t take_item(ble_out_t* o) {
   return 0;
 }
 
-/**
- * @brief Sends the client's next queued item (BLE task).
- * @return false when none was ready to go.
- */
-static bool send_next(void) {
-  ble_out_t o;
-  lock();
-  const uint32_t len = take_item(&o);
-  unlock();
-  if (len > 0) {
-    sys_ble_tx_packets(&s_client, &o, len);
-  }
-  return len > 0;
-}
+/** @brief The client's item (BLE task only). */
+static U_PSRAM_BSS uint8_t s_client_item[CMD_FRAME_MAX];
+/** @brief The client's link (BLE task only). */
+static ble_link_t s_client = {
+    .take = client_take, .write = client_write, .alive = client_alive, .item = s_client_item};
 
 void sys_ble_task(void* arg) {
   (void)arg;
+  bool held = false;  // an item waits for NimBLE's buffers
   while (true) {
     lock();
     const TickType_t apply = board_deadline_left(&g_ble.apply);
@@ -600,6 +603,9 @@ void sys_ble_task(void* arg) {
     TickType_t wait = apply < mute ? apply : mute;
     if (central < wait) {
       wait = central;
+    }
+    if (held && wait > MSEC(HELD_RETRY_MS)) {
+      wait = MSEC(HELD_RETRY_MS);
     }
     xSemaphoreTake(g_ble_wake, wait);
 
@@ -623,8 +629,10 @@ void sys_ble_task(void* arg) {
     // Both links in turn, and not to the end: a busy one holds up neither the other link nor the table.
     bool more = true;
     for (uint32_t n = 0; more && n < TX_ROUNDS; n++) {
-      const bool sent = send_next();
-      more = sys_ble_central_send_next() || sent;
+      const ble_tx_e client = sys_ble_tx_next(&s_client);
+      const ble_tx_e peer = sys_ble_central_send_next();
+      more = client == BLE_TX_SENT || peer == BLE_TX_SENT;
+      held = client == BLE_TX_HELD || peer == BLE_TX_HELD;
     }
     if (more) {
       vTaskDelay(1);  // let IDLE0 feed task_wdt during sustained TX bursts
