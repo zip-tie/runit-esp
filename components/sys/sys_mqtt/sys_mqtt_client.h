@@ -97,7 +97,9 @@ struct sys_mqtt_client {
     char username[SYS_MQTT_CLIENT_USER_MAX]; /**< Broker user name (empty: none). */
     char password[SYS_MQTT_CLIENT_PASS_MAX]; /**< Broker password (empty: none). */
     uint16_t keepalive_sec;                 /**< Keep-Alive interval in seconds. */
-    uint32_t last_activity_time_ms;         /**< Timestamp of the last activity [ms]. */
+    uint32_t last_activity_time_ms;         /**< Timestamp of the last packet sent [ms]. */
+    uint32_t heard_ms;                      /**< Timestamp of the last bytes received [ms]. */
+    uint32_t asked_ms;                      /**< Timestamp of the CONNECT or PINGREQ whose answer is awaited [ms]. */
     bool ping_outstanding;                  /**< Whether a PINGRESP is awaited. */
 
     sys_mqtt_parser_state_t parser_state; /**< Current state of the stream decoder. */
@@ -260,6 +262,13 @@ err_h sys_mqtt_client_connect(sys_mqtt_client_t *self);
  *         or ERR_MQTT_TRANSPORT on a send error.
  */
 err_h sys_mqtt_client_disconnect(sys_mqtt_client_t *self);
+
+/**
+ * @brief The transport is gone, or is about to be closed: moves to the DISCONNECTED state and sends nothing. It waits for
+ * a send of another task to end, and no send starts after it, so the transport can be closed then.
+ * @param self The MQTT client instance.
+ */
+void sys_mqtt_client_lost(sys_mqtt_client_t *self);
 
 /**
  * @brief Publishes an MQTT message on the given topic with QoS 0 and retain = false.

@@ -23,7 +23,7 @@
     {
       "id": "value",
       "alias": "Value",
-      "description": "Pointer to the parsed JSON object/folder tree when left unwired or wired to a Reference variable (enable 'Known at run time' on the Reference to read fields as ref[0].field). When wired to a Text variable, receives raw UTF-8 text; when wired to a number or boolean variable, parses scalar text.",
+      "description": "Pointer to the parsed JSON object/folder tree when left unwired or wired to a Reference variable (enable 'Known at run time' on the Reference to read fields as ref[0].field). When wired to a Text variable, receives raw UTF-8 text; when wired to a number or boolean variable, parses the number or true/on/false/off; any other text is an error.",
       "value": "object"
     }
   ],

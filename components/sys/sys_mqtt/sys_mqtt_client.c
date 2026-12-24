@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "board_time.h"
+#include "kconfig/sys_mqtt.h"
 #include "sys_mqtt_codec.h"
 
 /** @brief Wait for the TX mutex [ms]. */
@@ -97,30 +98,57 @@ static uint16_t next_packet_id(sys_mqtt_client_t *self)
 }
 
 /**
- * @brief Checks that the client and the topic are given and that the client is CONNECTED.
+ * @brief Resets the stream decoder to wait for the type byte of the next frame.
+ * @param self The client.
+ */
+static void parser_reset(sys_mqtt_client_t *self)
+{
+    self->parser_state = SYS_MQTT_PARSER_READ_TYPE;
+    self->rx_total_len = 0u;
+    self->rx_consumed_len = 0u;
+    self->rx_remaining_len = 0u;
+}
+
+/**
+ * @brief Checks that the client and the topic are given.
  * @param self  The client.
  * @param topic The topic, which must not be NULL.
- * @return NULL, ERR_MQTT_BAD_ARG for a NULL argument, or ERR_MQTT_NOT_CONNECTED.
+ * @return NULL, or ERR_MQTT_BAD_ARG for a NULL argument.
  */
-static err_h validate_connected_topic(const sys_mqtt_client_t *self, const char *topic)
+static err_h validate_topic(const sys_mqtt_client_t *self, const char *topic)
 {
     if (self == NULL || topic == NULL) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
+    return NULL;
+}
+
+/**
+ * @brief Takes the TX mutex of a CONNECTED client. The state is looked at with the mutex held: once
+ * sys_mqtt_client_lost() has returned, nobody sends on the transport any more.
+ * @param self The client.
+ * @return NULL with the mutex held, ERR_MQTT_NOT_CONNECTED, or the mutex's error.
+ */
+static err_h lock_connected(sys_mqtt_client_t *self)
+{
+    err_h err = lock_tx(self);
+    if (err != NULL) {
+        return err;
+    }
     if (self->state != SYS_MQTT_STATE_CONNECTED) {
+        (void)xSemaphoreGive(self->mutex);
         return ERR_NEW(ERR_MQTT_NOT_CONNECTED);
     }
     return NULL;
 }
 
 /**
- * @brief Checks the arguments of a publish: a payload when `len` is above 0, a connected client, and `len` within the
- * limit.
+ * @brief Checks the arguments of a publish: a payload when `len` is above 0, a topic, and `len` within the limit.
  * @param self    The client.
  * @param topic   The topic.
  * @param payload The payload, may be NULL when `len` is 0.
  * @param len     Payload length in bytes.
- * @return NULL, ERR_MQTT_BAD_ARG, ERR_MQTT_NOT_CONNECTED, or ERR_MQTT_BUFFER_FULL for `len` above SYS_MQTT_MAX_MSG_SIZE.
+ * @return NULL, ERR_MQTT_BAD_ARG, or ERR_MQTT_BUFFER_FULL for `len` above SYS_MQTT_MAX_MSG_SIZE.
  */
 static err_h validate_publish_args(const sys_mqtt_client_t *self, const char *topic,
                                    const uint8_t *payload, size_t len)
@@ -129,7 +157,7 @@ static err_h validate_publish_args(const sys_mqtt_client_t *self, const char *to
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
 
-    err_h err = validate_connected_topic(self, topic);
+    err_h err = validate_topic(self, topic);
     if (err != NULL) {
         return err;
     }
@@ -360,6 +388,8 @@ err_h sys_mqtt_client_connect(sys_mqtt_client_t *self)
             self->state = SYS_MQTT_STATE_CONNECTING;
             self->ping_outstanding = false;
             self->last_activity_time_ms = (uint32_t)board_time_uptime_ms();
+            self->asked_ms = self->last_activity_time_ms;
+            parser_reset(self); /* a new stream: the last one may have ended inside a packet */
         }
     }
 
@@ -394,6 +424,18 @@ err_h sys_mqtt_client_disconnect(sys_mqtt_client_t *self)
     return err;
 }
 
+void sys_mqtt_client_lost(sys_mqtt_client_t *self)
+{
+    err_h err = lock_tx(self);
+    self->state = SYS_MQTT_STATE_DISCONNECTED;
+    self->ping_outstanding = false;
+    if (err != NULL) {
+        err_report(err); /* a send that never returns: closing its socket ends it */
+        return;
+    }
+    (void)xSemaphoreGive(self->mutex);
+}
+
 err_h sys_mqtt_client_publish(sys_mqtt_client_t *self, const char *topic, const uint8_t *payload,
                               size_t len)
 {
@@ -408,7 +450,7 @@ err_h sys_mqtt_client_publish_ex(sys_mqtt_client_t *self, const char *topic, con
         return err;
     }
 
-    err = lock_tx(self);
+    err = lock_connected(self);
     if (err != NULL) {
         return err;
     }
@@ -437,12 +479,12 @@ err_h sys_mqtt_client_publish_ex(sys_mqtt_client_t *self, const char *topic, con
 err_h sys_mqtt_client_subscribe(sys_mqtt_client_t *self, const char *topic,
                                 sys_mqtt_message_callback_t cb, void *ctx, uint16_t *out_msg_id)
 {
-    err_h err = validate_connected_topic(self, topic);
+    err_h err = validate_topic(self, topic);
     if (err != NULL) {
         return err;
     }
 
-    err = lock_tx(self);
+    err = lock_connected(self);
     if (err != NULL) {
         return err;
     }
@@ -468,12 +510,12 @@ err_h sys_mqtt_client_subscribe(sys_mqtt_client_t *self, const char *topic,
 
 err_h sys_mqtt_client_unsubscribe(sys_mqtt_client_t *self, const char *topic, uint16_t *out_msg_id)
 {
-    err_h err = validate_connected_topic(self, topic);
+    err_h err = validate_topic(self, topic);
     if (err != NULL) {
         return err;
     }
 
-    err = lock_tx(self);
+    err = lock_connected(self);
     if (err != NULL) {
         return err;
     }
@@ -491,18 +533,6 @@ err_h sys_mqtt_client_unsubscribe(sys_mqtt_client_t *self, const char *topic, ui
 
     (void)xSemaphoreGive(self->mutex);
     return err;
-}
-
-/**
- * @brief Resets the stream decoder to wait for the type byte of the next frame.
- * @param self The client.
- */
-static void parser_reset(sys_mqtt_client_t *self)
-{
-    self->parser_state = SYS_MQTT_PARSER_READ_TYPE;
-    self->rx_total_len = 0u;
-    self->rx_consumed_len = 0u;
-    self->rx_remaining_len = 0u;
 }
 
 /**
@@ -550,6 +580,7 @@ static err_h send_pingreq(sys_mqtt_client_t *self, uint32_t now_ms)
         } else {
             self->ping_outstanding = true;
             self->last_activity_time_ms = now_ms;
+            self->asked_ms = now_ms;
         }
     }
 
@@ -578,7 +609,6 @@ static err_h handle_connack(sys_mqtt_client_t *self)
 
     self->state = SYS_MQTT_STATE_CONNECTED;
     self->ping_outstanding = false;
-    self->last_activity_time_ms = (uint32_t)board_time_uptime_ms();
     return NULL;
 }
 
@@ -616,9 +646,10 @@ static err_h handle_publish(sys_mqtt_client_t *self)
 }
 
 /**
- * @brief Handles a SUBACK: calls the subscribe callback, then reports a refused subscription.
+ * @brief Handles a SUBACK: calls the subscribe callback, then reports a refused subscription. The session goes on: the
+ * broker refused one filter (0x80), the others work.
  * @param self The client.
- * @return NULL, ERR_MQTT_SUB_FAIL for a refused subscription (0x80), or a parse error.
+ * @return NULL, or a parse error.
  */
 static err_h handle_suback(sys_mqtt_client_t *self)
 {
@@ -633,7 +664,7 @@ static err_h handle_suback(sys_mqtt_client_t *self)
         self->subscribe_cb(self, msg_id, rc, self->user_ctx);
     }
     if (rc == SYS_MQTT_SUBACK_FAIL) {
-        return ERR_NEW(ERR_MQTT_SUB_FAIL, .msg_id = msg_id, .return_code = rc);
+        err_report(ERR_NEW(ERR_MQTT_SUB_FAIL, .msg_id = msg_id, .return_code = rc));
     }
     return NULL;
 }
@@ -822,29 +853,32 @@ err_h sys_mqtt_client_parser_feed(sys_mqtt_client_t *self, const uint8_t *data, 
 }
 
 /**
- * @brief Keep-Alive: when the link has been idle for the keep-alive interval, sends a PINGREQ; when a PINGREQ or the
- * CONNACK is still outstanding after it, times out. Does nothing when the keep-alive is 0.
+ * @brief The time limits of the peer. A CONNACK has CONFIG_SYS_MQTT_CONNECT_TIMEOUT_MS. After it, when nothing was sent or
+ * nothing came for the keep-alive interval, a PINGREQ goes out (a board that only publishes hears nothing, and its sends
+ * alone do not show a dead link), and its PINGRESP has that long. A keep-alive of 0 sends none.
  * @param self The client.
  * @return NULL, ERR_MQTT_TIMEOUT when the peer did not answer in time, or the error of the PINGREQ.
  */
 static err_h handle_keepalive(sys_mqtt_client_t *self)
 {
-    if (self->keepalive_sec == 0u) {
+    const bool connecting = self->state == SYS_MQTT_STATE_CONNECTING;
+    const uint32_t limit_ms = connecting ? (uint32_t)CONFIG_SYS_MQTT_CONNECT_TIMEOUT_MS : self->keepalive_sec * 1000u;
+    if (limit_ms == 0u) {
         return NULL;
     }
 
     uint32_t now_ms = (uint32_t)board_time_uptime_ms();
-    uint32_t elapsed_ms = now_ms - self->last_activity_time_ms;
-    uint32_t interval_ms = (uint32_t)self->keepalive_sec * 1000u;
-    if (elapsed_ms < interval_ms) {
+    if (connecting || self->ping_outstanding) {
+        if (now_ms - self->asked_ms < limit_ms) {
+            return NULL;
+        }
+        self->state = SYS_MQTT_STATE_ERROR;
+        return ERR_NEW(ERR_MQTT_TIMEOUT, .timeout_ms = limit_ms);
+    }
+
+    if (now_ms - self->last_activity_time_ms < limit_ms && now_ms - self->heard_ms < limit_ms) {
         return NULL;
     }
-
-    if (self->state == SYS_MQTT_STATE_CONNECTING || self->ping_outstanding) {
-        self->state = SYS_MQTT_STATE_ERROR;
-        return ERR_NEW(ERR_MQTT_TIMEOUT, .timeout_ms = interval_ms);
-    }
-
     return send_pingreq(self, now_ms);
 }
 
@@ -877,5 +911,6 @@ err_h sys_mqtt_client_yield(sys_mqtt_client_t *self)
         return NULL;
     }
 
+    self->heard_ms = (uint32_t)board_time_uptime_ms();
     return sys_mqtt_client_parser_feed(self, chunk, (size_t)received);
 }

@@ -25,8 +25,8 @@
  *    incoming UTF-8 JSON payload into a dynamic VM object/folder tree via vm_obj_from_json() and links it into
  *    slot 0 via vm_obj_link_direct() (automatically releasing the previous dynamic tree).
  *  - If VALUE is a text variable (VM_OBJ_STR), copies the raw UTF-8 payload (NUL-padded to the object's size).
- *  - If VALUE is a number or boolean, parses "true"/"on"/"false"/"off" or a decimal float (strtof) and writes
- *    the converted scalar.
+ *  - If VALUE is a number or boolean, parses "true"/"on"/"false"/"off", a whole number (exact) or a decimal float
+ *    and writes the converted scalar. Any other text is an error: the variable stays, and ENO does not pulse.
  *  - Multiple MQTT_RECV blocks may listen to the same channel independently (each keeps its own `last_seq`).
  */
 
@@ -62,40 +62,46 @@ static bool eq_ci(const char* a, const char* b) {
   return *a == '\0' && *b == '\0';
 }
 
-static bool parse_scalar_text(const char* text, float* out_val) {
-  while (*text != '\0' && isspace((unsigned char)*text)) {
+/**
+ * @brief Writes the number or keyword of a message to a number or boolean variable. A whole number goes in exactly (a float
+ * has 24 bits only), any other one as a float.
+ * @param text The message, NUL-terminated; spaces around the value are allowed, anything else is not.
+ * @param out  The variable.
+ * @return NULL, ERR_BAD_ARG for a text that is no number or keyword, or the error of the write.
+ */
+static err_h write_scalar_text(char* text, vm_obj_h out) {
+  while (isspace((unsigned char)*text)) {
     text++;
   }
-  if (*text == '\0') {
-    return false;
-  }
-
-  /* Trim trailing whitespace into a small stack copy for keyword checks. */
-  char trimmed[32];
   size_t len = strlen(text);
   while (len > 0u && isspace((unsigned char)text[len - 1u])) {
     len--;
   }
-  if (len > 0u && len < sizeof(trimmed)) {
-    memcpy(trimmed, text, len);
-    trimmed[len] = '\0';
-    if (eq_ci(trimmed, "true") || eq_ci(trimmed, "on")) {
-      *out_val = 1.0f;
-      return true;
-    }
-    if (eq_ci(trimmed, "false") || eq_ci(trimmed, "off")) {
-      *out_val = 0.0f;
-      return true;
-    }
+  text[len] = '\0';
+  ERR_CHECK(len > 0u, ERR_BAD_ARG);
+
+  if (eq_ci(text, "true") || eq_ci(text, "on")) {
+    const bool on = true;
+    return VM_OBJ_SET_SCALAR(on, out);
+  }
+  if (eq_ci(text, "false") || eq_ci(text, "off")) {
+    const bool off = false;
+    return VM_OBJ_SET_SCALAR(off, out);
   }
 
   char* end = NULL;
-  const float val = strtof(text, &end);
-  if (end == text || !isfinite(val)) {
-    return false;
+  const long long whole = strtoll(text, &end, 10);
+  if (end == text + len && whole >= INT32_MIN && whole <= INT32_MAX) {
+    const int32_t v = (int32_t)whole;
+    return VM_OBJ_SET_SCALAR(v, out);
   }
-  *out_val = val;
-  return true;
+  if (end == text + len && whole > INT32_MAX && whole <= UINT32_MAX) {
+    const uint32_t v = (uint32_t)whole;
+    return VM_OBJ_SET_SCALAR(v, out);
+  }
+  const float val = strtof(text, &end);
+  ERR_CHECK(end == text + len && isfinite(val), ERR_BAD_ARG);
+  return VM_OBJ_SET_SCALAR(val, out);
 }
 
 static err_h write_text_object(vm_obj_h out, const uint8_t* data, size_t len) {
@@ -161,10 +167,7 @@ static void vm_blk_mqtt_recv(vm_block_h b) {
     } else if (out != NULL && out->head.d.obj_t == VM_OBJ_STR) {
       BLOCK_CALL(write_text_object(out, s_mqtt_recv_buf, len), b);
     } else if (out != NULL) {
-      float parsed = 0.0f;
-      if (parse_scalar_text((const char*)s_mqtt_recv_buf, &parsed)) {
-        BLOCK_CALL(VM_OBJ_SET_SCALAR(parsed, out), b);
-      }
+      BLOCK_CALL(write_scalar_text((char*)s_mqtt_recv_buf, out), b);
     }
   }
   vm_block_set_eno(b, !vm_block_failed(b));

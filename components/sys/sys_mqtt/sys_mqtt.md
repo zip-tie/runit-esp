@@ -20,14 +20,19 @@ The board's MQTT link: one TCP socket and MQTT session to a broker, kept up by a
    - connecting: the socket is open, CONNECT has been sent, and the worker waits for the CONNACK
    - online
    A disconnect request is checked before every turn, so a link that is still connecting stops without ever going online.
+   Every connection starts with a fresh decoder: the last one may have ended inside a packet.
 2. While the link is not wanted, the worker sleeps without a timeout. While it is wanted, the worker polls, to notice Wi-Fi coming up.
 3. Send: the message is queued together with its topic (`link_txq`: urgent first, spare limited to half), and the worker publishes it. The caller chooses how long to wait for room in the queue. A message whose publish fails is lost; the ones behind it go out after the reconnect.
+
+4. Time limits: the broker has the connect timeout to answer the CONNECT, whatever the keep-alive. Online, a ping goes out when nothing was sent, or nothing came, for the keep-alive time, and its answer has as long. So a dead link is noticed while the board keeps publishing.
 
 ## Constraints
 
 - Nothing is queued before the link has first been online, so no stale messages are flushed on the first connect.
 - The worker's stack and the send queue are created on first use and then kept. A board that never uses MQTT spends no RAM on them.
 - A packet that is longer than the RX buffer is reported and skipped. The session stays up.
+- A filter the broker refuses is reported. The session stays up for the other channels.
+- A channel subscribes on its owner's task, so the worker closes the socket only after the client let go of it.
 - Channel state lives in the link, so the provider slots stay small.
 - The link never asks for Wi-Fi, it waits for it. Wi-Fi is wanted by the app or the boot, and two owners would race.
 - The link is off at boot and wanted only from a connect to a disconnect, so a board that wants Wi-Fi alone does not keep trying a broker.
