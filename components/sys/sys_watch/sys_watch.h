@@ -70,8 +70,8 @@ _Static_assert(sizeof(sys_watch_info_t) == 8, "sys_watch_info_t size");
  * @brief Reads a remote value from the local watch cache (sys_watch.md "Cached reads"). Never blocks on the wire:
  * - First call for `(board, read)` claims a client slot and asynchronously sends WATCH ADD (ON_CHANGE, period
  *   CONFIG_SYS_WATCH_READ_PERIOD_MS, max_silence 2x), returning ERR_WATCH_NO_VALUE.
- * - While ADD is awaiting its OK answer (the first one, or the one sys_watch_stale() sends), or before the first
- *   PUSH entry after ADD OK arrives, returns ERR_WATCH_NO_VALUE.
+ * - Before the first PUSH entry after that ADD's OK, returns ERR_WATCH_NO_VALUE. After a write (sys_watch_stale())
+ *   it returns the value from before the write until the first entry read after it arrives.
  * - Nothing newer than 3 * CONFIG_SYS_WATCH_READ_PERIOD_MS (no entry since ADD's OK, or the last one that old): the
  *   watch is added again and this read returns ERR_WATCH_STALE (it had an entry) or ERR_WATCH_NO_VALUE.
  * - An answer longer than SYS_WATCH_COPY_MAX returns ERR_CMD_OUT_FULL.
@@ -89,10 +89,10 @@ _Static_assert(sizeof(sys_watch_info_t) == 8, "sys_watch_info_t size");
 MUST_USE err_h sys_watch_read(uint8_t board, cmd_in_t read, void* buf, uint32_t cap, uint32_t* len);
 
 /**
- * @brief Drops what every cached read on `board` holds whose command shares `write.data[0]` (router key) and
- * `write.data[2 .. 2 + target_len - 1]`, and adds its watch again: the entries taken after that ADD's OK were read
- * after the write, and the first comes at once. Call when a write's answer arrives from `board`, so reads do not
- * serve values from before it.
+ * @brief Reads anew every cached read on `board` whose command shares `write.data[0]` (router key) and
+ * `write.data[2 .. 2 + target_len - 1]`: its watch is added again. The entries taken after that ADD's OK were read
+ * after the write, and the first comes at once. The value held is served until then, an error held is dropped. Call
+ * when a write's answer arrives from `board`.
  * @param[in] board      Remote board id.
  * @param[in] write      The completed write command.
  * @param[in] target_len Bytes after `dir` identifying the target (e.g. 2 for device id, 0 to match key only).

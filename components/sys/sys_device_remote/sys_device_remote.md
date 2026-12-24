@@ -9,7 +9,7 @@ Devices of other boards. A remote device is a local ID that is an alias for a de
 - How a call goes depends on the link:
   - Wired: reads and writes are sent, and the answer is waited for in the same pass.
   - Wireless: a read is served from a watch's cached copy. The first read creates the watch, and a read before the first value or with a stale copy answers "later". A direct read (one that takes something or costs) is always sent and waited for. A write is sent without waiting, and an error that comes back later is reported as the device's own.
-  - After a successful write, the device's cached copies are marked stale and read again, so a read never returns a value from before the write.
+  - After a successful write, the device's cached copies are read again at once. Over a wireless link a read may still return the value from before the write until the new one arrives, about two calls over the link later. A program that must see the effect of its write waits for the value to change.
 - A board may use only devices of boards it has a session with. There is no relay: what another board asks for ends on this board.
   - A board's command that names an alias is refused, and so are its watch of an alias's value and its subscription to an alias. It has to use the device on the device's own board. This also keeps two boards whose aliases name each other from waiting for one another.
   - What the registry answers without the device's board stays allowed (suspend, resume, remove, info, ops), so a board's project can be written through another board.

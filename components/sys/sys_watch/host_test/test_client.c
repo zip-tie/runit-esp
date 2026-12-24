@@ -259,7 +259,6 @@ void test_staleness_write_invalidation_session_gone_and_idle_remove(void) {
   sys_watch_stale(PEER, (cmd_in_t){k_wr, sizeof k_wr}, 2);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(k_rd, out_at(0)->data + CMD_HEAD + 2u + sizeof(sys_watch_head_t), sizeof k_rd);
-  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
   TEST_ASSERT_NULL(sys_watch_read(PEER, rd2, buf, sizeof buf, &len));
 
   /* SESSION_EV_GONE for another peer leaves PEER's slot active; PEER's moves it back to ADDING. */
@@ -279,6 +278,87 @@ void test_staleness_write_invalidation_session_gone_and_idle_remove(void) {
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   TEST_ASSERT_EQUAL_HEX8(WATCH_OP_REMOVE, out_at(0)->data[CMD_HEAD + 1]);
   TEST_ASSERT_EQUAL_UINT8(2, out_at(0)->data[CMD_HEAD + 2]);
+}
+
+/** @brief A cached read of k_rd that is active and holds an entry. */
+static void hold(uint8_t status, const void* data, uint32_t n) {
+  uint8_t buf[8];
+  uint32_t len = 0;
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, (cmd_in_t){k_rd, sizeof k_rd}, buf, sizeof buf, &len));
+  reply_last_ok(3, PEER);
+  push_entry(3, PEER, ME, 1, status, data, n);
+}
+
+static void write_answered(void) {
+  sys_watch_stale(PEER, (cmd_in_t){k_wr, sizeof k_wr}, 2);
+}
+
+void test_after_a_write_the_value_held_is_read_until_the_new_one_comes(void) {
+  uint8_t buf[8] = {0};
+  uint32_t len = 0;
+  const cmd_in_t rd = {k_rd, sizeof k_rd};
+  const uint8_t before = 1, late = 2, after = 3;
+  hold(ROUTER_STATUS_OK, &before, 1);
+
+  write_answered();
+  TEST_ASSERT_NULL(sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_EQUAL_UINT8(before, buf[0]);
+  push_entry(3, PEER, ME, 1, ROUTER_STATUS_OK, &late, 1);  // the watch from before the write: not taken
+  TEST_ASSERT_NULL(sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_EQUAL_UINT8(before, buf[0]);
+  reply_last_ok(3, PEER);
+  TEST_ASSERT_NULL(sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_EQUAL_UINT8(before, buf[0]);
+
+  push_entry(3, PEER, ME, 1, ROUTER_STATUS_OK, &after, 1);
+  TEST_ASSERT_NULL(sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_EQUAL_UINT8(after, buf[0]);
+}
+
+void test_a_value_from_before_a_write_is_not_read_when_it_is_too_old(void) {
+  uint8_t buf[8];
+  uint32_t len = 0;
+  const cmd_in_t rd = {k_rd, sizeof k_rd};
+  const uint8_t before = 1, after = 3;
+  hold(ROUTER_STATUS_OK, &before, 1);
+
+  write_answered();  // its ADD is never answered
+  host_ms(3u * PERIOD_MS + 10u);
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+
+  reply_last_ok(3, PEER);  // the ADD of that read
+  push_entry(3, PEER, ME, 1, ROUTER_STATUS_OK, &after, 1);
+  TEST_ASSERT_NULL(sys_watch_read(PEER, rd, buf, sizeof buf, &len));
+  TEST_ASSERT_EQUAL_UINT8(after, buf[0]);
+}
+
+void test_an_error_from_before_a_write_is_not_read_after_it(void) {
+  uint8_t buf[8];
+  uint8_t rec[ERR_RECORD_MAX];
+  uint32_t len = 0;
+  err_h was = ERR_NEW(ERR_BAD_ARG);
+  const uint32_t n = err_record(was, rec, sizeof rec);
+  err_free(was);
+  hold(ROUTER_STATUS_ERROR, rec, n);
+
+  write_answered();
+
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE,
+                     sys_watch_read(PEER, (cmd_in_t){k_rd, sizeof k_rd}, buf, sizeof buf, &len));
+}
+
+void test_a_value_of_a_board_that_went_is_not_read(void) {
+  uint8_t buf[8];
+  uint32_t len = 0;
+  const uint8_t before = 1;
+  hold(ROUTER_STATUS_OK, &before, 1);
+  write_answered();
+
+  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_GONE, PEER, 0));
+  host_idle();
+
+  TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE,
+                     sys_watch_read(PEER, (cmd_in_t){k_rd, sizeof k_rd}, buf, sizeof buf, &len));
 }
 
 void test_an_idle_read_whose_add_was_not_answered_is_removed_on_its_board_too(void) {
