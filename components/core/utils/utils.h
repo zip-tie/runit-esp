@@ -85,19 +85,27 @@ extern "C" {
  * valid from the first line of app_main. Use at file scope only.
  * ------------------------------------------------------------------------- */
 
-/**
- * @brief Static ESP-IDF ring buffer. `type` is RINGBUF_TYPE_*.
- */
-#define U_RINGBUFFER_DEFINE(name, buffer_size, type)                                             \
+/** @brief A static ring buffer whose bytes are in `mem`: nothing, or U_PSRAM_BSS. */
+#define _U_RINGBUFFER_DEFINE(mem, name, buffer_size, type)                                       \
   /* xRingbufferCreateStatic asserts this at boot; checked at build time here */                 \
   _Static_assert((type) == RINGBUF_TYPE_BYTEBUF || (buffer_size) % 4 == 0,                       \
                  #name ": a NOSPLIT / ALLOWSPLIT size is a multiple of 4");                      \
-  static uint8_t _##name##_storage[(buffer_size)] __attribute__((aligned(4)));                   \
+  static mem uint8_t _##name##_storage[(buffer_size)] __attribute__((aligned(4)));               \
   static StaticRingbuffer_t _##name##_struct;                                                    \
   RingbufHandle_t name = NULL;                                                                   \
   __attribute__((constructor)) static void _init_##name(void) {                                  \
     name = xRingbufferCreateStatic((buffer_size), (type), _##name##_storage, &_##name##_struct); \
   }
+
+/**
+ * @brief Static ESP-IDF ring buffer. `type` is RINGBUF_TYPE_*.
+ */
+#define U_RINGBUFFER_DEFINE(name, buffer_size, type) _U_RINGBUFFER_DEFINE(, name, buffer_size, type)
+
+/**
+ * @brief A static ring buffer with its bytes in PSRAM (U_PSRAM_BSS), for one that tasks alone use: never an ISR.
+ */
+#define U_RINGBUFFER_PSRAM_DEFINE(name, buffer_size, type) _U_RINGBUFFER_DEFINE(U_PSRAM_BSS, name, buffer_size, type)
 
 /**
  * @brief Drops every item of a NOSPLIT / ALLOWSPLIT ring buffer. Any task, not an ISR.

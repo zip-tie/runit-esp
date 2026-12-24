@@ -36,6 +36,7 @@ U_TIMER_DEFINE(s_tick5, 5, true, fired);
 U_TIMER_DEFINE(s_once7, 7, false, fired);
 U_EVENT_GROUP_DEFINE(s_events);
 U_RINGBUFFER_DEFINE(s_ring, 128, RINGBUF_TYPE_NOSPLIT);
+U_RINGBUFFER_PSRAM_DEFINE(s_psram_ring, 64, RINGBUF_TYPE_NOSPLIT);
 U_TASK_DEFINE(s_task, 2048);
 U_TASK_DEFINE(s_pinned, 2048);
 
@@ -186,6 +187,19 @@ void test_static_ringbuf_clear_drops_every_item_and_leaves_room_for_new_ones(voi
   TEST_ASSERT_EQUAL_UINT32(7, *item);
   vRingbufferReturnItem(s_ring, item);
   TEST_ASSERT_NULL(xRingbufferReceive(s_ring, &size, 0));
+}
+
+void test_static_psram_ringbuf_is_made_with_its_size(void) {
+  TEST_ASSERT_NOT_NULL(s_psram_ring);
+  TEST_ASSERT_EQUAL_UINT32(64 / 2 - 8, xRingbufferGetMaxItemSize(s_psram_ring)); /* half of it, less an item's header */
+  const uint32_t five = 5;
+  TEST_ASSERT_EQUAL_INT(pdTRUE, xRingbufferSend(s_psram_ring, &five, sizeof five, 0));
+
+  size_t size = 0;
+  uint32_t* item = xRingbufferReceive(s_psram_ring, &size, 0);
+  TEST_ASSERT_NOT_NULL(item);
+  TEST_ASSERT_EQUAL_UINT32(5, *item);
+  vRingbufferReturnItem(s_psram_ring, item);
 }
 
 void test_static_ringbuf_clear_gives_back_the_room_of_a_full_ring(void) {

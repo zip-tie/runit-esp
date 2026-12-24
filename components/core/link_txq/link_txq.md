@@ -18,7 +18,8 @@ The transmit queue of a link. Any task queues a frame; the link's one writer tas
 
 ## Constraints
 - The writer is a loop: its sleep may end with nothing to send.
-- One writer. Any number of senders, on tasks only.
+- One writer. Any number of senders, on tasks only: the frames are in PSRAM, which an ISR may not touch.
+- A driver that sends a frame outside its writer's call (DMA, an ISR) copies it first.
 - A frame is at most half of its lane, less its header, so a lane holds at least two of the longest frames.
 - Urgent frames have no limit of their own: a steady stream of them holds up the normal lane.
 - A sender may wait while the writer works, so it holds no lock that the writer takes.

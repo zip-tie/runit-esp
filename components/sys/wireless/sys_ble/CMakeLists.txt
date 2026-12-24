@@ -6,6 +6,6 @@ idf_component_register(
     INCLUDE_DIRS "." "errors" "router"
     PRIV_INCLUDE_DIRS "internal"
     REQUIRES errors cmd router link_txq link_frame
-    PRIV_REQUIRES bt time utils log board_id sys_event sys_session
+    PRIV_REQUIRES bt mem time utils log board_id sys_event sys_session
     WHOLE_ARCHIVE
 )

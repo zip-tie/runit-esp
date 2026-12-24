@@ -14,9 +14,9 @@
 #define NOMEM_RETRY_MS 10u  // NimBLE out of buffers: the packet again
 
 /** @brief The item the BLE task is sending (BLE task only). */
-static uint8_t s_item[CMD_FRAME_MAX];
+static U_PSRAM_BSS uint8_t s_item[CMD_FRAME_MAX];
 /** @brief One packet of s_item (BLE task only). */
-static uint8_t s_pkt[BLE_ATT_ATTR_MAX_LEN];
+static U_PSRAM_BSS uint8_t s_pkt[BLE_ATT_ATTR_MAX_LEN];
 
 link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed) {
   return link_txq_create(bytes, framed ? LINK_TXQ_BYTES(2, CMD_FRAME_MAX) : 0);

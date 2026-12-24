@@ -158,16 +158,15 @@ static int chr_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt*
   if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
     return BLE_ATT_ERR_UNLIKELY;
   }
-  uint8_t data[BLE_ATT_ATTR_MAX_LEN];
   const uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
   if (len == 0) {
     return 0;
   }
-  if (len > sizeof(data)) {
+  if (len > sizeof(g_ble_host_pkt)) {
     return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
   }
-  os_mbuf_copydata(ctxt->om, 0, len, data);
-  return sys_ble_on_write((uint16_t)(uintptr_t)arg, data, len);
+  os_mbuf_copydata(ctxt->om, 0, len, g_ble_host_pkt);
+  return sys_ble_on_write((uint16_t)(uintptr_t)arg, g_ble_host_pkt, len);
 }
 
 /**
@@ -180,9 +179,8 @@ static int chr_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt*
  */
 static int dsc_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt* ctxt, void* arg) {
   (void)conn, (void)attr;
-  char name[BLE_ATT_ATTR_MAX_LEN];
-  const uint32_t len = sys_ble_char_name((uint16_t)(uintptr_t)arg, name, sizeof(name));
-  return os_mbuf_append(ctxt->om, name, (uint16_t)len) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+  const uint32_t len = sys_ble_char_name((uint16_t)(uintptr_t)arg, (char*)g_ble_host_pkt, sizeof(g_ble_host_pkt));
+  return os_mbuf_append(ctxt->om, g_ble_host_pkt, (uint16_t)len) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
 /* ----------------------------------------------------------------------------

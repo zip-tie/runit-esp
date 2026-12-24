@@ -42,7 +42,7 @@ typedef struct {
 } link_txq_item_t;
 
 /**
- * @brief Makes an empty queue on the heap, in internal RAM.
+ * @brief Makes an empty queue on the heap: its lanes' bytes in PSRAM, the rest in internal RAM.
  * @param[in] bytes        Size of the normal lane, at least LINK_TXQ_BYTES(2, longest frame); rounded up to 4
  * @param[in] urgent_bytes Size of the urgent lane, likewise; 0: none, an urgent frame goes in turn with the others
  * @return The queue, or NULL when the heap has no room.

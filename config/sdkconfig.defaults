@@ -30,9 +30,9 @@ CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT=24
 CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=527
 CONFIG_BT_NIMBLE_DYNAMIC_SERVICE=y
 CONFIG_BT_NIMBLE_LOG_LEVEL_ERROR=y
-# sys_ble's receive callbacks run on NimBLE's host task with a whole 512-byte packet on its stack: 4096 leaves about 200
-# bytes of it with a link between two boards.
-CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=5120
+# sys_ble's receive callbacks run on NimBLE's host task, down to a command's reject and its error record: with a link
+# between two boards 4608 leaves about 800 bytes of it.
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=4608
 # Wi-Fi + BLE coexistence (sys_wifi + sys_ble sharing the 2.4 GHz radio).
 CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
 # BLE features the firmware does not use (sys_ble: legacy advertising, no pairing, its own GATT services only): no
