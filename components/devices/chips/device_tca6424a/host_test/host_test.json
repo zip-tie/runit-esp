@@ -1,0 +1,4 @@
+{
+  "sources": ["device_tca6424a.c"],
+  "deps":    ["sys_io_contract", "sys_i2c_contract"]
+}
