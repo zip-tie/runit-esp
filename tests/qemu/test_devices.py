@@ -240,6 +240,18 @@ class Chips(DeviceTest):
         self.board.set("21.short", 1)
         self.event(0x07, 3)
 
+    def test_tps55289_gives_the_least_current_limits_as_asked_for(self):
+        self.make_chip(TPS55289, b"\x74" + pin(INT) + NO_PIN)
+        self.board.shown("21.limit", 200)
+
+        self.board.device(CHIP, VREG_CURRENT, struct.pack("<I", 300))
+        self.board.shown("21.limit", 300)
+
+        self.board.device(CHIP, VREG_ENABLE, b"\1")
+        self.board.shown("21.limit", 1000)  # the soft rise has its own
+        self.event(0x07, 0x10)
+        self.board.shown("21.limit", 300)
+
     def test_drv8962_measures_its_currents_and_reports_a_fault(self):
         pins = [pin(n) for n in (10, 11, 12, 13)] + [NO_PIN] * 4 + [pin(4), pin(5), NO_PIN, NO_PIN, pin(16), pin(INT),
                                                                    NO_PIN]
