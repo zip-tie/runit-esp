@@ -13,12 +13,16 @@
  * reading is the channel's latest result. A comparator's flag is latched and set again on every sample past the
  * threshold, so after a crossing the channel is armed with an exit watch (its threshold moved back by the hysteresis,
  * the other way round); its trip is the recovery and arms the entry watch again. One event per excursion.
+ *
+ * The struct is what the chip is to have. A failed transfer may leave it with less (the sequencer stopped, ALERT held
+ * low): `stale` says so, and OP_RETRY brings the chip back to the struct.
  */
 #include <string.h>
 
 #include "board_time.h"
 #include "sys_device_driver.h"
 #include "sys_device_event_contract.h"
+#include "sys_device_timer.h"
 #include "sys_event.h"
 #include "sys_i2c_contract.h"
 #include "sys_io_driver.h"
@@ -28,9 +32,11 @@ SYS_DEVICE_TYPE_DECLARE(ADS7128, 0x0047)
 /*******************************************************************************
  * OWN_ADS7128 : own operations
  *   OP_ALERT - ALERT fell (LOCAL | ALWAYS | TAIL)
+ *   OP_RETRY - the retry timer's step: what a failed transfer left undone (LOCAL)
  ******************************************************************************/
 #define OWN_ADS7128_OPERATIONS(X, P) \
-  X(P, OP_ALERT, 0x00, cmd_none_t, sys_event_t, SYS_DEVICE_OP_LOCAL | SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_TAIL)
+  X(P, OP_ALERT, 0x00, cmd_none_t, sys_event_t, SYS_DEVICE_OP_LOCAL | SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_TAIL) \
+  X(P, OP_RETRY, 0x01, cmd_none_t, cmd_none_t, SYS_DEVICE_OP_LOCAL)
 
 SYS_DEVICE_OWN_DECLARE(OWN_ADS7128)
 
@@ -53,6 +59,9 @@ typedef struct __attribute__((packed)) {
 #define HYSTERESIS_MAX    0x0Fu
 #define EVENT_COUNT_MAX   16u    // the 4-bit field counts n + 1 violations
 #define ALERT_ROUNDS      16u    // ALERT handling reads the flags again until none is pending, at most this often
+
+#define RETRY_MS          200u   // what a failed transfer left undone is tried again this often
+#define SEQUENCE_MS       10u    // the sequencer has converted every channel this long after its start
 
 #define OP_SINGLE_WRITE 0x08u  // frame opcodes: [opcode][register][data...]
 #define OP_BLOCK_WRITE  0x28u
@@ -102,12 +111,14 @@ typedef struct {
   sys_io_pins_t pins;
   sys_i2c_dev_t i2c;
   sys_io_claim_t intr;      // ALERT: its fall runs OP_ALERT
+  sys_device_timer_t retry;  // runs OP_RETRY while something is left undone
+  bool stale;               // the chip may not have what this struct says: every register is to be written
   uint16_t full_scale_mV;
   uint8_t armed;            // bit per channel: a window armed (INTR)
   uint8_t past;             // bit per channel: past its threshold, the exit watch armed
   uint8_t mode[ADS7128_CHANNELS];    // sys_io_intr_mode_e INTR armed it with
   window_t entry[ADS7128_CHANNELS];  // the window INTR armed
-  window_t live[ADS7128_CHANNELS];   // what the chip has: the entry, or the exit watch while past
+  window_t live[ADS7128_CHANNELS];   // what the chip is to have: the entry, or the exit watch while past
 } ads_t;
 
 #define SYS_DEVICE_CTX ads_t
@@ -181,18 +192,9 @@ static err_h chip_apply(ads_t* c) {
   return chip_write(c, REG_SEQUENCE_CFG, SEQ_START_AUTO);
 }
 
-// One channel's window to the chip; a flag left from the old thresholds would hold ALERT.
-static err_h set_window(ads_t* c, uint8_t ch, const window_t* w) {
-  c->live[ch] = *w;
-  ERR_TRY(chip_write(c, REG_SEQUENCE_CFG, 0));
-  ERR_TRY(chip_write_window(c, ch));
-  ERR_TRY(chip_write(c, REG_EVENT_HIGH_FLAG, (uint8_t)(1u << ch)));
-  ERR_TRY(chip_write(c, REG_EVENT_LOW_FLAG, (uint8_t)(1u << ch)));
-  return chip_apply(c);
-}
-
-// Every register from the struct (create, reset, resume).
+// Every register from the struct (create, reset, resume, and after a failed transfer).
 static err_h chip_restore(ads_t* c) {
+  c->stale = true;
   ERR_TRY(chip_write(c, REG_SEQUENCE_CFG, 0));
   ERR_TRY(chip_write(c, REG_DATA_CFG, DATA_APPEND_CHID));  // a manual read proves which channel it got
   for (uint8_t ch = 0; ch < ADS7128_CHANNELS; ch++) {
@@ -200,7 +202,33 @@ static err_h chip_restore(ads_t* c) {
   }
   ERR_TRY(chip_write(c, REG_EVENT_HIGH_FLAG, 0xFF));
   ERR_TRY(chip_write(c, REG_EVENT_LOW_FLAG, 0xFF));
-  return chip_apply(c);
+  ERR_TRY(chip_apply(c));
+  c->stale = false;
+  return NULL;
+}
+
+// One channel's window to the chip; a flag left from the old thresholds would hold ALERT.
+static err_h set_window(ads_t* c, uint8_t ch, const window_t* w) {
+  c->live[ch] = *w;
+  if (c->stale) {
+    return chip_restore(c);
+  }
+  c->stale = true;
+  ERR_TRY(chip_write(c, REG_SEQUENCE_CFG, 0));
+  ERR_TRY(chip_write_window(c, ch));
+  ERR_TRY(chip_write(c, REG_EVENT_HIGH_FLAG, (uint8_t)(1u << ch)));
+  ERR_TRY(chip_write(c, REG_EVENT_LOW_FLAG, (uint8_t)(1u << ch)));
+  ERR_TRY(chip_apply(c));
+  c->stale = false;
+  return NULL;
+}
+
+// Passes the error on; what it left undone is done by OP_RETRY.
+static err_h retry_after(ads_t* c, err_h err) {
+  if (err != NULL) {
+    sys_device_timer_start(&c->retry, RETRY_MS);
+  }
+  return err;
 }
 
 static err_h chip_reset(ads_t* c) {
@@ -215,9 +243,15 @@ static err_h chip_reset(ads_t* c) {
 }
 
 /* Manual mode: the write moves the mux, the read that follows converts and returns [D11:D4][D3:D0, CHID]. Autonomous:
- * the channel's latest result from the statistics block (LSB register first, MSB aligned). */
+ * the channel's latest result from the statistics block (LSB register first, MSB aligned). A stale chip may have
+ * stopped converting: it is restored first, and its latest result is then a new one. Not while suspended: it stays
+ * stopped. */
 static err_h chip_read_code(ads_t* c, uint8_t ch, uint16_t* code) {
   uint8_t rx[2];
+  if (c->stale && !sys_device_self_suspended()) {
+    ERR_TRY(chip_restore(c));
+    board_time_delay_ms(c->armed != 0 ? SEQUENCE_MS : 0);
+  }
   if (c->armed != 0) {
     ERR_TRY(chip_read_block(c, (uint8_t)(REG_RECENT_CH0_LSB + ch * 2u), rx, sizeof(rx)));
     *code = (uint16_t)(((rx[1] << 8) | rx[0]) >> 4);
@@ -287,37 +321,66 @@ static err_h on_channel(ads_t* c, uint8_t ch, bool high_fired, bool low_fired) {
   return err;
 }
 
-/*******************************************************************************
- * OWN_ADS7128 : OP_ALERT (event, LOCAL | ALWAYS | TAIL)
- * ALERT is the OR of the latched flags and the edge fires once: the flags are
- * read again until none is pending, so a flag set between the read and its
- * clear never holds ALERT low for good. Nothing while suspended.
- ******************************************************************************/
-OP_DECLARE_EVENT(OWN_ADS7128, OP_ALERT) {
-  if (sys_device_self_suspended()) {
-    return NULL;
-  }
+/* ALERT is the OR of the latched flags and its edge fires once: the flags are read again until none is pending, so a
+ * flag set between the read and its clear never holds ALERT low for good. What can't be finished now (an error, a
+ * channel that trips in every round) goes on in OP_RETRY. A stale chip ends it at once: its flags are of windows
+ * answered already. `told`: a failed read of the flags was reported before, so it is not again. */
+static err_h take_alerts(ads_t* c, bool told) {
   err_h err = NULL;
   for (uint8_t round = 0; round < ALERT_ROUNDS; round++) {
     uint8_t raw[REG_EVENT_LOW_FLAG - REG_EVENT_FLAG + 1];
     const err_h lost = chip_read_block(c, REG_EVENT_FLAG, raw, sizeof(raw));
     if (lost != NULL) {
-      ERR_KEEP_FIRST(err, lost);  // the error of a round before stays the first
+      sys_device_timer_start(&c->retry, RETRY_MS);
+      if (told) {
+        err_free(lost);
+      } else {
+        ERR_KEEP_FIRST(err, lost);  // the error of a round before stays the first
+      }
       return err;
     }
     const uint8_t high = raw[REG_EVENT_HIGH_FLAG - REG_EVENT_FLAG];
     const uint8_t low = raw[REG_EVENT_LOW_FLAG - REG_EVENT_FLAG];
     const uint8_t pending = (uint8_t)((high | low) & c->armed);
     if (pending == 0) {
-      break;
+      return err;
     }
     for (uint8_t ch = 0; ch < ADS7128_CHANNELS; ch++) {
       if (pending & (1u << ch)) {
         ERR_KEEP_FIRST(err, on_channel(c, ch, (high >> ch) & 1u, (low >> ch) & 1u));
       }
+      if (c->stale) {
+        return retry_after(c, err);
+      }
     }
   }
+  sys_device_timer_start(&c->retry, RETRY_MS);
   return err;
+}
+
+/*******************************************************************************
+ * OWN_ADS7128 : OP_ALERT (event, LOCAL | ALWAYS | TAIL)
+ * Nothing while suspended. On a stale chip the retry does it.
+ ******************************************************************************/
+OP_DECLARE_EVENT(OWN_ADS7128, OP_ALERT) {
+  return sys_device_self_suspended() || c->stale ? NULL : take_alerts(c, false);
+}
+
+/*******************************************************************************
+ * OWN_ADS7128 : OP_RETRY (write, LOCAL)
+ * The chip back to the struct, then the flags ALERT may still be held low by.
+ * The error it retries after was told when it came: failing again is not news.
+ ******************************************************************************/
+OP_DECLARE_WRITE(OWN_ADS7128, OP_RETRY) {
+  if (c->stale) {
+    const err_h again = chip_restore(c);
+    if (again != NULL) {
+      err_free(again);
+      return NULL;
+    }
+  }
+  sys_device_timer_stop(&c->retry);
+  return take_alerts(c, true);
 }
 
 /* ---- IO contract ---- */
@@ -336,12 +399,28 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_MODE) {
   return NULL;
 }
 
-static err_h disarm(ads_t* c, uint8_t ch) {
-  c->armed &= (uint8_t)~(1u << ch);
-  c->past &= (uint8_t)~(1u << ch);
-  c->mode[ch] = SYS_IO_INTR_DISABLE;
-  c->entry[ch] = k_off;
-  return set_window(c, ch, &k_off);
+/* Arms a channel with a window, or with SYS_IO_INTR_DISABLE and k_off takes it off. When it fails the channel is what
+ * it was, and the retry brings the chip back to that. */
+static err_h arm(ads_t* c, uint8_t ch, uint8_t mode, const window_t* w) {
+  const uint8_t bit = (uint8_t)(1u << ch);
+  const uint8_t armed = c->armed;
+  const uint8_t past = c->past;
+  const uint8_t old_mode = c->mode[ch];
+  const window_t entry = c->entry[ch];
+  const window_t live = c->live[ch];
+  c->armed = (uint8_t)(mode == SYS_IO_INTR_DISABLE ? armed & ~bit : armed | bit);
+  c->past = (uint8_t)(past & ~bit);
+  c->mode[ch] = mode;
+  c->entry[ch] = *w;
+  const err_h err = set_window(c, ch, w);
+  if (err != NULL) {
+    c->armed = armed;
+    c->past = past;
+    c->mode[ch] = old_mode;
+    c->entry[ch] = entry;
+    c->live[ch] = live;
+  }
+  return retry_after(c, err);
 }
 
 /*******************************************************************************
@@ -356,7 +435,7 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   const uint8_t mode = args->cfg.mode;
   if (mode == SYS_IO_INTR_DISABLE) {
-    return disarm(c, args->pin);
+    return arm(c, args->pin, SYS_IO_INTR_DISABLE, &k_off);
   }
   const bool edge = is_edge_mode(mode);
   ERR_CHECK(edge || mode == SYS_IO_INTR_ADC_WINDOW_OUTSIDE || mode == SYS_IO_INTR_ADC_WINDOW_INSIDE,
@@ -388,17 +467,13 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
       .event_count = (uint8_t)(a->event_counter_threshold <= 1 ? 0 : a->event_counter_threshold - 1),
       .in_band = inside,
   };
-  c->mode[args->pin] = mode;
-  c->entry[args->pin] = w;
-  c->armed |= (uint8_t)(1u << args->pin);
-  c->past &= (uint8_t)~(1u << args->pin);
-  return set_window(c, args->pin, &w);
+  return arm(c, args->pin, mode, &w);
 }
 
 // The channel's comparator off.
 OP_DECLARE_WRITE(CONTRACT_IO, OP_RESET) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
-  return disarm(c, args->pin);
+  return arm(c, args->pin, SYS_IO_INTR_DISABLE, &k_off);
 }
 
 SYS_IO_VOLTAGES_HANDLER
@@ -411,11 +486,12 @@ SYS_IO_PINS_HANDLERS
  * The chip's defaults: every comparator off.
  ******************************************************************************/
 OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET) {
-  return chip_reset(c);
+  return retry_after(c, chip_reset(c));
 }
 
-// The sequencer stops: nothing converts, no alert. The windows are kept for resume.
+// The sequencer stops: nothing converts, no alert. The windows are kept for resume, which writes every register.
 static err_h suspend(ads_t* c) {
+  sys_device_timer_stop(&c->retry);
   return chip_write(c, REG_SEQUENCE_CFG, 0);
 }
 
@@ -433,6 +509,7 @@ static err_h create(uint8_t id, ads_t* c, const ads7128_cfg_t* cfg) {
   c->full_scale_mV = cfg->full_scale_mV;
   sys_io_pins_init(&c->pins, ADS7128_CHANNELS);
   ERR_TRY(sys_i2c_dev_attach(id, &c->i2c, cfg->i2c_bus, cfg->i2c_addr, I2C_SPEED_HZ));
+  ERR_TRY(sys_device_timer_init(id, &c->retry, OWN_ADS7128_OP_RETRY));
   ERR_TRY(chip_reset(c));
   // ALERT: active low, its fall reaches OP_ALERT (inline: I2C reads, no delay).
   return sys_io_claim_input(id, &c->intr, cfg->intr_pin, IO_EV_FALLING, OWN_ADS7128_OP_ALERT,
@@ -444,7 +521,7 @@ static const sys_device_op_t k_ops[] = {
     OP_ENTRY_R(CONTRACT_IO, OP_VOLTAGE),  OP_ENTRY_W(CONTRACT_IO, OP_MODE),  OP_ENTRY_W(CONTRACT_IO, OP_INTR),
     OP_ENTRY_W(CONTRACT_IO, OP_RESET),    OP_ENTRY_R(CONTRACT_IO, OP_VOLTAGES),
     SYS_IO_PINS_ENTRIES,
-    OP_ENTRY_W(OWN_ADS7128, OP_ALERT),
+    OP_ENTRY_W(OWN_ADS7128, OP_ALERT),    OP_ENTRY_W(OWN_ADS7128, OP_RETRY),
 };
 
 SYS_DEVICE_TYPE_DEFINE(ADS7128, ads7128_cfg_t, create, suspend, resume, k_ops)

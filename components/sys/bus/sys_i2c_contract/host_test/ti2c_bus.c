@@ -20,6 +20,7 @@ int32_t ti2c_fail_reg = -1;
 uint32_t ti2c_fail_skip;
 void (*ti2c_after_write)(uint8_t reg);
 void (*ti2c_after_read)(uint8_t reg);
+err_h (*ti2c_chip)(const uint8_t* tx, size_t n, uint8_t* rx, size_t rn);
 uint8_t ti2c_regs[512];
 uint8_t ti2c_reg_size = 1;
 uint8_t ti2c_written[64];
@@ -36,6 +37,7 @@ void ti2c_reset(void) {
   ti2c_fail_reg = -1;
   ti2c_fail_skip = 0;
   ti2c_after_write = ti2c_after_read = NULL;
+  ti2c_chip = NULL;
   ti2c_reg_size = 1;
   ti2c_last_tx_len = 0;
   memset(ti2c_regs, 0, sizeof ti2c_regs);
@@ -83,6 +85,9 @@ OP_DECLARE_WRITE(CONTRACT_I2C, OP_XFER) {
     ti2c_last_tx_len += args->n2;
   }
 
+  if (ti2c_chip != NULL) {
+    return ti2c_chip(ti2c_last_tx, ti2c_last_tx_len, args->r, args->rn);
+  }
   if (args->w1 != NULL && args->n1 == 1 && args->w2 != NULL && args->n2 > 0 && args->rn == 0) {
     if (args->w1[0] == ti2c_fail_reg) {
       ERR_CHECK(ti2c_fail_skip > 0, ERR_I2C_NO_ACK, .bus = 0, .addr = args->addr);

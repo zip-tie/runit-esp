@@ -39,6 +39,9 @@ extern uint8_t ti2c_written[64];
 extern uint32_t ti2c_writes;
 extern uint8_t ti2c_last_tx[80];
 extern size_t ti2c_last_tx_len;
+/** @brief A chip with frames of its own (an opcode before the register): the test's model takes every transfer, what is
+ *         written in `tx` and the read in `rx`, in place of the registers above. NULL: the registers. */
+extern err_h (*ti2c_chip)(const uint8_t* tx, size_t n, uint8_t* rx, size_t rn);
 /** @brief What a read without a register answers. */
 extern uint8_t ti2c_rx_fill[32];
 
