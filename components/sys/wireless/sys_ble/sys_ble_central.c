@@ -23,8 +23,8 @@
 #define UUID_CCCD               0x2902u
 #define CONN_SCAN_ITVL          0x0060u  // 60 ms
 #define CONN_SCAN_WINDOW        0x0010u  // 10 ms (fits between 15 ms concurrent peripheral events)
-#define CONN_ITVL_MIN           12u      // 15 ms (1.25 ms units)
-#define CONN_ITVL_MAX           24u      // 30 ms
+#define CONN_ITVL               6u       // 7.5 ms (1.25 ms units), the shortest: a call to the peer takes two
+#define CONN_ITVL_MAX           24u      // 30 ms: the longest the link is asked for
 #define CONN_TIMEOUT_UNITS      256u     // 2.56 s supervision timeout
 
 /** @brief A board a scan found: its address, its signal and its name (NUL-terminated, cut to SCAN_NAME_MAX). */
@@ -513,10 +513,10 @@ static void on_attempt_end(int status, uint16_t conn, uint8_t link) {
 
 /**
  * @brief NimBLE's GAP callback of the central link: the end of a connect attempt, a disconnect (reconnect later), a
- * notification, the MTU, and a connection update request (its interval is kept at least CONN_ITVL_MIN).
+ * notification, the MTU, and the peer's wish for other connection parameters, which is refused.
  * @param[in] event The GAP event
  * @param[in] arg   The number of the link it was connected for (s_cl.link)
- * @return 0.
+ * @return 0, or the reason a wish is refused with
  */
 static int central_gap_event(struct ble_gap_event* event, void* arg) {
   const uint8_t link = (uint8_t)(uintptr_t)arg;
@@ -583,18 +583,11 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
       return 0;
     }
 
+    // Every board asks its central for its app's interval (sys_ble_stack.c). Between boards it stays the shortest: the
+    // wish is refused, because an answer with other values than the asked ones is not kept by the controller.
     case BLE_GAP_EVENT_CONN_UPDATE_REQ:
-      // Keep central interval >= CONN_ITVL_MIN so the peer does not starve the concurrent peripheral (app) link.
-      if (event->conn_update_req.peer_params != NULL && event->conn_update_req.self_params != NULL) {
-        *event->conn_update_req.self_params = *event->conn_update_req.peer_params;
-        if (event->conn_update_req.self_params->itvl_min < CONN_ITVL_MIN) {
-          event->conn_update_req.self_params->itvl_min = CONN_ITVL_MIN;
-        }
-        if (event->conn_update_req.self_params->itvl_max < CONN_ITVL_MAX) {
-          event->conn_update_req.self_params->itvl_max = CONN_ITVL_MAX;
-        }
-      }
-      return 0;
+    case BLE_GAP_EVENT_L2CAP_UPDATE_REQ:  // the same wish, of a controller without that procedure
+      return BLE_ERR_CONN_PARMS;
 
     default:
       return 0;
@@ -726,18 +719,23 @@ void sys_ble_central_step(void) {
   unlock();
 
   if (start_conn) {
-    const struct ble_gap_conn_params params = {
+    struct ble_gap_conn_params params = {
         .scan_itvl = CONN_SCAN_ITVL,
         .scan_window = CONN_SCAN_WINDOW,
-        .itvl_min = CONN_ITVL_MIN,
-        .itvl_max = CONN_ITVL_MAX,
         .latency = 0,
         .supervision_timeout = CONN_TIMEOUT_UNITS,
         .min_ce_len = 0,
         .max_ce_len = 0,
     };
-    const int rc = ble_gap_connect(own_addr_type, &target, CENTRAL_CONN_TIMEOUT_MS, &params, central_gap_event,
-                                   (void*)(uintptr_t)link);
+    // Beside another link (an app's) the radio may have no room for the shortest interval, and says so at once: the
+    // next one it takes. Not a range: of that the controller takes the longest.
+    int rc = BLE_HS_HCI_ERR(BLE_ERR_CONN_REJ_RESOURCES);
+    for (uint16_t itvl = CONN_ITVL; itvl <= CONN_ITVL_MAX && rc == BLE_HS_HCI_ERR(BLE_ERR_CONN_REJ_RESOURCES); itvl++) {
+      params.itvl_min = itvl;
+      params.itvl_max = itvl;
+      rc = ble_gap_connect(own_addr_type, &target, CENTRAL_CONN_TIMEOUT_MS, &params, central_gap_event,
+                           (void*)(uintptr_t)link);
+    }
     lock();
     const bool stop = s_cl.link != link || s_cl.scan_ms != 0;  // closed, or a scan asked for, while it was starting
     if (rc != 0) {

@@ -113,6 +113,50 @@ void test_open_connects_and_subscribes_the_session_only(void) {
   TEST_ASSERT_EQUAL_INT(1, s_heard.up);
 }
 
+void test_link_keeps_the_shortest_interval_whatever_the_peer_asks_for(void) {
+  link_up();
+  TEST_ASSERT_EQUAL_UINT16(6, g_peer.params.itvl_min);
+  TEST_ASSERT_EQUAL_UINT16(6, g_peer.params.itvl_max);
+
+  const struct ble_gap_upd_params wish = {.itvl_min = 12, .itvl_max = 12, .supervision_timeout = 200};
+  struct ble_gap_upd_params given = wish;
+  struct ble_gap_event e = {.type = BLE_GAP_EVENT_CONN_UPDATE_REQ,
+                            .conn_update_req = {.peer_params = &wish, .self_params = &given}};
+  TEST_ASSERT_EQUAL_INT(BLE_ERR_CONN_PARMS, g_peer.gap(&e, g_peer.gap_arg));
+  e = (struct ble_gap_event){.type = BLE_GAP_EVENT_L2CAP_UPDATE_REQ, .conn_update_req = {.peer_params = &wish}};
+  TEST_ASSERT_EQUAL_INT(BLE_ERR_CONN_PARMS, g_peer.gap(&e, g_peer.gap_arg));
+}
+
+void test_link_takes_the_shortest_interval_there_is_room_for(void) {
+  g_peer.itvl_free = 8;
+
+  link_up();
+
+  TEST_ASSERT_EQUAL_INT(2, g_peer.no_room_calls);
+  TEST_ASSERT_EQUAL_UINT16(8, g_peer.params.itvl_min);
+  TEST_ASSERT_EQUAL_UINT16(8, g_peer.params.itvl_max);
+
+  g_peer.itvl_free = 0;  // the app left: the next connection is as fast as can be again
+  fake_peer_disconnected();
+  host_ms(1010);
+
+  TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
+  TEST_ASSERT_EQUAL_UINT16(6, g_peer.params.itvl_max);
+}
+
+void test_link_with_no_room_at_any_interval_is_tried_again_after_a_second(void) {
+  g_peer.itvl_free = 25;
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(19, g_peer.no_room_calls);  // 7.5 to 30 ms
+  TEST_ASSERT_EQUAL_INT(0, g_peer.connect_calls);
+
+  g_peer.itvl_free = 0;
+  host_ms(1010);
+
+  TEST_ASSERT_EQUAL_INT(1, g_peer.connect_calls);
+}
+
 void test_peer_without_the_service_is_let_go(void) {
   g_peer.svc = 0x1234;
   TEST_ASSERT_NULL(open_link());

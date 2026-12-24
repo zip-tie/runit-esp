@@ -14,6 +14,9 @@
 #define BLE_ATT_ATTR_MAX_LEN            512
 #define BLE_ATT_ERR_WRITE_NOT_PERMITTED 3
 #define BLE_ERR_REM_USER_CONN_TERM      0x13
+#define BLE_ERR_CONN_REJ_RESOURCES      0x0D
+#define BLE_ERR_CONN_PARMS              0x3B
+#define BLE_HS_HCI_ERR(x)               ((x) ? 0x200 + (x) : 0)
 #define BLE_HS_EALREADY                 2
 #define BLE_HS_ENOMEM                   6
 #define BLE_HS_ENOTCONN                 7
@@ -38,6 +41,7 @@ int os_mbuf_copydata(const struct os_mbuf* om, int off, int len, void* dst);
 #define BLE_GAP_EVENT_CONNECT          0
 #define BLE_GAP_EVENT_DISCONNECT       1
 #define BLE_GAP_EVENT_CONN_UPDATE_REQ  4
+#define BLE_GAP_EVENT_L2CAP_UPDATE_REQ 5
 #define BLE_GAP_EVENT_DISC             7
 #define BLE_GAP_EVENT_DISC_COMPLETE    8
 #define BLE_GAP_EVENT_NOTIFY_RX        12
