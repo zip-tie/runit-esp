@@ -60,6 +60,7 @@ static struct {
 
 /** @brief Frames the full queue lost, in and out: who queues counts, the task reports. */
 static stats_counter_t s_lost;
+STATS_COUNTER_REGISTER(STATS_REMOTE_LOST, MODULE_ID_REMOTE, 1, s_lost)  //@alias Events and errors lost between boards @description Events and errors on their way to or from other boards that the full queue could not take
 
 U_MUTEX_DEFINE(sys_device_remote_lock);  // the table: short copies only, never held while calling out
 U_RINGBUFFER_DEFINE(sys_device_remote_rb, CONFIG_SYS_DEVICE_REMOTE_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);

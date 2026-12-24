@@ -1,0 +1,16 @@
+# The registered counters (STATS_COUNTER_REGISTER) of every archive, gathered into flash between _stats_counters_start
+# and _stats_counters_end (linker_set.h).
+
+[sections:stats_counters]
+entries:
+    .stats_counters
+
+[scheme:stats_counters_default]
+entries:
+    stats_counters -> flash_rodata
+
+[mapping:stats_counters]
+archive: *
+entries:
+    * (stats_counters_default);
+        stats_counters -> flash_rodata KEEP() ALIGN(4) SURROUND(stats_counters)

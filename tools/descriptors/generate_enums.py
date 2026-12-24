@@ -16,6 +16,9 @@ Markers:
   //#ref-streams <group> @alias <title> @prefix <P_>    directly above a module's `#define NAME_STREAMS(X, P)` table
                                                         (X(P, NAME, id, flags, "text"): the member P_NAME, the text its alias)
 
+Without a marker: every MODULE_ID_DECLARE (the group module_id) and every STATS_COUNTER_REGISTER (the group stats_counter: a
+counter's name, its code, the alias a user sees).
+
 Every member needs `@alias` (the name a user sees; nothing is derived from a C identifier or a plain comment) and may have
 `@description`. Text in the comment outside a tag is an error. A value is a literal, an expression of earlier members,
 `#define`s (also function-like ones), or a `CONFIG_*` option read from config/sdkconfig.esp32s3 or config/runit.config (the
@@ -43,6 +46,7 @@ DEFINE_LINE_RE = re.compile(r"^\s*#define\s+(?P<name>\w+)\s+(?P<value>.+?)\s*(?:
 MEMBER_RE = re.compile(r"^(?P<name>[A-Za-z_]\w*)\s*(?:=\s*(?P<value>[^,/]+?))?\s*,?\s*(?://\s*(?P<comment>.*))?$")
 DEFINE_RE = re.compile(r"^#define[ \t]+(\w+)(\([^)]*\))?[ \t]+(.+?)[ \t]*(?://.*|/\*.*)?$", re.MULTILINE)
 MODULE_ID_RE = re.compile(r"^\s*MODULE_ID_DECLARE\(\s*(?P<name>MODULE_ID_\w+)\s*,\s*(?P<value>0x[0-9a-fA-F]+|\d+)u?\s*\)\s*(?://\s*(?P<comment>.*))?$", re.MULTILINE)
+COUNTER_RE = re.compile(r"^[ \t]*STATS_COUNTER_REGISTER\((?P<name>\w+)\s*,\s*(?P<module>\w+)\s*,\s*(?P<n>\d+)\s*,[^\n]*?\)[ \t]*(?://\s*(?P<comment>.*))?$", re.MULTILINE)
 STREAMS_RE = re.compile(r"^//#ref-streams(?P<rest>[^\n]*)\n(?P<body>[ \t]*#define[ \t]+\w+\(X, P\)(?:[^\n]*\\\n)*[^\n]*)", re.MULTILINE)
 STREAM_ROW_RE = re.compile(r'X\(P,\s*(?P<name>\w+)\s*,\s*(?P<id>0x[0-9a-fA-F]+|\d+)\s*,\s*[^,]+,\s*"(?P<text>[^"]+)"\s*\)')
 TAG_RE = re.compile(r"(?:^|(?<=\s))@([a-z][a-z0-9-]*)(?=\s|$)")
@@ -247,14 +251,37 @@ def parse_streams(m, path):
     return name, {"alias": head["alias"], "kind": "defines", "prefix": head["prefix"], "source_file": rel(path), "members": members}
 
 
+def counter_group(counters, modules):
+    """The group stats_counter from the STATS_COUNTER_REGISTER lines: a member per counter, its value the code (STATS_CODE)."""
+    where = "STATS_COUNTER_REGISTER"
+    items = []
+    for c in counters:
+        if c["module"] not in modules or not c["name"].startswith("STATS_"):
+            fail(f"{where}({c['name']}, {c['module']}): needs a name STATS_<NAME> and a module declared with MODULE_ID_DECLARE")
+        items.append((modules[c["module"]] << 16 | int(c["n"]), c["name"], c["comment"]))
+    items.sort()
+    return {
+        "alias": "Counters",
+        "kind": "defines",
+        "prefix": "STATS_",
+        "source_file": "components/core/stats_counter/stats_counter.h",
+        "members": build_members([(name, str(code), comment) for code, name, comment in items], where),
+    }
+
+
 def scan():
     """({name: group}, {member: group name}) of everything published under components/."""
-    groups, module_items = {}, []
+    groups, module_items, counters = {}, [], []
     for src in sources(".h", ".c"):
         text = read(src)
         if src.suffix == ".h":
             for m in MODULE_ID_RE.finditer(text):
                 module_items.append((int(m.group("value"), 0), m.group("name"), m.group("value"), m.group("comment"), rel(src)))
+        else:
+            registered = [m.groupdict() for m in COUNTER_RE.finditer(text)]
+            if len(registered) != len(re.findall(r"^[ \t]*STATS_COUNTER_REGISTER\(", text, re.MULTILINE)):
+                fail(f"{rel(src)}: cannot read a STATS_COUNTER_REGISTER(STATS_<NAME>, MODULE_ID_<NAME>, <number>, <counter>)  //@alias <name>: it is one line")
+            counters += registered
         if "//#ref-" not in text:
             continue
         found = 0
@@ -278,6 +305,8 @@ def scan():
             "source_file": "components/core/utils/module_id.h",
             "members": build_members([(name, expr, comment) for _, name, expr, comment, _ in module_items], "MODULE_ID_DECLARE"),
         }
+    if counters:
+        groups["stats_counter"] = counter_group(counters, {name: value for value, name, *_ in module_items})
     symbols = {}
     for name, group in groups.items():
         for mem in group["members"]:

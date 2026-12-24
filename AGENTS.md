@@ -16,7 +16,7 @@ The firmware of runIT on ESP-IDF v6.1 (ESP32-S3 and ESP32). These rules hold for
 - The order is `core` → `sys` → `devices` / `providers` → `vm`, and `components/app/runit` composes them. A component depends on
   earlier layers only. Nothing depends on `app/runit`, and `main` only calls `runit_start()`.
 - A lower module never names a module above it: there are no lists of modules, types, contracts or devices. Each one registers
-  itself: `ROUTER_MODULE_REGISTER`, `SYS_DEVICE_TYPE_DEFINE`, `VM_BLOCK_TYPE_DEFINE`, `MODULE_ID_DECLARE` in its `<module>_id.h`,
+  itself: `ROUTER_MODULE_REGISTER`, `SYS_DEVICE_TYPE_DEFINE`, `VM_BLOCK_TYPE_DEFINE`, `STATS_COUNTER_REGISTER`, `MODULE_ID_DECLARE` in its `<module>_id.h`,
   and its own data-matrix ports. Wiring between modules that cannot know each other goes in `app/runit/connectivity/`.
 - ESP-IDF is named only behind a module's port or implementation folder (for example `esp/`, `lvgl_impl/`). The module's API
   and interface headers carry no ESP-IDF type.
@@ -59,7 +59,8 @@ The firmware of runIT on ESP-IDF v6.1 (ESP32-S3 and ESP32). These rules hold for
 - Follow the lock order of `sys_device`: a device's lock, then the locks of the devices it uses, then the table's critical
   section.
 - An error with no caller (on a task, a timer or an event loop) goes to `err_report`. What is lost where nothing can be
-  reported (an ISR, a full queue) is counted in a `stats_counter_t`, and the task that reads it reports the number.
+  reported (an ISR, a full queue) is counted in a `stats_counter_t`, registered with
+  `STATS_COUNTER_REGISTER`, and its module's task reports the number.
 - A walk along an error chain is bounded by `ERR_CHAIN_MAX`.
 - Hot paths allocate nothing and never block: the VM pass, the block bodies, the data-matrix `in`, and the event and timer
   callbacks. Flash writes run on their own task.

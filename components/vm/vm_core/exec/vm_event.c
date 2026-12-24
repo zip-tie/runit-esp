@@ -25,6 +25,8 @@ static struct {
   volatile bool wanted;                     /**< Loaded program contains at least one ON_EVENT block */
 } s_vm_event;
 
+STATS_COUNTER_REGISTER(STATS_VM_EVENTS_LOST, MODULE_ID_VM, 1, s_vm_event.dropped)  //@alias Events the program lost @description Events that came faster than the program takes them
+
 /**
  * @brief Inline wildcard subscriber: pushes every event into s_vm_event_q while `wanted` is true and the program is
  * started. An event is a pulse of one pass: one from before the start is no news to the program.
