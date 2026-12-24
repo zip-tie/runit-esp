@@ -3698,7 +3698,7 @@
               "size": 1
             }
           ],
-          "description": "hello: two peers with one id, or an id of the wrong kind",
+          "description": "hello: two boards with one id, or an id of the wrong kind",
           "message": "Two boards have the id {board}",
           "hint": "Give one of them another id."
         },
@@ -3756,6 +3756,24 @@
           "description": "FORWARD: board src asked for dst: a command goes one board far",
           "message": "{src} asked this board to pass a command on to {dst}: a command goes one board far",
           "hint": "Connect {src} and {dst} to each other, or send the command to {dst} from a board linked with it."
+        },
+        {
+          "code": 5,
+          "tag": 2883589,
+          "name": "ERR_SESSION_CLIENT_TAKEN",
+          "severity": 2,
+          "size": 1,
+          "fields": [
+            {
+              "name": "client",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            }
+          ],
+          "description": "hello: a client with the id of one that has an open session",
+          "message": "Another app tried to connect to this board, which already has one",
+          "hint": "A board takes one app at a time. To use the other one, disconnect or close the connected app first."
         }
       ]
     },

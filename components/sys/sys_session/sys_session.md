@@ -9,7 +9,7 @@ Sessions: the board's peers. A session is the peer behind a framed provider (a b
   - A board ID is the board's place in the project. It is set by the app and kept in NVS, and it is not the board's identity, so a swapped board takes over the same place.
   - "No ID yet" is allowed on any number of sessions.
   - Clients pick IDs from their own range.
-  - No two open sessions may have the same ID, and nobody may claim this board's own ID.
+  - No two open sessions may have the same ID, and nobody may claim this board's own ID. A refused peer gets no answer. Two apps with one ID are two programs on one board, not a mistake in the project, so they have an error of their own.
 - Attach turns a framed provider into a session with its sub-ports:
   - the router sub-port for commands
   - one sub-port per stream module for PUSH frames

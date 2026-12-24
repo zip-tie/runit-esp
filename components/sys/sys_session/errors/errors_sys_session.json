@@ -17,6 +17,10 @@
     "ERR_SESSION_RELAY": {
       "message": "{src} asked this board to pass a command on to {dst}: a command goes one board far",
       "hint": "Connect {src} and {dst} to each other, or send the command to {dst} from a board linked with it."
+    },
+    "ERR_SESSION_CLIENT_TAKEN": {
+      "message": "Another app tried to connect to this board, which already has one",
+      "hint": "A board takes one app at a time. To use the other one, disconnect or close the connected app first."
     }
   }
 }
