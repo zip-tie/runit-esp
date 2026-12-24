@@ -5,6 +5,6 @@ idf_component_register(
     INCLUDE_DIRS "." "config" "errors" "router"
     REQUIRES cmd errors router
     PRIV_REQUIRES data_matrix router_queue sys_session sys_device sys_device_router sys_watch sys_event utils
-                  esp_ringbuf
+                  stats_counter esp_ringbuf
     WHOLE_ARCHIVE
 )

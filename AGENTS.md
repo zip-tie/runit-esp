@@ -58,7 +58,8 @@ The firmware of runIT on ESP-IDF v6.1 (ESP32-S3 and ESP32). These rules hold for
   Locks are not recursive, unless a module's doc says otherwise. Every wait has a timeout.
 - Follow the lock order of `sys_device`: a device's lock, then the locks of the devices it uses, then the table's critical
   section.
-- An error with no caller (on a task, a timer or an event loop) goes to `err_report`.
+- An error with no caller (on a task, a timer or an event loop) goes to `err_report`. What is lost where nothing can be
+  reported (an ISR, a full queue) is counted in a `stats_counter_t`, and the task that reads it reports the number.
 - A walk along an error chain is bounded by `ERR_CHAIN_MAX`.
 - Hot paths allocate nothing and never block: the VM pass, the block bodies, the data-matrix `in`, and the event and timer
   callbacks. Flash writes run on their own task.

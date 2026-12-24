@@ -14,7 +14,7 @@ idf_component_register(
          "router/vm_router.c"
     INCLUDE_DIRS "." "../errors" "../events" "store" "obj" "block" "exec" "loader" "sub" "retain" "router"
     REQUIRES errors utils cmd router data_matrix freertos time timer esp_ringbuf sys_event sys_event_stream sys_actions sys_device
-    PRIV_REQUIRES log mem nvs_store router_queue sys_session sys_system
+    PRIV_REQUIRES log mem nvs_store router_queue stats_counter sys_session sys_system
     LDFRAGMENTS "vm_core.lf"
     WHOLE_ARCHIVE
 )

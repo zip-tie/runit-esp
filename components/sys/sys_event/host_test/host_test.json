@@ -1,6 +1,6 @@
 {
   "sources":  ["sys_event.c"],
-  "includes": [".", "errors"],
+  "includes": [".", "errors", "../../core/stats_counter"],
   "deps":     ["errors", "utils"],
   "variants": {
     "default": {},

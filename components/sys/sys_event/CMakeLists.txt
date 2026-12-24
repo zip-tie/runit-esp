@@ -4,5 +4,5 @@ idf_component_register(
     SRCS "sys_event.c"
     INCLUDE_DIRS "." "errors"
     REQUIRES errors
-    PRIV_REQUIRES utils time freertos
+    PRIV_REQUIRES utils time freertos stats_counter
 )

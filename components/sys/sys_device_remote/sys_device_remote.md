@@ -32,6 +32,6 @@ Devices of other boards. A remote device is a local ID that is an alias for a de
 ## Constraints
 
 - An error of a command stays with whoever sent that command. Subscribers get only internal errors.
-- Forwarding only queues work, because a reporter may be a timer task. Frames that are lost show up as gaps in the session's push counter.
+- Forwarding only queues work, because a reporter may be a timer task. A frame that the full queue cannot take is lost. The task counts and reports these, whichever way they were going. Frames lost on the link show up as gaps in the session's push counter.
 - A session that goes away ends its peer's subscriptions.
 - Nothing depends on this module, so it may use all of them.

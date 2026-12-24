@@ -13,6 +13,7 @@
 #include "freertos/ringbuf.h"
 #include "kconfig/sys_device_remote.h"
 #include "router_queue.h"
+#include "stats_counter.h"
 #include "sys_device.h"
 #include "sys_device_errors.h"
 #include "sys_device_events.h"
@@ -56,6 +57,9 @@ static struct {
   sub_t subs[CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS];
   uint32_t not_wired[(CMD_SRC_BOARD_LAST + 32u) / 32u];  // a board's ERR_REMOTE_NOT_WIRED went out: once until wired
 } s_rem;
+
+/** @brief Frames the full queue lost, in and out: who queues counts, the task reports. */
+static stats_counter_t s_lost;
 
 U_MUTEX_DEFINE(sys_device_remote_lock);  // the table: short copies only, never held while calling out
 U_RINGBUFFER_DEFINE(sys_device_remote_rb, CONFIG_SYS_DEVICE_REMOTE_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
@@ -108,8 +112,8 @@ static bool has_subscriber(uint8_t id) {
 /**
  * @brief Queues a frame [id][kind][data] for the subscribers of device `id`, to go out of REMOTE. The item keeps the
  * room of its packet's header (the task writes it there and sends the item as it is). Only queues: a reporter may be
- * a timer's task, and the frame goes out from the task. A frame the queue can't take is lost. Nothing of a remote
- * device goes out: two boards whose remote devices name each other would send one event round for good.
+ * a timer's task, and the frame goes out from the task. A frame the queue can't take is lost and counted (s_lost).
+ * Nothing of a remote device goes out: two boards whose remote devices name each other would send one event round for good.
  * @param[in] id   The device the frame is about
  * @param[in] kind SYS_DEVICE_REMOTE_EVENT or SYS_DEVICE_REMOTE_ERROR
  * @param[in] data The frame's data
@@ -122,6 +126,7 @@ static void queue_out(uint8_t id, uint8_t kind, const void* data, uint32_t len) 
   }
   void* slot = NULL;
   if (xRingbufferSendAcquire(sys_device_remote_rb, &slot, OUT_HEAD + FRAME_HEAD + len, NO_WAIT) != pdTRUE) {
+    stats_counter_add(&s_lost, 1);
     return;
   }
   uint8_t* item = slot;
@@ -386,7 +391,7 @@ static void send_out(uint8_t* packet, uint32_t len) {
 /**
  * @brief Data matrix callback for a frame from a board, [hdr PUSH, MODULE_ID_REMOTE][id][kind][data], on the RX task:
  * queued, it is published and reported on the task. The board is its src: a frame from anyone else (a client) is
- * dropped.
+ * dropped. One the queue can't take is lost and counted (s_lost).
  * @param[in] self   The port (s_port); unused
  * @param[in] from   The sender's port; unused
  * @param[in] flags  The packet's flags; unused
@@ -411,6 +416,7 @@ static void frame_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8
   }
   void* slot = NULL;
   if (xRingbufferSendAcquire(sys_device_remote_rb, &slot, IN_HEAD + len, NO_WAIT) != pdTRUE) {
+    stats_counter_add(&s_lost, 1);
     return;
   }
   uint8_t* item = slot;
@@ -685,7 +691,9 @@ static err_h call(const sys_device_remote_t* where, uint8_t dir, uint16_t op, ui
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief The module's task: takes the items of the queue in turn, frames in (take_in) and frames out (send_out).
+ * @brief The module's task: takes the items of the queue in turn, frames in (take_in) and frames out (send_out). Frames
+ * lost meanwhile are reported after the item: the queue was full, so there is one. The report names no device, so it
+ * does not go to a subscriber and never comes back into the queue.
  * @param[in] arg Unused
  */
 static void remote_task(void* arg) {
@@ -702,6 +710,10 @@ static void remote_task(void* arg) {
       send_out(item + 1u, (uint32_t)size - 1u);
     }
     vRingbufferReturnItem(sys_device_remote_rb, item);
+    const uint32_t lost = stats_counter_take(&s_lost);
+    if (lost > 0) {
+      err_report(ERR_NEW(ERR_REMOTE_QUEUE_FULL, .dropped = lost));
+    }
   }
 }
 
