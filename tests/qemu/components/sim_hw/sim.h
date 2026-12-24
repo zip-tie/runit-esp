@@ -29,6 +29,7 @@ typedef enum {
   SIM_SWITCH,  /**< An input of 0 or 1 */
   SIM_OUTPUT,  /**< A value the board drives */
   SIM_SERIAL,  /**< A serial line: bytes both ways, no value */
+  SIM_DISPLAY, /**< A display's picture, sent by rows; its value is its brightness */
 } sim_kind_e;
 
 /** @brief How a control is described to the user. */
@@ -98,6 +99,10 @@ void sim_ctl_show(sim_ctl_t* ctl, int32_t value);
 /** @brief Sends the bytes a serial line of the board put out to the user. */
 void sim_serial_out(const sim_ctl_t* ctl, const uint8_t* data, size_t len);
 
+/** @brief Sends a row of a display's picture: runs of one colour, 3 bytes each (how many pixels, RGB565 high byte first).
+ * Returns the bytes it took on the line. */
+size_t sim_row_out(const sim_ctl_t* ctl, uint16_t row, const uint8_t* runs, size_t len);
+
 /** @brief Runs `fn(arg)` soon in an interrupt, as the hardware's own interrupt would. From a task. */
 void sim_interrupt(void (*fn)(void*), void* arg);
 
@@ -116,6 +121,10 @@ sys_io_pin_t sim_cfg_pin(const uint8_t* cfg, size_t at);
 sim_ctl_t* sim_pin(sys_io_pin_t pin, bool analog, const char* name, const sim_desc_t* desc, sim_changed_f on_change,
                    void* ctx);
 
+/** @brief The control of a pin that another device sets up, by its key there ("level", "duty"): its value is what the pin does,
+ * the default until it is set up. The pin is valid. */
+sim_ctl_t* sim_pin_row(sys_io_pin_t pin, const char* key);
+
 /** @brief A chip drives another device's pin: its level, or its voltage in mV. SYS_IO_PIN_NONE is fine. */
 void sim_pin_drive(sys_io_pin_t pin, bool analog, int32_t value);
 
@@ -125,7 +134,29 @@ void sim_pin_release(sys_io_pin_t pin, bool analog);
 /** @brief Descriptions that several models use. */
 extern const sim_desc_t sim_level_in, sim_level_in_high, sim_level_out, sim_switch, sim_duty, sim_frequency;
 
+/* ---- The panel of an SPI display (sim_lcd.c), for the bus it is on (sim_spi.c) ---- */
+
+typedef struct sim_lcd_s sim_lcd_t;
+
+/** @brief The display whose chip select is this pin of the ESP (-1: none), as it attaches to its bus. NULL: no display. */
+sim_lcd_t* sim_lcd_attach(int cs);
+
+/** @brief The display leaves its bus. */
+void sim_lcd_detach(sim_lcd_t* l);
+
+/** @brief Bytes of one transfer, at least one, with the level its data/command pin has now. Also from an interrupt. */
+void sim_lcd_take(sim_lcd_t* l, const uint8_t* data, size_t len);
+
+/** @brief What the panel answers to "read power mode". */
+uint8_t sim_lcd_power_mode(const sim_lcd_t* l);
+
 /* ---- The parts called by sim_devices.c and sim_controls.c ---- */
+
+/** @brief A display's control is being described: the size of its picture now. Every row is due after it. */
+void sim_lcd_told(const sim_ctl_t* ctl, uint16_t* width, uint16_t* height);
+
+/** @brief The rows of the displays that changed, as many as fit in a step. The simulation's task, without its lock. */
+void sim_lcd_step(void);
 
 /** @brief Device `id` is gone: its chips let go of their controls and lines. */
 void sim_i2c_device_gone(uint8_t id);

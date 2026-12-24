@@ -82,12 +82,14 @@ sets or sees is a control: a voltage, a pin's level, a duty.
 | TPS55289 | The voltage and current it gives, a fault |
 | DRV8962 | The currents it measures and its fault, on the pins of the devices it uses |
 | Another chip on I2C | Registers that keep what is written; an address of no device does not answer |
-| SPI, the display | Takes everything that is sent; there is no picture |
+| The SPI display (ILI9341, ST7789) | The picture on its glass, upright as it is turned, and its brightness |
+| Another chip on SPI | Takes everything that is sent, answers zeros |
 | UART 1 and 2 | What the board sends, what is typed for it, a loopback switch |
 
 An alert or fault line of a chip drives the pin it is wired to, on the ESP or on an expander, so the firmware gets it as
 from the chip. A control keeps its value while its device is removed and made again, and takes one before it exists.
-Pins that a driver sets by writing the chip's registers itself (`gpio_ll`) are not shown.
+The display's module is taken to be as its settings say, so a wrong mirroring, colour order or inversion is not seen; a wrong
+place of the glass in the panel's RAM is.
 
 A device with no hardware of its own (a servo, a DC motor, a power mux) needs no model: it works on the pins of others.
 To add a chip, write its registers and its controls in `sim_chips.c` and put its type in the table there. How the app
@@ -104,10 +106,11 @@ the program on the other side knows no chip (runit-app `src/backend/sim/simHardw
 | Board sends | Meaning |
 |---|---|
 | `{"boot":1}` | The board has started: every control before it is gone |
-| `{"id":"12.voltage_1","device":12,"type":68,"name":"Voltage 1","kind":"input","unit":"V","scale":1000,"min":0,"max":26000,"driven":false,"value":0}` | A control, new or described anew. `value` is in 1/`scale` of `unit`. `kind`: `input`, `switch` (0 or 1), `output`, `serial`. `driven`: another chip drives it, so it cannot be set |
+| `{"id":"12.voltage_1","device":12,"type":68,"name":"Voltage 1","kind":"input","unit":"V","scale":1000,"min":0,"max":26000,"driven":false,"value":0}` | A control, new or described anew. `value` is in 1/`scale` of `unit`. `kind`: `input`, `switch` (0 or 1), `output`, `serial`, `display` (its `value` is its brightness; it also has the picture's `width` and `height` in pixels, and is described anew when they change). `driven`: another chip drives it, so it cannot be set |
 | `{"id":"12.voltage_1","value":10000}` | Its new value |
 | `{"id":"12.voltage_1","gone":true}` | Its device is removed |
 | `{"id":"30.line","tx":"68690a"}` | What the board sent on a UART, in hex |
+| `{"id":"21.picture","row":0,"runs":"f0f800"}` | A row of a display's picture, in hex: runs of one colour, 3 bytes each, how many pixels (1 to 255) and their RGB565, high byte first. Only rows that changed; all of them after a description |
 
 | Board takes | Meaning |
 |---|---|

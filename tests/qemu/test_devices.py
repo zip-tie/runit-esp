@@ -25,13 +25,15 @@ HBRIDGE_DRIVE, HBRIDGE_CURRENT = 0x0500, 0x0503
 MONITOR_VOLTAGE, MONITOR_CURRENT, MONITOR_ALERT, MONITOR_POWER = 0x0600, 0x0601, 0x0602, 0x0603
 VREG_ENABLE, VREG_VOLTAGE, VREG_CURRENT = 0x0700, 0x0701, 0x0702
 PD_SETTINGS, PD_OPTIONS = 0x0800, 0x0801
-DISPLAY_GEOMETRY, DISPLAY_HEALTH = 0x0A00, 0x0A04
+DISPLAY_GEOMETRY, DISPLAY_BACKLIGHT, DISPLAY_HEALTH = 0x0A00, 0x0A01, 0x0A04
 READABLE, HEALTH_OK = 0x20, 1
 
 RENDER, SCREEN = 0x35, 0x36  # the modules that draw, and their commands
-RENDER_INSTALL, RENDER_RESET, RENDER_START, RENDER_TEST_SCREEN = 1, 2, 4, 6
+RENDER_INSTALL, RENDER_RESET, RENDER_ROTATION, RENDER_START, RENDER_TEST_SCREEN = 1, 2, 3, 4, 6
 SCREEN_ADD, SCREEN_REMOVE, SCREEN_SET, SCREEN_SHOW, SCREEN_SHOWN = 2, 3, 4, 5, 6
 A_SCREEN, A_LABEL, LABEL_TEXT = 0, 2, 5
+X, Y, WIDTH, HEIGHT, BG_COLOR = 1, 2, 3, 4, 8  # properties of a widget
+RED, BLUE = 0xF800, 0x001F  # as the panel takes them
 
 EVENTS = 0x2E  # the events' module: the key of its commands and of its packets
 ANY = struct.pack("<IHH", 0xFFFFFFFF, 0xFFFF, 0xFFFF)
@@ -305,7 +307,7 @@ class Descriptors(DeviceTest):
 
     @staticmethod
     def side(control):
-        return "output" if control["kind"] == "output" else "driven" if control["driven"] else "set"
+        return "output" if control["kind"] in ("output", "display") else "driven" if control["driven"] else "set"
 
     def test_every_control_has_its_group_and_every_key_its_control(self):
         def ina(critical):
@@ -324,12 +326,15 @@ class Descriptors(DeviceTest):
             self.board.create(device, type_id, bytes([BUS]) + config)
         self.board.create(29, DRV8962, b"\1" + b"".join(half_bridges) + struct.pack("<I4IIB", 20000, *[0] * 4, 0, 1))
         self.board.create(30, ESP_UART, struct.pack("<BBIBB", 1, 0, 115200, 0, 1) + pin(17) + pin(18) + NO_PIN * 2)
+        self.board.create(31, ESP_SPI, bytes([2]) + pin(38) + pin(39) + NO_PIN + struct.pack("<I", 32768))
+        self.board.create(32, SPI_LCD, struct.pack("<BBI", 31, 0, 20000000) + pin(40) + pin(41) + NO_PIN * 2
+                          + struct.pack("<HHHHHBBB", 0, 240, 320, 0, 0, 0, 0, 0))
         self.board.device(22, IO_MODE, bytes([17, IO_MODE_OUTPUT]))
         self.board.device(GPIO, IO_MODE, bytes([6, MODE_INPUT]))
         self.board.device(GPIO, IO_MODE, bytes([7, IO_MODE_OUTPUT]))
         self.board.run(0.5)
         devices = {name: device for name, (device, _, _) in on_bus.items()}
-        devices |= {"drv8962": 29, "esp32s3_uart": 30, "esp32s3_gpio": GPIO}
+        devices |= {"drv8962": 29, "esp32s3_uart": 30, "spi_lcd": 32, "esp32s3_gpio": GPIO}
 
         described = {path.stem.removeprefix("sim_"): json.loads(path.read_text(encoding="utf-8"))
                      for path in DESCRIPTORS.glob("sim_*.json")}
@@ -365,11 +370,61 @@ class Lines(DeviceTest):
 
         self.assertIn(b"echo", self.receive())
 
-    def make_display(self):
+    def make_display(self, width=240, height=320, x=0, y=0, panel=0):
         self.board.create(BUS, ESP_SPI, bytes([2]) + pin(12) + pin(11) + NO_PIN + struct.pack("<I", 32768))
         lcd = struct.pack("<BBI", BUS, 0, 20000000) + pin(10) + pin(13) + pin(16) + pin(17)
 
-        self.board.create(CHIP, SPI_LCD, lcd + struct.pack("<HHHHHBBB", 4095, 240, 320, 0, 0, 0, 0, READABLE))
+        self.board.create(CHIP, SPI_LCD, lcd + struct.pack("<HHHHHBBB", 4095, width, height, x, y, panel, 0, READABLE))
+
+    def draw(self, orientation=0):
+        """A red screen with a blue box in its top left corner."""
+        self.board.service(RENDER, RENDER_INSTALL, struct.pack("<BBIB", CHIP, 0xFF, 65536, 60))
+        self.board.service(RENDER, RENDER_ROTATION, bytes([orientation]))
+        self.board.service(RENDER, RENDER_START)
+        self.board.service(SCREEN, SCREEN_ADD, bytes([1, A_SCREEN, 0]))
+        self.board.service(SCREEN, SCREEN_SET, struct.pack("<BBI", 1, BG_COLOR, 0xFF0000))
+        self.board.service(SCREEN, SCREEN_ADD, bytes([2, A_LABEL, 1]))
+        for prop, value in ((X, 0), (Y, 0), (WIDTH, 40), (HEIGHT, 20)):
+            self.board.service(SCREEN, SCREEN_SET, struct.pack("<BBh", 2, prop, value))
+        self.board.service(SCREEN, SCREEN_SET, struct.pack("<BBI", 2, BG_COLOR, 0x0000FF))
+        self.board.service(SCREEN, SCREEN_SET, bytes([2, LABEL_TEXT]) + b" ")  # a new label has a text
+        self.board.service(SCREEN, SCREEN_SHOW, b"\1")
+
+    def sees(self, width, height):
+        """Waits for the picture draw() makes on a display of this size."""
+        want = [[BLUE] * 40 + [RED] * (width - 40)] * 20 + [[RED] * width] * (height - 20)
+
+        def there():
+            rows = self.board.pictures.get(f"{CHIP}.picture", {})
+            return [rows.get(row) for row in range(height)] == want
+        self.board.wait(f"the picture of {width} x {height}", there, 10)
+        told = self.board.controls[f"{CHIP}.picture"]
+        self.assertEqual((width, height), (told["width"], told["height"]))
+
+    def test_a_display_shows_what_is_drawn(self):
+        self.make_display()
+        self.draw()
+
+        self.sees(240, 320)
+        self.board.shown(f"{CHIP}.picture", 1000)
+
+    def test_a_turned_display_shows_its_picture_upright(self):
+        self.make_display()
+        self.draw(orientation=1)
+
+        self.sees(320, 240)
+
+    def test_a_small_glass_shows_its_part_of_the_panel(self):
+        self.make_display(170, 320, x=35, panel=1)
+        self.draw(orientation=3)
+
+        self.sees(320, 170)
+
+    def test_a_display_is_as_bright_as_its_backlight(self):
+        self.make_display()
+        self.board.shown(f"{CHIP}.picture", 1000)
+        self.board.device(CHIP, DISPLAY_BACKLIGHT, struct.pack("<H", 1024))
+        self.board.shown(f"{CHIP}.picture", 250)
 
     def test_a_display_is_made_and_works(self):
         self.make_display()

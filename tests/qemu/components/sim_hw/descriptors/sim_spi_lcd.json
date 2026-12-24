@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "spi_lcd",
+  "groups": [
+    {
+      "title": "Picture",
+      "help": "What the panel shows: the pixels the board sent, as bright as its backlight.",
+      "controls": [
+        { "key": "picture" }
+      ]
+    }
+  ]
+}
