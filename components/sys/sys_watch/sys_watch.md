@@ -25,7 +25,7 @@ Watches: read commands that run periodically on this board, with their answers p
 2. Entries are accepted only once the add has been confirmed, so leftovers of an earlier watch with the same ID are ignored.
 3. A read of an active slot returns the kept entry: its value, or its error wrapped as remote.
 4. The owner checks that entries keep arriving. With nothing new for three periods, the watch is added again and reads answer "stale" (or "no value"), so a lost watch is never served as fresh.
-5. After a write to that device, its cached reads are re-added. The confirmation comes after the write's answer, so every value taken from then on was read after the write.
+5. After a write to that device, its cached reads are re-added. The confirmation comes after the write's answer, so every value taken from then on was read after the write. Until the first one arrives, about two calls over the link, reads answer the value from before the write, if it is not too old. An error from before the write is dropped ("no value yet").
 6. If the peer is gone, the slot goes back to adding. A slot that has not been read for a while is freed. Its remote watch is removed when an add went out for it, answered or not.
 
 ## Constraints

@@ -38,14 +38,14 @@ typedef enum {
 /** @brief Cached read state: watch `index + 1` on `board`. */
 typedef struct {
   uint8_t state;                    /**< slot_state_e */
-  bool have;                        /**< True once an entry arrived since ADD's OK */
+  bool have;                        /**< An entry is kept; while ADDING it is a value from before a write (sys_watch_stale) */
   bool asked;                       /**< An ADD went out since the peer was last gone: its board may have the watch */
   uint8_t status;                   /**< Entry's router_status_e */
   uint8_t board;                    /**< Remote board ID */
   uint8_t req_len;                  /**< Length of the watched read command */
   uint8_t gen;                      /**< Generation counter: drops stale ADD replies */
   uint16_t len;                     /**< Entry length in bytes (> SYS_WATCH_COPY_MAX yields ERR_CMD_OUT_FULL) */
-  uint32_t entry_ms;                /**< Timestamp of last entry or ADD OK */
+  uint32_t entry_ms;                /**< Timestamp of last entry, or of ADD's OK with none kept */
   uint32_t read_ms;                 /**< Timestamp of last sys_watch_read() call */
   uint32_t add_ms;                  /**< Timestamp of last ADD request sent */
   uint8_t req[SYS_WATCH_READ_MAX];  /**< Read command bytes */
@@ -93,8 +93,10 @@ static err_h on_added(void* ctx, const cmd_req_t* cmd, uint8_t status, const uin
   U_MUTEX_GUARD(sys_watch_client_mutex);
   if (s->state == SLOT_ADDING && s->gen == SYS_WATCH_CTX_GEN(ctx) && status == ROUTER_STATUS_OK) {
     s->state = SLOT_ACTIVE;
-    s->have = false;
-    s->entry_ms = now_ms();  // no entry within MAX_AGE_MS of it: the entries do not reach this board, ADD again
+    if (!s->have || now_ms() - s->entry_ms > MAX_AGE_MS) {
+      s->have = false;
+      s->entry_ms = now_ms();  // no entry within MAX_AGE_MS of it: the entries do not reach this board, ADD again
+    }
   }
   return NULL;
 }
@@ -179,6 +181,7 @@ static err_h on_gone(const sys_event_t* event, void* ctx) {
   FOR_EACH_SLOT(s) {
     if (s->state != SLOT_FREE && (peer == CMD_SRC_ALL || s->board == peer)) {
       s->state = SLOT_ADDING;
+      s->have = false;
       s->asked = false;  // the watches of this board went with the session
       s->gen++;
       s->add_ms = now_ms() - PERIOD_MS;
@@ -254,15 +257,16 @@ err_h sys_watch_read(uint8_t board, cmd_in_t read, void* buf, uint32_t cap, uint
       // An ACTIVE slot with nothing as new as MAX_AGE_MS (no entry since ADD's OK, or the last too old): the watch is
       // gone on its board, or its entries do not reach this one. It is added again; this read says what it held.
       const uint32_t age = now - at->entry_ms;
-      const bool old = at->state == SLOT_ACTIVE && age > MAX_AGE_MS;
-      if (old) {
+      const bool old = age > MAX_AGE_MS;
+      if (old && at->state == SLOT_ACTIVE) {
         const uint16_t shown = (uint16_t)(age > UINT16_MAX ? UINT16_MAX : age);
         err = at->have ? ERR_NEW(ERR_WATCH_STALE, .board = board, .age_ms = shown)
                        : ERR_NEW(ERR_WATCH_NO_VALUE, .board = board);
         at->state = SLOT_ADDING;
+        at->have = false;
         at->gen++;
         at->add_ms = now - PERIOD_MS;
-      } else if (at->state != SLOT_ACTIVE || !at->have) {
+      } else if (!at->have || old) {
         err = ERR_NEW(ERR_WATCH_NO_VALUE, .board = board);
       } else if (at->status != ROUTER_STATUS_OK) {  // that board's chain under ERR_REMOTE
         err = router_remote_chain(at->data, at->len < SYS_WATCH_COPY_MAX ? at->len : SYS_WATCH_COPY_MAX, board, 0);
@@ -292,7 +296,8 @@ err_h sys_watch_read(uint8_t board, cmd_in_t read, void* buf, uint32_t cap, uint
 
 /* A write went to `board`: what its cached reads hold is from before it. Their watches are added again: ADD's OK
  * comes after the write's answer, so every entry taken from then on was read after the write, and the watch sends its
- * first read at once. */
+ * first read at once. Until then a read still gets the value held, for as long as it is not too old: a program that
+ * writes and reads all the time would else never have one. An error held is dropped: the write may have ended it. */
 void sys_watch_stale(uint8_t board, cmd_in_t write, uint32_t target_len) {
   if (write.len < 2u + target_len) {
     return;
@@ -308,6 +313,7 @@ void sys_watch_stale(uint8_t board, cmd_in_t write, uint32_t target_len) {
             s->req_len >= 2u + target_len && memcmp(s->req + 2u, write.data + 2u, target_len) == 0;
       if (hit) {
         s->state = SLOT_ADDING;
+        s->have = s->have && s->status == ROUTER_STATUS_OK;
         s->gen++;
         s->add_ms = now_ms();
         memcpy(req, s->req, s->req_len);
