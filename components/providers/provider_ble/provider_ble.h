@@ -9,7 +9,7 @@
 
 /** @brief BLE provider flags: the `flags` byte of the CREATE cfg. */
 //#ref-defines provider_ble_flag @alias BLE provider flags @prefix PROVIDER_BLE_
-#define PROVIDER_BLE_FRAMED (1u << 0)  //@alias Framed @description The characteristic carries frames (a session's way); else raw bytes
+#define PROVIDER_BLE_FRAMED (1u << 0)  //@alias Framed @description The characteristic carries whole items of any length (a session's frames, a stream's entries); else raw bytes
 
 /** @brief CREATE cfg, 22 B: the service and the characteristic a provider's frames go out on and come in from. */
 typedef struct __attribute__((packed)) {

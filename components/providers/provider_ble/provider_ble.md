@@ -5,7 +5,7 @@ One BLE characteristic, carrying data both ways, as a provider.
 ## Logic
 
 - The characteristic is always both in (client writes) and out (notifications). A direction that is not wanted is simply a missing data matrix link, not a setting.
-- Framed carries session frames. Unframed carries raw bytes for a stream.
+- Framed carries whole items: session frames, or a stream's. One longer than a packet is cut and joined, whatever the client's MTU. Unframed carries raw bytes: a long item goes in pieces that nobody joins, so it is for a byte stream only.
 - The provider joins an existing service or creates a new one. A locked service (the board's own) cannot be joined. A characteristic belongs to one provider only.
 - The provider is up while a client is connected.
 

@@ -35,7 +35,7 @@
         "raw_type": "u8",
         "size": 1,
         "offset": 4,
-        "description": "provider_ble_flag: PROVIDER_BLE_FRAMED, the characteristic carries frames (a session's way); else raw bytes",
+        "description": "provider_ble_flag: PROVIDER_BLE_FRAMED, the characteristic carries whole items of any length (a session's frames, a stream's entries); else raw bytes",
         "bits": [
           {
             "bit": 0,

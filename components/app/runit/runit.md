@@ -19,8 +19,8 @@ The composition: the last layer. It knows every module and starts them in order.
 - Ports: modules register their own data matrix ports. This layer only links them.
 - Ways every board has: the console and a BLE service with these characteristics:
   - a framed session
-  - raw logs
-  - raw telemetry
+  - the logs, with no session
+  - the telemetry, with no session
   - a bridge
   The same four also exist over MQTT, with topics that contain the board's address. The session listens on a wildcard and answers on the sub-topic each frame came from, so every app connection has its own topic. The console and BLE are system providers that cannot be removed, so a board with an empty profile can still be reached.
 - Other ways (UARTs to other boards and so on) are created at run time by the board profile's records, never here.
@@ -31,5 +31,6 @@ The composition: the last layer. It knows every module and starts them in order.
 
 ## Constraints
 
+- Every BLE characteristic of the board is framed, also the logs and the telemetry, because a client may take only short packets: a long log line or watch entry is cut and joined like a session's frame.
 - A module with no boot logic of its own (its task, port, subscriptions, timer) starts itself before the app runs. The start sequence keeps only what reads stored data and the wiring between modules.
 - Logging is set up in the start sequence, not earlier, because ESP-IDF's log must not be taken over before the scheduler runs.
