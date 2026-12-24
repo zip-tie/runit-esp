@@ -1,8 +1,8 @@
 /**
  * @file test_queue.c
  * @brief The router's queue (router_queue.md): requests from the router's port and from router_inject, the three tasks,
- *        their order and the turn of the normal commands, the answers to the port a request came from or to its callback, the refusals answered at
- *        once, the reports of what failed, and router_run_urgent.
+ *        their order and the turn of the normal commands, the answers to the port a request came from or to its
+ *        callback, the refusals answered at once, the reports of what failed, and router_run_urgent.
  */
 #include "host_err.h"
 #include "rqtest.h"
@@ -690,7 +690,7 @@ void test_queue_normal_commands_of_both_tasks_run_one_at_a_time(void) {
   TEST_ASSERT_EQUAL_STRING("cCbBn", s_order);
 }
 
-void test_queue_a_command_that_waited_for_a_board_is_answered_in_its_turn_again(void) {
+void test_queue_a_command_that_waited_for_a_board_is_answered_without_the_turn(void) {
   write_from(CLIENT, QT_OP_CALL, 'c');
   write_from(BOARD, QT_OP_GATE, 'b');
   host_idle();
@@ -698,11 +698,51 @@ void test_queue_a_command_that_waited_for_a_board_is_answered_in_its_turn_again(
   host_idle();
 
   TEST_ASSERT_EQUAL_STRING("cbC", s_order); /* its handler goes on without the turn: it may hold what the other wants */
-  TEST_ASSERT_EQUAL_UINT32(0, s_b.frames);
+  TEST_ASSERT_EQUAL_UINT32(1, s_b.frames);
   xTaskNotifyGive(router_peer_task_h);
   host_idle();
   TEST_ASSERT_EQUAL_STRING("cbCB", s_order);
   TEST_ASSERT_EQUAL_UINT32(2, s_b.frames);
+}
+
+void test_queue_done_of_a_command_that_waited_for_a_board_runs_in_the_turn(void) {
+  const uint8_t req[] = {QT_KEY, CMD_DIR_WRITE, QT_OP_CALL, 'c'};
+  TEST_ASSERT_NULL(router_inject((cmd_in_t){req, sizeof req}, 0, done, NULL));
+  write_from(BOARD, QT_OP_GATE, 'b');
+  host_idle();
+  port_a_answers();
+  host_idle();
+
+  TEST_ASSERT_EQUAL_STRING("cbC", s_order);
+  TEST_ASSERT_EQUAL_UINT32(0, s_done.calls);
+  xTaskNotifyGive(router_peer_task_h);
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(1, s_done.calls);
+}
+
+/** @brief A slow client's port: its frame finds no room until the task that sends it is notified. */
+static void waits_for_room(probe_t* p) {
+  (void)p;
+  (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+}
+
+void test_queue_an_answer_that_waits_for_room_does_not_hold_up_a_boards_command(void) {
+  s_c.then = waits_for_room;
+  const uint8_t slow[] = {HDR(T_REQ(0), CLIENT, QT_KEY, 1), CMD_DIR_WRITE, QT_OP_NOTE, 'c'};
+  to_router(&s_c, slow, sizeof slow);
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(1, s_c.frames);
+
+  write_from(BOARD, QT_OP_NOTE, 'b');
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("cb", s_order);
+  TEST_ASSERT_EQUAL_UINT32(1, s_b.frames);
+
+  s_c.then = NULL;
+  write_from(CLIENT, QT_OP_NOTE, 'n');
+  xTaskNotifyGive(router_work_task_h);
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("cbn", s_order); /* the work task took the turn again for its next one */
 }
 
 void test_queue_turn_resume_waits_for_the_command_that_has_the_turn(void) {
