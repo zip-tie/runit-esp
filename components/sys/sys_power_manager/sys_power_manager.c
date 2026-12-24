@@ -218,9 +218,8 @@ static void update_budget(sys_power_source_e source, bool have_input) {
   }
 }
 
+/* One turn of the manager. The caller holds sys_pwrm_mutex and knows that the manager runs. */
 static void tick(void) {
-  U_RMUTEX_GUARD(sys_pwrm_mutex);
-  if (!g_pwrm.running) return;
   bool have_input;
   const bool readable = read_input(&have_input);
   const sys_power_source_e source = detect_source();
@@ -244,7 +243,7 @@ static void on_tick(void* arg) {
   U_RMUTEX_GUARD(sys_pwrm_mutex);
   if (!g_pwrm.running) return;
   tick();
-  if (g_pwrm.running) board_timer_start(&s_timer, CONFIG_SYS_POWER_MANAGER_PERIOD_MS);
+  board_timer_start(&s_timer, CONFIG_SYS_POWER_MANAGER_PERIOD_MS);
 }
 
 /* ---- Settings ---- */

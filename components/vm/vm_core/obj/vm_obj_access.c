@@ -12,8 +12,8 @@
  *
  * Logic Flow:
  *   1. Read APIs (vm_obj_get_obj)
- *   2. Copy & Clone APIs (vm_obj_copy_content, vm_obj_shape_matches, vm_obj_schema_matches, vm_obj_clone_shape, vm_obj_clone_into)
- *   3. Link APIs (vm_obj_link, vm_obj_link_direct)
+ *   2. Raw data (vm_obj_data_range)
+ *   3. Link API (vm_obj_link_direct)
  *   4. Object IDs (vm_obj_get_id)
  */
 
@@ -45,37 +45,7 @@ err_h vm_obj_get_obj(vm_obj_h* target, const vm_accessor_t* source) {
 }
 
 // ===========================================================================
-// 2. Copy & Clone APIs
-// ===========================================================================
-
-err_h vm_obj_copy_content(const vm_accessor_t* source, const vm_accessor_t* target) {
-  return vm_internal_obj_copy_content(source, target, false);
-}
-
-err_h vm_obj_copy_direct(vm_obj_h src, vm_obj_h dst) {
-  return vm_internal_obj_copy_direct(src, dst, false);
-}
-
-bool vm_obj_shape_matches(vm_obj_h a, vm_obj_h b) {
-  return vm_internal_shape_matches(a, b, 0, false);
-}
-
-bool vm_obj_schema_matches(vm_obj_h a, vm_obj_h b) {
-  return vm_internal_shape_matches(a, b, 0, true);
-}
-
-err_h vm_obj_clone_shape(vm_obj_h* out, vm_obj_h src) {
-  ERR_CHECK(out != NULL, ERR_NULL_PTR);
-  ERR_CHECK(src != NULL, ERR_NULL_PTR);
-  return vm_internal_clone_shape(out, src, 0);
-}
-
-err_h vm_obj_clone_into(const vm_accessor_t* source, const vm_accessor_t* target) {
-  return vm_internal_obj_clone_into(source, target, false);
-}
-
-// ===========================================================================
-// Raw data
+// 2. Raw data
 // ===========================================================================
 
 err_h vm_obj_data_range(vm_obj_h obj, uint16_t id, uint16_t start_idx, uint16_t len, uint8_t width) {
@@ -91,12 +61,8 @@ err_h vm_obj_data_range(vm_obj_h obj, uint16_t id, uint16_t start_idx, uint16_t 
 }
 
 // ===========================================================================
-// 3. Link APIs
+// 3. Link API
 // ===========================================================================
-
-err_h vm_obj_link(const vm_accessor_t* child, const vm_accessor_t* target) {
-  return vm_internal_obj_link(child, target, false);
-}
 
 err_h vm_obj_link_direct(vm_obj_h cell, uint16_t index, vm_obj_h child) {
   ERR_CHECK(cell != NULL, ERR_NULL_PTR);

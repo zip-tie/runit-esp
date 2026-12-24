@@ -20,17 +20,18 @@
  *   2. Read & index conversion (vm_get_as_*, payload_as_index)
  *   3. Accessor walk (vm_acc_walk): the accessors without a cached payload
  *   4. Dynamic slot management (slot_store)
- *   5. Tree comparison, copy, clone, and link engines (copy_values, copy_tree, copy_checked, vm_internal_shape_matches, vm_internal_obj_copy_content, vm_internal_obj_copy_direct, vm_internal_clone_shape, vm_internal_obj_clone_into, vm_internal_obj_link)
+ *   5. Tree comparison, copy and clone engines (copy_values, copy_tree, copy_checked, schema_matches, vm_internal_obj_copy_content,
+ *      clone_shape, vm_internal_obj_clone_into)
  */
 
 // ===========================================================================
 // 1. Permission Validation
 // ===========================================================================
 
-err_h vm_internal_obj_writable(vm_obj_h obj, bool user) {
+err_h vm_internal_obj_writable(vm_obj_h obj) {
   if (!obj) return vm_obj_null_obj_err();
   if (!obj->head.f.mutable) return vm_obj_not_mutable_err(vm_obj_get_id(obj));
-  if (user && obj->head.f.usr_protected) {
+  if (obj->head.f.usr_protected) {
     return ERR_NEW(ERR_VM_OBJ_USR_PROTECTED, .obj_id = vm_obj_get_id(obj));
   }
   return NULL;
@@ -314,11 +315,10 @@ static MUST_USE err_h copy_values(vm_obj_payload_t s, vm_obj_payload_t d, vm_obj
  * @param[in,out] d_owner Destination owning object.
  * @param[in]     depth   Current tree recursion depth.
  * @param[in]     commit  false to preflight permissions/shapes; true to write values.
- * @param[in]     user    true to enforce `usr_protected`.
  * @return NULL on success, or permission/shape/mismatch error.
  */
-static MUST_USE err_h copy_tree(vm_obj_payload_t s, vm_obj_payload_t d, vm_obj_h d_owner, uint8_t depth, bool commit, bool user) {
-  ERR_TRY(vm_internal_obj_writable(d_owner, user));
+static MUST_USE err_h copy_tree(vm_obj_payload_t s, vm_obj_payload_t d, vm_obj_h d_owner, uint8_t depth, bool commit) {
+  ERR_TRY(vm_internal_obj_writable(d_owner));
   if (likely(s.type != VM_OBJ_PTR && d.type != VM_OBJ_PTR)) return copy_values(s, d, d_owner, commit);
 
   if (unlikely(s.type != d.type || s.count != d.count)) {
@@ -337,23 +337,22 @@ static MUST_USE err_h copy_tree(vm_obj_payload_t s, vm_obj_payload_t d, vm_obj_h
     }
     // checked per child: the walk writes into each of them, and mutability is
     // a property of the object, not of the accessor that reached its root
-    ERR_TRY(copy_tree(vm_make_payload(sc[i]), vm_make_payload(dc[i]), dc[i], (uint8_t)(depth + 1), commit, user));
+    ERR_TRY(copy_tree(vm_make_payload(sc[i]), vm_make_payload(dc[i]), dc[i], (uint8_t)(depth + 1), commit));
   }
   return NULL;
 }
 
-/* Same walk as copy_tree, asking only whether the two structures agree.
+/* Same walk as copy_tree, asking only whether the two structures agree, their
+   name tags included: a by-name accessor onto a copy has to keep working.
    payload_size carries the element count for a known type, so one compare
    covers both. Unwired slots must line up too: a source child with no
    destination child to receive it is a different shape, not a copy. */
-bool vm_internal_shape_matches(vm_obj_h a, vm_obj_h b, uint8_t depth, bool schema) {
+static bool schema_matches(vm_obj_h a, vm_obj_h b, uint8_t depth) {
   if (!a || !b) return a == b;
   if (a->head.d.obj_t != b->head.d.obj_t || a->head.payload_size != b->head.payload_size) return false;
-  if (schema) {
-    if (a->head.f.tagged != b->head.f.tagged || a->head.d.name_size != b->head.d.name_size) return false;
-    if (a->head.d.name_size && memcmp(a->payload + a->head.payload_size,
-                                     b->payload + b->head.payload_size, a->head.d.name_size)) return false;
-  }
+  if (a->head.f.tagged != b->head.f.tagged || a->head.d.name_size != b->head.d.name_size) return false;
+  if (a->head.d.name_size && memcmp(a->payload + a->head.payload_size,
+                                   b->payload + b->head.payload_size, a->head.d.name_size)) return false;
   if ((vm_obj_t_e)a->head.d.obj_t != VM_OBJ_PTR) return true;
   if (unlikely(depth >= CONFIG_VM_OBJ_COPY_MAX_DEPTH)) return false;
 
@@ -361,7 +360,7 @@ bool vm_internal_shape_matches(vm_obj_h a, vm_obj_h b, uint8_t depth, bool schem
   vm_obj_h* kb = (vm_obj_h*)b->payload;
   uint16_t n = vm_obj_get_items_cnt(a);
   for (uint16_t i = 0; i < n; i++) {
-    if (!vm_internal_shape_matches(ka[i], kb[i], (uint8_t)(depth + 1), schema)) return false;
+    if (!schema_matches(ka[i], kb[i], (uint8_t)(depth + 1))) return false;
   }
   return true;
 }
@@ -371,12 +370,11 @@ bool vm_internal_shape_matches(vm_obj_h a, vm_obj_h b, uint8_t depth, bool schem
  * @param[in]     s       Source payload.
  * @param[in]     d       Destination payload.
  * @param[in,out] d_owner Destination owning object.
- * @param[in]     user    true to enforce `usr_protected`.
  * @return NULL on success, leaving destination untouched on failure.
  */
-static MUST_USE err_h copy_checked(vm_obj_payload_t s, vm_obj_payload_t d, vm_obj_h d_owner, bool user) {
-  ERR_TRY(copy_tree(s, d, d_owner, 0, false, user));
-  return copy_tree(s, d, d_owner, 0, true, user);
+static MUST_USE err_h copy_checked(vm_obj_payload_t s, vm_obj_payload_t d, vm_obj_h d_owner) {
+  ERR_TRY(copy_tree(s, d, d_owner, 0, false));
+  return copy_tree(s, d, d_owner, 0, true);
 }
 
 static MUST_USE err_h deref_ptr_slot(const vm_accessor_t* acc, vm_obj_payload_t* p) {
@@ -390,18 +388,13 @@ static MUST_USE err_h deref_ptr_slot(const vm_accessor_t* acc, vm_obj_payload_t*
   return NULL;
 }
 
-err_h vm_internal_obj_copy_content(const vm_accessor_t* source, const vm_accessor_t* target, bool user) {
+err_h vm_internal_obj_copy_content(const vm_accessor_t* source, const vm_accessor_t* target) {
   vm_obj_payload_t src, dst;
   ERR_TRY(vm_acc_resolve(source, &src));
   ERR_TRY(vm_acc_resolve(target, &dst));
   ERR_TRY(deref_ptr_slot(source, &src));
   ERR_TRY(deref_ptr_slot(target, &dst));
-  return copy_checked(src, dst, dst.owner, user);
-}
-
-err_h vm_internal_obj_copy_direct(vm_obj_h src, vm_obj_h dst, bool user) {
-  if (unlikely(!src || !dst)) return vm_obj_null_obj_err();
-  return copy_checked(vm_make_payload(src), vm_make_payload(dst), dst, user);
+  return copy_checked(src, dst, dst.owner);
 }
 
 /*
@@ -409,15 +402,14 @@ Build a tree shaped like `src` with its values left zero.
 
 Every object it makes is dynamic, because the arena cannot free and this one
 has to be replaceable -- a Clone whose source changes shape drops the previous
-tree, and a bump allocator has no way to take it back. That is the whole reason
-vm_obj_dyn exists, and this is its first caller outside the self test.
+tree, and a bump allocator has no way to take it back.
 
 Three flags are the clone's own rather than the source's. `mutable`, because a
 destination that cannot be written is useless. `retentive` cleared, because
 this lives on the heap and is gone at the next load, so NVS has no business
 with it. `usr_protected` cleared: the snapshot belongs to its caller.
 */
-err_h vm_internal_clone_shape(vm_obj_h* out, vm_obj_h src, uint8_t depth) {
+static MUST_USE err_h clone_shape(vm_obj_h* out, vm_obj_h src, uint8_t depth) {
   *out = NULL;
   if (unlikely(src->head.d.obj_t == VM_OBJ_PTR && depth >= CONFIG_VM_OBJ_COPY_MAX_DEPTH)) {
     return ERR_NEW(ERR_VM_OBJ_COPY_SHAPE, .index = 0, .depth = depth, .reason = VM_COPY_SHAPE_DEPTH);
@@ -440,7 +432,7 @@ err_h vm_internal_clone_shape(vm_obj_h* out, vm_obj_h src, uint8_t depth) {
     for (uint16_t i = 0; i < n; i++) {
       if (!sk[i]) continue;  // unwired in the source, unwired in the copy
       vm_obj_h kid = NULL;
-      err_h e = vm_internal_clone_shape(&kid, sk[i], (uint8_t)(depth + 1));
+      err_h e = clone_shape(&kid, sk[i], (uint8_t)(depth + 1));
       if (!e) e = vm_obj_dyn_adopt(o, i, kid);
       if (unlikely(e)) {
         /* Half-built, and owned by nothing: releasing the root takes every
@@ -457,7 +449,7 @@ err_h vm_internal_clone_shape(vm_obj_h* out, vm_obj_h src, uint8_t depth) {
   return NULL;
 }
 
-err_h vm_internal_obj_clone_into(const vm_accessor_t* source, const vm_accessor_t* target, bool user) {
+err_h vm_internal_obj_clone_into(const vm_accessor_t* source, const vm_accessor_t* target) {
   /* vm_obj_get_obj(), not a payload resolve: a Clone wants the object behind the
      source, header and all, because the header is the shape it has to match. */
   vm_obj_h src = NULL;
@@ -465,7 +457,7 @@ err_h vm_internal_obj_clone_into(const vm_accessor_t* source, const vm_accessor_
 
   vm_obj_payload_t slot;
   ERR_TRY(vm_acc_resolve(target, &slot));
-  ERR_TRY(vm_internal_obj_writable(slot.owner, user));
+  ERR_TRY(vm_internal_obj_writable(slot.owner));
   if (unlikely(slot.type != VM_OBJ_PTR || !slot.ptr)) {
     return vm_err_expected_ptr(target->id, target->count, (uint8_t)slot.type, vm_obj_get_id(slot.owner));
   }
@@ -475,30 +467,15 @@ err_h vm_internal_obj_clone_into(const vm_accessor_t* source, const vm_accessor_
      the destination already has the right shape, so nothing is built and this
      is exactly what a Set does. Allocation happens on the first pass, and
      afterwards only when the source's shape actually changes. */
-  if (unlikely(!vm_internal_shape_matches(src, *cell, 0, true))) {
+  if (unlikely(!schema_matches(src, *cell, 0))) {
     vm_obj_h fresh = NULL;
-    ERR_TRY(vm_internal_clone_shape(&fresh, src, 0));
+    ERR_TRY(clone_shape(&fresh, src, 0));
     // Fill before publication: src may live inside the tree being replaced.
-    err_h e = copy_tree(vm_make_payload(src), vm_make_payload(fresh), fresh, 0, true, user);
+    err_h e = copy_tree(vm_make_payload(src), vm_make_payload(fresh), fresh, 0, true);
     if (!e) e = slot_store(slot.owner, cell, fresh);
     if (e) vm_obj_dyn_release(fresh);
     return e;
   }
 
-  return copy_checked(vm_make_payload(src), vm_make_payload(*cell), *cell, user);
-}
-
-err_h vm_internal_obj_link(const vm_accessor_t* child, const vm_accessor_t* target, bool user) {
-  vm_obj_h c = NULL;
-  ERR_TRY(vm_obj_get_obj(&c, child));
-
-  vm_obj_payload_t slot;
-  ERR_TRY(vm_acc_resolve(target, &slot));
-  ERR_TRY(vm_internal_obj_writable(slot.owner, user));
-
-  if (unlikely(slot.type != VM_OBJ_PTR || !slot.ptr)) {
-    return vm_err_expected_ptr(target->id, target->count, (uint8_t)slot.type, vm_obj_get_id(slot.owner));
-  }
-
-  return slot_store(slot.owner, (vm_obj_h*)slot.ptr, c);
+  return copy_checked(vm_make_payload(src), vm_make_payload(*cell), *cell);
 }

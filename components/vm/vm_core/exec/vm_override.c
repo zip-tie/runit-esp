@@ -38,7 +38,7 @@ static MUST_USE err_h validate_override_target(uint16_t id, uint16_t start_idx, 
   if ((vm_obj_t_e)obj->head.d.obj_t == VM_OBJ_PTR) {
     return ERR_NEW(ERR_VM_OVERRIDE_PTR_UNSUPPORTED, .obj_id = id);
   }
-  ERR_TRY(vm_internal_obj_writable(obj, true));
+  ERR_TRY(vm_internal_obj_writable(obj));
 
   const uint8_t w = vm_obj_get_type_size(obj);
   ERR_TRY(vm_obj_data_range(obj, id, start_idx, len, w));
@@ -46,26 +46,6 @@ static MUST_USE err_h validate_override_target(uint16_t id, uint16_t start_idx, 
   if (out_obj) *out_obj = obj;
   if (out_width) *out_width = w;
   return NULL;
-}
-
-/**
- * @brief Saturates a `size_t` value to `UINT16_MAX` for error payload fields.
- * @param[in] size Input size.
- * @return Clamped 16-bit size.
- */
-static uint16_t size_u16_sat(size_t size) {
-  return (uint16_t)(size > UINT16_MAX ? UINT16_MAX : size);
-}
-
-/**
- * @brief Reports a malformed queued override record.
- * @param[in] id           Object ID from record (or VM_ID_NONE).
- * @param[in] declared_len Declared payload length.
- * @param[in] item_size    Actual ringbuffer item size.
- */
-static void report_bad_record(uint16_t id, uint16_t declared_len, size_t item_size) {
-  err_report(ERR_NEW(ERR_VM_OVERRIDE_BAD_RECORD, .obj_id = id, .declared_len = declared_len,
-              .item_size = size_u16_sat(item_size)));
 }
 
 err_h vm_override_post(uint16_t id, uint16_t start_idx, const uint8_t* data, uint16_t len) {
@@ -108,20 +88,7 @@ void vm_override_drain(void) {
   uint16_t applied_cnt = 0;
 
   while ((item = xRingbufferReceive(s_override_rb, &item_size, 0)) != NULL) {
-    if (item_size < sizeof(vm_override_record_t)) {
-      report_bad_record(VM_ID_NONE, 0, item_size);
-      vRingbufferReturnItem(s_override_rb, item);
-      continue;
-    }
-
-    const vm_override_record_t* rec = (const vm_override_record_t*)item;
-    size_t required = sizeof(vm_override_record_t) + (size_t)rec->len;
-    if (required > item_size) {
-      report_bad_record(rec->id, rec->len, item_size);
-      vRingbufferReturnItem(s_override_rb, item);
-      continue;
-    }
-
+    const vm_override_record_t* rec = (const vm_override_record_t*)item;  // whole: vm_override_post() wrote it
     vm_obj_h obj = NULL;
     uint8_t w = 0;
     err_h validation = validate_override_target(rec->id, rec->start_idx, rec->len, &obj, &w);

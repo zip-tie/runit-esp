@@ -72,18 +72,6 @@ typedef struct sys_mqtt_client sys_mqtt_client_t;
 typedef void (*sys_mqtt_message_callback_t)(void *ctx, const char *topic, size_t topic_len, const uint8_t *payload,
                                             size_t payload_len);
 
-/** @brief Callback for a SUBACK (subscribe acknowledgement). */
-typedef void (*sys_mqtt_subscribe_callback_t)(sys_mqtt_client_t *client, uint16_t msg_id,
-                                              uint8_t return_code, void *user_ctx);
-
-/** @brief Callback for a publish acknowledgement: PUBACK for QoS 1, or the send itself for QoS 0. */
-typedef void (*sys_mqtt_publish_callback_t)(sys_mqtt_client_t *client, uint16_t msg_id,
-                                            void *user_ctx);
-
-/** @brief Callback for an UNSUBACK (unsubscribe acknowledgement). */
-typedef void (*sys_mqtt_unsubscribe_callback_t)(sys_mqtt_client_t *client, uint16_t msg_id,
-                                                void *user_ctx);
-
 /**
  * @brief The MQTT client instance.
  */
@@ -107,11 +95,8 @@ struct sys_mqtt_client {
     size_t rx_consumed_len;               /**< Bytes collected in rx_buffer so far. */
     size_t rx_remaining_len;              /**< Decoded Remaining Length; while skipping, the bytes still to skip. */
 
-    sys_mqtt_message_callback_t message_cb;         /**< Callback for a received PUBLISH message. */
-    sys_mqtt_subscribe_callback_t subscribe_cb;     /**< Callback for SUBACK. */
-    sys_mqtt_publish_callback_t publish_cb;         /**< Callback for a publish acknowledgement. */
-    sys_mqtt_unsubscribe_callback_t unsubscribe_cb; /**< Callback for UNSUBACK. */
-    void *user_ctx;                                 /**< User context passed to the callbacks. */
+    sys_mqtt_message_callback_t message_cb; /**< Callback for a received PUBLISH message. */
+    void *user_ctx;                         /**< User context passed to it. */
 
     SemaphoreHandle_t mutex; /**< FreeRTOS mutex guarding the transmit path. */
 
@@ -125,43 +110,24 @@ struct sys_mqtt_client {
  * @param transport_ops The complete table of transport operations (send and receive).
  * @param transport_ctx Context passed to the transport operations.
  * @param client_id     Client identifier (non-empty, length < SYS_MQTT_CLIENT_ID_MAX).
- * @return NULL on success, ERR_MQTT_BAD_ARG for bad arguments,
+ * @return NULL on success, ERR_MQTT_BAD_ARG for a client identifier of a bad length,
  *         ERR_MQTT_NO_MEM when the FreeRTOS mutex cannot be created.
  */
 err_h sys_mqtt_client_init(sys_mqtt_client_t *self, const sys_mqtt_transport_ops_t *transport_ops,
                            void *transport_ctx, const char *client_id);
 
 /**
- * @brief Deinitialises an MQTT client instance: sends DISCONNECT when connected, then releases the mutex.
- * @param self The instance to deinitialise.
- * @return NULL on success, or ERR_MQTT_BAD_ARG when @p self == NULL.
- */
-err_h sys_mqtt_client_deinit(sys_mqtt_client_t *self);
-
-/**
- * @brief Replaces the transport layer and its context in an MQTT client instance.
- * @param self          The MQTT client instance.
- * @param transport_ops The complete table of transport operations (send and receive).
- * @param transport_ctx Context passed to the transport operations.
- * @return NULL on success, or ERR_MQTT_BAD_ARG for invalid arguments.
- */
-err_h sys_mqtt_client_set_transport(sys_mqtt_client_t *self,
-                                    const sys_mqtt_transport_ops_t *transport_ops,
-                                    void *transport_ctx);
-
-/**
  * @brief Sets the MQTT client's Keep-Alive interval (0 turns Keep-Alive off).
  * @param self          The MQTT client instance.
  * @param keepalive_sec The new Keep-Alive interval in seconds.
- * @return NULL on success, or ERR_MQTT_BAD_ARG when @p self == NULL.
  */
-err_h sys_mqtt_client_set_keepalive(sys_mqtt_client_t *self, uint16_t keepalive_sec);
+void sys_mqtt_client_set_keepalive(sys_mqtt_client_t *self, uint16_t keepalive_sec);
 
 /**
  * @brief Sets the client identifier used by the next CONNECT.
  * @param self      The MQTT client instance.
  * @param client_id Identifier (non-empty, length < SYS_MQTT_CLIENT_ID_MAX).
- * @return NULL on success, ERR_MQTT_BAD_ARG for bad arguments.
+ * @return NULL on success, ERR_MQTT_BAD_ARG for a bad length.
  */
 err_h sys_mqtt_client_set_client_id(sys_mqtt_client_t *self, const char *client_id);
 
@@ -170,87 +136,50 @@ err_h sys_mqtt_client_set_client_id(sys_mqtt_client_t *self, const char *client_
  * @param self     The MQTT client instance.
  * @param username User name (length < SYS_MQTT_CLIENT_USER_MAX).
  * @param password Password (length < SYS_MQTT_CLIENT_PASS_MAX).
- * @return NULL on success, ERR_MQTT_BAD_ARG for bad arguments.
+ * @return NULL on success, ERR_MQTT_BAD_ARG for a bad length.
  */
 err_h sys_mqtt_client_set_credentials(sys_mqtt_client_t *self, const char *username, const char *password);
 
 /**
  * @brief Returns the broker user name (empty string: none).
  * @param self The MQTT client instance.
- * @return Pointer to the string, or NULL when @p self == NULL.
+ * @return Pointer to the string.
  */
 const char *sys_mqtt_client_get_username(const sys_mqtt_client_t *self);
 
 /**
  * @brief Returns the current connection state of the MQTT client.
- * @param self The MQTT client instance (may be NULL).
- * @return The current state, or SYS_MQTT_STATE_DISCONNECTED when @p self == NULL.
+ * @param self The MQTT client instance.
+ * @return The current state.
  */
 sys_mqtt_client_state_t sys_mqtt_client_get_state(const sys_mqtt_client_t *self);
 
 /**
  * @brief Returns the currently configured Keep-Alive interval in seconds.
- * @param self The MQTT client instance (may be NULL).
- * @return The Keep-Alive interval in seconds, or 0 when @p self == NULL.
+ * @param self The MQTT client instance.
+ * @return The Keep-Alive interval in seconds.
  */
 uint16_t sys_mqtt_client_get_keepalive(const sys_mqtt_client_t *self);
 
 /**
  * @brief Checks whether the MQTT client is in the SYS_MQTT_STATE_CONNECTED state.
- * @param self The MQTT client instance (may be NULL).
- * @return true when @p self != NULL and the state is SYS_MQTT_STATE_CONNECTED, otherwise false.
+ * @param self The MQTT client instance.
+ * @return true when the state is SYS_MQTT_STATE_CONNECTED, otherwise false.
  */
 bool sys_mqtt_client_is_connected(const sys_mqtt_client_t *self);
 
 /**
  * @brief Returns the MQTT client identifier stored in the instance.
- * @param self The MQTT client instance (may be NULL).
- * @return Pointer to the client_id string, or NULL when @p self == NULL.
+ * @param self The MQTT client instance.
+ * @return Pointer to the client_id string.
  */
 const char *sys_mqtt_client_get_client_id(const sys_mqtt_client_t *self);
 
 /**
- * @brief Registers (or, with @p cb == NULL, unregisters) the callback for received PUBLISH messages.
- * @param self     The MQTT client instance.
- * @param cb       The callback (may be NULL).
- * @param user_ctx User context passed to the callbacks.
- * @return NULL on success, or ERR_MQTT_BAD_ARG when @p self == NULL.
- */
-err_h sys_mqtt_client_set_message_callback(sys_mqtt_client_t *self, sys_mqtt_message_callback_t cb,
-                                           void *user_ctx);
-
-/**
- * @brief Registers (or, with @p cb == NULL, unregisters) the SUBACK callback.
- * @param self The MQTT client instance.
- * @param cb   The callback (may be NULL).
- * @return NULL on success, or ERR_MQTT_BAD_ARG when @p self == NULL.
- */
-err_h sys_mqtt_client_set_subscribe_callback(sys_mqtt_client_t *self,
-                                             sys_mqtt_subscribe_callback_t cb);
-
-/**
- * @brief Registers (or, with @p cb == NULL, unregisters) the publish acknowledgement callback.
- * @param self The MQTT client instance.
- * @param cb   The callback (may be NULL).
- * @return NULL on success, or ERR_MQTT_BAD_ARG when @p self == NULL.
- */
-err_h sys_mqtt_client_set_publish_callback(sys_mqtt_client_t *self, sys_mqtt_publish_callback_t cb);
-
-/**
- * @brief Registers (or, with @p cb == NULL, unregisters) the UNSUBACK callback.
- * @param self The MQTT client instance.
- * @param cb   The callback (may be NULL).
- * @return NULL on success, or ERR_MQTT_BAD_ARG when @p self == NULL.
- */
-err_h sys_mqtt_client_set_unsubscribe_callback(sys_mqtt_client_t *self,
-                                               sys_mqtt_unsubscribe_callback_t cb);
-
-/**
  * @brief Builds and sends an MQTT CONNECT packet under the TX mutex.
  * @param self The MQTT client instance.
- * @return NULL on success, ERR_MQTT_BAD_ARG when @p self == NULL,
- *         ERR_MQTT_MUTEX_TIMEOUT when the TX mutex is not taken, ERR_MQTT_TRANSPORT
- *         on a send error, or the error returned by the codec.
+ * @return NULL on success, ERR_MQTT_MUTEX_TIMEOUT when the TX mutex is not taken,
+ *         ERR_MQTT_TRANSPORT on a send error, or the error returned by the codec.
  */
 err_h sys_mqtt_client_connect(sys_mqtt_client_t *self);
 
@@ -258,8 +187,7 @@ err_h sys_mqtt_client_connect(sys_mqtt_client_t *self);
  * @brief Sends an MQTT DISCONNECT packet under the TX mutex and moves to the DISCONNECTED state.
  * @param self The MQTT client instance.
  * @return NULL on success (also when the client is already disconnected),
- *         ERR_MQTT_BAD_ARG when @p self == NULL, ERR_MQTT_MUTEX_TIMEOUT on a mutex timeout,
- *         or ERR_MQTT_TRANSPORT on a send error.
+ *         ERR_MQTT_MUTEX_TIMEOUT on a mutex timeout, or ERR_MQTT_TRANSPORT on a send error.
  */
 err_h sys_mqtt_client_disconnect(sys_mqtt_client_t *self);
 
@@ -301,7 +229,7 @@ err_h sys_mqtt_client_publish_ex(sys_mqtt_client_t *self, const char *topic, con
  * @param self       The MQTT client instance.
  * @param topic      Topic filter to subscribe to.
  * @param cb         Callback called for received PUBLISH messages.
- * @param ctx        User context passed to the callbacks.
+ * @param ctx        User context passed to it.
  * @param out_msg_id Optional output: the assigned packet identifier (may be NULL).
  * @return NULL on success, ERR_MQTT_BAD_ARG, ERR_MQTT_NOT_CONNECTED,
  *         ERR_MQTT_MUTEX_TIMEOUT or ERR_MQTT_TRANSPORT.
@@ -322,8 +250,7 @@ err_h sys_mqtt_client_unsubscribe(sys_mqtt_client_t *self, const char *topic, ui
 /**
  * @brief Runs one network and Keep-Alive cycle: receives bytes, feeds the parser, and sends PINGREQ or times out.
  * @param self The MQTT client instance.
- * @return NULL on success, ERR_MQTT_BAD_ARG, ERR_MQTT_NOT_CONNECTED,
- *         ERR_MQTT_TIMEOUT, ERR_MQTT_TRANSPORT, ERR_MQTT_PROTOCOL,
+ * @return NULL on success, ERR_MQTT_NOT_CONNECTED, ERR_MQTT_TIMEOUT, ERR_MQTT_TRANSPORT, ERR_MQTT_PROTOCOL,
  *         or the error returned by the packet dispatcher. A frame longer than the RX buffer is not returned here: it is
  *         reported and skipped, as in sys_mqtt_client_parser_feed().
  */
@@ -332,19 +259,19 @@ err_h sys_mqtt_client_yield(sys_mqtt_client_t *self);
 /**
  * @brief Feeds a chunk of received bytes to the streaming MQTT frame parser.
  * @param self The MQTT client instance.
- * @param data The received bytes (may be NULL only when @p len == 0).
+ * @param data The received bytes.
  * @param len  Number of bytes in @p data.
- * @return NULL on success, ERR_MQTT_BAD_ARG, ERR_MQTT_PROTOCOL,
+ * @return NULL on success, ERR_MQTT_PROTOCOL,
  *         or the error returned by sys_mqtt_client_dispatch_packet(). A frame longer than the RX buffer is not returned
  *         as an error: it is reported (err_report, ERR_MQTT_RX_TOO_LONG) and skipped, and the session goes on.
  */
 err_h sys_mqtt_client_parser_feed(sys_mqtt_client_t *self, const uint8_t *data, size_t len);
 
 /**
- * @brief Decodes the complete MQTT frame held in rx_buffer, updates the state and calls the callbacks.
+ * @brief Decodes the complete MQTT frame held in rx_buffer, updates the state and calls the message callback.
  * @param self The MQTT client instance.
- * @return NULL on success, ERR_MQTT_BAD_ARG, ERR_MQTT_PROTOCOL,
- *         ERR_MQTT_CONNECT_FAIL, ERR_MQTT_SUB_FAIL, or an error of the PUBACK send.
+ * @return NULL on success, ERR_MQTT_PROTOCOL, ERR_MQTT_CONNECT_FAIL, or an error of the PUBACK send. A refused
+ *         subscription is reported (err_report, ERR_MQTT_SUB_FAIL), not returned.
  */
 MUST_USE err_h sys_mqtt_client_dispatch_packet(sys_mqtt_client_t *self);
 

@@ -345,7 +345,7 @@
       "hint": "The block waits for a device that does not answer. Try again; check the device if it stays so."
     },
     "ERR_VM_EXEC_FAULT_LATCHED": {
-      "message": "The program is stopped by a critical error of {device_id} ({root_tag}): acknowledge it to start again",
+      "message": "The program is stopped by a critical error of {device_id}: acknowledge it to start again",
       "hint": "Fix the device error, then acknowledge it and run again."
     },
     "ERR_VM_EVENT_OVERFLOW": {
@@ -380,10 +380,6 @@
     "ERR_VM_OVERRIDE_PTR_UNSUPPORTED": {
       "message": "{obj_id} is a folder: it cannot be written from the app",
       "hint": "Write the values inside the folder one by one."
-    },
-    "ERR_VM_OVERRIDE_BAD_RECORD": {
-      "message": "A write to {obj_id} is broken ({declared_len} bytes for elements of {item_size})",
-      "hint": "Write the value again."
     },
     "ERR_VM_RETAIN_UNNAMED": {
       "message": "{obj_id} must have a name to be kept across restarts",

@@ -56,7 +56,7 @@ void setUp(void) {
 }
 
 void tearDown(void) {
-  err_free(sys_mqtt_client_deinit(&s_client));
+  vSemaphoreDelete(s_client.mutex);
   host_reports_stop();
 }
 
@@ -115,7 +115,7 @@ void test_a_connection_after_a_cut_packet_takes_its_connack(void) {
 }
 
 void test_a_missing_connack_times_out_with_no_keep_alive(void) {
-  TEST_ASSERT_NULL(sys_mqtt_client_set_keepalive(&s_client, 0));
+  sys_mqtt_client_set_keepalive(&s_client, 0);
   TEST_ASSERT_NULL(sys_mqtt_client_connect(&s_client));
   host_ms(CONFIG_SYS_MQTT_CONNECT_TIMEOUT_MS - 100);
   TEST_ASSERT_NULL(sys_mqtt_client_yield(&s_client));
@@ -125,7 +125,7 @@ void test_a_missing_connack_times_out_with_no_keep_alive(void) {
 }
 
 void test_a_dead_link_is_noticed_while_publishing(void) {
-  TEST_ASSERT_NULL(sys_mqtt_client_set_keepalive(&s_client, 10));
+  sys_mqtt_client_set_keepalive(&s_client, 10);
   TEST_ASSERT_NULL(sys_mqtt_client_connect(&s_client));
   TEST_ASSERT_NULL(sys_mqtt_client_parser_feed(&s_client, CONNACK_OK, sizeof CONNACK_OK));
   s_client.heard_ms = (uint32_t)host_now_ms();

@@ -1,6 +1,7 @@
 /**
  * @file sys_mqtt_codec.h
- * @brief Interface of the MQTT 3.1.1 frame encoder and decoder.
+ * @brief Interface of the MQTT 3.1.1 frame encoder and decoder. Pointers are not checked: every buffer and every
+ * output is required, unless its text says that it may be NULL.
  */
 #ifndef SYS_MQTT_CODEC_H
 #define SYS_MQTT_CODEC_H
@@ -43,8 +44,7 @@ typedef enum sys_mqtt_qos {
  * @param      buf_sz      Maximum number of bytes to write into @p buf.
  * @param      length      Length to encode (0..268435455).
  * @param[out] out_written Number of bytes written.
- * @return NULL on success, ERR_MQTT_BAD_ARG for NULL pointers,
- *         ERR_MQTT_PROTOCOL when @p length > 268435455,
+ * @return NULL on success, ERR_MQTT_PROTOCOL when @p length > 268435455,
  *         ERR_MQTT_BUFFER_FULL when @p buf_sz is too small.
  */
 err_h sys_mqtt_codec_encode_remaining_length(uint8_t *buf, size_t buf_sz, size_t length,
@@ -56,8 +56,7 @@ err_h sys_mqtt_codec_encode_remaining_length(uint8_t *buf, size_t buf_sz, size_t
  * @param      len      Length of @p buf in bytes.
  * @param[out] out_len  Decoded length.
  * @param[out] consumed Number of length bytes read.
- * @return NULL on success, ERR_MQTT_BAD_ARG for NULL pointers,
- *         ERR_MQTT_PROTOCOL when the field is incomplete, non-canonical or exceeds 4 bytes.
+ * @return NULL on success, ERR_MQTT_PROTOCOL when the field is incomplete, non-canonical or exceeds 4 bytes.
  */
 err_h sys_mqtt_codec_decode_remaining_length(const uint8_t *buf, size_t len, size_t *out_len,
                                              size_t *consumed);
@@ -129,8 +128,7 @@ err_h sys_mqtt_codec_build_unsubscribe(uint8_t *buf, size_t buf_sz, const char *
  * @param[out] buf     Output buffer for the formatted packet.
  * @param      buf_sz  Size of @p buf in bytes.
  * @param[out] out_len Length of the written packet in bytes.
- * @return NULL on success, ERR_MQTT_BAD_ARG for NULL pointers,
- *         ERR_MQTT_BUFFER_FULL when @p buf_sz is too small.
+ * @return NULL on success, ERR_MQTT_BUFFER_FULL when @p buf_sz is too small.
  */
 err_h sys_mqtt_codec_build_pingreq(uint8_t *buf, size_t buf_sz, size_t *out_len);
 
@@ -139,8 +137,7 @@ err_h sys_mqtt_codec_build_pingreq(uint8_t *buf, size_t buf_sz, size_t *out_len)
  * @param[out] buf     Output buffer for the formatted packet.
  * @param      buf_sz  Size of @p buf in bytes.
  * @param[out] out_len Length of the written packet in bytes.
- * @return NULL on success, ERR_MQTT_BAD_ARG for NULL pointers,
- *         ERR_MQTT_BUFFER_FULL when @p buf_sz is too small.
+ * @return NULL on success, ERR_MQTT_BUFFER_FULL when @p buf_sz is too small.
  */
 err_h sys_mqtt_codec_build_disconnect(uint8_t *buf, size_t buf_sz, size_t *out_len);
 
@@ -172,8 +169,7 @@ err_h sys_mqtt_codec_get_packet_type(const uint8_t *buf, size_t len,
  * @param      len                 Length of @p buf in bytes.
  * @param[out] out_return_code     CONNACK return code.
  * @param[out] out_session_present Session Present flag.
- * @return NULL on success, ERR_MQTT_BAD_ARG for NULL pointers,
- *         ERR_MQTT_PROTOCOL for mismatched length, type or packet structure.
+ * @return NULL on success, ERR_MQTT_PROTOCOL for mismatched length, type or packet structure.
  */
 err_h sys_mqtt_codec_parse_connack(const uint8_t *buf, size_t len, uint8_t *out_return_code,
                                    bool *out_session_present);
@@ -188,8 +184,7 @@ err_h sys_mqtt_codec_parse_connack(const uint8_t *buf, size_t len, uint8_t *out_
  * @param[out] out_payload_len Payload length in bytes.
  * @param[out] out_qos         Packet QoS level.
  * @param[out] out_msg_id      Packet identifier (0 for QoS 0).
- * @return NULL on success, ERR_MQTT_BAD_ARG for NULL pointers,
- *         ERR_MQTT_PROTOCOL for mismatched length, type or packet structure.
+ * @return NULL on success, ERR_MQTT_PROTOCOL for mismatched length, type or packet structure.
  */
 err_h sys_mqtt_codec_parse_publish(const uint8_t *buf, size_t len, const char **out_topic,
                                    size_t *out_topic_len, const uint8_t **out_payload,
@@ -202,8 +197,7 @@ err_h sys_mqtt_codec_parse_publish(const uint8_t *buf, size_t len, const char **
  * @param      len             Length of @p buf in bytes.
  * @param[out] out_msg_id      Packet identifier.
  * @param[out] out_return_code SUBACK return code (0x00, 0x01, 0x02 or 0x80).
- * @return NULL on success, ERR_MQTT_BAD_ARG for NULL pointers,
- *         ERR_MQTT_PROTOCOL for mismatched length, type or packet structure.
+ * @return NULL on success, ERR_MQTT_PROTOCOL for mismatched length, type or packet structure.
  */
 err_h sys_mqtt_codec_parse_suback(const uint8_t *buf, size_t len, uint16_t *out_msg_id,
                                   uint8_t *out_return_code);
@@ -213,8 +207,7 @@ err_h sys_mqtt_codec_parse_suback(const uint8_t *buf, size_t len, uint16_t *out_
  * @param[in]  buf        Buffer holding the complete PUBACK packet.
  * @param      len        Length of @p buf in bytes.
  * @param[out] out_msg_id Packet identifier.
- * @return NULL on success, ERR_MQTT_BAD_ARG for NULL pointers,
- *         ERR_MQTT_PROTOCOL for mismatched length, type or packet structure.
+ * @return NULL on success, ERR_MQTT_PROTOCOL for mismatched length, type or packet structure.
  */
 err_h sys_mqtt_codec_parse_puback(const uint8_t *buf, size_t len, uint16_t *out_msg_id);
 

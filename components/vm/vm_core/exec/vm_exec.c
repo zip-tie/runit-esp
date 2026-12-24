@@ -598,24 +598,14 @@ void vm_exec_note_cause(vm_event_cause_e cause) {
   s_exec.cause = (uint8_t)cause;
 }
 
-bool vm_exec_fault_latch(uint16_t device_id, uint32_t root_tag) {
+void vm_exec_fault_latch(uint16_t device_id) {
   s_exec.cause = VM_EVENT_CAUSE_FAULT;
-  bool first = false;
   {
     U_CRITICAL_GUARD(&s_program_mux);
-    first = !s_exec.fault.latched;
-    if (first) {
-      s_exec.fault.latched = true;
-      s_exec.fault.device_id = device_id;
-      s_exec.fault.root_tag = root_tag;
-      s_exec.fault.occurrences = 1;
-    } else if (s_exec.fault.occurrences != UINT32_MAX) {
-      s_exec.fault.occurrences++;
-    }
+    if (!s_exec.fault.latched) s_exec.fault = (vm_exec_fault_status_t){.latched = true, .device_id = device_id};
     request_stop_locked();
   }
   wake_supervisor();
-  return first;
 }
 
 vm_exec_fault_status_t vm_exec_fault_status(void) {
@@ -666,7 +656,7 @@ err_h vm_exec_control(vm_exec_command_e command) {
 
   const vm_exec_fault_status_t fault = vm_exec_fault_status();
   if (fault.latched) {
-    return ERR_NEW(ERR_VM_EXEC_FAULT_LATCHED, .device_id = fault.device_id, .root_tag = fault.root_tag);
+    return ERR_NEW(ERR_VM_EXEC_FAULT_LATCHED, .device_id = fault.device_id);
   }
 
   if (command == VM_EXEC_RESET_TO_START) {

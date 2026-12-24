@@ -282,9 +282,6 @@ static err_h call(const vm_block_device_data_t* d, const vm_dev_op_t* op, const 
  */
 static void idle_send(vm_block_h b, vm_block_device_data_t* d, const vm_dev_contract_t* c) {
   const vm_dev_op_t* op = op_find(c, d->idle_op, CMD_DIR_WRITE);
-  if (op == NULL) {
-    return;
-  }
   int32_t v[VM_DEV_FIELDS_MAX] = {0};
   for (uint8_t i = 0; i < op->nfield; i++) {
     v[i] = i < c->naddr ? d->last[i] : limited(op, i, const_value(op, i, d->idle_k[i - c->naddr]));
@@ -307,10 +304,6 @@ void vm_device_run(vm_block_h b, const vm_dev_contract_t* c) {
   }
   d->flags = (uint8_t)(en ? (d->flags | VM_DEV_F_PREV_EN) : (d->flags & ~VM_DEV_F_PREV_EN));
 
-  if (op == NULL) {
-    vm_block_set_eno(b, false);
-    return;
-  }
   if (!en) {
     if (d->idle_op != 0 && (d->flags & VM_DEV_F_SENT) && !(d->flags & VM_DEV_F_IDLE)) {
       idle_send(b, d, c);

@@ -35,11 +35,10 @@ typedef struct __attribute__((aligned(4))) {
 } vm_block_edge_data_t;
 
 _Static_assert(sizeof(vm_block_edge_data_t) == 4, "vm_block_edge_data_t must be 4 bytes");
-#define VM_EDGE_CUSTOM_LEN sizeof(vm_block_edge_data_t)
 
 /**
  * @brief Writes the initial state of an EDGE block into its custom data: the edge type, nothing sampled yet.
- * @param[out] buffer The block's custom data (VM_EDGE_CUSTOM_LEN bytes)
+ * @param[out] buffer The block's custom data (sizeof(vm_block_edge_data_t) bytes)
  * @param[in]  type   The edge type to pulse on
  */
 static inline void vm_edge_init(void* buffer, vm_edge_type_e type) {

@@ -336,9 +336,6 @@ OP_DECLARE_WRITE(CONTRACT_VREG, OP_ENABLE) {
 OP_DECLARE_WRITE(CONTRACT_VREG, OP_VOLTAGE) {
   ERR_CHECK_RANGE(args->voltage_mV, TPS55289_MIN_VOLTAGE_MV, TPS55289_MAX_VOLTAGE_MV);
   c->last_voltage_mV = (uint16_t)args->voltage_mV;
-  if (!tps_powered(c)) {
-    return NULL;  // applied by the next enable
-  }
   const bool higher = c->last_voltage_mV > c->out_mV;
   if (!c->last_enable_state || !higher) {
     ERR_TRY(chip_set_voltage(c, c->last_voltage_mV));
@@ -361,7 +358,7 @@ OP_DECLARE_WRITE(CONTRACT_VREG, OP_VOLTAGE) {
 OP_DECLARE_WRITE(CONTRACT_VREG, OP_CURRENT) {
   ERR_CHECK_RANGE(args->current_mA, TPS55289_MIN_CURRENT_MA, TPS55289_MAX_CURRENT_MA);
   c->last_current_limit_mA = (uint16_t)args->current_mA;
-  if (!tps_powered(c) || c->rise != RISE_IDLE) {
+  if (c->rise != RISE_IDLE) {
     return NULL;
   }
   return chip_set_current_limit(c, tps_limit(c->last_current_limit_mA));
@@ -391,7 +388,7 @@ OP_DECLARE_WRITE(OWN_TPS55289, OP_PROTECTION) {
   ERR_CHECK_RANGE(args->fault_mask, 0, TPS55289_FAULT_ALL);
   ERR_CHECK(args->hiccup <= 1 && args->discharge <= 1, ERR_BAD_ARG);
   c->prot = *args;
-  return tps_powered(c) ? chip_set_protection(c) : NULL;
+  return chip_set_protection(c);
 }
 
 /** @brief OWN_TPS55289 OP_PROTECTION (read): returns the stored protection settings. */

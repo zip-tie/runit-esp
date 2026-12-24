@@ -195,11 +195,10 @@ typedef struct __packed {
   uint8_t fault_latched;    /**< 1: a critical device fault latched; every start is refused until EXEC ACK_FAULT */
   uint16_t fault_device;    /**< The device of the latched fault; meaningful only while fault_latched */
   uint16_t slowdown;        /**< Slow-motion factor (1 is normal speed) */
-  uint32_t fault_root_tag;  /**< The root cause of the latched fault (an ERR_TAG value, 0 if not known); only while latched */
   uint32_t pass_count;      /**< Passes completed since the statistics were last reset */
   uint32_t last_pass_us;    /**< Duration of the last pass */
   uint32_t arena_used;      /**< Bytes of the program arena in use */
   uint16_t next_block;      /**< Block the next NEXT runs: the one parked before, in block mode; 0 between two passes
                              *   in block mode; 0xFFFF otherwise */
 } vm_wire_status_t;
-_Static_assert(sizeof(vm_wire_status_t) == 26, "STATUS answer");
+_Static_assert(sizeof(vm_wire_status_t) == 22, "STATUS answer");

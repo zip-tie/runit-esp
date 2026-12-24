@@ -93,7 +93,7 @@ static void drv_remove(uint8_t id) {
 /* ---- The registry ---- */
 
 err_h __real_sys_device_registry_create(uint8_t id, cmd_in_t in);
-err_h __real_sys_device_slot_uninstall(uint8_t id);
+void __real_sys_device_slot_uninstall(uint8_t id);
 
 /** @brief A device goes: what the simulation has of it goes too, the values set for it stay. */
 static void forget(uint8_t id) {
@@ -131,7 +131,7 @@ err_h __wrap_sys_device_registry_create(uint8_t id, cmd_in_t in) {
 }
 
 /** @brief The end of a device's REMOVE. */
-err_h __wrap_sys_device_slot_uninstall(uint8_t id) {
+void __wrap_sys_device_slot_uninstall(uint8_t id) {
   forget(id);
-  return __real_sys_device_slot_uninstall(id);
+  __real_sys_device_slot_uninstall(id);
 }

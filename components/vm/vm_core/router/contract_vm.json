@@ -338,21 +338,12 @@
               "description": "1 = normal speed"
             },
             {
-              "id": "fault_root_tag",
-              "label": "Root cause of the fault",
-              "type": "integer",
-              "raw_type": "u32",
-              "size": 4,
-              "offset": 8,
-              "description": "The error tag at the root of the latched fault (0 if not known); meaningful only while a fault is latched"
-            },
-            {
               "id": "pass_count",
               "label": "Passes",
               "type": "integer",
               "raw_type": "u32",
               "size": 4,
-              "offset": 12,
+              "offset": 8,
               "description": "Passes completed since the statistics were reset"
             },
             {
@@ -361,7 +352,7 @@
               "type": "integer",
               "raw_type": "u32",
               "size": 4,
-              "offset": 16,
+              "offset": 12,
               "unit": "us"
             },
             {
@@ -370,7 +361,7 @@
               "type": "integer",
               "raw_type": "u32",
               "size": 4,
-              "offset": 20,
+              "offset": 16,
               "unit": "B"
             },
             {
@@ -379,7 +370,7 @@
               "type": "integer",
               "raw_type": "u16",
               "size": 2,
-              "offset": 24,
+              "offset": 20,
               "description": "The block the next Next runs while the VM is stepped by block: the one it is parked before, or 0 between two passes (0xFFFF otherwise)"
             }
           ]

@@ -45,8 +45,6 @@ typedef struct __attribute__((aligned(8))) {
 _Static_assert(sizeof(vm_block_periodic_data_t) == 16, "vm_block_periodic_data_t must be 16 bytes");
 _Static_assert(offsetof(vm_block_periodic_data_t, time_base) == 4, "time_base must be at offset 4");
 _Static_assert(offsetof(vm_block_periodic_data_t, next_ms) == 8, "next_ms must be at offset 8");
-/** @brief Byte size of PERIODIC's custom state. */
-#define VM_PERIODIC_CUSTOM_LEN sizeof(vm_block_periodic_data_t)
 
 /** @brief The inputs of the PERIODIC block. */
 typedef enum vm_in_periodic_e {

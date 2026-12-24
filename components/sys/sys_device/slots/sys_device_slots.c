@@ -124,9 +124,7 @@ bool sys_device_slot_try_lock(uint8_t id, uint16_t op) {
 }
 
 void sys_device_slot_unlock(uint8_t id) {
-  if (id < SYS_DEVICE_COUNT) {
-    (void)xSemaphoreGive(s_slots[id].lock);
-  }
+  (void)xSemaphoreGive(s_slots[id].lock);
 }
 
 bool sys_device_slot_is_installed(uint8_t id) {
@@ -182,20 +180,15 @@ uint64_t sys_device_slot_installed(void) {
 }
 
 err_h sys_device_slot_begin_create(uint8_t id) {
-  ERR_CHECK(id < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = id);
   sys_device_slot_t* s = &s_slots[id];
-  ERR_CHECK(held_by_me(s), ERR_DEV_NOT_LOCKED, .id = id);
   ERR_CHECK((s->flags & F_INSTALLED) == 0u, ERR_DEV_ID_TAKEN, .id = id);
   // Only the lock's holder writes it: its own read and the store make no race. Never 0 for a device.
   __atomic_store_n(&s->gen, s->gen == UINT8_MAX ? 1u : (uint8_t)(s->gen + 1u), __ATOMIC_RELEASE);
   return NULL;
 }
 
-err_h sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, uint8_t flags, bool remote) {
-  ERR_CHECK(id < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = id);
+void sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, uint8_t flags, bool remote) {
   sys_device_slot_t* s = &s_slots[id];
-  ERR_CHECK(held_by_me(s), ERR_DEV_NOT_LOCKED, .id = id);
-  ERR_CHECK((s->flags & F_INSTALLED) == 0u, ERR_DEV_ID_TAKEN, .id = id);
   s->type = type;
   s->instance = instance;
   // Last, with release: a reader without the lock takes the slot only now.
@@ -203,28 +196,21 @@ err_h sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* i
             (uint8_t)(F_INSTALLED | ((flags & SYS_DEVICE_CREATE_SYSTEM) != 0u ? F_SYSTEM : 0u) |
                       ((flags & SYS_DEVICE_CREATE_KEEP) != 0u ? F_KEPT : 0u) | (remote ? F_REMOTE : 0u)),
             UINT8_MAX);
-  return NULL;
 }
 
 bool sys_device_slot_begin_remove(uint8_t id, uint64_t* users) {
-  if (id >= SYS_DEVICE_COUNT || !held_by_me(&s_slots[id])) {
-    *users = 0;
-    return false;
-  }
   sys_device_slot_t* s = &s_slots[id];
   U_CRITICAL_GUARD(&s_table_lock);
   *users = s->used_by;
-  const bool free_of_users = (s->flags & F_INSTALLED) != 0u && s->used_by == 0;
+  const bool free_of_users = s->used_by == 0;
   if (free_of_users) {
     flags_set(s, F_REMOVING, 0u);  // with the check, in one critical section with sys_device_slot_use
   }
   return free_of_users;
 }
 
-err_h sys_device_slot_uninstall(uint8_t id) {
-  ERR_CHECK(id < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = id);
+void sys_device_slot_uninstall(uint8_t id) {
   sys_device_slot_t* s = &s_slots[id];
-  ERR_CHECK(held_by_me(s), ERR_DEV_NOT_LOCKED, .id = id);
   U_CRITICAL_GUARD(&s_table_lock);
   for (uint64_t m = s->uses; m != 0; m &= m - 1) {  // the devices this one used are free of it
     s_slots[__builtin_ctzll(m)].used_by &= ~(1ULL << id);
@@ -232,23 +218,14 @@ err_h sys_device_slot_uninstall(uint8_t id) {
   flags_set(s, 0u, UINT8_MAX);  // first: a reader without the lock stops taking the slot
   // The device's fields; the slot's stay. `in_flight` is 0 (drained) and `flags` cleared just now: not in the memset.
   memset(&s->type, 0, offsetof(sys_device_slot_t, in_flight) - offsetof(sys_device_slot_t, type));
-  return NULL;
 }
 
-err_h sys_device_slot_set_suspended(uint8_t id, bool suspended) {
-  ERR_CHECK(id < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = id);
-  sys_device_slot_t* s = &s_slots[id];
-  ERR_CHECK(held_by_me(s), ERR_DEV_NOT_LOCKED, .id = id);
-  ERR_CHECK((s->flags & F_INSTALLED) != 0u, ERR_DEV_NOT_FOUND, .id = id);
-  flags_set(s, suspended ? F_SUSPENDED : 0u, suspended ? 0u : F_SUSPENDED);
-  return NULL;
+void sys_device_slot_set_suspended(uint8_t id, bool suspended) {
+  flags_set(&s_slots[id], suspended ? F_SUSPENDED : 0u, suspended ? 0u : F_SUSPENDED);
 }
 
 err_h sys_device_slot_enter(uint8_t id) {
-  ERR_CHECK(id < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = id);
   sys_device_slot_t* s = &s_slots[id];
-  ERR_CHECK(held_by_me(s), ERR_DEV_NOT_LOCKED, .id = id);
-  ERR_CHECK((s->flags & F_INSTALLED) != 0u, ERR_DEV_NOT_FOUND, .id = id);
   // Only the lock's holder counts up (this one), so the count cannot pass the limit between the check and the add.
   const bool full = __atomic_load_n(&s->in_flight, __ATOMIC_RELAXED) >= UINT8_MAX;
   if (!full) {
@@ -259,18 +236,10 @@ err_h sys_device_slot_enter(uint8_t id) {
 }
 
 void sys_device_slot_leave(uint8_t id) {
-  if (id >= SYS_DEVICE_COUNT) {
-    return;
-  }
-  if (__atomic_load_n(&s_slots[id].in_flight, __ATOMIC_RELAXED) != 0u) {
-    (void)__atomic_sub_fetch(&s_slots[id].in_flight, 1u, __ATOMIC_RELEASE);  // what the call did, before drain sees it
-  }
+  (void)__atomic_sub_fetch(&s_slots[id].in_flight, 1u, __ATOMIC_RELEASE);  // what the call did, before drain sees it
 }
 
 void sys_device_slot_drain(uint8_t id) {
-  if (id >= SYS_DEVICE_COUNT) {
-    return;
-  }
   while (__atomic_load_n(&s_slots[id].in_flight, __ATOMIC_ACQUIRE) != 0u) {
     vTaskDelay(1);  // a NOLOCK call bounds its own time (SYS_DEVICE_OP_NOLOCK)
   }
@@ -286,9 +255,6 @@ err_h sys_device_slot_res_push(uint8_t id, sys_device_res_t* res) {
 }
 
 sys_device_res_t* sys_device_slot_res_pop(uint8_t id) {
-  if (id >= SYS_DEVICE_COUNT || !held_by_me(&s_slots[id])) {
-    return NULL;
-  }
   sys_device_res_t* res = s_slots[id].res;
   if (res != NULL) {
     s_slots[id].res = res->next;

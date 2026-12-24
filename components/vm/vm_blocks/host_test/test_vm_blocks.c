@@ -1425,6 +1425,95 @@ void test_json_half_a_character_is_refused(void) {
   }
 }
 
+void test_json_malformed_text_is_refused_and_frees_what_it_built(void) {
+  static const char* const k_bad[] = {
+      // cut short
+      "", "  ", "{", "{\"a\"", "{\"a\":", "{\"a\":1", "{\"a\":1,", "{\"a\":\"x\",\"b\":[1,2", "[", "[1", "[1,", "[\"x\",[true", "\"abc", "\"\\",
+      "\"\\u00", "-", "1.", "1e", "1e+", "tru", "[fals", "[nul",
+      // a separator missing or wrong
+      "{\"a\" 1}", "{\"a\",1}", "{\"a\":1 \"b\":2}", "{\"a\":1]", "{\"a\":\"x\"]", "[1 2]", "[true false]", "[\"x\" \"y\"]", "[1}", "[\"x\"}",
+      // a separator too many
+      "{\"a\":1,}", "{,}", "{,\"a\":1}", "[1,]", "[,1]", "[true,]", "[\"x\",]", "[\"x\",,1]",
+      // text after the value
+      "1 2", "{} {}", "{\"a\":\"x\"}x", "[1,2]]", "\"a\"\"b\"", "true1", "null null",
+      // no value, no key
+      "null", " null ", "{a:1}", "{1:1}", "{null:1}", "nil", "True", "+1", ".5", "01", "[01]", "--1", "1e999", "'a'", "\"\\x\"", "\"\n\"",
+  };
+  const size_t blocks = host_heap_blocks();
+  for (uint32_t i = 0; i < sizeof k_bad / sizeof k_bad[0]; i++) {
+    vm_obj_h parsed = (vm_obj_h)&blocks;  // anything but NULL: the call clears it
+    TEST_ASSERT_TRUE_MESSAGE(vmh_has(vm_obj_from_json(&parsed, k_bad[i], strlen(k_bad[i])), ERR_BAD_ARG), k_bad[i]);
+    TEST_ASSERT_NULL_MESSAGE(parsed, k_bad[i]);
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(blocks, host_heap_blocks(), k_bad[i]);
+  }
+}
+
+void test_json_past_a_limit_is_refused_and_frees_what_it_built(void) {
+  const size_t blocks = host_heap_blocks();
+  vm_obj_h parsed = NULL;
+  static const char k_long_key[] = "{\"a\":[\"x\",1],\"b\":{\"abcdefghijklmnop\":1}}";  // 16 bytes, one past VM_OBJ_NAME_MAX
+  TEST_ASSERT_TRUE(vmh_has(vm_obj_from_json(&parsed, k_long_key, sizeof k_long_key - 1), ERR_VM_OBJ_NAME_TOO_LONG));
+  TEST_ASSERT_NULL(parsed);
+
+  char deep[2 * CONFIG_VM_DYN_MAX_DEPTH + 2];
+  for (uint32_t levels = CONFIG_VM_DYN_MAX_DEPTH; levels <= CONFIG_VM_DYN_MAX_DEPTH + 1; levels++) {
+    memset(deep, '[', levels);
+    memset(deep + levels, ']', levels);
+    err_h e = vm_obj_from_json(&parsed, deep, 2 * levels);
+    if (levels == CONFIG_VM_DYN_MAX_DEPTH) {
+      TEST_ASSERT_NULL(e);
+      vm_obj_dyn_release(parsed);
+    } else {
+      TEST_ASSERT_TRUE(vmh_has(e, ERR_VM_OBJ_OWNERSHIP));
+      TEST_ASSERT_NULL(parsed);
+    }
+  }
+
+  static char s_long[UINT16_MAX + 3];  // a text of UINT16_MAX bytes has no room for its NUL
+  memset(s_long, 'x', sizeof s_long);
+  s_long[0] = s_long[UINT16_MAX + 1] = '"';
+  TEST_ASSERT_TRUE(vmh_has(vm_obj_from_json(&parsed, s_long, UINT16_MAX + 2), ERR_RANGE));
+  TEST_ASSERT_NULL(parsed);
+  TEST_ASSERT_EQUAL_size_t(blocks, host_heap_blocks());
+}
+
+void test_json_text_comes_back_from_the_tree_it_made(void) {
+  static const struct {
+    const char* in;
+    const char* out;
+    vm_obj_t_e type;
+  } k_good[] = {
+      {"7", "7", VM_OBJ_I32},
+      {" -2147483648 ", "-2147483648", VM_OBJ_I32},
+      {"2147483648", "2.14748e+09", VM_OBJ_F},
+      {"1.5e1", "15", VM_OBJ_F},
+      {"true", "true", VM_OBJ_B},
+      {"\"\"", "\"\"", VM_OBJ_STR},
+      {"\"a\\/\\n\\u0041\"", "\"a/\\nA\"", VM_OBJ_STR},
+      {"{}", "{}", VM_OBJ_PTR},
+      {" [ ] ", "{}", VM_OBJ_PTR},
+      {"[ 1 , 2 ,3]", "[1,2,3]", VM_OBJ_I32},
+      {"[1,2.5]", "[1,2.5]", VM_OBJ_F},
+      {"[ true , false ]", "[true,false]", VM_OBJ_B},
+      {"[1,true]", "[1,true]", VM_OBJ_PTR},
+      {"[null,1]", "[null,1]", VM_OBJ_PTR},
+      {"[\"x\", {\"a\":[1,2]} ,[], null]", "[\"x\",{\"a\":[1,2]},{},null]", VM_OBJ_PTR},
+      {"{ \"a\" : 1 , \"b\" : null , \"abcdefghijklmno\" : { \"c\" : [ false , \"y\" ] } }",
+       "{\"a\":1,\"abcdefghijklmno\":{\"c\":[false,\"y\"]}}", VM_OBJ_PTR},
+  };
+  const size_t blocks = host_heap_blocks();
+  for (uint32_t i = 0; i < sizeof k_good / sizeof k_good[0]; i++) {
+    vm_obj_h parsed = NULL;
+    TEST_ASSERT_NULL_MESSAGE(vm_obj_from_json(&parsed, k_good[i].in, strlen(k_good[i].in)), k_good[i].in);
+    TEST_ASSERT_EQUAL_MESSAGE(k_good[i].type, parsed->head.d.obj_t, k_good[i].in);
+    char text[96];
+    TEST_ASSERT_NULL(vm_obj_to_json(parsed, text, sizeof text, NULL));
+    TEST_ASSERT_EQUAL_STRING(k_good[i].out, text);
+    vm_obj_dyn_release(parsed);
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(blocks, host_heap_blocks(), k_good[i].in);
+  }
+}
+
 void test_mqtt_json_string_field_copies_into_fixed_text_var(void) {
   vmh_prog_t p;
   vmh_init(&p);

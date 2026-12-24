@@ -508,9 +508,6 @@ err_h vm_sub_init(void) {
 }
 
 err_h vm_sub_subscribe(uint8_t subscriber, const uint16_t* ids, uint16_t count) {
-  ERR_CHECK_RANGE(count, 0, CONFIG_VM_SUB_MAX_SUBSCRIBERS);
-  if (count) ERR_CHECK(ids != NULL, ERR_NULL_PTR);
-
   data_matrix_port_id_t port;
   const bool has_session = subscriber != CMD_SRC_NONE && sys_session_find(subscriber, MODULE_ID_VM, &port);
   bool others = false;
@@ -558,9 +555,4 @@ void vm_sub_reset(void) {
 
 uint16_t vm_sub_count(void) {
   return s_list.sub_count;
-}
-
-const uint16_t* vm_sub_get_ids(uint16_t* out_count) {
-  if (out_count) *out_count = s_list.sub_count;
-  return s_list.subscribed_ids;
 }

@@ -49,12 +49,10 @@ void test_connect_password_without_username_is_not_sent(void) {
   TEST_ASSERT_EQUAL_UINT8_ARRAY(without, with, len_without);
 }
 
-void test_connect_refuses_bad_arguments(void) {
+void test_connect_without_an_id_needs_a_clean_session(void) {
   uint8_t buf[64];
   size_t len = 0;
-  TEST_ASSERT_ERR_IS(ERR_MQTT_BAD_ARG, sys_mqtt_codec_build_connect(buf, sizeof buf, NULL, NULL, NULL, 60, true, &len));
   TEST_ASSERT_ERR_IS(ERR_MQTT_BAD_ARG, sys_mqtt_codec_build_connect(buf, sizeof buf, "", NULL, NULL, 60, false, &len));
-  TEST_ASSERT_ERR_IS(ERR_MQTT_BAD_ARG, sys_mqtt_codec_build_connect(NULL, sizeof buf, "n", NULL, NULL, 60, true, &len));
 }
 
 void test_connect_buffer_one_byte_short(void) {

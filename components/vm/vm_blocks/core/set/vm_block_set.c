@@ -30,8 +30,6 @@ typedef struct __attribute__((aligned(4))) {
 } vm_block_set_data_t;
 
 _Static_assert(sizeof(vm_block_set_data_t) == 8, "vm_block_set_data_t must be 8 bytes");
-/** @brief Byte size of SET's custom state. */
-#define VM_SET_CUSTOM_LEN sizeof(vm_block_set_data_t)
 
 /** @brief The inputs of the SET block. */
 typedef enum vm_in_set_e {

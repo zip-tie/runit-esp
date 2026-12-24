@@ -44,7 +44,7 @@ OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_ORIENTATION) {
 OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_FLUSH) {
   (void)c, (void)out;
   tdisp_flush_calls++;
-  ERR_CHECK(!tdisp_flush_fail, ERR_DISPLAY_LOST, .id = 1);
+  ERR_CHECK(!tdisp_flush_fail, ERR_DISPLAY_FLUSH_BUSY, .id = 1);
   tdisp_last_done = args->done;
   tdisp_last_done_ctx = args->done_ctx;
   if (tdisp_flush_complete_sync && args->done != NULL) {
