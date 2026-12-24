@@ -169,18 +169,10 @@ static void vm_blk_mqtt_send(vm_block_h b) {
   }
 
   err_h err = sys_mqtt_link_send(state.channel, (const uint8_t*)s_mqtt_send_buf, (uint32_t)len, CMD_SEND_NOWAIT, 0u);
-  if (err != NULL) {
-    const uint32_t tag = err_root_tag(err);
-    if (tag == ERR_MQTT_NOT_CONNECTED || tag == ERR_BUSY) {
-      err_free(err);
-      vm_block_set_eno(b, false);
-      return;
-    }
-    BLOCK_CALL(err, b);
-    vm_block_set_eno(b, false);
-    return;
-  }
-  vm_block_set_eno(b, true);
+  const bool sent = err == NULL;
+  (void)(err_drop(&err, ERR_MQTT_NOT_CONNECTED) || err_drop(&err, ERR_BUSY));  // it can't go now: not sent, no error
+  BLOCK_CALL(err, b);
+  vm_block_set_eno(b, sent);
 }
 
 // MQTT send

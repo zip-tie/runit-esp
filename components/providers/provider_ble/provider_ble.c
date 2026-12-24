@@ -93,10 +93,7 @@ static err_h ble_create(sys_data_provider_t* p, const void* cfg_in) {
   // A service that exists is joined (its characteristic is added), unless it is locked.
   err_h err = sys_ble_service_create(cfg->svc, true);
   me->own_svc = err == NULL;
-  if (err != NULL && err_root_tag(err) == ERR_BLE_UUID_TAKEN) {
-    err_free(err);
-    err = NULL;
-  }
+  (void)err_drop(&err, ERR_BLE_UUID_TAKEN);
   if (err == NULL) {
     err = sys_ble_char_create(cfg->svc, cfg->chr, SYS_BLE_CHR_WRITE | SYS_BLE_CHR_NOTIFY | framed,
                               SYS_BLE_TX_BYTES(CONFIG_PROVIDER_BLE_TX_ITEMS), cfg->name[0] != '\0' ? cfg->name : NULL);

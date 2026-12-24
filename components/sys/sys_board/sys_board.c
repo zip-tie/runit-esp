@@ -94,8 +94,7 @@ nvs_store_json_t* sys_board_json(void) {
 static err_h boot_record(uint32_t id) {
   sys_actions_info_t info;
   err_h err = sys_actions_info(id, &info);
-  if (err != NULL && err_root_tag(err) == ERR_ACTION_NOT_FOUND) {
-    err_free(err);
+  if (err_drop(&err, ERR_ACTION_NOT_FOUND)) {
     return NULL;  // record not stored yet: nothing to replay
   }
   ERR_TRY(err);

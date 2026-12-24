@@ -112,9 +112,7 @@ static err_h apply_limit(pwrm_rail_t* rail, uint32_t mA) {
     rail->st.applied_mA = mA;
     return NULL;
   }
-  const uint32_t root = err_root_tag(err);
-  if (root == ERR_DEV_SUSPENDED || root == ERR_DEV_SAFE_STATE || root == ERR_DEV_NOT_FOUND) {
-    err_free(err);
+  if (err_drop(&err, ERR_DEV_SUSPENDED) || err_drop(&err, ERR_DEV_SAFE_STATE) || err_drop(&err, ERR_DEV_NOT_FOUND)) {
     return NULL;
   }
   return err;

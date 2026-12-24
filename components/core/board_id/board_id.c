@@ -87,9 +87,8 @@ err_h board_id_init(void) {
   stored_t kept = {0};
   uint32_t len = sizeof(kept);
   err_h err = nvs_store_get(ns, KEY, &kept, &len);
-  if (err != NULL && err_tag(err) == ERR_NVS_NOT_FOUND) {
-    err_free(err);  // none kept: the defaults
-    return NULL;
+  if (err_drop(&err, ERR_NVS_NOT_FOUND)) {
+    return NULL;  // none kept: the defaults
   }
   ERR_TRY(err);
   if (len != sizeof(kept)) {

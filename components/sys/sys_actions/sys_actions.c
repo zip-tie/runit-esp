@@ -146,8 +146,7 @@ static err_h store(uint32_t id, const uint8_t* image, uint32_t len) {
  * @return NULL, ERR_ACTION_NOT_FOUND, or the original error.
  */
 static err_h not_found_is(err_h err, uint32_t id) {
-  if (err != NULL && err_tag(err) == ERR_NVS_NOT_FOUND) {
-    err_free(err);
+  if (err_drop(&err, ERR_NVS_NOT_FOUND)) {
     return ERR_NEW(ERR_ACTION_NOT_FOUND, .id = id);
   }
   return err;

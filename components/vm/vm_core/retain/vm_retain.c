@@ -211,10 +211,7 @@ err_h vm_retain_init(void) {
   uint32_t len = sizeof(s_retain.rec);
   err_h err = nvs_store_get(s_retain.ns, VM_RETAIN_KEY, s_retain.rec, &len);
   s_retain.len = err ? 0 : len;
-  if (err_find(err, ERR_NVS_NOT_FOUND)) {  // nothing kept yet
-    err_free(err);
-    return NULL;
-  }
+  (void)err_drop(&err, ERR_NVS_NOT_FOUND);  // nothing kept yet
   return err;
 }
 
@@ -285,9 +282,6 @@ err_h vm_retain_clear(void) {
     s_retain.len = 0;
     err = nvs_store_erase(s_retain.ns, VM_RETAIN_KEY);
   }
-  if (err_find(err, ERR_NVS_NOT_FOUND)) {  // nothing was kept
-    err_free(err);
-    return NULL;
-  }
+  (void)err_drop(&err, ERR_NVS_NOT_FOUND);  // nothing was kept
   return err;
 }
