@@ -4,7 +4,7 @@
   "kind": "vm-block",
   "id": "mqtt_recv",
   "alias": "MQTT receive",
-  "description": "Pulses its output for one pass when a new message arrives on one of the project's MQTT channels (created in Connections), parsing JSON objects into a folder tree and returning a pointer to it.",
+  "description": "Pulses its output for one pass when a new message arrives on one of the project's MQTT channels (created in Connections), and gives the message: a pin that reads it can name a field of its JSON.",
   "category": "system",
   "order": 41,
   "tags": ["mqtt", "subscribe", "receive", "recv", "json", "folder", "object", "pointer", "wifi", "broker", "topic", "network", "channel"],
@@ -21,9 +21,9 @@
   "body": ["{channel}"],
   "outputs": [
     {
-      "id": "value",
-      "alias": "Value",
-      "description": "Pointer to the parsed JSON object/folder tree when left unwired or wired to a Reference variable (enable 'Known at run time' on the Reference to read fields as ref[0].field). When wired to a Text variable, receives raw UTF-8 text; when wired to a number or boolean variable, parses the number or true/on/false/off; any other text is an error.",
+      "id": "message",
+      "alias": "Message",
+      "description": "The last message. A pin that reads it names a field of its JSON (Message.temp, Message.motor.speed, Message.list[0]); with no field it reads the whole message: a plain number or boolean, or the object itself. A field the message does not have is an error of the block that reads it. Written to a Text variable it is the raw UTF-8 text; written to a number or boolean variable it is the number or true/on/false/off, and any other text is an error.",
       "value": "object"
     }
   ],
