@@ -24,7 +24,7 @@ typedef struct __attribute__((packed)) {
 typedef struct __attribute__((packed)) {
   uint8_t topology;           /**< drv8962_topology_e */
   uint32_t current_limit_mA;  /**< The chip's current limit, every channel; 0 = disabled */
-  uint8_t turn_off_at_ocp;    /**< 1 = brake a channel over the limit */
+  uint8_t turn_off_at_ocp;    /**< 1 = a faulted channel is off until its fault is cleared */
 } drv8962_settings_t;
 
 _Static_assert(sizeof(drv8962_limit_t) == 4, "CURRENT_LIMIT value");

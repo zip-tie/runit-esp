@@ -9,20 +9,7 @@
 #include "host_err.h"
 #include "../../../sys_device/host_test/devtest.h"
 #include "sys_i2c_contract.h"
-
-#define BUS_TYPE 0x7F21u
-
-extern uint32_t ti2c_attach_calls;
-extern uint32_t ti2c_detach_calls;
-extern uint32_t ti2c_xfer_calls;
-extern uint8_t ti2c_last_addr;
-extern uint32_t ti2c_last_speed;
-extern bool ti2c_attach_fail;
-extern bool ti2c_xfer_fail;
-extern uint8_t ti2c_regs[256];
-extern uint8_t ti2c_last_tx[32];
-extern size_t ti2c_last_tx_len;
-extern uint8_t ti2c_rx_fill[32];
+#include "ti2c_bus.h"
 
 typedef struct __attribute__((packed)) {
   uint8_t bus;
@@ -55,18 +42,8 @@ SYS_DEVICE_TYPE_DEFINE(TI2C_CHIP, tchip_cfg_t, tchip_create, tchip_hook, tchip_h
 
 void setUp(void) {
   dev_setup();
-  ti2c_attach_calls = 0;
-  ti2c_detach_calls = 0;
-  ti2c_xfer_calls = 0;
-  ti2c_last_addr = 0;
-  ti2c_last_speed = 0;
-  ti2c_attach_fail = false;
-  ti2c_xfer_fail = false;
+  ti2c_reset();
   s_chip_dev = NULL;
-  ti2c_last_tx_len = 0;
-  memset(ti2c_regs, 0, sizeof ti2c_regs);
-  memset(ti2c_last_tx, 0, sizeof ti2c_last_tx);
-  memset(ti2c_rx_fill, 0, sizeof ti2c_rx_fill);
 }
 
 void tearDown(void) {
@@ -74,7 +51,7 @@ void tearDown(void) {
 }
 
 void test_attach_validates_args_rolls_back_on_fail_and_detaches_on_remove(void) {
-  TEST_ASSERT_NULL(create_raw(1, BUS_TYPE, 0, NULL, 0));
+  TEST_ASSERT_NULL(create_raw(1, TI2C_BUS_TYPE_ID, 0, NULL, 0));
   mk(2);
 
   const tchip_cfg_t null_dev = {.bus = 1, .addr = 0x40, .speed_Hz = 400000, .null_dev = 1};
@@ -103,7 +80,7 @@ void test_attach_validates_args_rolls_back_on_fail_and_detaches_on_remove(void) 
 }
 
 void test_raw_transfers_and_validation(void) {
-  TEST_ASSERT_NULL(create_raw(1, BUS_TYPE, 0, NULL, 0));
+  TEST_ASSERT_NULL(create_raw(1, TI2C_BUS_TYPE_ID, 0, NULL, 0));
   const tchip_cfg_t ok = {.bus = 1, .addr = 0x50, .speed_Hz = 100000};
   TEST_ASSERT_NULL(create_raw(3, TI2C_CHIP_TYPE, 0, &ok, sizeof ok));
 
@@ -143,7 +120,7 @@ void test_raw_transfers_and_validation(void) {
 }
 
 void test_register_helpers_u16_orders_update_and_err_wrapping(void) {
-  TEST_ASSERT_NULL(create_raw(1, BUS_TYPE, 0, NULL, 0));
+  TEST_ASSERT_NULL(create_raw(1, TI2C_BUS_TYPE_ID, 0, NULL, 0));
   const tchip_cfg_t ok = {.bus = 1, .addr = 0x48, .speed_Hz = 400000};
   TEST_ASSERT_NULL(create_raw(3, TI2C_CHIP_TYPE, 0, &ok, sizeof ok));
 

@@ -92,7 +92,7 @@
       {
         "id": "turn_off_at_ocp",
         "label": "Brake on over-current",
-        "description": "A channel over the limit is braked",
+        "description": "A faulted channel brakes and stays off until its fault is cleared",
         "offset": 55,
         "size": 1,
         "type": "choice",
@@ -290,7 +290,7 @@
             {
               "id": "turn_off_at_ocp",
               "label": "Brake on over-current",
-              "description": "A channel over the limit is braked",
+              "description": "A faulted channel brakes and stays off until its fault is cleared",
               "offset": 5,
               "size": 1,
               "type": "choice",
@@ -344,7 +344,7 @@
             {
               "id": "turn_off_at_ocp",
               "label": "Brake on over-current",
-              "description": "A channel over the limit is braked",
+              "description": "A faulted channel brakes and stays off until its fault is cleared",
               "offset": 5,
               "size": 1,
               "type": "choice",

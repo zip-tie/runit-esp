@@ -54,6 +54,7 @@ OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
 
 OP_DECLARE_WRITE(CONTRACT_IO, OP_LEVEL) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
+  ERR_CHECK(!tgpio_fail_level, ERR_T_LOW, .a = args->pin);
   trace('L', c, args->pin, args->level);
   pin_state(c, args->pin)->level = args->level;
   return NULL;
@@ -91,11 +92,30 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
 #ifndef TGPIO_FIXED
 OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGE) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
+  ERR_CHECK(!tgpio_fail_voltage, ERR_T_LOW, .a = args->pin);
   ERR_TRY(failing(c, args->pin));
   const tgpio_pin_t* p = pin_state(c, args->pin);
   ERR_CHECK(p->mode != TGPIO_UNSET, ERR_IO_PIN_UNCONFIGURED, .id = c->id, .pin = args->pin);
   ERR_CHECK(p->mode == SYS_IO_MODE_ADC, ERR_IO_WRONG_MODE, .id = c->id, .pin = args->pin, .mode = p->mode);
   return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = p->mV);
+}
+
+OP_DECLARE_WRITE(CONTRACT_IO, OP_VOLTAGE) {
+  ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
+  trace('V', c, args->pin, args->voltage_mV);
+  pin_state(c, args->pin)->mV = args->voltage_mV;
+  return NULL;
+}
+
+OP_DECLARE_WRITE(CONTRACT_IO, OP_PWM_DUTY) {
+  ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
+  trace('D', c, args->pin, (int32_t)args->duty);
+  pin_state(c, args->pin)->duty = args->duty;
+  return NULL;
+}
+
+OP_DECLARE_WRITE(CONTRACT_IO, OP_PWM_FREQ) {
+  return sys_io_pins_check_free(&c->pins, c->id, args->pin);
 }
 #endif
 

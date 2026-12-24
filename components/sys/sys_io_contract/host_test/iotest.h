@@ -34,14 +34,19 @@ typedef struct {
   uint8_t mode;   /**< sys_io_mode_e, TGPIO_UNSET */
   uint8_t level;
   uint8_t intr;   /**< sys_io_intr_mode_e of the last INTR */
-  int32_t mV;
+  int32_t mV;     /**< What VOLTAGE reads, and what it wrote */
+  uint32_t duty;  /**< The last PWM_DUTY */
 } tgpio_pin_t;
 
 /** @brief The pins of every tgpio by device ID (8 a device is enough for the tests). */
 extern tgpio_pin_t tgpio_pins[SYS_DEVICE_COUNT][8];
-/** @brief The writes the tgpios took, in order: "<op><dev>.<pin>[=v] " (M mode, L level, R reset, I intr, K lock,
- *         U unlock). */
+/** @brief The writes the tgpios took, in order: "<op><dev>.<pin>[=v] " (M mode, L level, D duty, V voltage, R reset,
+ *         I intr, K lock, U unlock). */
 extern char tgpio_trace[512];
+/** @brief LEVEL writes fail (ERR_T_LOW{a = pin}) and change nothing. */
+extern bool tgpio_fail_level;
+/** @brief VOLTAGE reads fail (ERR_T_LOW{a = pin}). */
+extern bool tgpio_fail_voltage;
 /** @brief What FAST_DRIVE answers; set_low NULL when tgpio_fast_half. */
 extern bool tgpio_fast_half;
 void tgpio_fast_low(void* ctx);
@@ -121,6 +126,8 @@ static inline void io_reset(void) {
   memset(tuser_seen, 0, sizeof tuser_seen);
   tgpio_trace[0] = '\0';
   tgpio_fast_half = false;
+  tgpio_fail_level = false;
+  tgpio_fail_voltage = false;
 }
 
 /** @brief Gives the first error of `tag` in `e`'s chain (still owned by `e`), failing when it isn't there. */

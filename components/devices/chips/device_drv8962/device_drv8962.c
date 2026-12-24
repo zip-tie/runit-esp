@@ -9,8 +9,8 @@
  * The half bridges are two full bridges (channel 0 = OUT1+OUT2, channel 1 = OUT3+OUT4) or four half bridges, by
  * `topology`. IN1..IN4 carry the PWM, EN1..EN4 enable the half bridges, IPROPI1..IPROPI4 are the current sense outputs
  * (ADC pins, each armed at the current limit), nSLEEP wakes and resets the chip, nFAULT reports a fault and VREF (a DAC
- * pin) sets the chopping current of the whole chip. A fault is latched per channel until CLEAR_FAULT: with
- * `turn_off_at_ocp` the channel brakes, and HBRIDGE_EV_* is published once.
+ * pin) sets the chopping current of the whole chip. A fault is latched per channel until CLEAR_FAULT or RESET, and
+ * HBRIDGE_EV_* is published once. With `turn_off_at_ocp` a faulted channel is off: braked, and DRIVE is refused.
  */
 #include <string.h>
 
@@ -53,7 +53,7 @@ typedef struct __attribute__((packed)) {
   uint32_t pwm_freq_Hz;            /**< PWM frequency (0 selects 20 kHz default) */
   uint32_t ripropi_ohms[4];        /**< Current-sense resistor for each half bridge */
   uint32_t current_limit_mA;       /**< The chip's current limit, every channel (one VREF); 0 = disabled */
-  uint8_t turn_off_at_ocp;         /**< 1 = brake channel upon overcurrent, 0 = continue */
+  uint8_t turn_off_at_ocp;         /**< 1 = a faulted channel brakes and refuses DRIVE, 0 = it goes on running */
 } drv8962_cfg_t;
 
 /** @brief Hardware constants, timing delays and current-sensing parameters. */
@@ -82,7 +82,7 @@ typedef struct {
 typedef struct {
   uint8_t id;                         /**< Device ID */
   uint8_t topology;                   /**< drv8962_topology_e */
-  bool turn_off_at_ocp;               /**< Brake channel automatically on fault/OCP */
+  bool turn_off_at_ocp;               /**< A faulted channel is off: braked, DRIVE refused */
   /** Every signal, each locked: EN and nSLEEP outputs, nFAULT an input, IN (PWM), IPROPI (ADC) and VREF (DAC). */
   sys_io_claim_t pin[DRV8962_PINS];
   uint32_t ripropi_ohms[HALF_BRIDGES]; /**< Sense resistor value per half bridge (ohms) */
@@ -320,16 +320,34 @@ static err_h chip_drive(drv_t* c, uint8_t ch, int16_t drive) {
 /* ---- Faults ---- */
 
 /**
- * @brief Latches a fault on channel `ch` and brakes it when `turn_off_at_ocp` is set; caller publishes the event.
+ * @brief Latches a fault on channel `ch` (the first reason stays) and brakes it when `turn_off_at_ocp` is set, a channel
+ * latched before too: its brake may have failed. The caller publishes the event of a new fault.
  * @param[in,out] c      Driver context.
  * @param[in]     ch     Logical channel index.
  * @param[in]     reason sys_hbridge_fault_reason_e.
  * @return NULL on success, or halt error.
  */
 static err_h mark_fault(drv_t* c, uint8_t ch, uint8_t reason) {
-  c->ch[ch].fault = true;
-  c->ch[ch].reason = reason;
+  if (!c->ch[ch].fault) {
+    c->ch[ch].fault = true;
+    c->ch[ch].reason = reason;
+  }
   return c->turn_off_at_ocp ? chip_halt(c, ch, true) : NULL;
+}
+
+/**
+ * @brief Pulses nSLEEP low (when wired) to reset the chip's own fault latches and waits until it is awake again.
+ * @param[in,out] c Driver context.
+ * @return NULL on success, or pin write error.
+ */
+static err_h chip_clear_latches(drv_t* c) {
+  if (c->pin[PIN_NSLEEP].locked) {
+    ERR_TRY(sys_io_claim_drive(&c->pin[PIN_NSLEEP], false));
+    board_time_delay_us(SLEEP_PULSE_US);
+    ERR_TRY(sys_io_claim_drive(&c->pin[PIN_NSLEEP], true));
+    board_time_delay_us(SLEEP_WAKE_US);
+  }
+  return NULL;
 }
 
 /**
@@ -351,46 +369,47 @@ static err_h publish_fault(const drv_t* c, uint8_t ch) {
 }
 
 /**
- * @brief Latches and publishes an overcurrent fault on channel `ch` once (no-op if already faulted).
+ * @brief Latches an overcurrent fault on channel `ch` and brakes it (mark_fault); a new fault is published.
  * @param[in,out] c  Driver context.
  * @param[in]     ch Logical channel index.
  * @return First error encountered, or NULL.
  */
 static err_h latch_overcurrent(drv_t* c, uint8_t ch) {
-  if (c->ch[ch].fault) {
-    return NULL;
-  }
+  const bool known = c->ch[ch].fault;
   err_h err = mark_fault(c, ch, SYS_HBRIDGE_FAULT_OVERCURRENT);
-  ERR_KEEP_FIRST(err, publish_fault(c, ch));
+  if (!known) {
+    ERR_KEEP_FIRST(err, publish_fault(c, ch));
+  }
   return err;
 }
 
 /**
  * @brief Handles nFAULT falling edge: attributes fault to over-limit channels, else the sole driving channel, else
- * all channels as thermal shutdown or UVLO, then publishes events.
+ * all channels as thermal shutdown or UVLO, then publishes the new faults.
  * @param[in,out] c Driver context.
  * @return First error encountered, or NULL.
  */
 static err_h on_nfault(drv_t* c) {
   const uint8_t n = channel_count(c);
-  uint8_t over = 0, driving = 0, faulted = 0;
+  uint8_t over = 0, driving = 0, known = 0;
   err_h err = NULL;
   for (uint8_t ch = 0; ch < n; ch++) {
     int32_t mA = 0;
     ERR_KEEP_FIRST(err, read_current_mA(c, ch, &mA));  // a failed read counts as 0 mA
     over |= over_limit(c, mA) ? (uint8_t)(1u << ch) : 0u;
     driving |= c->ch[ch].drive >= DRIVE_DEADBAND || c->ch[ch].drive <= -DRIVE_DEADBAND ? (uint8_t)(1u << ch) : 0u;
+    known |= c->ch[ch].fault ? (uint8_t)(1u << ch) : 0u;
   }
   const bool one_driving = driving != 0 && (driving & (driving - 1)) == 0;
   const uint8_t reason = over || one_driving ? SYS_HBRIDGE_FAULT_OVERCURRENT : SYS_HBRIDGE_FAULT_THERMAL_OR_UVLO;
-  faulted = over ? over : one_driving ? driving : (uint8_t)((1u << n) - 1u);
+  const uint8_t faulted = over ? over : one_driving ? driving : (uint8_t)((1u << n) - 1u);
   for (uint8_t ch = 0; ch < n; ch++) {
     if (faulted & (1u << ch)) {
       ERR_KEEP_FIRST(err, mark_fault(c, ch, reason));
     }
   }
   for (uint8_t ch = 0; ch < n; ch++) {  // last: an inline listener may call back into this device
-    if (faulted & (1u << ch)) {
+    if (faulted & ~known & (1u << ch)) {
       ERR_KEEP_FIRST(err, publish_fault(c, ch));
     }
   }
@@ -420,11 +439,14 @@ OP_DECLARE_EVENT(OWN_DRV8962, OP_PIN) {
 
 /* ---- HBRIDGE contract ---- */
 
-/** @brief CONTRACT_HBRIDGE OP_DRIVE (write): sets signed drive on channel `ch`. */
+/** @brief CONTRACT_HBRIDGE OP_DRIVE (write): sets signed drive on channel `ch`; refused while its fault keeps it off. */
 OP_DECLARE_WRITE(CONTRACT_HBRIDGE, OP_DRIVE) {
   ERR_TRY(check_channel(c, args->channel));
   ERR_CHECK_RANGE(args->drive, c->topology == DRV8962_TOPOLOGY_2_FULL_BRIDGES ? -SYS_HBRIDGE_DRIVE_MAX : 0,
                   SYS_HBRIDGE_DRIVE_MAX);
+  const channel_t* ch = &c->ch[args->channel];
+  ERR_CHECK(!(ch->fault && c->turn_off_at_ocp), ERR_HBRIDGE_FAULTED, .id = c->id, .channel = args->channel,
+            .reason = ch->reason);
   return chip_drive(c, args->channel, args->drive);
 }
 
@@ -496,17 +518,12 @@ OP_DECLARE_WRITE(OWN_DRV8962, OP_CURRENT_LIMIT) {
 }
 
 /**
- * @brief OWN_DRV8962 OP_CLEAR_FAULT (write): pulses nSLEEP low for 30 us to reset chip latches, clears channel fault
- * and brakes the channel.
+ * @brief OWN_DRV8962 OP_CLEAR_FAULT (write): resets the chip's latches (nSLEEP pulse), clears the channel's fault and
+ * brakes the channel.
  */
 OP_DECLARE_WRITE(OWN_DRV8962, OP_CLEAR_FAULT) {
   ERR_TRY(check_channel(c, args->channel));
-  if (c->pin[PIN_NSLEEP].locked) {
-    ERR_TRY(sys_io_claim_drive(&c->pin[PIN_NSLEEP], false));
-    board_time_delay_us(SLEEP_PULSE_US);
-    ERR_TRY(sys_io_claim_drive(&c->pin[PIN_NSLEEP], true));
-    board_time_delay_us(SLEEP_WAKE_US);
-  }
+  ERR_TRY(chip_clear_latches(c));
   c->ch[args->channel].fault = false;
   c->ch[args->channel].reason = SYS_HBRIDGE_FAULT_NONE;
   return chip_halt(c, args->channel, true);
@@ -525,15 +542,21 @@ OP_DECLARE_READ(OWN_DRV8962, OP_SETTINGS) {
 }
 
 /**
- * @brief OWN_DRV8962 OP_SETTINGS (write): updates live settings; topology change coasts old channels, clears state and
- * brakes the new channels.
+ * @brief OWN_DRV8962 OP_SETTINGS (write): updates live settings. turn_off_at_ocp coming on brakes the channels that ran
+ * on after a fault; a topology change coasts the old channels, clears their state and brakes the new ones.
  */
 OP_DECLARE_WRITE(OWN_DRV8962, OP_SETTINGS) {
   ERR_CHECK_RANGE(args->topology, DRV8962_TOPOLOGY_2_FULL_BRIDGES, DRV8962_TOPOLOGY_4_HALF_BRIDGES);
   ERR_CHECK_RANGE(args->current_limit_mA, 0, DRV8962_CURRENT_LIMIT_MAX_MA);
   ERR_CHECK(args->turn_off_at_ocp <= 1, ERR_BAD_ARG);
+  const bool turned_on = args->turn_off_at_ocp != 0 && !c->turn_off_at_ocp;
   c->turn_off_at_ocp = args->turn_off_at_ocp != 0;
   err_h err = set_limit(c, args->current_limit_mA);
+  for (uint8_t ch = 0; turned_on && ch < channel_count(c); ch++) {
+    if (c->ch[ch].fault) {
+      ERR_KEEP_FIRST(err, chip_halt(c, ch, true));
+    }
+  }
   if (args->topology != c->topology) {
     ERR_KEEP_FIRST(err, halt_all(c, false));
     c->topology = args->topology;
@@ -545,9 +568,14 @@ OP_DECLARE_WRITE(OWN_DRV8962, OP_SETTINGS) {
 
 /* ---- Lifecycle ---- */
 
-/** @brief CONTRACT_SYS_DEVICE OP_RESET (write): brakes every channel. */
+/** @brief CONTRACT_SYS_DEVICE OP_RESET (write): brakes every channel and clears its fault. */
 OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET) {
-  return halt_all(c, true);
+  err_h err = halt_all(c, true);
+  ERR_KEEP_FIRST(err, chip_clear_latches(c));
+  if (err == NULL) {
+    memset(c->ch, 0, sizeof(c->ch));
+  }
+  return err;
 }
 
 /**

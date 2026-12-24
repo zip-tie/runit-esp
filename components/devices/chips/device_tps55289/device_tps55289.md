@@ -7,6 +7,7 @@ Driver of the TPS55289: an adjustable buck-boost voltage regulator on I2C with a
 - Own ops: the chip's protection settings, the rise step and the interrupt line's falling edge.
 - Soft rise: an enabled output starts at a low current limit and steps up from a timer to the target voltage. After a settle window the wanted limit is applied, the over-current latched by the inrush is cleared and ready is published. A step skipped while the device is busy repeats on the next tick.
 - Over-current during a rise is the inrush and is not reported; an overload that persists after settling is.
+- A failed enable leaves the rail off and disabled, so the next one tries again.
 - Voltage changes use the slowest slew, so output capacitors charge gently.
 - Reset goes back to the create defaults with the rail off.
 

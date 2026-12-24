@@ -2303,6 +2303,46 @@
       ]
     },
     {
+      "id": 5,
+      "name": "HBRIDGE",
+      "symbol": "MODULE_ID_HBRIDGE",
+      "source_file": "components/sys/sys_hbridge_contract/errors/sys_hbridge_errors.h",
+      "texts_file": "components/sys/sys_hbridge_contract/errors/errors_sys_hbridge.json",
+      "tags": [
+        {
+          "code": 1,
+          "tag": 327681,
+          "name": "ERR_HBRIDGE_FAULTED",
+          "severity": 2,
+          "size": 3,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            },
+            {
+              "name": "reason",
+              "type": "u8",
+              "offset": 2,
+              "size": 1,
+              "enum_ref": "sys_hbridge_fault_reason_e"
+            }
+          ],
+          "description": "DRIVE of a channel that its latched fault turned off (reason: sys_hbridge_fault_reason_e)",
+          "message": "{channel} of {id} is off after a fault: {reason}",
+          "hint": "Find the cause, then clear the channel's fault or reset the driver."
+        }
+      ]
+    },
+    {
       "id": 10,
       "name": "DISPLAY",
       "symbol": "MODULE_ID_DISPLAY",

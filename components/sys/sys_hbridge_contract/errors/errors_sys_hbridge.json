@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../../schemas/error-texts.schema.json",
+  "module": "MODULE_ID_HBRIDGE",
+  "errors": {
+    "ERR_HBRIDGE_FAULTED": {
+      "message": "{channel} of {id} is off after a fault: {reason}",
+      "hint": "Find the cause, then clear the channel's fault or reset the driver.",
+      "fields": {
+        "reason": {
+          "enum_ref": "sys_hbridge_fault_reason_e"
+        }
+      }
+    }
+  }
+}

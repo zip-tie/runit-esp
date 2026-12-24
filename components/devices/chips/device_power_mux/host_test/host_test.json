@@ -1,0 +1,4 @@
+{
+  "sources": ["device_power_mux.c"],
+  "deps":    ["sys_io_contract", "sys_power_contract"]
+}

@@ -1,6 +1,6 @@
 # sys_hbridge_contract
 
-The HBRIDGE contract: ops that mean the same thing on every motor driver. It is a contract only and holds no state.
+The HBRIDGE contract: ops that mean the same thing on every motor driver. It is a contract and its errors, and holds no state.
 
 ## Logic
 
@@ -11,7 +11,7 @@ The HBRIDGE contract: ops that mean the same thing on every motor driver. It is 
   - coast: release the motor.
   - current: read the current.
 - A full bridge brakes when the drive is close to zero. On a half bridge, zero means PWM 0 with the bridge still enabled. It is not a brake.
-- Faults (overcurrent, thermal or undervoltage, external) are published as notify events per channel. A faulted channel stays latched until the driver clears it.
+- Faults (overcurrent, thermal or undervoltage, external) are published as notify events per channel. A faulted channel stays latched until the driver clears it: when the fault turned the channel off, a drive is refused until then. Brake and coast always work.
 - Chip specifics such as current limits and fault clearing are the driver's own ops. System-wide fault policy is not part of this contract.
 
 ## Constraints

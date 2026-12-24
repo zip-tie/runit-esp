@@ -4,10 +4,10 @@ Driver of the INA3221: a three-channel shunt and bus voltage monitor on I2C with
 
 ## Logic
 - Implements the power monitor contract: voltage, current, power and an over-current alert per channel, published as a warning or a critical event depending on the pin.
-- A reversed shunt reads negative; its alert is armed at the negative threshold and takes its pin for that one channel.
+- A reversed shunt reads negative; its alert is armed at the negative threshold and takes its pin for that one channel: an alert of another channel on the pin is refused.
 - Both edges of an alert pin are watched: the rise is the event, then the limit drops by the hysteresis; the fall re-arms the threshold. One event per excursion.
 - Own op: an edge of an alert pin.
 
 ## Flow
 - Create: attach to the bus, reset the chip, claim the alert pins (optional).
-- Suspend powers the chip down; reads return the last conversion. Resume starts measuring again.
+- Suspend powers the chip down; reads return the last conversion. Resume clears the alerts latched meanwhile and starts measuring again.

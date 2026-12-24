@@ -32,6 +32,7 @@ err_h sys_device_router(CMD_F_PARAMS) {
             .need = sizeof(sys_device_router_hdr_t));
   sys_device_router_hdr_t h;
   memcpy(&h, in.data + 1, sizeof(h));  // little-endian target
+  ERR_CHECK(h.dir == CMD_DIR_READ || h.dir == CMD_DIR_WRITE, ERR_CMD_DIRECTION, .dir = h.dir);
   const cmd_in_t args = {.data = in.data + 1 + sizeof(h), .len = got - sizeof(h)};
   if (is_sweep(&h)) {
     return sys_device_sweep(h.op);

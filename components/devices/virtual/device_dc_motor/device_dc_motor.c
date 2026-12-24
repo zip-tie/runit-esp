@@ -70,7 +70,7 @@ typedef struct __attribute__((packed)) {
 #define FULL          100000  // the ramp's unit: 100 % (fine enough that a 10 s ramp still moves every tick)
 #define X10_TO_FULL   (FULL / DC_MOTOR_SPEED_MAX)
 
-/** @brief What the bridge channel was last told: a drive, a brake, a coast (nothing yet: not driven). */
+/** @brief What the bridge channel was last told by a step: a drive, a brake, a coast. NONE: the next one is sent in any case. */
 typedef enum { SENT_NONE = 0, SENT_DRIVE, SENT_BRAKE, SENT_COAST } sent_e;
 
 /** @brief The motor's state: its config, the ramp, the stall watch, and what the bridge was last sent. */
@@ -85,13 +85,13 @@ typedef struct {
   int32_t target;               // the speed to reach, FULL units, after the dead zone
   int32_t out;                  // where the ramp is, FULL units
   uint16_t pause_ms;            // left of the pause between the directions
-  uint8_t sent;                 // sent_e
+  uint8_t sent;                 // sent_e; NONE at every command: the bridge may have stopped by itself since the last one
   int16_t drive;                // the drive last sent (SENT_DRIVE)
   uint32_t poll_ms;             // time since the last current reading
   uint16_t stall_for_ms;        // how long the current has been at or over stall_mA
   bool reach_pending;           // a speed was asked for and REACHED is not published yet
   bool stalled;                 // a stall stopped the motor since the last SPEED or RESET
-  bool current_failed;          // a current reading failed: the stall is not watched (reported once) until SETTINGS
+  bool current_failed;          // the last current reading failed: reported once, until one works again
 } motor_t;
 
 #define SYS_DEVICE_CTX motor_t
@@ -186,6 +186,23 @@ static void timer_stop(motor_t* c) {
 }
 
 /**
+ * @brief Stops at once, with no ramp: BRAKE, COAST, RESET, a stall, a step the bridge did not take, and the safe state.
+ * @param c The motor.
+ * @param mode The stop mode: brake or coast.
+ * @return NULL, or the bridge's error.
+ */
+static err_h stop_now(motor_t* c, uint8_t mode) {
+  c->reach_pending = false;
+  c->target_x10 = 0;
+  c->target = c->out = 0;
+  c->pause_ms = 0;
+  c->stall_for_ms = 0;
+  timer_stop(c);
+  c->sent = SENT_NONE;
+  return motor_halt(c, mode);
+}
+
+/**
  * @brief One ramp step of `ms`: towards the target, through 0 when the direction changes (then the reverse pause). Away
  * from 0 at the ramp-up rate, towards it at the ramp-down rate; a ramp of 0 ms is at once, whatever `ms`. Nothing moves
  * while the pause runs, or when no time has passed on a timed ramp.
@@ -222,15 +239,15 @@ static void ramp_step(motor_t* c, uint32_t ms) {
 
 /**
  * @brief While the motor turns and a stall current is set, reads the current every STALL_POLL_MS. A current at or over
- * stall_mA for stall_ms stops the motor (stop_mode), latches `stalled` and publishes STALL. A failed reading stops the
- * watch (reported once).
+ * stall_mA for stall_ms stops the motor (stop_mode), latches `stalled` and publishes STALL. A failed reading says nothing
+ * of the current: it is reported once, and the next one is tried.
  * @param c The motor.
  * @param ms The time since the last step, in ms.
  * @return NULL, or the error of the halt or of the event.
  */
 static err_h watch_stall(motor_t* c, uint32_t ms) {
   const dc_motor_settings_t* s = &c->cfg.settings;
-  if (s->stall_mA == 0 || c->out == 0 || c->current_failed) {
+  if (s->stall_mA == 0 || c->out == 0) {
     c->stall_for_ms = 0;
     return NULL;
   }
@@ -243,10 +260,15 @@ static err_h watch_stall(motor_t* c, uint32_t ms) {
   int32_t mA = 0;
   err_h err = bridge_current(c, &mA);
   if (err != NULL) {
-    err_report(err);
+    if (c->current_failed) {
+      err_free(err);
+    } else {
+      err_report(err);
+    }
     c->current_failed = true;
     return NULL;
   }
+  c->current_failed = false;
   if ((mA < 0 ? -mA : mA) < (int32_t)s->stall_mA) {
     c->stall_for_ms = 0;
     return NULL;
@@ -256,33 +278,33 @@ static err_h watch_stall(motor_t* c, uint32_t ms) {
   if (c->stall_for_ms < s->stall_ms) {
     return NULL;
   }
-  c->target_x10 = 0;
-  c->target = c->out = 0;
-  c->pause_ms = 0;
-  c->stall_for_ms = 0;
   c->stalled = true;
-  c->reach_pending = false;
-  ERR_TRY(motor_halt(c, s->stop_mode));
-  return SYS_EVENT_PUBLISH_DEFER(DC_MOTOR_EV_STALL, c->id, 0, .mA = mA);
+  err = stop_now(c, s->stop_mode);
+  ERR_KEEP_FIRST(err, SYS_EVENT_PUBLISH_DEFER(DC_MOTOR_EV_STALL, c->id, 0, .mA = mA));
+  return err;
 }
 
 /**
  * @brief One step now, by the time since the last one. Then the timer runs while there is more to do: the ramp, the
  * pause, or a turning motor to watch (a start with the same period keeps its phase). At the target with a speed asked
- * for: REACHED, once.
+ * for: REACHED, once. A step the bridge does not take stops the motor: it would go on at the last drive, with no ramp.
  * @param c The motor.
  * @return NULL, or the first error.
  */
 static err_h motor_tick(motor_t* c) {
   const uint32_t ms = elapsed_ms(c);
   ramp_step(c, ms);
-  ERR_TRY(motor_apply(c));
+  err_h err = motor_apply(c);
+  if (err != NULL) {
+    ERR_KEEP_FIRST(err, stop_now(c, c->cfg.settings.stop_mode));
+    return err;
+  }
   if (c->reach_pending && c->out == c->target && c->pause_ms == 0) {
     c->reach_pending = false;
-    ERR_TRY(SYS_EVENT_PUBLISH_DEFER(DC_MOTOR_EV_REACHED, c->id, 0, .speed_x10 = c->target_x10));
+    err_report(SYS_EVENT_PUBLISH_DEFER(DC_MOTOR_EV_REACHED, c->id, 0, .speed_x10 = c->target_x10));  // no error of the step
   }
   ERR_TRY(watch_stall(c, ms));
-  const bool watched = c->out != 0 && c->cfg.settings.stall_mA != 0 && !c->current_failed;
+  const bool watched = c->out != 0 && c->cfg.settings.stall_mA != 0;
   if (c->out == c->target && c->pause_ms == 0 && !watched) {
     timer_stop(c);
   } else {
@@ -299,26 +321,11 @@ static err_h motor_tick(motor_t* c) {
  * @param speed_x10 The speed, tenths of a percent.
  */
 static void set_target(motor_t* c, int16_t speed_x10) {
+  c->sent = SENT_NONE;
   c->target_x10 = speed_x10;
   c->reach_pending = true;
   const int32_t mag = speed_x10 < 0 ? -speed_x10 : speed_x10;
   c->target = mag < (int32_t)c->cfg.settings.deadzone_pct * 10 ? 0 : (int32_t)speed_x10 * X10_TO_FULL;
-}
-
-/**
- * @brief Stops at once, with no ramp: BRAKE, COAST, RESET, and the safe state.
- * @param c The motor.
- * @param mode The stop mode: brake or coast.
- * @return NULL, or the bridge's error.
- */
-static err_h stop_now(motor_t* c, uint8_t mode) {
-  c->reach_pending = false;
-  c->target_x10 = 0;
-  c->target = c->out = 0;
-  c->pause_ms = 0;
-  c->stall_for_ms = 0;
-  timer_stop(c);
-  return motor_halt(c, mode);
 }
 
 /**
@@ -451,16 +458,12 @@ OP_DECLARE_READ(OWN_DC_MOTOR, OP_STALLED) {
 
 /**
  * @brief OWN_DC_MOTOR OP_TICK (write, LOCAL): the timer's ramp and stall step. It runs only on a working motor and is
- * skipped while suspended. A failed step stops the ramp until the next SPEED, STOP or SETTINGS.
+ * skipped while suspended. A failed step has stopped the motor and the timer.
  * @param c The motor.
  * @return NULL, or the error of motor_tick().
  */
 OP_DECLARE_WRITE(OWN_DC_MOTOR, OP_TICK) {
-  const err_h err = motor_tick(c);
-  if (err != NULL) {
-    timer_stop(c);
-  }
-  return err;
+  return motor_tick(c);
 }
 
 /* ---- Lifecycle ---- */
@@ -494,7 +497,7 @@ static err_h suspend(motor_t* c) {
  * @return NULL, or the bridge's error.
  */
 static err_h resume(motor_t* c) {
-  return motor_halt(c, c->cfg.settings.stop_mode);
+  return stop_now(c, c->cfg.settings.stop_mode);
 }
 
 /* ---- Create ---- */

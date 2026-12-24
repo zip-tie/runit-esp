@@ -1,0 +1,4 @@
+{
+  "sources": ["device_ina3221.c"],
+  "deps":    ["sys_io_contract", "sys_i2c_contract", "sys_power_contract"]
+}
