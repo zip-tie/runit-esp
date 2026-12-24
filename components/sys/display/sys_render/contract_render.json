@@ -1,0 +1,245 @@
+{
+  "$schema": "../../../../schemas/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "service-definition",
+  "scope": "system",
+  "id": "RENDER",
+  "router_key": 53,
+  "alias": "Screen engine (LVGL)",
+  "description": "The board's LVGL render adapter: binds one DISPLAY device (and optional touch), manages the LVGL memory pool, double-buffered DMA flushes, rotation, start/stop and diagnostic test screen.",
+  "category": "display",
+  "commands": [
+    {
+      "id": "INSTALL",
+      "op": 1,
+      "symbol": "RENDER_OP_INSTALL",
+      "label": "Install",
+      "tags": [
+        "app"
+      ],
+      "description": "Read or install the LVGL render adapter on a DISPLAY device with a memory pool and refresh rate.",
+      "read": {
+        "returns": {
+          "struct": "sys_render_install_t",
+          "fields": [
+            {
+              "id": "display",
+              "label": "Display device",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "description": "Installed DISPLAY device ID (255 when empty)"
+            },
+            {
+              "id": "touch",
+              "label": "Touch device",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 1,
+              "description": "Installed TOUCH device ID (255 when none)"
+            },
+            {
+              "id": "heap_bytes",
+              "label": "LVGL pool",
+              "type": "integer",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 2,
+              "unit": "B",
+              "min": 32768,
+              "max": 204800
+            },
+            {
+              "id": "refresh_hz",
+              "label": "Refresh rate",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 6,
+              "unit": "Hz",
+              "min": 1,
+              "max": 60
+            }
+          ]
+        }
+      },
+      "write": {
+        "args": {
+          "struct": "sys_render_install_t",
+          "fields": [
+            {
+              "id": "display",
+              "label": "Display device",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "description": "DISPLAY device ID to draw on"
+            },
+            {
+              "id": "touch",
+              "label": "Touch device",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 1,
+              "default": 255,
+              "description": "Optional TOUCH device ID (255 for none)"
+            },
+            {
+              "id": "heap_bytes",
+              "label": "LVGL pool",
+              "type": "integer",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 2,
+              "unit": "B",
+              "min": 32768,
+              "max": 204800,
+              "default": 32768
+            },
+            {
+              "id": "refresh_hz",
+              "label": "Refresh rate",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 6,
+              "unit": "Hz",
+              "min": 1,
+              "max": 60,
+              "default": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "RESET",
+      "op": 2,
+      "symbol": "RENDER_OP_RESET",
+      "label": "Reset",
+      "description": "Stop LVGL, free the pool and draw buffers, and detach from the display.",
+      "write": {}
+    },
+    {
+      "id": "ROTATION",
+      "op": 3,
+      "symbol": "RENDER_OP_ROTATION",
+      "label": "Rotation",
+      "tags": [
+        "app"
+      ],
+      "description": "Read or change the display orientation (turns both the panel and LVGL layout).",
+      "read": {
+        "returns": {
+          "struct": "sys_render_rotation_t",
+          "fields": [
+            {
+              "id": "rotation",
+              "label": "Rotation",
+              "type": "enum",
+              "enum": "sys_display_orientation_e",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0
+            }
+          ]
+        }
+      },
+      "write": {
+        "args": {
+          "struct": "sys_render_rotation_t",
+          "fields": [
+            {
+              "id": "rotation",
+              "label": "Rotation",
+              "type": "enum",
+              "enum": "sys_display_orientation_e",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "default": "SYS_DISPLAY_ORIENTATION_0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "START",
+      "op": 4,
+      "symbol": "RENDER_OP_START",
+      "label": "Start",
+      "description": "Start LVGL rendering and invalidate the full screen.",
+      "write": {}
+    },
+    {
+      "id": "STOP",
+      "op": 5,
+      "symbol": "RENDER_OP_STOP",
+      "label": "Stop",
+      "description": "Pause LVGL rendering after the active flush; widgets stay in memory.",
+      "write": {}
+    },
+    {
+      "id": "TEST_SCREEN",
+      "op": 6,
+      "symbol": "RENDER_OP_TEST_SCREEN",
+      "label": "Test screen",
+      "description": "Draw the built-in diagnostic LVGL test screen (RGB swatches, border, animated bar and live counter).",
+      "write": {}
+    }
+  ],
+  "events": [
+    {
+      "id": "RESET",
+      "code": 3473409,
+      "symbol": "RENDER_EV_RESET",
+      "label": "Render reset",
+      "description": "Published inline right before the render adapter releases its display and pool."
+    },
+    {
+      "id": "STATE_CHANGED",
+      "code": 3473410,
+      "symbol": "RENDER_EV_STATE_CHANGED",
+      "label": "Render state changed",
+      "description": "Published when the render adapter changes between Empty, Running, Stopped and Paused.",
+      "payload": [
+        {
+          "id": "state",
+          "label": "State",
+          "type": "choice",
+          "raw_type": "u8",
+          "size": 1,
+          "offset": 0,
+          "options": [
+            { "label": "Empty", "value": 0 },
+            { "label": "Running", "value": 1 },
+            { "label": "Stopped", "value": 2 },
+            { "label": "Paused", "value": 3 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ROTATION_CHANGED",
+      "code": 3473411,
+      "symbol": "RENDER_EV_ROTATION_CHANGED",
+      "label": "Rotation changed",
+      "description": "Published when the render adapter completes a display rotation change.",
+      "payload": [
+        {
+          "id": "rotation",
+          "label": "Rotation",
+          "type": "enum",
+          "enum": "sys_display_orientation_e",
+          "raw_type": "u8",
+          "size": 1,
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

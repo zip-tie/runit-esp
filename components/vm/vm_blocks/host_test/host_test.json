@@ -13,8 +13,8 @@
     "../../sys/sys_mqtt/errors",
     "device-contract",
     "device-contract/hbridge",
-    "../../sys/sys_hbridge_contract",
-    "../../sys/sys_hbridge_contract/errors",
+    "../../sys/devices_contracts/sys_hbridge_contract",
+    "../../sys/devices_contracts/sys_hbridge_contract/errors",
     "../../sys/sys_watch",
     "../../sys/sys_watch/errors",
     "../../sys/sys_system"

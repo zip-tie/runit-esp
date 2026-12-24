@@ -1,0 +1,53 @@
+{
+  "$schema": "../../../../../schemas/error-texts.schema.json",
+  "module": "MODULE_ID_IO",
+  "errors": {
+    "ERR_IO_PIN_IN_USE": {
+      "message": "{pin} of {id} is already set up as {mode}",
+      "hint": "Reset the pin first, or keep its mode: a pin is set up once.",
+      "fields": {
+        "mode": {
+          "enum_ref": "sys_io_mode_e"
+        }
+      }
+    },
+    "ERR_IO_PIN_UNCONFIGURED": {
+      "message": "{pin} of {id} is not set up yet",
+      "hint": "Set the pin's mode first (Devices: the pin's Mode, or Set mode), then use it."
+    },
+    "ERR_IO_WRONG_MODE": {
+      "message": "{pin} of {id} is {mode}: it cannot do that",
+      "hint": "Use a command that fits the pin's mode, or reset the pin and set another mode.",
+      "fields": {
+        "mode": {
+          "enum_ref": "sys_io_mode_e"
+        }
+      }
+    },
+    "ERR_IO_MODE_UNSUPPORTED": {
+      "message": "{pin} of {id} cannot be {mode}",
+      "hint": "Choose a mode this pin offers, or another pin.",
+      "fields": {
+        "mode": {
+          "enum_ref": "sys_io_mode_e"
+        }
+      }
+    },
+    "ERR_IO_FEATURE_UNSUPPORTED": {
+      "message": "{pin} of {id} does not support that",
+      "hint": "Use a pin that has it (the device page lists what each pin can do)."
+    },
+    "ERR_IO_PWM_CHANNELS_EXHAUSTED": {
+      "message": "{pin} of {id}: all {channels} PWM channels are in use",
+      "hint": "Reset a PWM pin you no longer need, or use a PWM expander."
+    },
+    "ERR_IO_PWM_TIMERS_EXHAUSTED": {
+      "message": "{pin} of {id}: no PWM timer is free for {frequency_Hz} (all {timers} in use)",
+      "hint": "Use a frequency another PWM pin already runs at, or reset a PWM pin you no longer need."
+    },
+    "ERR_IO_BAD_READING": {
+      "message": "{pin} of {id} returned a wrong reading",
+      "hint": "Read it again; if it keeps failing, restart the board."
+    }
+  }
+}

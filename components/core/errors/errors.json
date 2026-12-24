@@ -1556,8 +1556,8 @@
       "id": 1,
       "name": "IO",
       "symbol": "MODULE_ID_IO",
-      "source_file": "components/sys/sys_io_contract/errors/sys_io_errors.h",
-      "texts_file": "components/sys/sys_io_contract/errors/errors_sys_io.json",
+      "source_file": "components/sys/devices_contracts/sys_io_contract/errors/sys_io_errors.h",
+      "texts_file": "components/sys/devices_contracts/sys_io_contract/errors/errors_sys_io.json",
       "tags": [
         {
           "code": 1,
@@ -1820,8 +1820,8 @@
       "id": 2,
       "name": "I2C",
       "symbol": "MODULE_ID_I2C",
-      "source_file": "components/sys/bus/sys_i2c_contract/errors/sys_i2c_errors.h",
-      "texts_file": "components/sys/bus/sys_i2c_contract/errors/errors_sys_i2c.json",
+      "source_file": "components/sys/devices_contracts/sys_i2c_contract/errors/sys_i2c_errors.h",
+      "texts_file": "components/sys/devices_contracts/sys_i2c_contract/errors/errors_sys_i2c.json",
       "tags": [
         {
           "code": 1,
@@ -2215,8 +2215,8 @@
       "id": 3,
       "name": "UART",
       "symbol": "MODULE_ID_UART",
-      "source_file": "components/sys/bus/sys_uart_contract/errors/sys_uart_errors.h",
-      "texts_file": "components/sys/bus/sys_uart_contract/errors/errors_sys_uart.json",
+      "source_file": "components/sys/devices_contracts/sys_uart_contract/errors/sys_uart_errors.h",
+      "texts_file": "components/sys/devices_contracts/sys_uart_contract/errors/errors_sys_uart.json",
       "tags": [
         {
           "code": 1,
@@ -2306,8 +2306,8 @@
       "id": 5,
       "name": "HBRIDGE",
       "symbol": "MODULE_ID_HBRIDGE",
-      "source_file": "components/sys/sys_hbridge_contract/errors/sys_hbridge_errors.h",
-      "texts_file": "components/sys/sys_hbridge_contract/errors/errors_sys_hbridge.json",
+      "source_file": "components/sys/devices_contracts/sys_hbridge_contract/errors/sys_hbridge_errors.h",
+      "texts_file": "components/sys/devices_contracts/sys_hbridge_contract/errors/errors_sys_hbridge.json",
       "tags": [
         {
           "code": 1,
@@ -2346,8 +2346,8 @@
       "id": 10,
       "name": "DISPLAY",
       "symbol": "MODULE_ID_DISPLAY",
-      "source_file": "components/sys/sys_display_contract/errors/sys_display_errors.h",
-      "texts_file": "components/sys/sys_display_contract/errors/errors_sys_display.json",
+      "source_file": "components/sys/devices_contracts/sys_display_contract/errors/sys_display_errors.h",
+      "texts_file": "components/sys/devices_contracts/sys_display_contract/errors/errors_sys_display.json",
       "tags": [
         {
           "code": 1,
@@ -2443,8 +2443,8 @@
       "id": 12,
       "name": "SPI",
       "symbol": "MODULE_ID_SPI",
-      "source_file": "components/sys/bus/sys_spi_contract/errors/sys_spi_errors.h",
-      "texts_file": "components/sys/bus/sys_spi_contract/errors/errors_sys_spi.json",
+      "source_file": "components/sys/devices_contracts/sys_spi_contract/errors/sys_spi_errors.h",
+      "texts_file": "components/sys/devices_contracts/sys_spi_contract/errors/errors_sys_spi.json",
       "tags": [
         {
           "code": 1,
@@ -4733,8 +4733,8 @@
       "id": 50,
       "name": "SYS_POWER",
       "symbol": "MODULE_ID_SYS_POWER",
-      "source_file": "components/sys/sys_power_contract/errors/sys_power_errors.h",
-      "texts_file": "components/sys/sys_power_contract/errors/errors_sys_power.json",
+      "source_file": "components/sys/devices_contracts/sys_power_contract/errors/sys_power_errors.h",
+      "texts_file": "components/sys/devices_contracts/sys_power_contract/errors/errors_sys_power.json",
       "tags": [
         {
           "code": 1,
@@ -6572,8 +6572,8 @@
       "id": 53,
       "name": "RENDER",
       "symbol": "MODULE_ID_RENDER",
-      "source_file": "components/sys/sys_render/errors/sys_render_errors.h",
-      "texts_file": "components/sys/sys_render/errors/errors_sys_render.json",
+      "source_file": "components/sys/display/sys_render/errors/sys_render_errors.h",
+      "texts_file": "components/sys/display/sys_render/errors/errors_sys_render.json",
       "tags": [
         {
           "code": 1,
@@ -6774,8 +6774,8 @@
       "id": 54,
       "name": "SCREEN",
       "symbol": "MODULE_ID_SCREEN",
-      "source_file": "components/sys/sys_screen/errors/sys_screen_errors.h",
-      "texts_file": "components/sys/sys_screen/errors/errors_sys_screen.json",
+      "source_file": "components/sys/display/sys_screen/errors/sys_screen_errors.h",
+      "texts_file": "components/sys/display/sys_screen/errors/errors_sys_screen.json",
       "tags": [
         {
           "code": 1,

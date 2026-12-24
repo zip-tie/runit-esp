@@ -1,0 +1,193 @@
+{
+  "$schema": "../../../../../schemas/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "contract-definition",
+  "id": "POWER_USB_PD",
+  "contract_id": 8,
+  "alias": "USB-PD sink",
+  "description": "Requesting a profile from a USB-PD source and reading its offers",
+  "category": "power",
+  "commands": [
+    {
+      "id": "SETTINGS",
+      "op": 0,
+      "symbol": "CONTRACT_PD_OP_SETTINGS",
+      "label": "Request",
+      "description": "The voltage and current asked of the charger: the write asks, the read answers the last request the charger took (a refused one leaves it; 5 V and 500 mA at start).",
+      "read": {
+        "returns": {
+          "struct": "pd_settings_args_t",
+          "fields": [
+            {
+              "id": "voltage_mV",
+              "label": "Voltage",
+              "type": "number",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 0,
+              "description": "The voltage to ask the source for",
+              "unit": "V",
+              "scale": 1000
+            },
+            {
+              "id": "current_mA",
+              "label": "Current",
+              "type": "number",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 4,
+              "description": "The current to ask for",
+              "unit": "A",
+              "scale": 1000
+            }
+          ]
+        }
+      },
+      "write": {
+        "description": "Asks the source for a voltage and a current.",
+        "args": {
+          "fields": [
+            {
+              "id": "voltage_mV",
+              "label": "Voltage",
+              "type": "number",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 0,
+              "description": "The voltage to ask the source for",
+              "unit": "V",
+              "scale": 1000
+            },
+            {
+              "id": "current_mA",
+              "label": "Current",
+              "type": "number",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 4,
+              "description": "The current to ask for",
+              "unit": "A",
+              "scale": 1000
+            }
+          ],
+          "struct": "pd_settings_args_t"
+        }
+      }
+    },
+    {
+      "id": "OPTIONS",
+      "op": 1,
+      "symbol": "CONTRACT_PD_OP_OPTIONS",
+      "label": "Offers",
+      "description": "Every offer of the source (empty slots left out).",
+      "read": {
+        "returns": {
+          "type": "struct",
+          "fields": [
+            {
+              "id": "slot",
+              "label": "Slot",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "description": "The source's offer number, from 1"
+            },
+            {
+              "id": "type",
+              "label": "Type",
+              "type": "enum",
+              "enum": "sys_power_usb_pd_option_type_e",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 1
+            },
+            {
+              "id": "min_mV",
+              "label": "Lowest voltage",
+              "type": "number",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 2,
+              "description": "Equal to the highest for a fixed offer",
+              "unit": "V",
+              "scale": 1000
+            },
+            {
+              "id": "max_mV",
+              "label": "Highest voltage",
+              "type": "number",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 4,
+              "unit": "V",
+              "scale": 1000
+            },
+            {
+              "id": "max_mA",
+              "label": "Current limit",
+              "type": "number",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 6,
+              "unit": "A",
+              "scale": 1000
+            }
+          ],
+          "struct": "sys_power_usb_pd_option_t",
+          "size": 8,
+          "array": true
+        }
+      }
+    },
+    {
+      "id": "LIMITS",
+      "op": 2,
+      "symbol": "CONTRACT_PD_OP_LIMITS",
+      "label": "Limits",
+      "description": "The highest-voltage offer of the source.",
+      "read": {
+        "returns": {
+          "type": "struct",
+          "fields": [
+            {
+              "id": "voltage_mV",
+              "label": "Voltage",
+              "type": "number",
+              "raw_type": "i32",
+              "size": 4,
+              "offset": 0,
+              "description": "The highest-voltage offer",
+              "unit": "V",
+              "scale": 1000
+            },
+            {
+              "id": "current_mA",
+              "label": "Current",
+              "type": "number",
+              "raw_type": "i32",
+              "size": 4,
+              "offset": 4,
+              "description": "Its current",
+              "unit": "A",
+              "scale": 1000
+            }
+          ],
+          "struct": "sys_power_usb_pd_limits_t",
+          "size": 8
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "OPTIONS_CHANGED",
+      "event": 1,
+      "code": 524289,
+      "label": "New offers",
+      "description": "The charger's offers are new: one was attached or swapped",
+      "notify": false,
+      "symbol": "PD_EV_OPTIONS_CHANGED"
+    }
+  ]
+}

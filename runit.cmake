@@ -39,10 +39,12 @@ endif()
 idf_build_set_property(DEPENDENCIES_LOCK "${RUNIT_ESP}/config/dependencies.lock.${IDF_TARGET}")
 
 # The firmware: a project of its own (its sdkconfig and build/). components/ holds the components, grouped by layer
-# (core -> sys -> devices/{soc,chips,virtual} -> vm). A component is built when its folder is found here.
+# (core -> sys, sys/{devices_contracts,display,wireless} -> devices/{soc,chips,virtual} -> vm). A component is built
+# when its folder is found here.
 list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/core")
 list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/sys")
-list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/sys/bus")
+list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/sys/devices_contracts")
+list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/sys/display")
 list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/sys/wireless")
 list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/devices/soc")
 list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/devices/chips")

@@ -1,0 +1,152 @@
+{
+  "$schema": "../../../../schemas/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "contract-definition",
+  "id": "HBRIDGE",
+  "contract_id": 5,
+  "alias": "H-bridge",
+  "description": "A motor driver: drive, brake, coast, current and its faults",
+  "category": "motor",
+  "commands": [
+    {
+      "id": "DRIVE",
+      "op": 0,
+      "symbol": "CONTRACT_HBRIDGE_OP_DRIVE",
+      "label": "Drive",
+      "description": "Drives a motor channel; out of range is an error.",
+      "write": {
+        "args": {
+          "fields": [
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "pin",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "description": "The motor channel"
+            },
+            {
+              "id": "drive",
+              "label": "Drive",
+              "type": "number",
+              "raw_type": "i16",
+              "size": 2,
+              "offset": 1,
+              "description": "PWM steps: -4095 full reverse to 4095 full forward (a half bridge 0 to 4095)",
+              "min": -4095,
+              "max": 4095,
+              "control": "slider",
+              "default": 0
+            }
+          ],
+          "struct": "hbridge_drive_args_t"
+        }
+      }
+    },
+    {
+      "id": "BRAKE",
+      "op": 1,
+      "symbol": "CONTRACT_HBRIDGE_OP_BRAKE",
+      "label": "Brake",
+      "description": "Shorts the motor terminals.",
+      "write": {
+        "args": {
+          "fields": [
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "pin",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "description": "The motor channel"
+            }
+          ],
+          "struct": "hbridge_channel_args_t"
+        }
+      }
+    },
+    {
+      "id": "COAST",
+      "op": 2,
+      "symbol": "CONTRACT_HBRIDGE_OP_COAST",
+      "label": "Coast",
+      "description": "Releases the motor: the outputs are off.",
+      "write": {
+        "args": {
+          "fields": [
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "pin",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "description": "The motor channel"
+            }
+          ],
+          "struct": "hbridge_channel_args_t"
+        }
+      }
+    },
+    {
+      "id": "CURRENT",
+      "op": 3,
+      "symbol": "CONTRACT_HBRIDGE_OP_CURRENT",
+      "label": "Current",
+      "description": "Reads the current of a channel.",
+      "read": {
+        "args": {
+          "fields": [
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "pin",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "description": "The motor channel"
+            }
+          ],
+          "struct": "hbridge_channel_args_t"
+        },
+        "returns": {
+          "type": "i32",
+          "label": "Current",
+          "unit": "A",
+          "scale": 1000
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "OVERCURRENT",
+      "event": 1,
+      "code": 327681,
+      "label": "Over-current",
+      "description": "The channel drew more than its current limit",
+      "notify": true,
+      "symbol": "HBRIDGE_EV_OVERCURRENT"
+    },
+    {
+      "id": "THERMAL_OR_UVLO",
+      "event": 2,
+      "code": 327682,
+      "label": "Overheat or low supply",
+      "description": "The chip overheated or its supply dropped: every channel stopped",
+      "notify": true,
+      "symbol": "HBRIDGE_EV_THERMAL_OR_UVLO"
+    },
+    {
+      "id": "EXTERNAL",
+      "event": 3,
+      "code": 327683,
+      "label": "External fault",
+      "description": "An external fault input fired",
+      "notify": true,
+      "symbol": "HBRIDGE_EV_EXTERNAL"
+    }
+  ]
+}

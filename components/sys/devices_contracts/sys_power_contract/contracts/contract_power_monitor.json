@@ -1,0 +1,175 @@
+{
+  "$schema": "../../../../../schemas/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "contract-definition",
+  "id": "POWER_MONITOR",
+  "contract_id": 6,
+  "alias": "Power monitor",
+  "description": "Voltage, current and power readings and current alerts",
+  "category": "power",
+  "commands": [
+    {
+      "id": "VOLTAGE",
+      "op": 0,
+      "symbol": "CONTRACT_PMON_OP_VOLTAGE",
+      "label": "Voltage",
+      "description": "Reads the voltage of a channel.",
+      "read": {
+        "args": {
+          "fields": [
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "channel",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "default": 0,
+              "description": "The measured channel, counted from 0 (the INA3221's channel 1 is 0; the AP33772S has 0 only; the DRV8962's follow its topology)"
+            }
+          ],
+          "struct": "pmon_channel_args_t"
+        },
+        "returns": {
+          "type": "i32",
+          "label": "Voltage",
+          "unit": "V",
+          "scale": 1000
+        }
+      }
+    },
+    {
+      "id": "CURRENT",
+      "op": 1,
+      "symbol": "CONTRACT_PMON_OP_CURRENT",
+      "label": "Current",
+      "description": "Reads the current of a channel (a reversed shunt reads negative).",
+      "read": {
+        "args": {
+          "fields": [
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "channel",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "default": 0,
+              "description": "The measured channel, counted from 0 (the INA3221's channel 1 is 0; the AP33772S has 0 only; the DRV8962's follow its topology)"
+            }
+          ],
+          "struct": "pmon_channel_args_t"
+        },
+        "returns": {
+          "type": "i32",
+          "label": "Current",
+          "unit": "A",
+          "scale": 1000
+        }
+      }
+    },
+    {
+      "id": "ALERT",
+      "op": 2,
+      "symbol": "CONTRACT_PMON_OP_ALERT",
+      "label": "Current alert",
+      "description": "Arms a hardware alert that publishes an event when the current crosses a threshold.",
+      "write": {
+        "args": {
+          "fields": [
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "channel",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "default": 0,
+              "description": "The measured channel, counted from 0 (the INA3221's channel 1 is 0; the AP33772S has 0 only; the DRV8962's follow its topology)"
+            },
+            {
+              "id": "alert",
+              "label": "Alert",
+              "type": "enum",
+              "enum": "sys_power_alert_e",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 1,
+              "description": "Which alert to arm"
+            },
+            {
+              "id": "threshold_mA",
+              "label": "Threshold",
+              "type": "number",
+              "raw_type": "i32",
+              "size": 4,
+              "offset": 2,
+              "description": "The event is published when the current crosses it",
+              "unit": "A",
+              "scale": 1000
+            }
+          ],
+          "struct": "pmon_alert_args_t"
+        }
+      }
+    },
+    {
+      "id": "POWER",
+      "op": 3,
+      "symbol": "CONTRACT_PMON_OP_POWER",
+      "label": "Power",
+      "description": "Reads the power of a channel.",
+      "read": {
+        "args": {
+          "fields": [
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "channel",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "default": 0,
+              "description": "The measured channel, counted from 0 (the INA3221's channel 1 is 0; the AP33772S has 0 only; the DRV8962's follow its topology)"
+            }
+          ],
+          "struct": "pmon_channel_args_t"
+        },
+        "returns": {
+          "type": "i32",
+          "label": "Power",
+          "unit": "W",
+          "scale": 1000
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "OCP_WARNING",
+      "event": 4,
+      "code": 393220,
+      "label": "Over-current warning",
+      "description": "A channel's current crossed its warning threshold",
+      "notify": true,
+      "symbol": "PMON_EV_OCP_WARNING",
+      "value": {
+        "description": "The current",
+        "unit": "mA"
+      }
+    },
+    {
+      "id": "OCP_CRITICAL",
+      "event": 5,
+      "code": 393221,
+      "label": "Over-current critical",
+      "description": "A channel's current crossed its critical threshold",
+      "notify": true,
+      "symbol": "PMON_EV_OCP_CRITICAL",
+      "value": {
+        "description": "The current",
+        "unit": "mA"
+      }
+    }
+  ]
+}

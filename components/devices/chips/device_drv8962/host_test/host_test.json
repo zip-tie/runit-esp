@@ -1,5 +1,5 @@
 {
-  "sources":  ["device_drv8962.c", "../../../sys/sys_hbridge_contract/sys_hbridge_contract.c"],
-  "includes": [".", "../../../sys/sys_hbridge_contract", "../../../sys/sys_hbridge_contract/errors"],
+  "sources":  ["device_drv8962.c", "../../../sys/devices_contracts/sys_hbridge_contract/sys_hbridge_contract.c"],
+  "includes": [".", "../../../sys/devices_contracts/sys_hbridge_contract", "../../../sys/devices_contracts/sys_hbridge_contract/errors"],
   "deps":     ["sys_io_contract", "sys_power_contract"]
 }
