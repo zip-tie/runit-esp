@@ -278,7 +278,7 @@ static void finish_flush(bool reset_on_timeout)
         return;
     }
     s.flush_pending = false;
-    if (xSemaphoreTake(s_flush_done, pdMS_TO_TICKS(CONFIG_SYS_RENDER_FLUSH_TIMEOUT_MS)) == pdTRUE) {
+    if (xSemaphoreTake(s_flush_done, MSEC(CONFIG_SYS_RENDER_FLUSH_TIMEOUT_MS)) == pdTRUE) {
         return;
     }
     err_report(ERR_NEW(ERR_DISPLAY_FLUSH_TIMEOUT, .id = s.install.display,
@@ -623,7 +623,7 @@ static void render_task(void *arg)
     uint32_t sleep_ms = SYS_RENDER_TASK_SLEEP_FOREVER;
     for (;;) {
         const TickType_t ticks =
-            (sleep_ms == SYS_RENDER_TASK_SLEEP_FOREVER) ? portMAX_DELAY : pdMS_TO_TICKS(sleep_ms);
+            (sleep_ms == SYS_RENDER_TASK_SLEEP_FOREVER) ? portMAX_DELAY : MSEC(sleep_ms);
         (void)ulTaskNotifyTake(pdTRUE, ticks);
         sleep_ms = sys_render_task_step();
     }

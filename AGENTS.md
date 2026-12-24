@@ -62,8 +62,9 @@ The firmware of runIT on ESP-IDF v6.1 (ESP32-S3 and ESP32). These rules hold for
 - A walk along an error chain is bounded by `ERR_CHAIN_MAX`.
 - Hot paths allocate nothing and never block: the VM pass, the block bodies, the data-matrix `in`, and the event and timer
   callbacks. Flash writes run on their own task.
-- Timers are board timers (`board_timer_t`), never `esp_timer` or a FreeRTOS timer directly. Time and delays come from `board_time`,
-  capability-tagged heap from `board_mem`, RNG from `board_random`.
+- Timers are board timers (`board_timer_t`), never `esp_timer` or a FreeRTOS timer directly. A moment to wait for (a
+  timeout, the next try) is a `board_deadline_t`. Time and delays come from `board_time`, capability-tagged heap from
+  `board_mem`, RNG from `board_random`.
 - Boot-to-shutdown RTOS objects are statically allocated via `U_*_DEFINE` (`utils.h`), never created dynamically at runtime.
   File-private zeroed state lives in `static struct { ... } s_<mod>;` with no initializer (`.bss`); large task-only tables off
   hot paths use `U_PSRAM_BSS` (never for ISRs, atomics, spinlocks, RTOS objects or initialized structs).

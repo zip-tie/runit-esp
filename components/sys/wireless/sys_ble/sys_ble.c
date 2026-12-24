@@ -328,9 +328,8 @@ err_h sys_ble_char_remove(uint16_t uuid) {
 
 void sys_ble_apply(void) {
   lock();
-  g_ble.apply_pending = true;
   g_ble.apply_retry = false;
-  g_ble.apply_at = xTaskGetTickCount() + (g_ble.connected ? MSEC(CONFIG_SYS_BLE_APPLY_DELAY_MS) : 0);
+  board_deadline_arm(&g_ble.apply, g_ble.connected ? CONFIG_SYS_BLE_APPLY_DELAY_MS : 0);
   unlock();
   wake();
 }
@@ -592,8 +591,8 @@ void sys_ble_task(void* arg) {
   (void)arg;
   while (true) {
     lock();
-    const TickType_t apply = until(g_ble.apply_pending, g_ble.apply_at);
-    const TickType_t mute = until(g_ble.mute, g_ble.mute_until);
+    const TickType_t apply = board_deadline_left(&g_ble.apply);
+    const TickType_t mute = board_deadline_left(&g_ble.mute);
     unlock();
     const TickType_t central = sys_ble_central_wait();
     TickType_t wait = apply < mute ? apply : mute;
@@ -603,17 +602,14 @@ void sys_ble_task(void* arg) {
     xSemaphoreTake(g_ble_wake, wait);
 
     lock();
-    const bool due = g_ble.apply_pending && until(true, g_ble.apply_at) == 0;
-    g_ble.apply_pending = g_ble.apply_pending && !due;
-    if (due && !sync(!g_ble.apply_retry) && !g_ble.apply_pending) {  // an apply that came meanwhile tries it too
-      g_ble.apply_pending = true;
+    // An apply that came meanwhile tries what failed too.
+    if (board_deadline_take(&g_ble.apply) && !sync(!g_ble.apply_retry) && !g_ble.apply.armed) {
       g_ble.apply_retry = true;
-      g_ble.apply_at = xTaskGetTickCount() + MSEC(CONFIG_SYS_BLE_APPLY_RETRY_MS);
+      board_deadline_arm(&g_ble.apply, CONFIG_SYS_BLE_APPLY_RETRY_MS);
     }
     // A central that connected and wrote nothing: no client of the board (the PC's Bluetooth reconnecting on its own
     // for an app that is gone). Dropped, so the board advertises and the app finds it (sys_ble.md, Flow).
-    const bool drop = g_ble.mute && until(true, g_ble.mute_until) == 0;
-    g_ble.mute = g_ble.mute && !drop;
+    const bool drop = board_deadline_take(&g_ble.mute);
     unlock();
     free_dead();
     if (drop) {
@@ -670,7 +666,7 @@ int sys_ble_on_write(uint16_t uuid, const uint8_t* data, uint32_t len) {
     cb(ctx, data, len);
   }
   lock();
-  g_ble.mute = false;
+  board_deadline_cancel(&g_ble.mute);
   unlock();
   return cb != NULL ? 0 : BLE_ATT_ERR_WRITE_NOT_PERMITTED;
 }
@@ -691,8 +687,7 @@ void sys_ble_on_connect(uint16_t conn, uint16_t mtu) {
   g_ble.connected = true;
   g_ble.conn = conn;
   g_ble.mtu = mtu;
-  g_ble.mute = true;
-  g_ble.mute_until = xTaskGetTickCount() + MSEC(CONFIG_SYS_BLE_FIRST_WRITE_MS);
+  board_deadline_arm(&g_ble.mute, CONFIG_SYS_BLE_FIRST_WRITE_MS);
   unlock();
   wake();  // the BLE task waits for the first write from now
   tell_hooks();
@@ -701,7 +696,7 @@ void sys_ble_on_connect(uint16_t conn, uint16_t mtu) {
 void sys_ble_on_disconnect(void) {
   lock();
   g_ble.connected = false;
-  g_ble.mute = false;
+  board_deadline_cancel(&g_ble.mute);
   g_ble.conn = 0;
   g_ble.mtu = BLE_ATT_MTU_DFLT;
   ble_svc_t* s;
@@ -777,7 +772,7 @@ err_h sys_ble_start(uint16_t adv_service) {
       err = add_boot_svc(s);
     }
   }
-  g_ble.apply_pending = false;
+  board_deadline_cancel(&g_ble.apply);
   unlock();
   ERR_TRY(err);
   ERR_TRY(sys_ble_stack_run());

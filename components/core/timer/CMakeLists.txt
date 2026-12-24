@@ -3,5 +3,5 @@
 idf_component_register(
     SRCS "board_timer.c"
     INCLUDE_DIRS "."
-    PRIV_REQUIRES freertos utils
+    PRIV_REQUIRES freertos time utils
 )

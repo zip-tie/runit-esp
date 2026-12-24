@@ -96,8 +96,9 @@ static bool pick_offer(uint32_t want_mV, pwrm_offer_t* out) {
  * @return True when the request is to be sent again.
  */
 static bool pd_missed(bool have_input) {
+  (void)board_deadline_take(&g_pwrm.pd_req.settle);
+  if (g_pwrm.pd_req.settle.armed) return false;
   if (!pwrm_has_device(g_pwrm.layout.input_device) || !have_input) return false;
-  if (xTaskGetTickCount() - g_pwrm.pd_req.at < pdMS_TO_TICKS(PD_SETTLE_MS)) return false;
   return pwrm_input_off((uint32_t)g_pwrm.status.input_mV, g_pwrm.pd_req.mV);
 }
 
@@ -124,7 +125,7 @@ static void update_pd(sys_power_source_e source, bool have_input) {
   if (same && !pd_missed(have_input)) return;
   g_pwrm.pd_req.mV = o.mV;
   g_pwrm.pd_req.mA = o.mA;
-  g_pwrm.pd_req.at = xTaskGetTickCount();
+  board_deadline_arm(&g_pwrm.pd_req.settle, PD_SETTLE_MS);
   err_report(SYS_DEVICE_SET(g_pwrm.layout.usb_pd, CONTRACT_PD, OP_SETTINGS, .voltage_mV = o.mV, .current_mA = o.mA));
   if (!same && g_pwrm.pd.mode == SYS_POWER_PD_VOLTAGE && o.mV != g_pwrm.pd.voltage_mV) {
     err_report(SYS_EVENT_PUBLISH(PWRM_EV_PD_FIXED, SYS_DEVICE_ID_NONE, 0, .mV = (int32_t)o.mV));

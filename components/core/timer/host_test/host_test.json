@@ -1,6 +1,6 @@
 {
   "sources":  ["board_timer.c"],
-  "includes": [".", "../utils"],
+  "includes": [".", "../time", "../utils"],
   "timeout":  180,
   "slow":     ["test_timer_wrap.c"]
 }

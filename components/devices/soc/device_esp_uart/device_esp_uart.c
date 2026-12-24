@@ -9,6 +9,7 @@
  * its TX queue (link_txq.h); the TX task puts it on the line, framed on a FRAMED port (link_frame.h).
  */
 
+#include "board_deadline.h"
 #include "driver/gpio.h"
 #include "driver/uart.h"
 #include "errors_esp.h"
@@ -365,13 +366,12 @@ static err_h read_one(port_t* c, cmd_in_t tx, uint16_t wait_ms, cmd_out_t* out) 
     }
   }
   ERR_CHECK(!busy, ERR_UART_IN_USE, .port = c->id, .owner = c->owner);
-  const TickType_t start = xTaskGetTickCount();
-  const TickType_t total = MSEC(wait_ms);
+  board_deadline_t limit;  // of the send and the answer together
+  board_deadline_arm(&limit, wait_ms);
   err_h err = tx.len > 0 ? send(c, tx, wait_ms, 0) : NULL;
   if (err == NULL) {
-    const TickType_t spent = xTaskGetTickCount() - start;
     size_t len = 0;
-    void* item = xRingbufferReceive(c->rx_rb, &len, spent < total ? total - spent : 0);
+    void* item = xRingbufferReceive(c->rx_rb, &len, board_deadline_left(&limit));
     if (item != NULL) {  // none came: an empty answer
       err = cmd_reply(out, item, (uint32_t)len);
       vRingbufferReturnItem(c->rx_rb, item);

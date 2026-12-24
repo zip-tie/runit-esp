@@ -1,5 +1,5 @@
 {
   "sources":  ["board_time.c"],
-  "includes": ["."],
+  "includes": [".", "../utils"],
   "support":  ["fake_clock.c"]
 }

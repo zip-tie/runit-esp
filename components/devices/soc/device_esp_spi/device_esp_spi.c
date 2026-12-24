@@ -17,6 +17,7 @@
 #include "sys_device_driver.h"
 #include "sys_io_driver.h"
 #include "sys_spi_contract/sys_spi_contract.h"
+#include "utils.h"
 
 SYS_DEVICE_TYPE_DECLARE(ESP_SPI, 0x004F)
 
@@ -275,7 +276,7 @@ OP_DECLARE_WRITE(CONTRACT_SPI, OP_DETACH)
 {
     chip_t *ch = NULL;
     ERR_TRY(owned(c, args->cs, &ch));
-    if (!drain(ch, pdMS_TO_TICKS(SYS_SPI_WAIT_MAX_MS))) {
+    if (!drain(ch, MSEC(SYS_SPI_WAIT_MAX_MS))) {
         ch->owner = SYS_DEVICE_ID_NONE; /* chip select without an owner; removed once the queue is empty */
         return ERR_NEW(ERR_SPI_TIMEOUT, .bus = c->id, .cs = args->cs,
                        .timeout_ms = SYS_SPI_WAIT_MAX_MS);
@@ -363,7 +364,7 @@ OP_DECLARE_WRITE(CONTRACT_SPI, OP_XFER)
     chip_t *ch = NULL;
     ERR_TRY(owned(c, args->cs, &ch));
     ERR_TRY(check_xfer(c, args, false));
-    if (!drain(ch, pdMS_TO_TICKS(SYS_SPI_WAIT_MAX_MS))) {
+    if (!drain(ch, MSEC(SYS_SPI_WAIT_MAX_MS))) {
         return ERR_NEW(ERR_SPI_TIMEOUT, .bus = c->id, .cs = args->cs,
                        .timeout_ms = SYS_SPI_WAIT_MAX_MS);
     }
