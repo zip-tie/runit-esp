@@ -33,6 +33,7 @@
 #define CONSOLE_PORT    CONFIG_ESP_CONSOLE_UART_NUM
 #define USB_JTAG_TX_BUF 512u                        // the driver's TX buffer: a frame in a few writes
 #define USB_JTAG_PIECE  (USB_JTAG_TX_BUF / 2u)      // the longest write the driver takes at once
+#define USB_GONE_MS     5u                          // no USB host for this long: none is there
 #define UART_TX_BUF     4096u                       // the console's UART TX buffer: a burst waits there, not here
 #define READ_CHUNK      64u
 #define READ_WAIT_MS    1u
@@ -63,6 +64,7 @@ typedef struct {
   line_rx_t uart_rx;             /**< The UART's RX line */
 #if USB_JTAG
   line_rx_t usb_rx;              /**< The USB-Serial-JTAG's RX line */
+  volatile bool usb_gone;        /**< The TX task found no USB host and waits for none, until the RX task sees one */
 #endif
 } console_port_t;
 
@@ -75,13 +77,31 @@ static console_port_t s_console;
 
 #if USB_JTAG
 /**
+ * @brief Whether a USB host is there. ESP-IDF says no for a tick now and then while one is (it adds up the ticks with no
+ * start of frame over the whole time, not in a row), so a no counts only when it lasts.
+ * @param p The console's line
+ * @return false when there is none; found out once, then answered at once until the RX task sees one
+ */
+static bool usb_host(console_port_t* p) {
+  for (uint32_t ms = 0; !usb_serial_jtag_is_connected(); ms++) {
+    if (p->usb_gone || ms == USB_GONE_MS) {
+      p->usb_gone = true;
+      return false;
+    }
+    vTaskDelay(MSEC(1));
+  }
+  return true;
+}
+
+/**
  * @brief Writes a frame to the USB-Serial-JTAG in pieces the driver takes, until the host stops reading.
+ * @param p    The console's line
  * @param data The frame's bytes
  * @param len  Their count
  */
-static void write_usb(const uint8_t* data, uint32_t len) {
+static void write_usb(console_port_t* p, const uint8_t* data, uint32_t len) {
   uint32_t done = 0;
-  while (done < len && usb_serial_jtag_is_connected()) {
+  while (done < len && usb_host(p)) {
     const uint32_t piece = len - done < USB_JTAG_PIECE ? len - done : USB_JTAG_PIECE;
     const int n = usb_serial_jtag_write_bytes(data + done, piece, MSEC(CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS));
     if (n <= 0) {
@@ -100,13 +120,13 @@ static void write_usb(const uint8_t* data, uint32_t len) {
  * @param data The frame's bytes
  * @param len  Their count
  */
-static void write_out(const console_port_t* p, const uint8_t* data, uint32_t len) {
+static void write_out(console_port_t* p, const uint8_t* data, uint32_t len) {
   size_t room = 0;
   if (uart_get_tx_buffer_free_size(p->uart, &room) == ESP_OK && room >= len) {
     uart_write_bytes(p->uart, data, len);
   }
 #if USB_JTAG
-  write_usb(data, len);
+  write_usb(p, data, len);
 #endif
 }
 
@@ -200,6 +220,7 @@ static void rx_task(void* arg) {
     }
 #if USB_JTAG
     if (usb_serial_jtag_is_connected()) {
+      p->usb_gone = false;
       while ((n = usb_serial_jtag_read_bytes(chunk, sizeof(chunk), 0)) > 0) {
         rx_bytes(p, &p->usb_rx, chunk, (uint32_t)n);
       }
