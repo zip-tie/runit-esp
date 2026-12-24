@@ -35,6 +35,10 @@ static void assert_got(const char* want) {
   TEST_ASSERT_EQUAL_STRING(want, got);
 }
 
+void test_link_connects_under_the_id_it_was_given(void) {
+  TEST_ASSERT_EQUAL_STRING(CLIENT_ID, g_broker.client_id);
+}
+
 void test_message_goes_out_on_the_channels_topic(void) {
   TEST_ASSERT_NULL(sys_mqtt_link_send(CHANNEL, (const uint8_t*)"hello", 5, 0, 0));
   host_idle();

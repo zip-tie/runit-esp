@@ -34,7 +34,7 @@ uint8_t board_id(void);
 
 /**
  * @brief The board's name, copied (it may change under a reader): 1..15 printable ASCII characters, the one the BLE
- * advertises and the MQTT client names itself by.
+ * advertises. Two boards may have the same one.
  * @param[out] out BOARD_NAME_SIZE bytes, NUL-terminated
  */
 void board_name(char out[BOARD_NAME_SIZE]);

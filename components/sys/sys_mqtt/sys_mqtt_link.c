@@ -9,7 +9,6 @@
 #include "sys_mqtt_topic.h"
 
 #include "board_deadline.h"
-#include "board_id.h"
 #include "cmd.h"
 #include "board_mem.h"
 #include "esp_log.h"
@@ -451,7 +450,7 @@ static err_h subscribe_all_active(void)
 }
 
 /**
- * @brief Opens the socket to the broker, then sends CONNECT. The client's ID is the board's name, as it is now.
+ * @brief Opens the socket to the broker, then sends CONNECT.
  * @return NULL, or the error of the socket or of the CONNECT.
  */
 static err_h open_session(void)
@@ -464,10 +463,6 @@ static err_h open_session(void)
         port = s_mgr.broker_port;
     }
 
-    /* The client's id is the board's name, as it is now. */
-    char name[BOARD_NAME_SIZE];
-    board_name(name);
-    ERR_TRY(sys_mqtt_client_set_client_id(&s_mgr.mqtt, name));
     ERR_TRY(sys_tcp_open(&s_sock, host, port, CONFIG_SYS_MQTT_CONNECT_TIMEOUT_MS));
     return sys_mqtt_client_connect(&s_mgr.mqtt);
 }
@@ -588,15 +583,13 @@ static void on_message(void *ctx, const char *topic, size_t topic_len, const uin
     }
 }
 
-err_h sys_mqtt_link_init(const char *broker_host, uint16_t broker_port)
+err_h sys_mqtt_link_init(const char *broker_host, uint16_t broker_port, const char *client_id)
 {
     if (!broker_ok(broker_host, broker_port) || s_mgr.initialized) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
 
-    char name[BOARD_NAME_SIZE];
-    board_name(name); /* the client's id; taken again at each connect */
-    ERR_TRY(sys_mqtt_client_init(&s_mgr.mqtt, &s_tcp_ops, &s_sock, name));
+    ERR_TRY(sys_mqtt_client_init(&s_mgr.mqtt, &s_tcp_ops, &s_sock, client_id));
     strcpy(s_mgr.broker_host, broker_host);
     s_mgr.broker_port = broker_port;
     s_mgr.connect_enabled = false; /* until sys_mqtt_link_connect, which makes the worker */

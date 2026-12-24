@@ -36,6 +36,7 @@ static uint32_t s_no_attach; /* a bit per provider whose session fails */
 static bool s_no_service, s_no_mac;
 static bool s_ble_started;
 static bool s_mqtt_before_ble; /* the MQTT link came before BLE's start */
+static char s_client_id[32];   /* the MQTT link's */
 static err_h s_errors[RUNIT_WAY_COUNT];
 static const sys_session_sub_t* s_rows; /* the boards' sub-ports */
 static uint32_t s_row_count;
@@ -109,8 +110,9 @@ err_h sys_wifi_configure(const char* ssid, const char* password) {
 }
 err_h sys_wifi_connect(void) { return NULL; }
 
-err_h sys_mqtt_link_init(const char* host, uint16_t port) {
+err_h sys_mqtt_link_init(const char* host, uint16_t port, const char* client_id) {
   (void)host, (void)port;
+  strcpy(s_client_id, client_id);
   s_mqtt_before_ble = !s_ble_started;
   return NULL;
 }
@@ -197,6 +199,11 @@ void test_mqtt_failing_leaves_the_console_and_ble(void) {
   failed_ways(BIT(RUNIT_WAY_MQTT));
   TEST_ASSERT_EQUAL_HEX32(SESSIONS & ~BIT(RUNIT_PROVIDER_MQTT), s_attached);
   TEST_ASSERT_TRUE(s_ble_started);
+}
+
+void test_mqtt_s_client_id_is_the_board_s_mac_not_its_name(void) {
+  TEST_ASSERT_TRUE(runit_data_matrix_setup(s_errors));
+  TEST_ASSERT_EQUAL_STRING("runita5a5a5a5a5a5", s_client_id);
 }
 
 void test_the_console_failing_leaves_ble_and_mqtt(void) {

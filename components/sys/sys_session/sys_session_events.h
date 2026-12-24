@@ -11,7 +11,7 @@
  *             may still be up)
  *   LEFT    - the peer leaves on purpose (sys_session_leave, its BYE); `provider` its session's provider
  *   IDENTITY - this board took another id or name (board_id_apply): the source is its id now; a listener takes the
- *             name from board_name() (the BLE's advertisement, the MQTT client's name)
+ *             name from board_name() (the BLE's advertisement)
  * @usage sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_GONE), on_gone, SYS_EVENT_RUN_INLINE);
  */
 #pragma once

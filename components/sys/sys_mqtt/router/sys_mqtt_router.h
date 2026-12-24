@@ -28,7 +28,7 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(sys_mqtt_status_t) == 101u, "sys_mqtt_status_t wire size");
 
-/** @brief CONFIG mirror (164 B): broker endpoint, its credentials, and keep-alive interval. The client ID is the board's name. */
+/** @brief CONFIG mirror (164 B): broker endpoint, its credentials, and keep-alive interval. */
 typedef struct __attribute__((packed)) {
   char broker_host[SYS_MQTT_LINK_HOST_MAX];        /**< Broker hostname or IPv4 (1..63 chars, NUL-terminated) */
   uint16_t broker_port;                            /**< Broker TCP port (1..65535) */

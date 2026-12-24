@@ -5,6 +5,7 @@ The board's MQTT link: one TCP socket and MQTT session to a broker, kept up by a
 ## Logic
 
 - The link owns the client, the socket, the send queue and the channels. Nothing else reaches the client. The provider driver lives in the providers layer.
+- The client ID is given once, at the set-up, and is unique to the board. A broker closes the connection of a client when another one comes with the same ID, so two boards that share an ID would keep throwing each other out.
 - The link starts off at boot. It is wanted from CONNECT (sent by the app or the boot record) until DISCONNECT. The status reports whether it is enabled.
 - The link waits for Wi-Fi and never starts it, so it never undoes a Wi-Fi disconnect and never races a Wi-Fi connect.
 - A channel has a subscribe filter, which is a full MQTT filter, and a publish topic. A message goes to every channel whose filter matches it. A filter shared by several channels is subscribed at the broker once, and unsubscribed only when the last of those channels closes.

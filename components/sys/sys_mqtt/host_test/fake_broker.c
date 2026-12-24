@@ -46,6 +46,16 @@ static void publish(const uint8_t* body, uint32_t len) {
   }
 }
 
+/** @brief Keeps a CONNECT's client ID: `body` is 10 bytes, the ID's length (2 bytes, high first), the ID. */
+static void connected(const uint8_t* body) {
+  const uint32_t id_len = ((uint32_t)body[10] << 8) | body[11];
+  if (id_len >= sizeof g_broker.client_id) {
+    host_fail("fake_broker: no room for a client ID of %u bytes", (unsigned)id_len);
+  }
+  memcpy(g_broker.client_id, body + 12, id_len);
+  g_broker.client_id[id_len] = '\0';
+}
+
 ssize_t fake_send(int fd, const void* buf, size_t len, int flags) {
   (void)fd, (void)flags;
   if (g_broker.refuses) {
@@ -64,6 +74,7 @@ ssize_t fake_send(int fd, const void* buf, size_t len, int flags) {
     host_fail("fake_broker: a send of %u bytes is not one packet", (unsigned)len);
   }
   if (packet[0] == PACKET_CONNECT) {
+    connected(packet + at);
     answer((const uint8_t[]){0x20, 0x02, 0x00, 0x00}, 4); /* CONNACK: accepted */
   } else if (packet[0] == PACKET_SUBSCRIBE) {
     answer((const uint8_t[]){0x90, 0x03, packet[at], packet[at + 1], 0x01}, 5); /* SUBACK: QoS 1 */

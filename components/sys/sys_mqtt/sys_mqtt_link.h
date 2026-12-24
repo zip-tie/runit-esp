@@ -36,16 +36,16 @@ extern "C" {
 typedef void (*sys_mqtt_link_rx_t)(void *ctx, const uint8_t *data, uint32_t len);
 
 /**
- * @brief Sets the link up, once: its MQTT client, over the TCP socket of sys_tcp.h, with the board's name as the client
- * ID. No worker yet: it stays offline until sys_mqtt_link_connect (the app's or the boot record's), which makes the
- * worker; the worker then connects as soon as Wi-Fi is connected (sys_wifi_connect is the app's or the boot's, never
- * the link's).
+ * @brief Sets the link up, once: its MQTT client, over the TCP socket of sys_tcp.h. No worker yet: it stays offline
+ * until sys_mqtt_link_connect (the app's or the boot record's), which makes the worker; the worker then connects as
+ * soon as Wi-Fi is connected (sys_wifi_connect is the app's or the boot's, never the link's).
  * @param broker_host The broker's host name or IPv4 address (1..63 characters).
  * @param broker_port The broker's TCP port (not 0).
+ * @param client_id   The client ID of every connection (1..31 characters): no other client of the broker may have it.
  * @return NULL on success, ERR_MQTT_BAD_ARG for a bad argument or a second init, or ERR_MQTT_NO_MEM when the client's
  * mutex is not made.
  */
-err_h sys_mqtt_link_init(const char *broker_host, uint16_t broker_port);
+err_h sys_mqtt_link_init(const char *broker_host, uint16_t broker_port, const char *client_id);
 
 /**
  * @brief Sets the broker the next connect goes to.

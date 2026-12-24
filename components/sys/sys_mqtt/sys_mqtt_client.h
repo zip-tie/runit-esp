@@ -124,14 +124,6 @@ err_h sys_mqtt_client_init(sys_mqtt_client_t *self, const sys_mqtt_transport_ops
 void sys_mqtt_client_set_keepalive(sys_mqtt_client_t *self, uint16_t keepalive_sec);
 
 /**
- * @brief Sets the client identifier used by the next CONNECT.
- * @param self      The MQTT client instance.
- * @param client_id Identifier (non-empty, length < SYS_MQTT_CLIENT_ID_MAX).
- * @return NULL on success, ERR_MQTT_BAD_ARG for a bad length.
- */
-err_h sys_mqtt_client_set_client_id(sys_mqtt_client_t *self, const char *client_id);
-
-/**
  * @brief Sets the user name and password sent in the next CONNECT (empty: no authentication).
  * @param self     The MQTT client instance.
  * @param username User name (length < SYS_MQTT_CLIENT_USER_MAX).

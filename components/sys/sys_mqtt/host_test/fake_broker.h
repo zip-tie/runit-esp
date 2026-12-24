@@ -20,6 +20,7 @@ typedef struct {
 } fake_broker_msg_t;
 
 typedef struct {
+  char client_id[32];         /**< The client ID of the last CONNECT */
   bool refuses;               /**< A send of the board fails, as when the connection is reset */
   void (*on_publish)(void);   /**< Called once, on the link's worker, when the next message has come; NULL: none */
   fake_broker_msg_t msgs[FAKE_BROKER_MSGS];

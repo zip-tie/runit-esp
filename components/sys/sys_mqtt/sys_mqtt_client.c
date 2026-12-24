@@ -150,16 +150,6 @@ sys_mqtt_client_state_t sys_mqtt_client_get_state(const sys_mqtt_client_t *self)
     return self->state;
 }
 
-err_h sys_mqtt_client_set_client_id(sys_mqtt_client_t *self, const char *client_id)
-{
-    size_t len = strlen(client_id);
-    if (len == 0u || len >= sizeof(self->client_id)) {
-        return ERR_NEW(ERR_MQTT_BAD_ARG);
-    }
-    memcpy(self->client_id, client_id, len + 1u);
-    return NULL;
-}
-
 err_h sys_mqtt_client_set_credentials(sys_mqtt_client_t *self, const char *username, const char *password)
 {
     if (strlen(username) >= sizeof(self->username) || strlen(password) >= sizeof(self->password)) {
