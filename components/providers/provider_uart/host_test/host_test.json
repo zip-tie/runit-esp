@@ -1,0 +1,6 @@
+{
+  "sources":  ["provider_uart.c"],
+  "includes": ["."],
+  "deps":     ["sys_data_provider", "sys_device", "sys_uart_contract"],
+  "support":  ["tport.c"]
+}

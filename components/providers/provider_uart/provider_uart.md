@@ -4,7 +4,7 @@ Any UART contract device as a provider.
 
 ## Logic
 
-- A framed UART device (the way to another board) gets its provider automatically. The provider ID is derived from the device ID and is low enough for a session to attach. The provider follows the device's create and remove events, checking the generation.
+- A framed UART device (the way to another board) gets its provider automatically. The provider ID is derived from the device ID and is low enough for a session to attach. The provider follows the device's create and remove events, checking the generation. It is made and removed in the task that creates or removes the device, before that call returns, so the next command can already attach a session to it.
 - A raw UART has no automatic provider, because its bytes belong to the device. Such a provider is created explicitly.
 - One provider per UART, because a UART has one reader.
 - The provider is wired, and framed when the port is. It is up while the UART exists.
