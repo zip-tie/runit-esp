@@ -67,7 +67,8 @@ typedef struct {
     link_txq_h txq;            /**< NULL until the link is first online; then for good (atomic: senders read it) */
     TaskHandle_t worker_task;  /**< NULL until the first connect; then for good */
     sys_mqtt_link_conn_state_t state; /**< The worker's only */
-    board_deadline_t retry;    /**< The backoff: OFFLINE does not try while it is armed */
+    board_deadline_t retry;    /**< The worker's only: the backoff, OFFLINE does not try while it is armed */
+    bool connect_asked;        /**< Set by sys_mqtt_link_connect, taken by the worker: it tries at once (atomic) */
     bool is_online;            /**< The session is up; written under g_mqtt_link_lock */
     bool connect_enabled;      /**< Wanted: set by sys_mqtt_link_connect, cleared by sys_mqtt_link_disconnect */
     bool initialized;          /**< sys_mqtt_link_init has run */
@@ -473,11 +474,15 @@ static err_h open_session(void)
 }
 
 /**
- * @brief OFFLINE: once the retry time has come and Wi-Fi is connected, opens the session. A failure is retried later.
+ * @brief OFFLINE: once the retry time has come and Wi-Fi is connected, opens the session. A failure is retried later;
+ * after a connect that was asked for, also one during the try that failed, the next try does not wait.
  */
 static void step_offline(void)
 {
     (void)board_deadline_take(&s_mgr.retry);
+    if (__atomic_exchange_n(&s_mgr.connect_asked, false, __ATOMIC_ACQ_REL)) {
+        board_deadline_cancel(&s_mgr.retry);
+    }
     /* Wi-Fi is wanted by the app or the boot, never by the link: it waits for it, with no timeout. */
     if (s_mgr.retry.armed || !sys_wifi_is_connected()) {
         return;
@@ -519,6 +524,7 @@ static void step_connecting(void)
  */
 static void step_online(void)
 {
+    __atomic_store_n(&s_mgr.connect_asked, false, __ATOMIC_RELAXED); /* what was asked for is there */
     if (!sys_wifi_is_connected()) {
         retry_later(NULL);
         return;
@@ -652,7 +658,7 @@ err_h sys_mqtt_link_connect(void)
 
     ERR_TRY(ensure_worker());
     s_mgr.connect_enabled = true;
-    board_deadline_cancel(&s_mgr.retry);
+    __atomic_store_n(&s_mgr.connect_asked, true, __ATOMIC_RELEASE); /* not a cancel: a failing try would arm it again */
     xTaskNotifyGive(s_mgr.worker_task);
     return NULL;
 }

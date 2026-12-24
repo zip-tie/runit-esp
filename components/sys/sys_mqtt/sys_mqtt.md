@@ -16,7 +16,7 @@ The board's MQTT link: one TCP socket and MQTT session to a broker, kept up by a
 ## Flow
 
 1. Worker states:
-   - offline: waits for a retry time and for Wi-Fi to be connected
+   - offline: waits for a retry time and for Wi-Fi to be connected. A connect request skips the retry time, also one that comes while a try is failing
    - connecting: the socket is open, CONNECT has been sent, and the worker waits for the CONNACK
    - online
    A disconnect request is checked before every turn, so a link that is still connecting stops without ever going online.
