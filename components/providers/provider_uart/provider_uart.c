@@ -104,7 +104,8 @@ static uint8_t s_auto_gen[AUTO_MAX];
 
 /**
  * @brief Makes the provider of a device created as a framed UART (a way to another board), with ID AUTO_BASE + the
- * device and NOWAIT sends. Other devices, and IDs past AUTO_MAX, are ignored.
+ * device and NOWAIT sends. Other devices, and IDs past AUTO_MAX, are ignored. The provider of the ID's last device goes
+ * first, when its REMOVED (deferred by a sweep of many devices) is still on its way.
  * @param event The CREATED event (its source is the device)
  * @param ctx   Not used
  * @return NULL, or the provider's create error
@@ -114,6 +115,10 @@ static err_h on_device_created(const sys_event_t* event, void* ctx) {
   const uint8_t device = (uint8_t)event->key.source;
   if (device >= AUTO_MAX) {
     return NULL;
+  }
+  if (s_auto_gen[device] != 0u) {
+    s_auto_gen[device] = 0u;
+    err_report(sys_data_provider_remove_runtime((uint8_t)(AUTO_BASE + device)));
   }
   sys_uart_info_t info;
   err_h not_uart = SYS_DEVICE_GET(device, CONTRACT_UART, OP_INFO, &info);
@@ -149,11 +154,12 @@ static err_h on_device_removed(const sys_event_t* event, void* ctx) {
 }
 
 /**
- * @brief Subscribes to the device CREATED and REMOVED events at load time, before app_main.
+ * @brief Subscribes to the device CREATED and REMOVED events at load time, before app_main. Inline: the provider is
+ * there when the CREATE returns, because the next step of a stored record attaches a session to it.
  */
 __attribute__((constructor)) static void uart_auto_start(void) {
-  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_CREATED), on_device_created, SYS_EVENT_RUN_QUEUED_DEVICE);
-  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_REMOVED), on_device_removed, SYS_EVENT_RUN_QUEUED_DEVICE);
+  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_CREATED), on_device_created, SYS_EVENT_RUN_INLINE);
+  sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_REMOVED), on_device_removed, SYS_EVENT_RUN_INLINE);
 }
 
 SYS_DATA_PROVIDER_TYPE_DEFINE(SYS_DATA_PROVIDER_TYPE_UART, provider_uart_cfg_t, provider_uart_t, uart_create,
