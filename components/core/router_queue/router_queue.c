@@ -1,7 +1,8 @@
 /**
  * @file router_queue.c
- * @brief The router's queue and port (router_queue.h): the rings that router_inject fills, the port's frames in, the two
- * tasks that route the queued commands (the work task and the urgent one) and router_run_urgent.
+ * @brief The router's queue and port (router_queue.h): the rings that router_inject fills, the port's frames in, the
+ * tasks that route the queued commands (the work task, the peer task and the urgent one), the turn of the normal
+ * commands and router_run_urgent.
  */
 
 #include "router_queue.h"
@@ -17,13 +18,19 @@ ERR_MODULE_DEFINE(MODULE_ID_ROUTER_QUEUE, ERR_ROUTER_QUEUE_MAP)
 #define REQ_MAX_BYTES (CMD_DATA_MAX + 1u)  // a frame's body and the key of its header
 
 _Static_assert(CONFIG_ROUTER_WORK_QUEUE_SIZE % 4 == 0, "ROUTER_WORK_QUEUE_SIZE must be a multiple of 4");
+_Static_assert(CONFIG_ROUTER_PEER_QUEUE_SIZE % 4 == 0, "ROUTER_PEER_QUEUE_SIZE must be a multiple of 4");
 _Static_assert(CONFIG_ROUTER_URGENT_QUEUE_SIZE % 4 == 0, "ROUTER_URGENT_QUEUE_SIZE must be a multiple of 4");
 _Static_assert(ERR_RECORD_MAX <= CMD_DATA_MAX, "an error record must fit an answer");
 
 U_RINGBUFFER_DEFINE(router_work_rb, CONFIG_ROUTER_WORK_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
+U_RINGBUFFER_DEFINE(router_peer_rb, CONFIG_ROUTER_PEER_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
 U_RINGBUFFER_DEFINE(router_urgent_rb, CONFIG_ROUTER_URGENT_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
 U_TASK_DEFINE(router_work_task_h, CONFIG_ROUTER_WORK_TASK_STACK);
+U_TASK_DEFINE(router_peer_task_h, CONFIG_ROUTER_PEER_TASK_STACK);
 U_TASK_DEFINE(router_urgent_task_h, CONFIG_ROUTER_URGENT_TASK_STACK);
+
+/** @brief The turn: held by the task whose normal command runs. Taken with no other lock held (router_turn_resume). */
+U_MUTEX_DEFINE(router_turn);
 
 /**
  * @brief A queued command: this header, then its request [key][dir]... Its answer goes to `done`, else to the port `port`.
@@ -41,13 +48,21 @@ typedef struct {
 static struct {
   void (*urgent_fn)(void);     /**< router_run_urgent: the fn waiting to run, NULL when none */
   uint16_t inject_seq;         /**< The seq of the board's own commands */
-  /** One answer buffer per task (the two run at the same time): the answer's header, then its data. */
+  /** One answer buffer per task (they run at the same time): the answer's header, then its data. */
   uint8_t buf_work[CMD_FRAME_MAX];
+  uint8_t buf_peer[CMD_FRAME_MAX];
   uint8_t buf_urgent[CMD_FRAME_MAX];
 } s_dispatch;
 
 /** @brief The command the calling router task is routing; NULL between commands. Per task. */
 static __thread const cmd_req_t* s_route;
+
+/** @brief Where the calling task is with the turn. Per task. */
+static __thread enum {
+  TURN_NONE,    // it runs no normal command
+  TURN_HELD,    // its command has the turn
+  TURN_PASSED,  // its command waited for another board and gave the turn away
+} s_turn;
 
 static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
                     uint32_t len);
@@ -78,6 +93,24 @@ static void report_cmd(const cmd_req_t* cmd, err_h err) {
 }
 
 /* ----------------------------------------------------------------------------
+ * The turn: normal commands run one at a time, but for the time one waits for another board
+ * ------------------------------------------------------------------------- */
+
+void router_turn_pass(void) {
+  if (s_turn == TURN_HELD) {
+    s_turn = TURN_PASSED;
+    (void)xSemaphoreGive(router_turn);
+  }
+}
+
+void router_turn_resume(void) {
+  if (s_turn == TURN_PASSED) {
+    (void)xSemaphoreTake(router_turn, portMAX_DELAY);
+    s_turn = TURN_HELD;
+  }
+}
+
+/* ----------------------------------------------------------------------------
  * Queue: router_inject
  * ------------------------------------------------------------------------- */
 
@@ -87,7 +120,20 @@ static void wake_urgent(void) {
 }
 
 /**
- * @brief Copies a command into the ring its flags select: its request, after `key` when it came in a frame.
+ * @brief The ring a command waits in: urgent ones have theirs, and so have the normal ones of other boards.
+ * @param item The command's header.
+ * @return The ring.
+ */
+static RingbufHandle_t ring_of(const item_t* item) {
+  if (item->flags & ROUTER_FLAG_URGENT) {
+    return router_urgent_rb;
+  }
+  const bool board = item->src >= CMD_SRC_BOARD_FIRST && item->src <= CMD_SRC_BOARD_LAST;
+  return board ? router_peer_rb : router_work_rb;
+}
+
+/**
+ * @brief Copies a command into its ring (ring_of): its request, after `key` when it came in a frame.
  * @param item The command's header (done, ctx, seq, src, flags, port).
  * @param key  The request's key when it came in a frame, NULL when `req` holds the whole request.
  * @param req  The request, or its body after the key.
@@ -99,7 +145,7 @@ static err_h enqueue(const item_t* item, const uint8_t* key, const uint8_t* req,
   ERR_CHECK_IN_RANGE(head + req_len, REQ_MIN_BYTES, REQ_MAX_BYTES, ERR_ROUTER_FRAME_LEN, .src = item->src,
                      .len = (uint16_t)(head + req_len), .max = REQ_MAX_BYTES);
   const bool urgent = (item->flags & ROUTER_FLAG_URGENT) != 0;
-  RingbufHandle_t rb = urgent ? router_urgent_rb : router_work_rb;
+  RingbufHandle_t rb = ring_of(item);
   void* slot = NULL;
   ERR_CHECK(xRingbufferSendAcquire(rb, &slot, sizeof(*item) + head + req_len, 0) == pdTRUE, ERR_ROUTER_QUEUE_FULL,
             .src = item->src, .urgent = urgent);
@@ -227,7 +273,7 @@ err_h router_origin_peer(uint8_t* peer) {
 
 bool router_is_task(void) {
   TaskHandle_t self = xTaskGetCurrentTaskHandle();
-  return self == router_work_task_h || self == router_urgent_task_h;
+  return self == router_work_task_h || self == router_peer_task_h || self == router_urgent_task_h;
 }
 
 err_h router_run_urgent(void (*fn)(void)) {
@@ -264,6 +310,7 @@ static void process(const uint8_t* slot, size_t size, uint8_t* buf) {
   s_route = &cmd;
   err_h err = router_route((cmd_in_t){cmd.req, cmd.req_len}, &out);
   s_route = NULL;
+  router_turn_resume();
   if ((item.done != NULL || item.port != 0) && !(item.flags & ROUTER_FLAG_NOREPLY)) {
     uint32_t len = err != NULL ? err_record_cmd(&cmd, err, out.data, ERR_RECORD_MAX) : out.len;
     uint8_t status = err != NULL ? ROUTER_STATUS_ERROR : ROUTER_STATUS_OK;
@@ -283,19 +330,41 @@ static void process(const uint8_t* slot, size_t size, uint8_t* buf) {
 }
 
 /**
- * @brief The work task: routes the queued normal commands, one at a time, in the order they were queued.
+ * @brief Routes the normal commands of a ring for ever, one at a time, in the order they were queued, each in the turn.
+ * @param rb  The ring.
+ * @param buf The task's answer buffer (process).
+ */
+static void route_ring(RingbufHandle_t rb, uint8_t* buf) {
+  while (true) {
+    size_t size = 0;
+    uint8_t* slot = xRingbufferReceive(rb, &size, portMAX_DELAY);
+    if (slot != NULL) {
+      U_MUTEX_GUARD(router_turn);
+      s_turn = TURN_HELD;
+      process(slot, size, buf);
+      s_turn = TURN_NONE;
+      vRingbufferReturnItem(rb, slot);
+    }
+  }
+}
+
+/**
+ * @brief The work task: the normal commands of this board and of its clients.
  * @param arg Unused.
  */
 static void work_task(void* arg) {
   (void)arg;
-  while (true) {
-    size_t size = 0;
-    uint8_t* slot = xRingbufferReceive(router_work_rb, &size, portMAX_DELAY);
-    if (slot != NULL) {
-      process(slot, size, s_dispatch.buf_work);
-      vRingbufferReturnItem(router_work_rb, slot);
-    }
-  }
+  route_ring(router_work_rb, s_dispatch.buf_work);
+}
+
+/**
+ * @brief The peer task: the normal commands of other boards. They end on this board, so while the work task waits for
+ * another board's answer, that board's commands go on here: two boards never wait for each other.
+ * @param arg Unused.
+ */
+static void peer_task(void* arg) {
+  (void)arg;
+  route_ring(router_peer_rb, s_dispatch.buf_peer);
 }
 
 /**
@@ -325,12 +394,13 @@ static void urgent_task(void* arg) {
 }
 
 /**
- * @brief The router's constructor, before app_main: starts the two router tasks (their stacks and TCBs are static, in
+ * @brief The router's constructor, before app_main: starts the router tasks (their stacks and TCBs are static, in
  * U_TASK_DEFINE), registers the router's port and starts the calls' timer.
  */
 __attribute__((constructor)) static void router_start(void) {
   U_TASK_START(router_urgent_task_h, urgent_task, NULL, CONFIG_ROUTER_URGENT_TASK_PRIO);
   U_TASK_START(router_work_task_h, work_task, NULL, CONFIG_ROUTER_WORK_TASK_PRIO);
+  U_TASK_START(router_peer_task_h, peer_task, NULL, CONFIG_ROUTER_WORK_TASK_PRIO);
   err_boot(data_matrix_register(&router_port));
   router_request_init();
 }

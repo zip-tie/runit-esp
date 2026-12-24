@@ -3731,6 +3731,31 @@
           "description": "attach: no provider, or a raw one: no whole frame",
           "message": "A session needs a link that carries a whole frame; this one is raw, or there is none",
           "hint": "Link the boards over Bluetooth, or over a UART in framed mode (Project: Boards)."
+        },
+        {
+          "code": 4,
+          "tag": 2883588,
+          "name": "ERR_SESSION_RELAY",
+          "severity": 2,
+          "size": 2,
+          "fields": [
+            {
+              "name": "src",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "dst",
+              "type": "u8",
+              "offset": 1,
+              "size": 1,
+              "id_kind": "board"
+            }
+          ],
+          "description": "FORWARD: board src asked for dst: a command goes one board far",
+          "message": "{src} asked this board to pass a command on to {dst}: a command goes one board far",
+          "hint": "Connect {src} and {dst} to each other, or send the command to {dst} from a board linked with it."
         }
       ]
     },

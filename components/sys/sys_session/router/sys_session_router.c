@@ -7,6 +7,7 @@
 
 #include "board_id.h"
 #include "kconfig/sys_session.h"
+#include "router_queue.h"
 #include "sys_session_internal.h"
 
 ROUTER_READ(SESSION, OP_ID) {
@@ -37,10 +38,16 @@ ROUTER_WRITE(SESSION, OP_DETACH) {
 }
 
 // FORWARD: [board_id u8][inner request...]; calls `board_id` over its open session and returns its raw answer so a
-// client can drive another board without detaching this board's own session with it.
+// client can drive another board without detaching this board's own session with it. Only a client's (or this board's own):
+// a board's would go on to a third board, or come back to it.
 ROUTER_WRITE_TAIL(SESSION, OP_FORWARD) {
   ERR_CHECK(args->board_id >= CMD_SRC_BOARD_FIRST && args->board_id <= CMD_SRC_BOARD_LAST && tail_len >= 2u,
             ERR_BAD_ARG);
+  // The command itself is looked at: a stored record of this board that a board ran may forward.
+  const cmd_req_t* origin = router_origin();
+  ERR_CHECK(origin == NULL || origin->req[0] != MODULE_ID_SESSION || origin->src < CMD_SRC_BOARD_FIRST ||
+                origin->src > CMD_SRC_BOARD_LAST,
+            ERR_SESSION_RELAY, .src = origin->src, .dst = args->board_id);
   uint32_t ans_len = 0;
   ERR_TRY(sys_session_request_wait(args->board_id, (cmd_in_t){tail, tail_len}, 0, 0, out->data, out->cap, &ans_len));
   out->len = ans_len;

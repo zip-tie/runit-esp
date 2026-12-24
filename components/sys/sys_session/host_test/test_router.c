@@ -2,11 +2,12 @@
  * @file test_router.c
  * @brief The router of MODULE_ID_SESSION (router/sys_session_router.c): ID read and written (taken a tick later),
  *        PEERS as a count and a row per session, ATTACH with its modules, DETACH, and FORWARD of a request to a board
- *        over its open session, answered raw; reached through router_route.
+ *        over its open session, answered raw, and refused to a board; reached through router_route.
  */
 #include "host_err.h"
 #include "sesstest.h"
 
+#include "err_record.h"
 #include "router.h"
 
 void setUp(void) {
@@ -106,6 +107,33 @@ void test_attach_and_detach(void) {
   const sys_session_detach_args_t d = {.provider = 3};
   TEST_ASSERT_NULL(route(CMD_DIR_WRITE, SESSION_OP_DETACH, &d, sizeof d));
   TEST_ASSERT_FALSE(registered(SYS_SESSION_PORT(3, 0)));
+}
+
+/** @brief Asks for a FORWARD to PEER2 in a request frame of `src` on 3; the ERROR answer's chain into `chain`. */
+static void forward_asked_by(uint8_t src, err_h* chain) {
+  const uint8_t body[] = {CMD_DIR_WRITE, SESSION_OP_FORWARD, PEER2, 0x2B, CMD_DIR_READ, 0x02};
+  peer_send(3, frame(CMD_TYPE(CMD_REQUEST), src, MODULE_ID_SESSION, 7, body, sizeof body));
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
+  const tprov_pkt_t* k = out_at(0);
+  TEST_ASSERT_EQUAL_HEX8(CMD_TYPE(CMD_ANSWER) | CMD_TYPE_STATUS, k->data[0]);
+  TEST_ASSERT_NULL(err_record_parse(k->data + CMD_HEAD, k->len - CMD_HEAD, chain));
+}
+
+void test_forward_of_a_board_is_refused_a_command_goes_one_board_far(void) {
+  open_session(3, PEER);
+  link_ok(SYS_SESSION_PORT(3, MODULE_ID_ROUTER), ROUTER_PORT);
+  err_h chain = NULL;
+
+  forward_asked_by(PEER, &chain);
+
+  const err_h relay = err_find(chain, ERR_SESSION_RELAY);
+  TEST_ASSERT_NOT_NULL(relay);
+  TEST_ASSERT_EQUAL_HEX8(PEER, ERR_DATA(relay, ERR_SESSION_RELAY)->src);
+  TEST_ASSERT_EQUAL_HEX8(PEER2, ERR_DATA(relay, ERR_SESSION_RELAY)->dst);
+  err_free(chain);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count()); /* the refused command, in this board's errors too */
+  host_reports_clear();
 }
 
 /** @brief The peer on 3: answers the first request on its line with [0x99, 0x98, 0x97]. */

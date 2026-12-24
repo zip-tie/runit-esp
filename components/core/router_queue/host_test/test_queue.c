@@ -1,7 +1,7 @@
 /**
  * @file test_queue.c
- * @brief The router's queue (router_queue.md): requests from the router's port and from router_inject, the two tasks
- *        and their order, the answers to the port a request came from or to its callback, the refusals answered at
+ * @brief The router's queue (router_queue.md): requests from the router's port and from router_inject, the three tasks,
+ *        their order and the turn of the normal commands, the answers to the port a request came from or to its callback, the refusals answered at
  *        once, the reports of what failed, and router_run_urgent.
  */
 #include "host_err.h"
@@ -17,6 +17,10 @@ void tearDown(void) {
 
 /** @brief Bytes of a request [key][dir][code][args] the router keeps of a frame: its key, then its body. */
 #define REQ_MAX (CMD_DATA_MAX + 1u)
+
+/** @brief Who sends in these tests: a client, another board. */
+#define CLIENT CMD_SRC_CLIENT_FIRST
+#define BOARD  0x05
 
 static uint32_t s_fn_runs;
 static TaskHandle_t s_fn_task;
@@ -83,7 +87,7 @@ void test_queue_request_from_a_port_is_queued_then_answered_to_that_port_only(vo
 }
 
 void test_queue_request_runs_on_the_work_task_with_its_origin(void) {
-  static const uint8_t frame[] = {HDR(T_REQ(0), 0x07, QT_KEY, 9), CMD_DIR_WRITE, 0x03, 'n'};
+  static const uint8_t frame[] = {HDR(T_REQ(0), CLIENT, QT_KEY, 9), CMD_DIR_WRITE, 0x03, 'n'};
   static const uint8_t req[] = {QT_KEY, CMD_DIR_WRITE, 0x03, 'n'};
   static const uint8_t want[] = {HDR(CMD_TYPE(CMD_ANSWER), CMD_SRC_NONE, QT_KEY, 9)};
 
@@ -93,7 +97,7 @@ void test_queue_request_runs_on_the_work_task_with_its_origin(void) {
   TEST_ASSERT_EQUAL_PTR(router_work_task_h, s_ran.task);
   TEST_ASSERT_TRUE(s_ran.is_task);
   TEST_ASSERT_TRUE(s_ran.had_origin);
-  TEST_ASSERT_EQUAL_HEX8(0x07, s_ran.origin.src);
+  TEST_ASSERT_EQUAL_HEX8(CLIENT, s_ran.origin.src);
   TEST_ASSERT_EQUAL_UINT16(9, s_ran.origin.seq);
   TEST_ASSERT_EQUAL_HEX8(0, s_ran.origin.flags);
   TEST_ASSERT_EQUAL_UINT32(sizeof req, s_ran.origin.req_len);
@@ -181,7 +185,7 @@ void test_queue_whole_answer_of_a_full_frame_goes_to_the_port(void) {
 }
 
 void test_queue_noreply_request_is_run_and_not_answered(void) {
-  static const uint8_t frame[] = {HDR(T_REQ(ROUTER_FLAG_NOREPLY), 0x05, QT_KEY, 3), CMD_DIR_READ, 0x01, 0x04};
+  static const uint8_t frame[] = {HDR(T_REQ(ROUTER_FLAG_NOREPLY), CLIENT, QT_KEY, 3), CMD_DIR_READ, 0x01, 0x04};
 
   to_router(&s_a, frame, sizeof frame);
   host_idle();
@@ -283,9 +287,9 @@ void test_queue_urgent_commands_run_before_normal_ones_queued_earlier(void) {
   TEST_ASSERT_EQUAL_STRING("UVab", s_order);
 }
 
-void test_queue_normal_commands_run_in_the_order_they_came_from_anywhere(void) {
-  static const uint8_t one[] = {HDR(T_REQ(0), 1, QT_KEY, 1), CMD_DIR_WRITE, 0x03, '1'};
-  static const uint8_t three[] = {HDR(T_REQ(0), 1, QT_KEY, 2), CMD_DIR_WRITE, 0x03, '3'};
+void test_queue_normal_commands_of_clients_and_of_this_board_run_in_the_order_they_came(void) {
+  static const uint8_t one[] = {HDR(T_REQ(0), CLIENT, QT_KEY, 1), CMD_DIR_WRITE, 0x03, '1'};
+  static const uint8_t three[] = {HDR(T_REQ(0), CLIENT, QT_KEY, 2), CMD_DIR_WRITE, 0x03, '3'};
 
   to_router(&s_a, one, sizeof one);
   inject_note('2', 0);
@@ -598,7 +602,7 @@ void test_queue_inject_into_a_full_urgent_ring_is_queue_full_urgent(void) {
 }
 
 void test_queue_request_from_a_port_into_a_full_ring_is_refused_at_once_with_queue_full(void) {
-  static const uint8_t frame[] = {HDR(T_REQ(0), 0x05, QT_KEY, 6), CMD_DIR_WRITE, 0x03, 'p'};
+  static const uint8_t frame[] = {HDR(T_REQ(0), CLIENT, QT_KEY, 6), CMD_DIR_WRITE, 0x03, 'p'};
   err_h refusal = NULL;
   const uint32_t n = fill_ring(0, &refusal);
   err_free(refusal);
@@ -609,11 +613,130 @@ void test_queue_request_from_a_port_into_a_full_ring_is_refused_at_once_with_que
   err_h chain = NULL;
   TEST_ASSERT_NULL(err_record_parse(s_a.data + CMD_HEAD, s_a.len - CMD_HEAD, &chain));
   TEST_ASSERT_EQUAL_HEX32(ERR_ROUTER_QUEUE_FULL, err_tag(chain));
-  TEST_ASSERT_EQUAL_HEX8(0x05, ERR_DATA(chain, ERR_ROUTER_QUEUE_FULL)->src);
+  TEST_ASSERT_EQUAL_HEX8(CLIENT, ERR_DATA(chain, ERR_ROUTER_QUEUE_FULL)->src);
   err_free(chain);
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(n, s_ran.runs);
   TEST_ASSERT_NULL(strchr(s_order, 'p'));
+}
+
+/* ---- the commands of other boards, and the turn ------------------------------------------------------------------ */
+
+/** @brief Sends the write `code` with `letter` from `src` out of probe B; its answer goes there too. */
+static void write_from(uint8_t src, uint8_t code, char letter) {
+  const uint8_t frame[] = {HDR(T_REQ(0), src, QT_KEY, 1), CMD_DIR_WRITE, code, (uint8_t)letter};
+  to_router(&s_b, frame, sizeof frame);
+}
+
+/** @brief Port A answers the last request it got. */
+static void port_a_answers(void) {
+  const uint8_t frame[] = {HDR(CMD_TYPE(CMD_ANSWER), BOARD, QT_KEY, s_a.data[3] | (s_a.data[4] << 8)), 0x5A};
+  to_router(&s_a, frame, sizeof frame);
+}
+
+void test_queue_request_of_a_board_runs_on_the_peer_task_as_a_router_task(void) {
+  write_from(BOARD, QT_OP_NOTE, 'b');
+  host_idle();
+
+  TEST_ASSERT_EQUAL_PTR(router_peer_task_h, s_ran.task);
+  TEST_ASSERT_TRUE(s_ran.is_task);
+  TEST_ASSERT_EQUAL_HEX8(BOARD, s_ran.origin.src);
+  TEST_ASSERT_EQUAL_UINT32(1, s_b.frames);
+}
+
+void test_queue_a_boards_command_runs_and_is_answered_while_one_waits_for_a_board(void) {
+  write_from(CLIENT, QT_OP_CALL, 'c');
+  write_from(CLIENT, QT_OP_NOTE, 'n');
+  write_from(BOARD, QT_OP_NOTE, 'b');
+  host_idle();
+
+  TEST_ASSERT_EQUAL_STRING("cb", s_order); /* the client's next one keeps its place behind */
+  TEST_ASSERT_EQUAL_UINT32(1, s_b.frames);
+  port_a_answers();
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("cbCn", s_order);
+  TEST_ASSERT_EQUAL_UINT32(3, s_b.frames);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
+}
+
+void test_queue_a_clients_command_runs_while_a_boards_one_waits_for_a_board(void) {
+  write_from(BOARD, QT_OP_CALL, 'b');
+  host_idle();
+  write_from(CLIENT, QT_OP_NOTE, 'n');
+  host_idle();
+
+  TEST_ASSERT_EQUAL_STRING("bn", s_order);
+  port_a_answers();
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("bnB", s_order);
+}
+
+void test_queue_normal_commands_of_both_tasks_run_one_at_a_time(void) {
+  write_from(CLIENT, QT_OP_GATE, 'c');
+  host_idle();
+  write_from(BOARD, QT_OP_GATE, 'b');
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("c", s_order); /* it waits for something else than a board: the turn stays its own */
+
+  xTaskNotifyGive(router_work_task_h);
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("cCb", s_order);
+  write_from(CLIENT, QT_OP_NOTE, 'n');
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("cCb", s_order);
+
+  xTaskNotifyGive(router_peer_task_h);
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("cCbBn", s_order);
+}
+
+void test_queue_a_command_that_waited_for_a_board_is_answered_in_its_turn_again(void) {
+  write_from(CLIENT, QT_OP_CALL, 'c');
+  write_from(BOARD, QT_OP_GATE, 'b');
+  host_idle();
+  port_a_answers();
+  host_idle();
+
+  TEST_ASSERT_EQUAL_STRING("cbC", s_order); /* its handler goes on without the turn: it may hold what the other wants */
+  TEST_ASSERT_EQUAL_UINT32(0, s_b.frames);
+  xTaskNotifyGive(router_peer_task_h);
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("cbCB", s_order);
+  TEST_ASSERT_EQUAL_UINT32(2, s_b.frames);
+}
+
+void test_queue_turn_resume_waits_for_the_command_that_has_the_turn(void) {
+  write_from(CLIENT, QT_OP_STEP, 's');
+  write_from(BOARD, QT_OP_GATE, 'b');
+  host_idle();
+  port_a_answers();
+  host_idle();
+
+  TEST_ASSERT_EQUAL_STRING("sb", s_order);
+  xTaskNotifyGive(router_peer_task_h);
+  host_idle();
+  TEST_ASSERT_EQUAL_STRING("sbBS", s_order);
+}
+
+void test_queue_turn_resume_outside_a_command_does_nothing(void) {
+  router_turn_resume();
+
+  write_from(CLIENT, QT_OP_NOTE, 'n');
+  host_idle();
+
+  TEST_ASSERT_EQUAL_STRING("n", s_order);
+}
+
+void test_queue_a_full_work_ring_leaves_a_boards_command_its_room(void) {
+  err_h refusal = NULL;
+  const uint32_t n = fill_ring(0, &refusal);
+  err_free(refusal);
+
+  write_from(BOARD, QT_OP_NOTE, 'b');
+  host_idle();
+
+  TEST_ASSERT_EQUAL_UINT32(n + 1u, s_ran.runs);
+  TEST_ASSERT_EQUAL_UINT32(CMD_HEAD, s_b.len); /* run and answered, not refused */
 }
 
 /* ---- urgent work ------------------------------------------------------------------------------------------------ */
@@ -683,7 +806,7 @@ void test_queue_a_command_queued_while_the_urgent_fn_waits_runs_though_the_fn_to
 }
 
 void test_queue_refused_request_keeps_its_request_whole_up_to_the_records_size(void) {
-  static uint8_t frame[CMD_HEAD + CONFIG_ERRORS_RECORD_REQ_MAX] = {HDR(T_REQ(0), 0x05, QT_KEY, 8)};
+  static uint8_t frame[CMD_HEAD + CONFIG_ERRORS_RECORD_REQ_MAX] = {HDR(T_REQ(0), CLIENT, QT_KEY, 8)};
   for (uint32_t i = CMD_HEAD; i < sizeof frame; i++) {
     frame[i] = (uint8_t)(0x40 + i);
   }
@@ -701,7 +824,7 @@ void test_queue_refused_request_keeps_its_request_whole_up_to_the_records_size(v
     TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
     TEST_ASSERT_EQUAL_UINT32(kept, host_report_cmd(0)->req_len);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(req, host_report_cmd(0)->req, kept);
-    assert_record_cmd(s_a.data + CMD_HEAD, s_a.len - CMD_HEAD, 0x05, 8, 0, req, kept);
+    assert_record_cmd(s_a.data + CMD_HEAD, s_a.len - CMD_HEAD, CLIENT, 8, 0, req, kept);
   }
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(n, s_ran.runs);

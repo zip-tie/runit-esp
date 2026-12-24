@@ -1,11 +1,13 @@
 # router_queue
 
-Runs this board's commands: queues them, routes them on one of two tasks and hands back every answer. Also sends this board's own calls to other boards.
+Runs this board's commands: queues them, routes them on one of three tasks and hands back every answer. Also sends this board's own calls to other boards.
 
 ## Logic
 - Commands come from two places: the router's port in the data matrix (a frame from a link) or this board's code (inject). An answer goes back the way the command came: to the port, or to the callback.
 - The router keeps nothing about senders: no registry of links, no state per peer. The port or the callback holds that.
-- Two rings and two tasks, urgent and normal. The client decides what is urgent; the firmware has no fixed list.
+- Three rings, each with its task: urgent commands, normal ones of other boards (peer), all other normal ones (work). The client decides what is urgent; the firmware has no fixed list.
+- Normal commands run one at a time, whichever of the two tasks has them: the one that runs has the turn. A command that waits for another board gives the turn away, so that board's commands run here meanwhile and two boards never wait for each other. It takes the turn back when its handler has returned, or before the next command of a stored record.
+- A command of another board ends on this board (`sys_session`, `sys_device_remote` refuse to pass it on), so the peer task does not wait for a third board. Only a stored record or a device here that uses another board's device can make it wait.
 - No-reply commands get no answer, but every failure is still reported with its command.
 - A refused frame (queue full, bad size) is answered with an error at once.
 
@@ -19,4 +21,5 @@ Runs this board's commands: queues them, routes them on one of two tasks and han
 - Inject never blocks: it queues the command or returns why it cannot.
 - After a timeout only reads are retried; a write without an answer is reported, and the caller reads the state back.
 - Urgent work can be run once on the urgent task, for things that must not wait behind commands (the safe state).
-- A router task waiting for another board holds up the commands behind it.
+- A command that waits for another board holds up the ones behind it in its ring.
+- Order is kept within a ring only: a command of another board may run before an earlier one of a client.

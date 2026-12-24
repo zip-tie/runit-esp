@@ -24,6 +24,7 @@ Sessions: the board's peers. A session is the peer behind a framed provider (a b
 - A PUSH of another board that this board passes on keeps its source and goes to clients only, never to a board. A board's streams are therefore heard one hop away, and boards linked in a ring do not send them round.
 - PUSH frames are sent no-wait using spare room only, so telemetry never takes the room that answers or control frames need. Each PUSH gets a sequence number, counted separately for normal and urgent frames. The receiver detects gaps.
 - An incoming frame whose source is not the peer is dropped.
+- Forward: a client's command for another board goes on over this board's session with it, and the answer comes back raw. A board's one is refused: a command goes one board far.
 - Broadcast: a command sent to every open board session, without a reply, excluding the one it came from, so two boards never echo it back and forth.
 
 ## Flow

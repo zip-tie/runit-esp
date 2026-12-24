@@ -278,6 +278,7 @@ err_h router_request_wait(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags,
   ERR_TRY(call_out(to, req, flags, ms, wait_done, &w, &seq));
   board_deadline_t limit;
   board_deadline_arm(&limit, ms + WAIT_MARGIN_MS);
+  router_turn_pass();
   if (!wait_flag(&w, &limit) && take_call(BY_SEQ, to, seq, &call)) {
     return ERR_NEW(ERR_ROUTER_CALL_TIMEOUT, .port = to, .seq = seq);  // taken out here: no callback touches `w`
   }

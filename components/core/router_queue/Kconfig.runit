@@ -9,6 +9,14 @@ menu "router_queue"
           its request, a 16-byte header (answer callback, its ctx, origin) and
           the ring's own header. Multiple of 4.
 
+    config ROUTER_PEER_QUEUE_SIZE
+        int "Peer queue (bytes)"
+        default 4096
+        range 1024 32768
+        help
+          Ring buffer of normal commands of other boards waiting for the peer
+          task, laid out as the work queue. Multiple of 4.
+
     config ROUTER_URGENT_QUEUE_SIZE
         int "Urgent queue (bytes)"
         default 1024
@@ -17,7 +25,7 @@ menu "router_queue"
           Ring buffer of commands flagged urgent. Multiple of 4.
 
     config ROUTER_WORK_TASK_PRIO
-        int "Work task priority"
+        int "Work and peer task priority"
         default 5
         range 1 24
 
@@ -28,6 +36,14 @@ menu "router_queue"
         help
           Runs the module routers of normal commands and their answer
           callbacks (the session's framer).
+
+    config ROUTER_PEER_TASK_STACK
+        int "Peer task stack (bytes)"
+        default 6144
+        range 3072 32768
+        help
+          Runs the same module routers as the work task, for the normal
+          commands of other boards.
 
     config ROUTER_URGENT_TASK_PRIO
         int "Urgent task priority"

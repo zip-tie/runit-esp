@@ -13,6 +13,10 @@
     "ERR_SESSION_NOT_FRAMED": {
       "message": "A session needs a link that carries a whole frame; this one is raw, or there is none",
       "hint": "Link the boards over Bluetooth, or over a UART in framed mode (Project: Boards)."
+    },
+    "ERR_SESSION_RELAY": {
+      "message": "{src} asked this board to pass a command on to {dst}: a command goes one board far",
+      "hint": "Connect {src} and {dst} to each other, or send the command to {dst} from a board linked with it."
     }
   }
 }
