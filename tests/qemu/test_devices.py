@@ -14,7 +14,7 @@ SDA, SCL, INT, INT_2 = 8, 9, 14, 15
 ESP_I2C, ESP_UART, ESP_SPI, SPI_LCD = 0x4C, 0x4D, 0x4F, 0x50
 TCA6424A, TPS55289, INA3221, AP33772S, DAC53202, ADS7128, DRV8962 = 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x49
 
-IO_FREQUENCY, IO_INTR, IO_VOLTAGE = 0x0103, 0x0106, 0x0107
+IO_FREQUENCY, IO_INTR, IO_VOLTAGE, IO_LOCKED = 0x0103, 0x0106, 0x0107, 0x0109
 MODE_INPUT, MODE_INPUT_PULLUP, MODE_PWM, MODE_ADC = 0, 1, 6, 7
 RISING, FALLING, BOTH, WINDOW_OUTSIDE = 1, 2, 3, 4
 UART_SEND, UART_RECEIVE = 0x0302, 0x0303
@@ -94,6 +94,15 @@ class Pins(DeviceTest):
         self.assertEqual(0, self.level(4, GPIO))
         self.board.set("0.level_4", 1)
         self.event(0x01, RISING, GPIO, 4)
+
+    def test_the_pins_of_the_flash_and_the_octal_memory_are_no_ones(self):
+        locked = struct.unpack("<Q", self.board.device(GPIO, IO_LOCKED, dir=READ))[0]
+
+        memory = range(26, 38)  # SPICS1 to SPID, then SPIIO4 to SPIIO7 and SPIDQS
+        self.assertEqual([], [number for number in memory if not locked >> number & 1])
+        for number in memory:
+            with self.subTest(pin=number), self.assertRaisesRegex(BoardError, "error record"):
+                self.board.device(GPIO, IO_MODE, bytes([number, MODE_INPUT]))
 
     def test_a_debounced_switch_ends_with_the_level_it_has(self):
         self.board.device(GPIO, IO_MODE, bytes([4, MODE_INPUT_PULLUP]))
