@@ -20,7 +20,7 @@
       }
     },
     "ERR_DISPLAY_FLUSH_TIMEOUT": {
-      "message": "{id} did not finish drawing within {timeout_ms}: it is restarted",
+      "message": "{id} did not finish drawing within {timeout_ms}",
       "hint": "Check the display's wiring and power."
     },
     "ERR_DISPLAY_LOST": {

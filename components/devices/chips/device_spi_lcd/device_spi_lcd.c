@@ -167,7 +167,25 @@ static bool pin_none(sys_io_pin_t p)
 }
 
 /**
+ * @brief Waits until the FLUSH in progress, if any, has left the bus. DC belongs to its transfers until then: a command
+ * would send the rest of the pixels as commands. No other FLUSH starts meanwhile: a device's ops run one at a time.
+ * @param c Driver context
+ * @return NULL, or ERR_DISPLAY_FLUSH_TIMEOUT when it does not end within the bus's longest wait
+ */
+static err_h flush_end(const lcd_t *c)
+{
+    const uint64_t since_ms = board_time_uptime_ms();
+    while (__atomic_load_n(&c->busy, __ATOMIC_ACQUIRE) != 0u) {
+        ERR_CHECK(board_time_uptime_ms() - since_ms < SYS_SPI_WAIT_MAX_MS, ERR_DISPLAY_FLUSH_TIMEOUT, .id = c->id,
+                  .timeout_ms = SYS_SPI_WAIT_MAX_MS);
+        board_time_delay_ms(1);
+    }
+    return NULL;
+}
+
+/**
  * @brief Sends a command: DC low, the opcode byte, DC high, then the data when there is any. DC is left high.
+ * Only with no FLUSH on the bus (flush_end).
  * @param c    Driver context
  * @param op   Command opcode
  * @param data Data bytes, read only when len is not 0
@@ -232,7 +250,7 @@ static uint8_t madctl(const lcd_t *c)
         MADCTL_MV | MADCTL_MX,
     };
     const uint8_t flags = c->cfg.flags;
-    uint8_t m = c->panel->madctl ^ k_rotation[c->orientation & 3u];
+    uint8_t m = c->panel->madctl ^ k_rotation[c->orientation];
     m ^= (flags & SYS_DISPLAY_FLAG_MIRROR_X) != 0 ? MADCTL_MX : 0u;
     m ^= (flags & SYS_DISPLAY_FLAG_MIRROR_Y) != 0 ? MADCTL_MY : 0u;
     m |= (flags & SYS_DISPLAY_FLAG_BGR) != 0 ? MADCTL_BGR : 0u;
@@ -280,8 +298,9 @@ static err_h panel_init(lcd_t *c)
 }
 
 /**
- * @brief RESET: re-initializes the panel with the current orientation and brightness.
- * Clears busy, so the ISR of a transfer still in flight does not call its done.
+ * @brief RESET: lets the FLUSH in progress end, then re-initializes the panel with the current orientation and
+ * brightness. A transfer that does not end keeps nothing from the reset: busy is cleared, so its ISR does not call its
+ * done any more.
  * @param c    Driver context
  * @param args Unused
  * @param out  Unused
@@ -291,6 +310,7 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET)
 {
     (void)args;
     (void)out;
+    err_free(flush_end(c));
     __atomic_store_n(&c->busy, 0u, __ATOMIC_RELAXED);  // an ISR arriving after this does nothing
     c->caset_valid = false;
     c->raset_valid = false;
@@ -299,17 +319,30 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET)
 }
 
 /**
- * @brief Suspends the panel: backlight off, DISPOFF, SLPIN, then waits.
+ * @brief Puts the panel to sleep once the FLUSH in progress has ended: DISPOFF, SLPIN, then waits.
+ * @param c Driver context
+ * @return NULL on success, else the first error
+ */
+static err_h panel_sleep(lcd_t *c)
+{
+    ERR_TRY(flush_end(c));
+    ERR_TRY(cmd(c, CMD_DISPOFF, NULL, 0));
+    ERR_TRY(cmd(c, CMD_SLPIN, NULL, 0));
+    board_time_delay_ms(WAKE_MS);
+    return NULL;
+}
+
+/**
+ * @brief Suspends the display: backlight off and the panel asleep; one failing does not keep the other from it.
  * @param c Driver context
  * @return NULL on success, else the first error
  */
 static err_h suspend(lcd_t *c)
 {
-    ERR_TRY(backlight(c, 0));
-    ERR_TRY(cmd(c, CMD_DISPOFF, NULL, 0));
-    ERR_TRY(cmd(c, CMD_SLPIN, NULL, 0));
-    board_time_delay_ms(WAKE_MS);
-    return NULL;
+    err_h err = NULL;
+    ERR_KEEP_FIRST(err, backlight(c, 0));
+    ERR_KEEP_FIRST(err, panel_sleep(c));
+    return err;
 }
 
 /**
@@ -368,6 +401,9 @@ static err_h claim_pins(uint8_t id, lcd_t *c, const display_cfg_t *cfg)
 static err_h create(uint8_t id, lcd_t *c, const display_cfg_t *cfg)
 {
     ERR_CHECK_RANGE(cfg->panel, 0, COUNT(k_panels) - 1);
+    ERR_CHECK_RANGE(cfg->orientation, 0, SYS_DISPLAY_ORIENTATION_270);
+    ERR_CHECK_RANGE(cfg->brightness_default, 0, SYS_DISPLAY_BRIGHTNESS_MAX);
+    ERR_CHECK((cfg->flags & ~SYS_DISPLAY_FLAGS_ALL) == 0, ERR_BAD_ARG);
     const lcd_panel_t *p = &k_panels[cfg->panel];
     ERR_CHECK(cfg_fits(cfg, p), ERR_BAD_ARG);
     c->cfg = *cfg;
@@ -519,17 +555,19 @@ static uint8_t health_of(uint8_t mode)
 }
 
 /**
- * @brief HEALTH read: UNKNOWN without SYS_DISPLAY_FLAG_READABLE; otherwise the health from RDDPM.
+ * @brief HEALTH read: UNKNOWN without SYS_DISPLAY_FLAG_READABLE; otherwise the health from RDDPM, read once the FLUSH
+ * in progress has ended.
  * @param c    Driver context
  * @param args Unused
  * @param[out] out Reply: health and power_mode
- * @return The reply from CMD_REPLY, or the bus error of the RDDPM read
+ * @return The reply from CMD_REPLY, the bus error of the RDDPM read, or the error of flush_end
  */
 OP_DECLARE_READ(CONTRACT_DISPLAY, OP_HEALTH)
 {
     uint8_t mode = 0;
     uint8_t health = SYS_DISPLAY_HEALTH_UNKNOWN;
     if ((c->cfg.flags & SYS_DISPLAY_FLAG_READABLE) != 0) {
+        ERR_TRY(flush_end(c));
         ERR_TRY(read_power_mode(c, &mode));
         health = health_of(mode);
     }
@@ -566,7 +604,7 @@ static bool window_ok(const lcd_t *c, const display_flush_args_t *a)
 static void ram_offset(const lcd_t *c, uint16_t *ox, uint16_t *oy)
 {
     const display_cfg_t *g = &c->cfg;
-    switch (c->orientation & 3u) {
+    switch (c->orientation) {
     case SYS_DISPLAY_ORIENTATION_180:
         *ox = (uint16_t)(c->panel->ram_w - g->offset_x - g->width);
         *oy = (uint16_t)(c->panel->ram_h - g->offset_y - g->height);

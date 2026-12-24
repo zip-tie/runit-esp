@@ -1,0 +1,5 @@
+{
+  "sources":  ["device_spi_lcd.c"],
+  "includes": ["."],
+  "deps":     ["sys_io_contract", "sys_spi_contract", "sys_display_contract", "timer"]
+}

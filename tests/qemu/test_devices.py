@@ -23,6 +23,12 @@ MONITOR_VOLTAGE, MONITOR_CURRENT, MONITOR_ALERT, MONITOR_POWER = 0x0600, 0x0601,
 VREG_ENABLE, VREG_VOLTAGE, VREG_CURRENT = 0x0700, 0x0701, 0x0702
 PD_SETTINGS, PD_OPTIONS = 0x0800, 0x0801
 DISPLAY_GEOMETRY, DISPLAY_HEALTH = 0x0A00, 0x0A04
+READABLE, HEALTH_OK = 0x20, 1
+
+RENDER, SCREEN = 0x35, 0x36  # the modules that draw, and their commands
+RENDER_INSTALL, RENDER_RESET, RENDER_START, RENDER_TEST_SCREEN = 1, 2, 4, 6
+SCREEN_ADD, SCREEN_REMOVE, SCREEN_SET, SCREEN_SHOW, SCREEN_SHOWN = 2, 3, 4, 5, 6
+A_SCREEN, A_LABEL, LABEL_TEXT = 0, 2, 5
 
 EVENTS = 0x2E  # the events' module: the key of its commands and of its packets
 ANY = struct.pack("<IHH", 0xFFFFFFFF, 0xFFFF, 0xFFFF)
@@ -288,13 +294,41 @@ class Lines(DeviceTest):
 
         self.assertIn(b"echo", self.receive())
 
-    def test_a_display_is_made_and_works(self):
+    def make_display(self):
         self.board.create(BUS, ESP_SPI, bytes([2]) + pin(12) + pin(11) + NO_PIN + struct.pack("<I", 32768))
         lcd = struct.pack("<BBI", BUS, 0, 20000000) + pin(10) + pin(13) + pin(16) + pin(17)
 
-        self.board.create(CHIP, SPI_LCD, lcd + struct.pack("<HHHHHBBB", 4095, 240, 320, 0, 0, 0, 0, 0))
+        self.board.create(CHIP, SPI_LCD, lcd + struct.pack("<HHHHHBBB", 4095, 240, 320, 0, 0, 0, 0, READABLE))
+
+    def test_a_display_is_made_and_works(self):
+        self.make_display()
 
         width, height = struct.unpack_from("<HH", self.board.device(CHIP, DISPLAY_GEOMETRY, dir=READ))
         self.assertEqual((240, 320), (width, height))
         self.board.shown("0.duty_17", 1000)
-        self.board.device(CHIP, DISPLAY_HEALTH, dir=READ)
+        self.assertEqual(HEALTH_OK, self.board.device(CHIP, DISPLAY_HEALTH, dir=READ)[0])
+
+    def test_a_test_screen_ends_with_the_screen_it_is_on(self):
+        self.make_display()
+        self.board.service(RENDER, RENDER_INSTALL, struct.pack("<BBIB", CHIP, 0, 65536, 60))
+        self.board.service(RENDER, RENDER_START)
+        self.board.service(SCREEN, SCREEN_ADD, bytes([1, A_SCREEN, 0]))
+        self.board.service(SCREEN, SCREEN_SHOW, b"\1")
+        self.board.service(RENDER, RENDER_TEST_SCREEN)
+        self.board.run(0.5)
+        self.assertEqual(HEALTH_OK, self.board.device(CHIP, DISPLAY_HEALTH, dir=READ)[0])  # in the middle of drawing
+
+        self.board.service(SCREEN, SCREEN_REMOVE, b"\1")
+        self.board.service(SCREEN, SCREEN_ADD, bytes([1, A_SCREEN, 0]))
+        for label in range(2, 20):  # where the test screen's objects were
+            self.board.service(SCREEN, SCREEN_ADD, bytes([label, A_LABEL, 1]))
+            self.board.service(SCREEN, SCREEN_SET, bytes([label, LABEL_TEXT]) + b"a text of a label")
+        self.board.service(SCREEN, SCREEN_SHOW, b"\1")
+        self.board.run(1)
+
+        self.assertEqual(b"\1", self.board.service(SCREEN, SCREEN_SHOWN, dir=READ))
+        self.board.service(RENDER, RENDER_TEST_SCREEN)
+        self.board.service(RENDER, RENDER_TEST_SCREEN)
+        self.board.run(0.3)
+        self.board.service(RENDER, RENDER_RESET)
+        self.board.run(0.3)

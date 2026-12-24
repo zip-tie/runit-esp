@@ -143,7 +143,8 @@ MUST_USE err_h sys_render_pool_check(uint32_t need);
  * @brief Draws a built-in diagnostic test screen (RGB swatches, frame border, live animated bar and
  *        a counter of the seconds since it was drawn) on the installed display to verify wiring,
  *        colours, orientation and DMA.
- * @return ERR_RENDER_NOT_INSTALLED when empty, or NULL
+ * @return ERR_RENDER_NOT_INSTALLED when empty, ERR_RENDER_POOL_BELOW_RESERVE{free, need, reserve} when the pool has no
+ * room for it (nothing is drawn), or NULL
  */
 MUST_USE err_h sys_render_test_screen(void);
 

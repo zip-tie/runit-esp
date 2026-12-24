@@ -536,6 +536,22 @@ void test_template_formats_floats_ints_and_concatenates_strings(void) {
   TEST_ASSERT_EQUAL_STRING_LEN(expected2, (const char*)last_set()->data, strlen(expected2));
 }
 
+void test_a_text_shorter_than_its_buffer_goes_without_the_zeros_after_it(void) {
+  obj_put(1u, 11u, VM_OBJ_STR, "OK\0\0\0\0\0", 8u);
+  obj_put(2u, 12u, VM_OBJ_STR, "\0\0\0\0", 4u);
+  const vm_screen_slot_t slots[] = {{.obj_id = 11u}, {.obj_id = 12u}};
+  const uint8_t text[] = {'[', 0xFFu, ']', 0xFFu, '!'};
+  TEST_ASSERT_NULL(bind_tpl(3u, VM_SCREEN_MODE_LATEST, slots, 2u, text, sizeof text));
+  pass();
+  TEST_ASSERT_EQUAL_UINT32(5u, last_set()->len);
+  TEST_ASSERT_EQUAL_STRING_LEN("[OK]!", (const char*)last_set()->data, 5u);
+
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(11u, 0u, SELF, 4u, SYS_SCREEN_PROP_TEXT, VM_SCREEN_MODE_LATEST));
+  pass();
+  TEST_ASSERT_EQUAL_UINT8(4u, last_set()->id);
+  TEST_ASSERT_EQUAL_UINT32(2u, last_set()->len);
+}
+
 void test_template_missing_nan_and_utf8_truncation(void) {
   obj_f(0u, 10u, NAN);
   const vm_screen_slot_t slots[] = {

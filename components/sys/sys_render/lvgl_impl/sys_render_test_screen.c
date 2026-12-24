@@ -5,13 +5,12 @@
  *        a live counter of the seconds since it was drawn, so SPI wiring, BGR/invert flags, rotation
  *        and DMA flushes can be verified at a glance.
  */
-#include <stdbool.h>
 #include <stdint.h>
 
 #include "lvgl.h"
 #include "sys_render_test_screen.h"
 
-/** @brief The test screen's timer, NULL when none is active */
+/** @brief The test screen's timer; it lives as long as the bar */
 static lv_timer_t *s_test_timer;
 /** @brief The animated bar of the test screen */
 static lv_obj_t *s_test_bar;
@@ -19,17 +18,6 @@ static lv_obj_t *s_test_bar;
 static lv_obj_t *s_test_tick_lbl;
 /** @brief Timer ticks since the screen was drawn (100 ms each) */
 static uint32_t s_test_ticks;
-
-void sys_render_lvgl_clear_test_screen(bool delete_timer)
-{
-    if (delete_timer && s_test_timer != NULL) {
-        lv_timer_delete(s_test_timer);
-    }
-    s_test_timer = NULL;
-    s_test_bar = NULL;
-    s_test_tick_lbl = NULL;
-    s_test_ticks = 0;
-}
 
 /**
  * @brief The timer callback: counts a tick, moves the bar and updates the counter label.
@@ -39,14 +27,20 @@ static void test_timer_cb(lv_timer_t *t)
 {
     (void)t;
     s_test_ticks++;
-    if (s_test_bar != NULL) {
-        lv_bar_set_value(s_test_bar, (int32_t)((s_test_ticks * 4u) % 101u), LV_ANIM_OFF);
-    }
-    if (s_test_tick_lbl != NULL) {
-        lv_label_set_text_fmt(s_test_tick_lbl, "LIVE  t=%lu.%lus",
-                              (unsigned long)(s_test_ticks / 10u),
-                              (unsigned long)(s_test_ticks % 10u));
-    }
+    lv_bar_set_value(s_test_bar, (int32_t)((s_test_ticks * 4u) % 101u), LV_ANIM_OFF);
+    lv_label_set_text_fmt(s_test_tick_lbl, "LIVE  t=%lu.%lus", (unsigned long)(s_test_ticks / 10u),
+                          (unsigned long)(s_test_ticks % 10u));
+}
+
+/**
+ * @brief LV_EVENT_DELETE of the bar, which goes with the screen it is on (a clean or a delete of the screen, or of
+ * the display): ends the timer before it can touch the deleted objects.
+ * @param[in] e The event (unused)
+ */
+static void on_bar_deleted(lv_event_t *e)
+{
+    (void)e;
+    lv_timer_delete(s_test_timer);
 }
 
 /**
@@ -82,8 +76,7 @@ void sys_render_lvgl_draw_test_screen(void)
     if (scr == NULL) {
         return;
     }
-    sys_render_lvgl_clear_test_screen(true);
-    lv_obj_clean(scr);
+    lv_obj_clean(scr); /* a test screen drawn before ends here, with its timer */
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x0F172A), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
@@ -138,5 +131,7 @@ void sys_render_lvgl_draw_test_screen(void)
     lv_obj_set_style_text_color(s_test_tick_lbl, lv_color_hex(0xFACC15), 0);
     lv_obj_align(s_test_tick_lbl, LV_ALIGN_BOTTOM_MID, 0, -24);
 
+    s_test_ticks = 0;
     s_test_timer = lv_timer_create(test_timer_cb, 100, NULL);
+    lv_obj_add_event_cb(s_test_bar, on_bar_deleted, LV_EVENT_DELETE, NULL);
 }
