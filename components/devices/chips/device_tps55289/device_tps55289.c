@@ -85,10 +85,7 @@ typedef struct __attribute__((packed)) {
 #define TPS_RAMP_START_MV      1000  /**< Initial ramp voltage */
 #define TPS_RAMP_STEP_MV       1000  /**< Ramp voltage step */
 #define TPS_RAMP_STEP_MS       50    /**< Ramp timer period */
-#define TPS_SOFT_RISE_MA       1000  /**< Soft-rise current cap preventing input USB sag (>= TPS_LIMIT_FLOOR_MA) */
-
-/** @brief Minimum current limit floor (5 mV sense offset threshold across 10 mOhm avoids false OCP). */
-#define TPS_LIMIT_FLOOR_MA 500
+#define TPS_SOFT_RISE_MA       1000  /**< Soft-rise current cap preventing input USB sag */
 
 /** @brief Default protection settings restored at create and OP_RESET. */
 static const tps55289_protection_t k_default_protection = {
@@ -123,21 +120,12 @@ typedef struct {
 /** @brief Device context type for OP_DECLARE_* handlers. */
 #define SYS_DEVICE_CTX tps_t
 
-/**
- * @brief Clamps a requested current limit up to TPS_LIMIT_FLOOR_MA to avoid sense-offset false OCP.
- * @param[in] mA Requested current limit in mA.
- * @return Clamped current limit in mA.
- */
-static inline uint16_t tps_limit(uint16_t mA) {
-  return mA < TPS_LIMIT_FLOOR_MA ? TPS_LIMIT_FLOOR_MA : mA;
-}
-
 /* ---- Chip access ---- */
 
 /**
- * @brief Programs REG_IOUT_LIMIT from `limit_mA` (caller range-checked and floored via tps_limit()).
+ * @brief Programs REG_IOUT_LIMIT from `limit_mA` (caller range-checked).
  * @param[in] c        Driver context.
- * @param[in] limit_mA Current limit in mA (500..5500 mA = 10..110 steps).
+ * @param[in] limit_mA Current limit in mA (200..5500 mA = 4..110 steps).
  * @return NULL on success, or I2C error.
  */
 static err_h chip_set_current_limit(tps_t* c, uint16_t limit_mA) {
@@ -247,7 +235,7 @@ static err_h tps_rise_step(tps_t* c) {
     sys_device_timer_start(&c->timer, TPS_RAMP_STEP_MS);
     return NULL;
   }
-  ERR_TRY(chip_set_current_limit(c, tps_limit(c->last_current_limit_mA)));
+  ERR_TRY(chip_set_current_limit(c, c->last_current_limit_mA));
   uint8_t status;
   ERR_TRY(sys_i2c_reg_read(&c->i2c, REG_STATUS, &status, 1));  // clears latched fault bits
   tps_rise_cancel(c);
@@ -279,7 +267,7 @@ static err_h tps_apply_config(tps_t* c) {
   // Slowest output slew: voltage changes charge the output capacitors gently.
   ERR_TRY(sys_i2c_reg_update(&c->i2c, REG_VOUT_SR, VOUT_SR_SLEW, SLEW_1_25_MV_US));
   const uint16_t start_mA = c->last_enable_state ? TPS_SOFT_RISE_MA : c->last_current_limit_mA;
-  ERR_TRY(chip_set_current_limit(c, tps_limit(start_mA)));
+  ERR_TRY(chip_set_current_limit(c, start_mA));
   const bool ramp = c->last_enable_state && c->last_voltage_mV > TPS_RAMP_START_MV;
   ERR_TRY(chip_set_voltage(c, ramp ? TPS_RAMP_START_MV : c->last_voltage_mV));
   ERR_TRY(sys_i2c_reg_update(&c->i2c, REG_MODE, MODE_OE, c->last_enable_state ? MODE_OE : 0));
@@ -364,7 +352,7 @@ OP_DECLARE_WRITE(CONTRACT_VREG, OP_CURRENT) {
   if (!tps_powered(c) || c->rise != RISE_IDLE) {
     return NULL;
   }
-  return chip_set_current_limit(c, tps_limit(c->last_current_limit_mA));
+  return chip_set_current_limit(c, c->last_current_limit_mA);
 }
 
 /* ---- Own ops: rise step (timer), protection, INT (FB/INT pin events) ---- */
