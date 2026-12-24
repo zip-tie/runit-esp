@@ -257,6 +257,30 @@ void test_on_change_watch_sends_on_change_max_silence_and_single_error(void) {
   TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_OK, s_watch_sink->data[CMD_HEAD + 2]);
 }
 
+void test_an_error_that_stays_is_sent_again_after_max_silence(void) {
+  const sys_watch_head_t h = {.id = 2, .trigger = SYS_WATCH_ON_CHANGE, .period = 2, .max_silence = 4};
+  TEST_ASSERT_NULL(sys_watch_add(&h, (cmd_in_t){k_read_val, sizeof k_read_val}, CLIENT));
+  s_val_fail = true;
+
+  host_ms(SYS_WATCH_TICK_MS);
+  TEST_ASSERT_EQUAL_UINT32(1, s_watch_sink->calls);
+  host_ms(2 * SYS_WATCH_TICK_MS);
+  TEST_ASSERT_EQUAL_UINT32(1, s_watch_sink->calls);
+  host_ms(2 * SYS_WATCH_TICK_MS);
+  TEST_ASSERT_EQUAL_UINT32(2, s_watch_sink->calls);
+  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, s_watch_sink->data[CMD_HEAD + 2]);
+}
+
+void test_an_error_of_a_watch_with_no_max_silence_is_sent_once(void) {
+  const sys_watch_head_t h = {.id = 2, .trigger = SYS_WATCH_PERIODIC, .period = 1};
+  TEST_ASSERT_NULL(sys_watch_add(&h, (cmd_in_t){k_read_val, sizeof k_read_val}, CLIENT));
+  s_val_fail = true;
+
+  host_ms(50 * SYS_WATCH_TICK_MS);
+
+  TEST_ASSERT_EQUAL_UINT32(1, s_watch_sink->calls);
+}
+
 void test_oversized_answer_removes_watch_and_reports_out_full(void) {
   /* Exact maximum answer (CMD_DATA_MAX - SYS_WATCH_ENTRY_HEAD) is accepted. */
   const sys_watch_head_t hmax = {.id = 6, .trigger = SYS_WATCH_PERIODIC, .period = 10};

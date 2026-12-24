@@ -311,8 +311,9 @@ err_h sys_session_broadcast(cmd_in_t req, uint8_t flags) {
  * @param[in] s The session
  * @param[in] silent The dead-man's silence ended it: the peer is gone, its link may still be up
  * @param[in] renamed One side took another id and nothing was lost: GONE without the safety flag
+ * @param[in] detached The session goes off its provider too: its slot is free, in the same step
  */
-static void end_session(session_t* s, bool silent, bool renamed) {
+static void end_session(session_t* s, bool silent, bool renamed, bool detached) {
   bool was_open = false;
   uint8_t peer = CMD_SRC_NONE;
   uint8_t safety = 0u;
@@ -325,6 +326,7 @@ static void end_session(session_t* s, bool silent, bool renamed) {
     provider = s->provider;
     s->open = false;
     s->known = false;
+    s->used = s->used && !detached;
   }
   if (was_open) {
     router_request_fail_to(SYS_SESSION_PORT(provider, MODULE_ID_ROUTER));
@@ -376,7 +378,7 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
     return;
   }
   if (ended || stale) {
-    end_session(s, false, renamed);  // what it had here is gone
+    end_session(s, false, renamed, false);  // what it had here is gone
   }
   if (stale) {
     send_hello(s);  // names nobody: the peer ends its side, and both start over
@@ -387,6 +389,9 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
   bool answer = false;
   {
     U_CRITICAL_GUARD(&s_lock);
+    if (!s->used) {
+      return;  // detached while this hello was on its way
+    }
     s->known = true;
     s->peer = src;
     s->hello = hello;
@@ -439,7 +444,7 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
     return;
   }
   if (op == SYS_SESSION_NO_SESSION) {
-    end_session(s, false, false);  // the peer leaves: no answer, the timer says hello to whoever comes next
+    end_session(s, false, false, false);  // the peer leaves: no answer, the timer says hello to whoever comes next
     return;
   }
   bool used = false;
@@ -548,7 +553,7 @@ static err_h on_provider_event(const sys_event_t* event, void* ctx) {
       send_hello(s);
     }
   } else {
-    end_session(s, false, false);  // DOWN, REMOVED
+    end_session(s, false, false, false);  // DOWN, REMOVED
   }
   return NULL;
 }
@@ -620,7 +625,7 @@ static void on_tick(void* arg) {
       }
     }
     if (end) {
-      end_session(s, silent, false);
+      end_session(s, silent, false, false);
     } else if (ping) {
       send_control(s, SYS_SESSION_PING, NULL, 0);
     } else if (hello) {
@@ -797,10 +802,8 @@ err_h sys_session_detach(uint8_t provider) {
     s = on_provider(provider);
   }
   if (s != NULL) {
-    end_session(s, false, false);
-    unregister_ports(s);
-    U_CRITICAL_GUARD(&s_lock);
-    s->used = false;
+    unregister_ports(s);  // first: the slot may be taken again as soon as it is free
+    end_session(s, false, false, true);
   }
   return NULL;
 }

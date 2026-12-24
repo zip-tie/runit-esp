@@ -31,7 +31,7 @@ _Static_assert(2u * PERIOD_TICKS <= UINT16_MAX, "CONFIG_SYS_WATCH_READ_PERIOD_MS
 /** @brief Lifecycle state of a cached-read slot. */
 typedef enum {
   SLOT_FREE = 0,  /**< Slot unused */
-  SLOT_ADDING,    /**< ADD is in flight or retried: incoming entries are ignored (B3) */
+  SLOT_ADDING,    /**< ADD is in flight or retried: incoming entries are ignored */
   SLOT_ACTIVE,    /**< ADD answered OK: incoming entries for this watch are accepted */
 } slot_state_e;
 
@@ -39,6 +39,7 @@ typedef enum {
 typedef struct {
   uint8_t state;                    /**< slot_state_e */
   bool have;                        /**< True once an entry arrived since ADD's OK */
+  bool asked;                       /**< An ADD went out since the peer was last gone: its board may have the watch */
   uint8_t status;                   /**< Entry's router_status_e */
   uint8_t board;                    /**< Remote board ID */
   uint8_t req_len;                  /**< Length of the watched read command */
@@ -156,7 +157,7 @@ static void on_entry(data_matrix_port_t* self, data_matrix_port_id_t from, uint8
   const uint8_t status = data[2];
   const uint32_t n = len - SYS_WATCH_ENTRY_HEAD;
   U_MUTEX_GUARD(sys_watch_client_mutex);
-  if (s->state == SLOT_ACTIVE && s->board == src) {  // B3: only after ADD's OK
+  if (s->state == SLOT_ACTIVE && s->board == src) {  // only after ADD's OK
     s->have = true;
     s->status = status;
     s->len = (uint16_t)n;
@@ -181,6 +182,7 @@ static err_h on_gone(const sys_event_t* event, void* ctx) {
   FOR_EACH_SLOT(s) {
     if (s->state != SLOT_FREE && (peer == CMD_SRC_ALL || s->board == peer)) {
       s->state = SLOT_ADDING;
+      s->asked = false;  // the watches of this board went with the session
       s->gen++;
       s->add_ms = now_ms() - PERIOD_MS;
     }
@@ -201,7 +203,7 @@ static void on_idle_tick(void* arg) {
     {
       U_MUTEX_GUARD(sys_watch_client_mutex);
       const bool idle = s->state != SLOT_FREE && now_ms() - s->read_ms > CONFIG_SYS_WATCH_IDLE_MS;
-      send_remove = idle && s->state == SLOT_ACTIVE;
+      send_remove = idle && s->asked;
       board = s->board;
       if (idle) {
         s->state = SLOT_FREE;
@@ -278,6 +280,7 @@ err_h sys_watch_read(uint8_t board, cmd_in_t read, void* buf, uint32_t cap, uint
       }
       add = at->state == SLOT_ADDING && now - at->add_ms >= PERIOD_MS;
       if (add) {
+        at->asked = true;
         at->add_ms = now;
       }
       gen = at->gen;

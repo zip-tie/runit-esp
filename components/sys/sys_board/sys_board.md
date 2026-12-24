@@ -12,7 +12,7 @@ The board's profile, kept on the board: a record of frames that create its buses
 ## Flow
 
 1. Boot: once the router runs and the GPIO exists, the profile record is queued as RUN_ALL.
-2. Project boot comes next: Wi-Fi, MQTT, links, then the project. Each one runs as RUN_ALL, so a failing frame is reported and the following frames still run.
+2. Project boot comes next: Wi-Fi, MQTT, links, then the project. Each one runs as RUN_ALL, so a failing frame is reported and the following frames still run. A record that cannot be read or queued is reported too, and the records after it still run.
 3. With no profile, the board has only its GPIO, the console and BLE.
 
 ## Boot loop

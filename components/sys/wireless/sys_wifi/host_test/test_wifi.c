@@ -86,11 +86,6 @@ void test_connect_got_ip_disconnect_retry_and_reconfigure(void) {
   host_ms(CONFIG_SYS_WIFI_RETRY_MS + 20u);
   TEST_ASSERT_EQUAL_INT(before_retry + 1, g_fwifi.connect_calls);
 
-  /* ASSOC_LEAVE (our own stop) does not overwrite last_error. */
-  wifi_event_sta_disconnected_t leave = {.reason = WIFI_REASON_ASSOC_LEAVE};
-  fake_wifi_emit_wifi(WIFI_EVENT_STA_DISCONNECTED, &leave);
-  TEST_ASSERT_EQUAL_INT32(WIFI_REASON_NO_AP_FOUND, sys_wifi_get_last_error());
-
   /* Reconfigure while wanted applies open-network authmode immediately. */
   TEST_ASSERT_NULL(sys_wifi_configure("OpenNet", ""));
   TEST_ASSERT_EQUAL_INT(WIFI_AUTH_OPEN, g_fwifi.last_cfg.sta.threshold.authmode);
@@ -98,6 +93,76 @@ void test_connect_got_ip_disconnect_retry_and_reconfigure(void) {
   /* Disconnect stops radio and moves to OFF. */
   TEST_ASSERT_NULL(sys_wifi_disconnect());
   TEST_ASSERT_EQUAL_INT(SYS_WIFI_STATE_OFF, sys_wifi_get_state());
+}
+
+/** @brief Wanted, joined, with an address. */
+static void join(void) {
+  TEST_ASSERT_NULL(sys_wifi_configure("LabWiFi", "pass1234"));
+  TEST_ASSERT_NULL(sys_wifi_connect());
+  ip_event_got_ip_t got = {.ip_info = {.ip = {.addr = 10u}}};
+  fake_wifi_emit_ip(IP_EVENT_STA_GOT_IP, &got);
+  TEST_ASSERT_TRUE(sys_wifi_is_connected());
+}
+
+/** @brief The driver says the station left; the access point's leave and the module's own look the same. */
+static void leave(uint8_t reason) {
+  wifi_event_sta_disconnected_t evt = {.reason = reason};
+  fake_wifi_emit_wifi(WIFI_EVENT_STA_DISCONNECTED, &evt);
+}
+
+void test_an_access_point_that_ends_the_connection_with_a_leave_is_joined_again(void) {
+  join();
+  const int calls = g_fwifi.connect_calls;
+
+  leave(WIFI_REASON_ASSOC_LEAVE);
+
+  TEST_ASSERT_EQUAL_INT(SYS_WIFI_STATE_CONNECTING, sys_wifi_get_state());
+  TEST_ASSERT_EQUAL_INT32(WIFI_REASON_ASSOC_LEAVE, sys_wifi_get_last_error());
+  host_ms(CONFIG_SYS_WIFI_RETRY_MS + 20u);
+  TEST_ASSERT_EQUAL_INT(calls + 1, g_fwifi.connect_calls);
+}
+
+void test_a_leave_while_joining_is_tried_again_and_keeps_the_last_error(void) {
+  TEST_ASSERT_NULL(sys_wifi_configure("LabWiFi", "pass1234"));
+  TEST_ASSERT_NULL(sys_wifi_connect());
+  const int calls = g_fwifi.connect_calls;
+
+  wifi_event_sta_disconnected_t lost = {.reason = WIFI_REASON_NO_AP_FOUND};
+  fake_wifi_emit_wifi(WIFI_EVENT_STA_DISCONNECTED, &lost);
+  leave(WIFI_REASON_ASSOC_LEAVE);
+  leave(WIFI_REASON_STA_LEAVING);  // what the driver says of a join a scan drops
+
+  TEST_ASSERT_EQUAL_INT32(WIFI_REASON_NO_AP_FOUND, sys_wifi_get_last_error());
+  host_ms(CONFIG_SYS_WIFI_RETRY_MS + 20u);
+  TEST_ASSERT_EQUAL_INT(calls + 1, g_fwifi.connect_calls);
+}
+
+void test_the_board_s_own_stop_on_a_new_network_joins_once(void) {
+  join();
+  g_fwifi.auto_sta_start = false;
+  const int calls = g_fwifi.connect_calls;
+  TEST_ASSERT_NULL(sys_wifi_configure("Other", "pass1234"));
+
+  leave(WIFI_REASON_ASSOC_LEAVE);  // the stop's, on the event loop before the start's
+  fake_wifi_emit_wifi(WIFI_EVENT_STA_START, NULL);
+  host_ms(CONFIG_SYS_WIFI_RETRY_MS + 20u);
+
+  TEST_ASSERT_EQUAL_INT(calls + 1, g_fwifi.connect_calls);
+}
+
+void test_a_scan_a_new_network_ends_keeps_the_results_of_the_one_before(void) {
+  TEST_ASSERT_NULL(sys_wifi_scan());
+  g_fwifi.scan_recs[0] = (wifi_ap_record_t){.ssid = "Seen", .rssi = -40, .authmode = WIFI_AUTH_OPEN};
+  g_fwifi.scan_rec_count = 1;
+  fake_wifi_emit_wifi(WIFI_EVENT_SCAN_DONE, NULL);
+  TEST_ASSERT_NULL(sys_wifi_scan());
+
+  join();  // stops the driver, which ends the scan with no networks
+  fake_wifi_emit_wifi(WIFI_EVENT_SCAN_DONE, NULL);
+
+  sys_wifi_ap_t ap;
+  TEST_ASSERT_EQUAL_size_t(1, sys_wifi_get_scan(&ap, 1));
+  TEST_ASSERT_EQUAL_STRING("Seen", ap.ssid);
 }
 
 void test_scan_deduplicates_sorts_and_router_ops(void) {

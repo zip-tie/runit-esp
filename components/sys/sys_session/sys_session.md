@@ -42,7 +42,7 @@ The rules are the same on both sides, whoever they are: two boards, or a board a
 7. A session also ends when:
    - its provider goes down or is removed
    - NO_SESSION arrives: the peer leaves, and it is not answered
-   - it is detached
+   - it is detached: a hello of the peer that is still on its way then opens nothing
    - the dead-man runs out
    Calls through the session fail, and "gone" is published. A half-open session that ends publishes nothing, so a lost hello never enters the safe state.
 8. A session that is not open repeats its hello every second, with what it has of the peer.

@@ -668,6 +668,20 @@ void test_queue_run_urgent_of_another_fn_while_one_waits_is_busy_until_it_ran(vo
   TEST_ASSERT_EQUAL_UINT32(101, s_fn_runs);
 }
 
+/** @brief Work that waits for a notification of its own, as a call to another board does, and gets a command's. */
+static void fn_waits(void) {
+  inject_note('W', ROUTER_FLAG_URGENT);
+  (void)ulTaskNotifyTake(pdTRUE, 0);
+}
+
+void test_queue_a_command_queued_while_the_urgent_fn_waits_runs_though_the_fn_took_its_wake(void) {
+  TEST_ASSERT_NULL(router_run_urgent(fn_waits));
+
+  host_idle();
+
+  TEST_ASSERT_EQUAL_STRING("W", s_order);
+}
+
 void test_queue_refused_request_keeps_its_request_whole_up_to_the_records_size(void) {
   static uint8_t frame[CMD_HEAD + CONFIG_ERRORS_RECORD_REQ_MAX] = {HDR(T_REQ(0), 0x05, QT_KEY, 8)};
   for (uint32_t i = CMD_HEAD; i < sizeof frame; i++) {

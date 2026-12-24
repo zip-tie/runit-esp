@@ -255,15 +255,13 @@ static err_h check_range(int32_t value, int32_t min, int32_t max) {
 }
 
 err_h sys_power_manager_set_config(const sys_power_manager_cfg_t* cfg) {
+  U_RMUTEX_GUARD(sys_pwrm_mutex);
   ERR_CHECK(g_pwrm.running, ERR_PWRM_NOT_READY);
   ERR_TRY(check_range(cfg->mode, SYS_POWER_BUDGET_DISABLED, SYS_POWER_BUDGET_MARGIN));
   ERR_TRY(check_range(cfg->soft_margin_pct, 0, 100));
   ERR_TRY(check_range(cfg->source, SYS_POWER_SOURCE_UNKNOWN, SYS_POWER_SOURCE_BATTERY));
-  {
-    U_RMUTEX_GUARD(sys_pwrm_mutex);
-    g_pwrm.cfg = *cfg;
-    g_pwrm.alert_mA = 0;
-  }
+  g_pwrm.cfg = *cfg;
+  g_pwrm.alert_mA = 0;
   pwrm_wake();
   return NULL;
 }
@@ -275,15 +273,13 @@ err_h sys_power_manager_get_config(sys_power_manager_cfg_t* out) {
 }
 
 err_h sys_power_manager_set_pd(const sys_power_pd_t* pd) {
+  U_RMUTEX_GUARD(sys_pwrm_mutex);
   ERR_CHECK(g_pwrm.running, ERR_PWRM_NOT_READY);
   ERR_TRY(check_range(pd->mode, SYS_POWER_PD_OFF, SYS_POWER_PD_VOLTAGE));
   if (pd->mode == SYS_POWER_PD_VOLTAGE) ERR_TRY(check_range((int32_t)pd->voltage_mV, 1, (int32_t)g_pwrm.layout.max_mV));
-  {
-    U_RMUTEX_GUARD(sys_pwrm_mutex);
-    g_pwrm.pd = *pd;
-    if (pd->mode != SYS_POWER_PD_VOLTAGE) g_pwrm.pd.voltage_mV = 0;
-    g_pwrm.pd_req.mV = g_pwrm.pd_req.mA = 0;
-  }
+  g_pwrm.pd = *pd;
+  if (pd->mode != SYS_POWER_PD_VOLTAGE) g_pwrm.pd.voltage_mV = 0;
+  g_pwrm.pd_req.mV = g_pwrm.pd_req.mA = 0;
   pwrm_wake();
   return NULL;
 }
@@ -295,15 +291,13 @@ err_h sys_power_manager_get_pd(sys_power_pd_t* out) {
 }
 
 err_h sys_power_manager_set_psu(const sys_power_psu_t* psu) {
+  U_RMUTEX_GUARD(sys_pwrm_mutex);
   ERR_CHECK(g_pwrm.running, ERR_PWRM_NOT_READY);
   if (psu->max_mV != 0 || psu->max_mA != 0) {
     ERR_TRY(check_range((int32_t)psu->max_mV, 1, INT32_MAX));
     ERR_TRY(check_range((int32_t)psu->max_mA, 1, INT32_MAX));
   }
-  {
-    U_RMUTEX_GUARD(sys_pwrm_mutex);
-    g_pwrm.psu = *psu;
-  }
+  g_pwrm.psu = *psu;
   pwrm_wake();
   return NULL;
 }
@@ -315,6 +309,7 @@ err_h sys_power_manager_get_psu(sys_power_psu_t* out) {
 }
 
 err_h sys_power_manager_set_battery(const sys_power_battery_t* battery) {
+  U_RMUTEX_GUARD(sys_pwrm_mutex);
   ERR_CHECK(g_pwrm.running, ERR_PWRM_NOT_READY);
   ERR_TRY(check_range(battery->chemistry, SYS_POWER_BATTERY_NONE, SYS_POWER_BATTERY_LIPO));
   sys_power_battery_t b = {0};
@@ -324,11 +319,8 @@ err_h sys_power_manager_set_battery(const sys_power_battery_t* battery) {
     ERR_TRY(check_range(battery->critical_pct, 1, battery->low_pct - 1));
     b = *battery;
   }
-  {
-    U_RMUTEX_GUARD(sys_pwrm_mutex);
-    g_pwrm.battery = b;
-    g_pwrm.latched.low = g_pwrm.latched.critical = false;
-  }
+  g_pwrm.battery = b;
+  g_pwrm.latched.low = g_pwrm.latched.critical = false;
   pwrm_wake();
   return NULL;
 }
@@ -340,8 +332,8 @@ err_h sys_power_manager_get_battery(sys_power_battery_t* out) {
 }
 
 err_h sys_power_manager_get_status(sys_power_status_t* out) {
-  ERR_CHECK(g_pwrm.running, ERR_PWRM_NOT_READY);
   U_RMUTEX_GUARD(sys_pwrm_mutex);
+  ERR_CHECK(g_pwrm.running, ERR_PWRM_NOT_READY);
   *out = g_pwrm.status;
   return NULL;
 }

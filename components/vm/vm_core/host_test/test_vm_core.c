@@ -477,6 +477,21 @@ void test_a_value_is_changed_in_the_window_it_differs_in_and_not_by_the_same_val
   TEST_ASSERT_FALSE(vm_obj_changed_since(ob, from));
 }
 
+void test_a_new_heap_object_is_a_change_to_a_reader_of_the_one_before_at_its_address(void) {
+  vmh_prog_t p;
+  uint16_t a, b;
+  prog_copy(&p, &a, &b);
+  vmh_start_scan(&p);
+  vmh_pass();
+  const vm_pass_t from = g_vm_pass;
+  vm_obj_h o = NULL;
+
+  TEST_ASSERT_NULL(vm_obj_dyn_new(&o, VM_OBJ_F, 1, NULL, 0));
+
+  TEST_ASSERT_TRUE(vm_obj_changed_since(o, from));
+  vm_obj_dyn_release(o);
+}
+
 void test_an_every_write_object_is_changed_by_the_same_value_again(void) {
   vmh_prog_t p;
   uint16_t a, b;

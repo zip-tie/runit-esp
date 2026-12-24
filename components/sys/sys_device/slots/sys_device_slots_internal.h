@@ -13,6 +13,7 @@
 
 #include "errors.h"
 #include "sys_device_driver.h"
+#include "sys_device_hooks.h"
 
 _Static_assert(SYS_DEVICE_COUNT <= 64, "a dependency mask has one bit per device");
 
@@ -57,6 +58,15 @@ bool sys_device_slot_is_suspended(uint8_t id);
 
 /** @brief Whether the device is the board's own (SYS_DEVICE_CREATE_SYSTEM): never removed. */
 bool sys_device_slot_is_system(uint8_t id);
+
+/**
+ * @brief Where remote device `id` is. Copied under the table lock: a REMOVE of the device frees its record only after it
+ * left the table, so the copy is whole whatever another task does meanwhile.
+ * @param[in]  id    Device ID
+ * @param[out] where The copy; left as it is when there is none
+ * @return true for a remote device
+ */
+bool sys_device_slot_remote(uint8_t id, sys_device_remote_t* where);
 
 /** @brief Whether the REMOVE sweep leaves the device: a system one, or one made with SYS_DEVICE_CREATE_KEEP. */
 bool sys_device_slot_is_kept(uint8_t id);

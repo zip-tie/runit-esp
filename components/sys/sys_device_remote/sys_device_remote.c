@@ -230,6 +230,19 @@ void sys_device_remote_on_error(err_h chain, const cmd_req_t* cmd) {
 }
 
 /**
+ * @brief Whether a subscription of device `id` holds the event subscription. Called under sys_device_remote_lock.
+ * @param[in] id The device
+ * @return true when the device's events come here
+ */
+static bool listener_locked(uint8_t id) {
+  bool any = false;
+  for (uint32_t i = 0; i < CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS && !any; i++) {
+    any = s_rem.subs[i].used && s_rem.subs[i].id == id && s_rem.subs[i].listens;
+  }
+  return any;
+}
+
+/**
  * @brief Frees subscription `i`. When it held the device's event subscription, another peer of the device takes it
  * over; otherwise the subscription is returned to drop outside the lock.
  * @param[in] i Index into s_rem.subs
@@ -264,52 +277,53 @@ static void drop_listener(int handle) {
 
 err_h sys_device_remote_subscribe(uint8_t id, uint8_t peer) {
   ERR_CHECK(peer != CMD_SRC_SELF && peer != CMD_SRC_NONE && peer != CMD_SRC_ALL, ERR_BAD_ARG);
+  ERR_CHECK(id < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = id);  // a device not made yet may be subscribed to
   sys_device_remote_t where = {0};
   ERR_CHECK(!sys_device_remote_of(id, &where), ERR_REMOTE_RELAY, .id = id, .board = where.board);
   data_matrix_port_id_t port = 0;
   ERR_TRY(sys_session_port(peer, MODULE_ID_REMOTE, &port));  // no sub-port REMOTE: the device's frames can't reach it
   int at = -1;
   bool known = false;
-  bool listened = false;
+  bool heard = false;
   {
     U_MUTEX_GUARD(sys_device_remote_lock);
     for (uint32_t i = 0; i < CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS; i++) {
       const sub_t* s = &s_rem.subs[i];
       known |= s->used && s->id == id && s->peer == peer;
-      listened |= s->used && s->id == id;
       at = at < 0 && !s->used ? (int)i : at;
     }
     if (!known && at >= 0) {
       s_rem.subs[at] = (sub_t){.used = true, .peer = peer, .id = id};
     }
+    heard = listener_locked(id);
   }
   if (known) {
     return NULL;
   }
   ERR_CHECK(at >= 0, ERR_REMOTE_SUBS_FULL, .id = id, .max = CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS);
-  if (listened) {
+  if (heard) {
     return NULL;
   }
-  // The first subscriber of the device: its events, from the event task.
+  // Nobody hears the device yet: its events, from the event task. Two peers may get here at once: each subscribes to the
+  // events, so none counts on a subscription of the other that may still fail, and the second drops its own.
   uint16_t handle = 0;
   err_h err = sys_event_subscribe(
       (sys_event_key_t){.tag = SYS_EVENT_ANY_TAG, .source = id, .channel = SYS_EVENT_ANY_CHANNEL}, on_device_event, NULL,
       SYS_EVENT_RUN_QUEUED_DEVICE, &handle);
-  bool same;
+  int unused = err == NULL ? (int)handle : -1;
   {
     U_MUTEX_GUARD(sys_device_remote_lock);
     sub_t* s = &s_rem.subs[at];
-    same = s->used && s->id == id && s->peer == peer;
-    if (same && err == NULL) {
+    const bool same = s->used && s->id == id && s->peer == peer;  // else unsubscribed meanwhile
+    if (same && err != NULL) {
+      unused = sub_free_locked((uint32_t)at);
+    } else if (same && !listener_locked(id)) {
       s->listens = true;
       s->handle = handle;
-    } else if (same) {
-      s->used = false;
+      unused = -1;
     }
   }
-  if (!same && err == NULL) {
-    drop_listener(handle);  // unsubscribed meanwhile
-  }
+  drop_listener(unused);
   return err;
 }
 

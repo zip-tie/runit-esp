@@ -25,6 +25,8 @@
 #include "host_events.h"
 #include "host_test.h"
 
+extern SemaphoreHandle_t sys_pwrm_mutex;
+
 #define DEV_BUS   1u
 #define DEV_RAIL1 2u
 #define DEV_RAIL2 3u
@@ -48,6 +50,8 @@ typedef struct {
   atomic_int alerts;
   atomic_int requests;
   bool pd_ignored;
+  bool fail_voltage;         /**< The VOLTAGE write fails */
+  SemaphoreHandle_t gate;    /**< The VOLTAGE write waits for it first; NULL: no wait */
 } pmmock_t;
 
 #define SYS_DEVICE_CTX pmmock_t
@@ -84,6 +88,10 @@ OP_DECLARE_WRITE(CONTRACT_VREG, OP_ENABLE) {
 }
 
 OP_DECLARE_WRITE(CONTRACT_VREG, OP_VOLTAGE) {
+  if (c->gate != NULL) {
+    (void)xSemaphoreTake(c->gate, portMAX_DELAY);
+  }
+  ERR_CHECK(!c->fail_voltage, ERR_BAD_ARG);
   c->vreg_mV = args->voltage_mV;
   return NULL;
 }
@@ -457,6 +465,121 @@ void test_a_refused_return_to_auto_changes_neither_the_rail_nor_the_others(void)
   TEST_ASSERT_EQUAL_UINT32(200, s_mock[DEV_RAIL1]->vreg_mA);
   TEST_ASSERT_EQUAL_UINT32(1400, s_mock[DEV_RAIL2]->vreg_mA);
   TEST_ASSERT_EQUAL_UINT32(10000, st.allocated_mW);
+}
+
+/** @brief The manager with DEV_RAIL1 on at 5 V and 1.5 A, a user current: 7.5 W of the 8 W the rails have. */
+static void one_fixed_rail(void) {
+  create_mock(DEV_RAIL1);
+  const sys_power_layout_t lay = base_layout();
+  TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
+  const sys_power_rail_t r1 = {.vreg = DEV_RAIL1, .monitor_device = SYS_DEVICE_ID_NONE, .min_mA = 100};
+  TEST_ASSERT_NULL(sys_power_manager_add_rail(&r1));
+  TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_VOLTAGE, .voltage_mV = 5000));
+  TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_CURRENT, .current_mA = 1500));
+  TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_ENABLE, .enable = 1));
+}
+
+/** @brief What the manager says the rails take, the reserve included, after it counted again. */
+static uint32_t allocated_mW(void) {
+  const sys_power_manager_cfg_t cfg = {.mode = SYS_POWER_BUDGET_STRICT};
+  TEST_ASSERT_NULL(sys_power_manager_set_config(&cfg));
+  host_ms(30);
+  sys_power_status_t st;
+  TEST_ASSERT_NULL(sys_power_manager_get_status(&st));
+  return st.allocated_mW;
+}
+
+void test_a_voltage_the_regulator_refuses_gives_its_current_back(void) {
+  one_fixed_rail();
+  s_mock[DEV_RAIL1]->fail_voltage = true;
+
+  err_free(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_VOLTAGE, .voltage_mV = 10000));  // room for 800 mA of its 1500
+
+  TEST_ASSERT_EQUAL_UINT32(1500, s_mock[DEV_RAIL1]->vreg_mA);
+  TEST_ASSERT_EQUAL_UINT32(9500, allocated_mW());
+}
+
+void test_a_voltage_another_rail_has_no_room_for_gives_the_current_back(void) {
+  one_fixed_rail();
+  create_mock(DEV_RAIL2);
+  const sys_power_rail_t r2 = {.vreg = DEV_RAIL2, .monitor_device = SYS_DEVICE_ID_NONE, .min_mA = 100};
+  TEST_ASSERT_NULL(sys_power_manager_add_rail(&r2));
+  TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL2, CONTRACT_VREG, OP_VOLTAGE, .voltage_mV = 5000));
+  TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL2, CONTRACT_VREG, OP_ENABLE, .enable = 1));
+  TEST_ASSERT_EQUAL_UINT32(100, s_mock[DEV_RAIL2]->vreg_mA);
+
+  /* 7 V leaves 1142 mA for the first rail and 6 mW for the second, below its least. */
+  err_h e = SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_VOLTAGE, .voltage_mV = 7000);
+  TEST_ASSERT_EQUAL_HEX32(ERR_PWRM_BUDGET_EXCEEDED, err_root_tag(e));
+  err_free(e);
+
+  TEST_ASSERT_EQUAL_UINT32(5000, s_mock[DEV_RAIL1]->vreg_mV);
+  TEST_ASSERT_EQUAL_UINT32(1500, s_mock[DEV_RAIL1]->vreg_mA);
+  TEST_ASSERT_EQUAL_UINT32(100, s_mock[DEV_RAIL2]->vreg_mA);
+}
+
+/** @brief A VREG write of DEV_RAIL1 made on a task of its own. */
+typedef struct {
+  uint16_t op;
+  uint32_t value;
+  err_h err;
+  bool done;
+} rail_write_t;
+
+static void rail_write_task(void* arg) {
+  rail_write_t* w = arg;
+  w->err = sys_device_write(DEV_RAIL1, w->op, &w->value, sizeof w->value);
+  w->done = true;
+  vTaskDelete(NULL);
+}
+
+void test_two_writes_of_a_rail_at_once_leave_the_state_of_the_one_that_worked(void) {
+  one_fixed_rail();
+  static StaticSemaphore_t buf;
+  pmmock_t* m = s_mock[DEV_RAIL1];
+  m->gate = xSemaphoreCreateBinaryStatic(&buf);
+  m->fail_voltage = true;
+  rail_write_t volts = {.op = CONTRACT_VREG_OP_VOLTAGE, .value = 10000};
+  rail_write_t amps = {.op = CONTRACT_VREG_OP_CURRENT, .value = 500};
+  TEST_ASSERT_EQUAL(pdPASS, xTaskCreate(rail_write_task, "volts", 4096, &volts, 5, NULL));
+  host_idle();
+  TEST_ASSERT_EQUAL(pdPASS, xTaskCreate(rail_write_task, "amps", 4096, &amps, 5, NULL));
+  host_idle();
+
+  (void)xSemaphoreGive(m->gate);
+  host_idle();
+  m->gate = NULL;
+
+  TEST_ASSERT_TRUE(volts.done && amps.done);
+  TEST_ASSERT_NOT_NULL(volts.err);
+  err_free(volts.err);
+  TEST_ASSERT_NULL(amps.err);
+  TEST_ASSERT_EQUAL_UINT32(500, m->vreg_mA);
+  TEST_ASSERT_EQUAL_UINT32(4500, allocated_mW());  // 5 V at 500 mA, and the reserve
+}
+
+static void psu_task(void* arg) {
+  const sys_power_psu_t psu = {.max_mV = 12000, .max_mA = 3000};
+  *(err_h*)arg = sys_power_manager_set_psu(&psu);
+  vTaskDelete(NULL);
+}
+
+void test_a_setting_that_waits_while_the_manager_stops_is_refused(void) {
+  const sys_power_layout_t lay = base_layout();
+  TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
+  err_h err = NULL;
+  (void)xSemaphoreTakeRecursive(sys_pwrm_mutex, portMAX_DELAY);
+  TEST_ASSERT_EQUAL(pdPASS, xTaskCreate(psu_task, "psu", 4096, &err, 5, NULL));
+  host_idle();
+  TEST_ASSERT_NULL(sys_power_manager_stop());
+  (void)xSemaphoreGiveRecursive(sys_pwrm_mutex);
+
+  host_idle();
+
+  TEST_ASSERT_ERR_IS(ERR_PWRM_NOT_READY, err);
+  sys_power_psu_t psu;
+  TEST_ASSERT_NULL(sys_power_manager_get_psu(&psu));
+  TEST_ASSERT_EQUAL_UINT32(0, psu.max_mA);
 }
 
 void test_reset_pd_offers_missed_pd_ovp_hysteresis_and_router(void) {

@@ -5,11 +5,11 @@ The board's Wi-Fi station: one per board, with no handle. It holds the network t
 ## Logic
 
 - States: off (not wanted), connecting (joining or waiting for an IP), connected. The last error records why the network was last lost or refused.
-- Wanted, not waited for: connect marks the network as wanted and returns at once. Status shows when the board is connected. While Wi-Fi is wanted, the board rejoins by itself after a drop or a refused try, with a retry delay, for as long as it is wanted. Disconnect marks it unwanted and stops the radio.
+- Wanted, not waited for: connect marks the network as wanted and returns at once. Status shows when the board is connected. While Wi-Fi is wanted, the board rejoins by itself after a drop, a refused try or a leave the access point sent, with a retry delay, for as long as it is wanted. Disconnect marks it unwanted and stops the radio.
 - Only the app (commands), the boot record and a built-in network want Wi-Fi. Users such as MQTT only wait for it to be connected, so two owners never race.
 - The driver is created on first use (connect or scan) and kept until restart, so a board that never uses Wi-Fi spends no RAM on it. A driver that cannot be created fails the call and leaves Wi-Fi unwanted.
 - Configure sets the network. While it is wanted, the board joins the new network at once.
-- Scan starts and returns at once, in any state. When off, the radio runs only for the scan. While connecting, the join in progress is paused and resumes after the scan. Results are one entry per SSID (strongest access point, secured or not), strongest first, with hidden networks left out.
+- Scan starts and returns at once, in any state. When off, the radio runs only for the scan. While connecting, the join in progress is paused and resumes after the scan. Results are one entry per SSID (strongest access point, secured or not), strongest first, with hidden networks left out. A scan that a connect, a new network or a disconnect cuts short keeps the results of the one before.
 - Sockets are not part of this module. They belong to `sys_tcp`, and their users close them when the state leaves connected.
 
 ## Constraints

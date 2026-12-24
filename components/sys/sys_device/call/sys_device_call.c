@@ -291,6 +291,18 @@ static void publish_change(uint8_t source, uint32_t change, uint8_t gen) {
 }
 
 /**
+ * @brief Whether a sweep of `op` passes device `id` by: removed since the sweep took its snapshot, or a RESET its type
+ * has no side for. The slot's lock is held: the driver is asked about its op.
+ * @param[in] id Device ID
+ * @param[in] op The sweep's op
+ * @return true when the sweep has nothing to do here
+ */
+static bool sweep_passes(uint8_t id, uint16_t op) {
+  return !sys_device_slot_is_installed(id) ||
+         (op == CONTRACT_SYS_DEVICE_OP_RESET && sys_device_op_side(sys_device_type_op(id, op), CMD_DIR_WRITE) == NULL);
+}
+
+/**
  * @brief The device's stage of a call. A remote device's call goes to the hook after the lock: it waits for another
  * board, and that board's events come back on a task that may call this device. A NOLOCK op runs after the lock too,
  * counted in flight. What the op changed is published after the lock. A step takes the lock only when it is free and
@@ -314,9 +326,9 @@ static err_h call_device(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_
     ERR_TRY(sys_device_slot_lock(id, op));
   }
   const bool stale = how->gen != 0 && (!sys_device_slot_is_installed(id) || sys_device_slot_gen(id) != how->gen);
-  if (stale || (how->step && (sys_device_slot_is_suspended(id) || gated()))) {
+  if (stale || (how->sweep && sweep_passes(id, op)) || (how->step && (sys_device_slot_is_suspended(id) || gated()))) {
     sys_device_slot_unlock(id);
-    return NULL;  // gone, another device under this ID, or a step on a suspended/gated slot
+    return NULL;  // gone, another device under this ID, not the sweep's, or a step on a suspended/gated slot
   }
   const bool was_installed = sys_device_slot_is_installed(id);
   const bool was_suspended = sys_device_slot_is_suspended(id);
@@ -507,23 +519,6 @@ static uint32_t sweep_order(uint8_t* order) {
 }
 
 /**
- * @brief Whether the sweep of `op` leaves device `id` out: REMOVE leaves a board device and one made to be kept, RESET
- * a device whose type has no RESET side.
- * @param[in] id Device ID
- * @param[in] op CONTRACT_SYS_DEVICE_OP_SUSPEND, _RESUME, _RESET or _REMOVE
- * @return true when the device is skipped
- */
-static bool sweep_skips(uint8_t id, uint16_t op) {
-  if (op == CONTRACT_SYS_DEVICE_OP_REMOVE) {
-    return sys_device_slot_is_kept(id);
-  }
-  if (op == CONTRACT_SYS_DEVICE_OP_RESET) {
-    return sys_device_op_side(sys_device_type_op(id, op), CMD_DIR_WRITE) == NULL;
-  }
-  return false;
-}
-
-/**
  * @brief The change a sweep reports once for all its devices.
  * @param[in] op The sweep's op
  * @return SYS_DEVICE_EV_SUSPENDED, _RESUMED or _RESET; 0 for REMOVE (each device reports its own REMOVED)
@@ -566,7 +561,7 @@ err_h sys_device_sweep(uint16_t op) {
       break;
     }
     const uint8_t id = op == CONTRACT_SYS_DEVICE_OP_RESUME ? order[count - 1u - i] : order[i];  // RESUME: the used ones first
-    if (sweep_skips(id, op)) {
+    if (op == CONTRACT_SYS_DEVICE_OP_REMOVE && sys_device_slot_is_kept(id)) {
       continue;
     }
     const err_h err = call_exec(id, CMD_DIR_WRITE, op, (cmd_in_t){0}, NULL, &how);

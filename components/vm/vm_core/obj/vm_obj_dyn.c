@@ -79,6 +79,7 @@ err_h vm_obj_dyn_create(vm_obj_h* out, const vm_obj_head_t* head, const char* na
   vm_obj_h o = (vm_obj_h)(h + 1);
   vm_obj_init(o, head, name);
   o->head.f.dynamic = 1;  // the one field the shared init cannot set
+  vm_obj_touch(o);        // new to every reader, also to one that knew another object at this address
   g_vm_dyn[slot] = o;
   *out = o;
   return NULL;
