@@ -54,6 +54,7 @@ menu "provider_console"
         help
           How long a packet without CMD_SEND_NOWAIT waits for room in the TX
           queue; then, or at once with NOWAIT, it is lost. Also how long a
-          frame waits for the USB-Serial-JTAG host.
+          frame waits for a USB-Serial-JTAG host that stopped reading; the
+          next ones do not wait until it reads again.
 
 endmenu

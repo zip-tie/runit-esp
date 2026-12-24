@@ -195,6 +195,30 @@ void test_usb_host_that_comes_back_gets_the_next_frame(void) {
   TEST_ASSERT_EQUAL_INT('b', next_frame(&at));
 }
 
+void test_usb_host_that_does_not_read_holds_up_only_the_first_frame(void) {
+  g_usb.stuck = true;
+  for (int i = 0; i < 4; i++) {
+    push('a', 4, 0);
+  }
+
+  host_ms(CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS + 5);
+
+  TEST_ASSERT_EQUAL_UINT32(4, g_uart[UART].writes);
+}
+
+void test_usb_host_that_reads_again_gets_the_next_frame(void) {
+  g_usb.stuck = true;
+  push('a', 4, 0);
+  host_ms(CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS + 5);
+
+  g_usb.stuck = false;
+  push('b', 4, 0);
+  host_ms(5);
+
+  uint32_t at = 0;
+  TEST_ASSERT_EQUAL_INT('b', next_frame(&at));
+}
+
 void test_nowait_frame_is_lost_at_once_when_the_queue_is_full(void) {
   g_usb.stuck = true;
   push('h', 4, 0);

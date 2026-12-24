@@ -6,7 +6,7 @@ The board's console (UART0 plus USB-Serial-JTAG) as a single wired, framed syste
 
 - The console carries frames on a stream (`link_frame`), as a framed UART port does. Anything that is no frame (boot ROM text, panics, logs) is dropped silently, so host tools can still print it as text.
 - The line (drivers, TX queue, tasks) is created on the first create and kept. Only one console provider can exist at a time.
-- TX is written to both outputs. UART0 skips frames that do not fit in its buffer, so a slow UART never stalls USB. ESP-IDF now and then reports for a tick that the USB host is gone while it is there: a frame waits a few ms before USB is skipped, and with no host only the first one does.
+- TX is written to both outputs. UART0 skips frames that do not fit in its buffer, so a slow UART never stalls USB. ESP-IDF now and then reports for a tick that the USB host is gone while it is there: a frame waits a few ms before USB is skipped, and with no host only the first one does. A host that is there and does not read holds up the first frame only: the next ones go to USB only when it takes them at once.
 
 ## Flow
 
