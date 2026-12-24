@@ -128,8 +128,7 @@ static RingbufHandle_t ring_of(const item_t* item) {
   if (item->flags & ROUTER_FLAG_URGENT) {
     return router_urgent_rb;
   }
-  const bool board = item->src >= CMD_SRC_BOARD_FIRST && item->src <= CMD_SRC_BOARD_LAST;
-  return board ? router_peer_rb : router_work_rb;
+  return cmd_src_is_board(item->src) ? router_peer_rb : router_work_rb;
 }
 
 /**

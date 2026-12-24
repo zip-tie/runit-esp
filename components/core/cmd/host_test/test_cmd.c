@@ -36,6 +36,15 @@ void test_cmd_kind_of_reads_bits_6_and_7_only(void) {
   TEST_ASSERT_EQUAL_UINT8(CMD_PUSH, CMD_KIND_OF(0x80));
 }
 
+void test_cmd_src_is_board_from_the_first_board_to_the_last_only(void) {
+  TEST_ASSERT_FALSE(cmd_src_is_board(CMD_SRC_NONE));
+  TEST_ASSERT_TRUE(cmd_src_is_board(CMD_SRC_BOARD_FIRST));
+  TEST_ASSERT_TRUE(cmd_src_is_board(CMD_SRC_BOARD_LAST));
+  TEST_ASSERT_FALSE(cmd_src_is_board(CMD_SRC_CLIENT_FIRST));
+  TEST_ASSERT_FALSE(cmd_src_is_board(CMD_SRC_SELF));
+  TEST_ASSERT_FALSE(cmd_src_is_board(CMD_SRC_ALL));
+}
+
 void test_cmd_push_head_writes_a_push_header_with_the_key_and_the_flag(void) {
   uint8_t packet[CMD_HEAD + 2] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0x11, 0x22};
   static const uint8_t urgent[] = {0x81, 0x00, 0x24, 0x00, 0x00, 0x11, 0x22};

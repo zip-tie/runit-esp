@@ -78,6 +78,11 @@ typedef enum {
 #define CMD_SRC_SELF         0xFEu  //@alias This board @description cmd_req_t.src of the board's own commands (router_inject); never on a line
 #define CMD_SRC_ALL          0xFFu  //@alias Every peer @description A listener's mark for every peer; never on a line
 
+/** @brief Whether `src` is a board's id (CMD_SRC_BOARD_FIRST..CMD_SRC_BOARD_LAST): not CMD_SRC_NONE, not a client. */
+static inline bool cmd_src_is_board(uint8_t src) {
+  return src >= CMD_SRC_BOARD_FIRST && src <= CMD_SRC_BOARD_LAST;
+}
+
 /** @brief The header of every frame and packet: CMD_HEAD bytes, packed, little-endian. */
 typedef struct __attribute__((packed)) {
   uint8_t type;  /**< Bits 0-1: ROUTER_FLAG_*; bit 2: an answer's status; bits 6-7: cmd_kind_e */
