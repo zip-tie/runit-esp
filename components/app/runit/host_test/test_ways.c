@@ -11,6 +11,7 @@
 #include "errors_id.h"
 #include "esp_mac.h"
 #include "kconfig/sys_session.h"
+#include "provider_ble.h"
 #include "router_id.h"
 #include "runit_connectivity.h"
 #include "runit_ids.h"
@@ -31,6 +32,7 @@
 
 static uint32_t s_created;   /* a bit per provider created */
 static uint32_t s_attached;  /* a bit per provider with a session */
+static uint32_t s_ble_framed; /* a bit per BLE provider made framed */
 static uint32_t s_no_create; /* a bit per provider whose CREATE fails */
 static uint32_t s_no_attach; /* a bit per provider whose session fails */
 static bool s_no_service, s_no_mac;
@@ -62,8 +64,11 @@ static err_h add_port(data_matrix_port_id_t id) {
 #define FAIL_IF(what) return (what) ? ERR_NEW(ERR_BAD_ARG) : NULL
 
 err_h sys_data_provider_create_system(uint8_t id, uint8_t type, const void* cfg, uint32_t len) {
-  (void)type, (void)cfg, (void)len;
+  (void)len;
   ERR_CHECK(!(s_no_create & BIT(id)), ERR_BAD_ARG);
+  if (type == SYS_DATA_PROVIDER_TYPE_BLE && (((const provider_ble_cfg_t*)cfg)->flags & PROVIDER_BLE_FRAMED)) {
+    s_ble_framed |= BIT(id);
+  }
   s_created |= BIT(id);
   return add_port(DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, id));
 }
@@ -130,7 +135,7 @@ err_h sys_event_subscribe(sys_event_key_t filter, sys_event_handler_f cb, void* 
 /* ---- tests ------------------------------------------------------------------------------------------------------- */
 
 void setUp(void) {
-  s_created = s_attached = s_no_create = s_no_attach = 0;
+  s_created = s_attached = s_ble_framed = s_no_create = s_no_attach = 0;
   s_no_service = s_no_mac = s_ble_started = s_mqtt_before_ble = false;
   s_rows = NULL;
   s_row_count = 0;
@@ -166,6 +171,13 @@ void test_every_way_starts_the_console_and_ble_before_mqtt(void) {
   TEST_ASSERT_EQUAL_HEX32(SESSIONS, s_attached);
   TEST_ASSERT_TRUE(s_ble_started);
   TEST_ASSERT_FALSE(s_mqtt_before_ble);
+}
+
+void test_every_ble_characteristic_carries_items_longer_than_a_packet(void) {
+  TEST_ASSERT_TRUE(runit_data_matrix_setup(s_errors));
+  TEST_ASSERT_EQUAL_HEX32(BIT(RUNIT_PROVIDER_BLE) | BIT(RUNIT_PROVIDER_BLE_LOGS) | BIT(RUNIT_PROVIDER_BLE_TELEMETRY) |
+                              BIT(RUNIT_PROVIDER_BLE_BRIDGE),
+                          s_ble_framed);
 }
 
 /** @brief The ways of the boards' sub-port of `module`; the test fails when there is none, or two. */

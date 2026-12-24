@@ -44,12 +44,12 @@ static const provider_ble_cfg_t k_ble = {
 static const provider_ble_cfg_t k_ble_bridge = {
     .svc = RUNIT_BLE_SERVICE, .chr = RUNIT_BLE_BRIDGE, .flags = PROVIDER_BLE_FRAMED,
     .rx_flags = CMD_SEND_NOWAIT, .name = "bridge"};
-/** @brief BLE raw logs characteristic config. */
+/** @brief BLE logs characteristic config: framed, so a line longer than a packet arrives whole; no session. */
 static const provider_ble_cfg_t k_ble_logs = {
-    .svc = RUNIT_BLE_SERVICE, .chr = RUNIT_BLE_LOGS, .name = "logs"};
-/** @brief BLE raw telemetry characteristic config. */
+    .svc = RUNIT_BLE_SERVICE, .chr = RUNIT_BLE_LOGS, .flags = PROVIDER_BLE_FRAMED, .name = "logs"};
+/** @brief BLE telemetry characteristic config: framed, so an entry longer than a packet arrives whole; no session. */
 static const provider_ble_cfg_t k_ble_telemetry = {
-    .svc = RUNIT_BLE_SERVICE, .chr = RUNIT_BLE_TELEMETRY, .name = "telemetry"};
+    .svc = RUNIT_BLE_SERVICE, .chr = RUNIT_BLE_TELEMETRY, .flags = PROVIDER_BLE_FRAMED, .name = "telemetry"};
 /** @brief MQTT session provider config; topics hold the board's MAC, filled at boot by mqtt_topics(). */
 static provider_mqtt_cfg_t k_mqtt = {.flags = PROVIDER_MQTT_FRAMED, .rx_flags = CMD_SEND_NOWAIT};
 /** @brief MQTT bridge provider config; topics filled at boot by mqtt_topics(). */
