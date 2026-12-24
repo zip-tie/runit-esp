@@ -4,7 +4,7 @@
   "kind": "vm-block",
   "id": "if",
   "alias": "If",
-  "description": "Two-way router: the Yes output fires when the condition is non-zero, else the No output. The condition is a formula over the inputs: one input as it is, or a comparison such as in0 > 5 and in1 < 3. The branch that is not taken is switched off.",
+  "description": "Two-way router: the Yes output fires when the condition is non-zero, else the No output. The condition is a formula over the inputs: one input as it is, or a comparison such as speed > 5 and temp < 3. The branch that is not taken is switched off.",
   "category": "flow",
   "order": 10,
   "tags": ["condition", "branch", "route", "else", "decision", "formula", "compare"],
