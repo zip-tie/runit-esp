@@ -6,7 +6,6 @@
 
 #include <string.h>
 
-#include "board_id.h"
 #include "cmd.h"
 #include "fake_broker.h"
 #include "fake_esp_wifi.h"
@@ -20,6 +19,9 @@
 /** @brief The test's channel: it publishes on "t/out". */
 #define CHANNEL 1
 
+/** @brief The link's client ID. */
+#define CLIENT_ID "runit001122334455"
+
 static void linktest_rx(void* ctx, const uint8_t* data, uint32_t len) {
   (void)ctx, (void)data, (void)len;
 }
@@ -31,13 +33,12 @@ static void linktest_setup(void) {
   if (!s_booted) {
     fake_nvs_reset();
     TEST_ASSERT_NULL(nvs_store_init("nvs"));
-    TEST_ASSERT_NULL(board_id_init());
     fake_wifi_reset();
     TEST_ASSERT_NULL(sys_wifi_configure("net", ""));
     TEST_ASSERT_NULL(sys_wifi_connect());
     ip_event_got_ip_t got = {.ip_info = {.ip = {.addr = 0x0100000Au}}};
     fake_wifi_emit_ip(IP_EVENT_STA_GOT_IP, &got);
-    TEST_ASSERT_NULL(sys_mqtt_link_init("broker", 1883));
+    TEST_ASSERT_NULL(sys_mqtt_link_init("broker", 1883, CLIENT_ID));
     s_booted = true;
   }
   TEST_ASSERT_NULL(sys_mqtt_link_open(CHANNEL, "t/out", "", linktest_rx, NULL));

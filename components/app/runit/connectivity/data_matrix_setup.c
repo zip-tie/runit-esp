@@ -206,15 +206,26 @@ static err_h on_app_gone(const sys_event_t* event, void* ctx) {
   return NULL;
 }
 
+/** @brief The board's Bluetooth MAC as text, with its NUL: 12 hex digits. */
+#define MAC_TEXT_SIZE 13u
+
 /**
- * @brief Formats the board's MQTT topics using its Bluetooth MAC address.
+ * @brief Reads the board's Bluetooth MAC address, unique to the board, as text.
+ * @param[out] text Receives the 12 hex digits, NUL-terminated.
  * @return NULL on success, or ERR_ESP_ERR if reading the MAC fails.
  */
-static err_h mqtt_topics(void) {
+static err_h mac_text(char text[MAC_TEXT_SIZE]) {
   uint8_t mac[6];
   ERR_TRY_ESP(esp_read_mac(mac, ESP_MAC_BT));
-  char text[13];
-  snprintf(text, sizeof(text), "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  snprintf(text, MAC_TEXT_SIZE, "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  return NULL;
+}
+
+/**
+ * @brief Formats the board's MQTT topics.
+ * @param[in] text The board's MAC as text.
+ */
+static void mqtt_topics(const char* text) {
   snprintf(k_mqtt.pub_topic.topic, sizeof(k_mqtt.pub_topic.topic), RUNIT_MQTT_TOPIC_SESSION, text);
   snprintf(k_mqtt.sub_topic.topic, sizeof(k_mqtt.sub_topic.topic), RUNIT_MQTT_TOPIC_SESSION, text);
   snprintf(k_mqtt_bridge.pub_topic.topic, sizeof(k_mqtt_bridge.pub_topic.topic), RUNIT_MQTT_TOPIC_BRIDGE, text);
@@ -222,7 +233,6 @@ static err_h mqtt_topics(void) {
   snprintf(k_mqtt_logs.pub_topic.topic, sizeof(k_mqtt_logs.pub_topic.topic), RUNIT_MQTT_TOPIC_LOGS, text);
   snprintf(k_mqtt_telemetry.pub_topic.topic, sizeof(k_mqtt_telemetry.pub_topic.topic), RUNIT_MQTT_TOPIC_TELEMETRY,
            text);
-  return NULL;
 }
 
 /**
@@ -298,8 +308,13 @@ static err_h wifi_start(void) {
 
 /** @brief The MQTT link, its providers and the app's session. */
 static err_h mqtt_start(void) {
-  ERR_TRY(mqtt_topics());
-  ERR_TRY(sys_mqtt_link_init(CONFIG_SYS_MQTT_DEFAULT_BROKER_HOST, CONFIG_SYS_MQTT_DEFAULT_BROKER_PORT));
+  char mac[MAC_TEXT_SIZE];
+  ERR_TRY(mac_text(mac));
+  mqtt_topics(mac);
+  // Letters and digits, at most 23: the ID every broker must take. Not the name: two boards may have the same one.
+  char client_id[sizeof("runit") + MAC_TEXT_SIZE];
+  snprintf(client_id, sizeof(client_id), "runit%s", mac);
+  ERR_TRY(sys_mqtt_link_init(CONFIG_SYS_MQTT_DEFAULT_BROKER_HOST, CONFIG_SYS_MQTT_DEFAULT_BROKER_PORT, client_id));
   err_h first = create_providers(SYS_DATA_PROVIDER_TYPE_MQTT, k_mqtt_providers, ARRAY_LEN(k_mqtt_providers));
   keep(&first, attach(&k_mqtt_session));
   return first;

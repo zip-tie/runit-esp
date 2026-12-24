@@ -15,7 +15,7 @@
       "op": 1,
       "symbol": "SESSION_OP_ID",
       "label": "Board id and name",
-      "description": "This board's place in the project and its name, kept together in NVS; a new pair is the board's a tick after the write: the BLE advertises the name, the MQTT client names itself by it.",
+      "description": "This board's place in the project and its name, kept together in NVS; a new pair is the board's a tick after the write: the BLE advertises the name.",
       "read": {
         "returns": {
           "struct": "sys_session_id_args_t",

@@ -14,7 +14,7 @@ menu "board_id"
         default "runit"
         help
           The board's name when the store keeps none (1..15 printable ASCII
-          characters): the BLE advertises it and the MQTT client names itself
-          by it. The app sets it with ID, together with the id.
+          characters): the BLE advertises it. The app sets it with ID, together
+          with the id.
 
 endmenu

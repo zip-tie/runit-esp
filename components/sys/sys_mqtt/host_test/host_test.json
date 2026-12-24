@@ -2,7 +2,7 @@
   "sources":  ["sys_mqtt_codec.c", "sys_mqtt_topic.c", "sys_mqtt_client.c", "sys_mqtt_link.c",
                "../wireless/sys_tcp/sys_tcp.c"],
   "includes": [".", "errors", "../wireless/sys_tcp", "../wireless/sys_tcp/errors", "../wireless/sys_tcp/host_test"],
-  "deps":     ["errors", "link_txq", "board_id", "sys_wifi"],
+  "deps":     ["errors", "link_txq", "nvs_store", "sys_wifi"],
   "support":  ["fake_broker.c"],
   "config":   {"CONFIG_SYS_MQTT_TX_RB_SIZE": "4096", "CONFIG_SYS_MQTT_URGENT_RB_SIZE": "2048"}
 }

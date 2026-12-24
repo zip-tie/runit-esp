@@ -84,7 +84,7 @@
       "op": 2,
       "symbol": "MQTT_OP_CONFIG",
       "label": "MQTT broker configuration",
-      "description": "Sets or reads the MQTT broker host, TCP port, user name and password, and keep-alive interval. The client ID is the board's name.",
+      "description": "Sets or reads the MQTT broker host, TCP port, user name and password, and keep-alive interval.",
       "tags": [
         "app"
       ],
