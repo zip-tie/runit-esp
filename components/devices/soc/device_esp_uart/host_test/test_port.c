@@ -169,6 +169,18 @@ void test_framed_port_after_an_overflow_waits_for_a_zero(void) {
   TEST_ASSERT_EQUAL_UINT32(9, receive());
 }
 
+void test_framed_port_behind_its_line_is_put_right(void) {
+  make_port(SYS_UART_MODE_FRAMED);
+  hear(k_line, 5);
+  g_uart[UART].behind = true;
+  hear(k_line, sizeof k_line); /* kept back, and lost */
+
+  hear(k_line, sizeof k_line);
+
+  TEST_ASSERT_EQUAL_UINT32(9, receive());
+  TEST_ASSERT_EQUAL_UINT32(0, receive());
+}
+
 void test_flush_drops_the_frame_being_joined(void) {
   make_port(SYS_UART_MODE_FRAMED);
 

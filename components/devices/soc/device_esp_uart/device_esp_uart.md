@@ -8,6 +8,7 @@ The MCU's UART controller as a port device implementing the UART contract. A por
 - Receive splits the stream into messages by the line mode: framed (a zero ends a candidate; one longer than any frame is dropped there), raw line (a line feed ends it, a carriage return before it is dropped) or raw. A full-size chunk is a message too.
 - Each message goes to the current reader (a subscribed device's op, or a C hook), otherwise into the port's queue. Flushing drops what came in so far, in the queue and in the reader task.
 - An overflow is published as an event.
+- After a start, a flush or an overflow the controller may hand its bytes over late for good. The reading task looks for that and puts it right (`uart_fifo`); the message being received is dropped.
 
 ## Flow
 - Create: claim the pins, register the port as a resource first (so a create that fails half-way releases what it made), install the driver, start the tasks.

@@ -178,3 +178,18 @@ void test_frame_between_text_goes_out_of_the_port(void) {
   TEST_ASSERT_EQUAL_UINT32(5, s_in.len);
   TEST_ASSERT_EQUAL_MEMORY("hello", s_in.data, 5);
 }
+
+void test_uart_behind_its_line_is_put_right(void) {
+  uint8_t line[LINK_FRAME_LINE_BYTES(5)];
+  link_frame_tx_t tx = {.frame = {.data = (const uint8_t*)"hello", .len = 5}, .kind = LINK_FRAME_STREAM};
+  const uint32_t len = link_frame_next(&tx, line, sizeof line);
+  g_uart[UART].behind = true;
+  fake_uart_hears(UART, line, len); /* kept back, and lost */
+  host_ms(5);
+
+  fake_uart_hears(UART, line, len);
+  host_ms(5);
+
+  TEST_ASSERT_EQUAL_UINT32(1, s_in.packets);
+  TEST_ASSERT_EQUAL_MEMORY("hello", s_in.data, 5);
+}

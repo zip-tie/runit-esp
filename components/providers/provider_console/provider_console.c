@@ -19,6 +19,7 @@
 #include "provider_console.h"
 #include "sdkconfig.h"
 #include "sys_data_provider_driver.h"
+#include "uart_fifo.h"
 #include "utils.h"
 
 #if (defined(CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG) && CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG) || \
@@ -193,6 +194,9 @@ static void rx_task(void* arg) {
         }
         rx_bytes(p, &p->uart_rx, chunk, (uint32_t)n);
       }
+    }
+    if (uart_fifo_repair(p->uart)) {
+      link_frame_rx_skip(&p->uart_rx.frame);
     }
 #if USB_JTAG
     if (usb_serial_jtag_is_connected()) {
