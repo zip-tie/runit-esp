@@ -77,7 +77,7 @@ class Board:
     def __init__(self, build, qemu):
         self._text, self.pushes, self.answers, self.hello = "", [], {}, None
         self._rest, self._seq, self.boot_id = b"", 0, None
-        self.controls, self.sent, self._sim_rest = {}, {}, b""
+        self.controls, self.sent, self.pictures, self._sim_rest = {}, {}, {}, b""
         self._build = build
         self._dir = tempfile.TemporaryDirectory(prefix="runit_qemu_", ignore_cleanup_errors=True)
         twin = json.loads((build / "twin.json").read_text(encoding="utf-8"))
@@ -177,12 +177,18 @@ class Board:
         for told in (json.loads(line) for line in lines if line.startswith(b"{")):
             if "boot" in told:
                 self.controls.clear()
+                self.pictures.clear()
             elif told.get("gone"):
                 self.controls.pop(told["id"], None)
             elif "tx" in told:
                 self.sent[told["id"]] = self.sent.get(told["id"], b"") + bytes.fromhex(told["tx"])
+            elif "row" in told:
+                runs = struct.iter_unpack(">BH", bytes.fromhex(told["runs"]))
+                self.pictures.setdefault(told["id"], {})[told["row"]] = [c for count, c in runs for _ in range(count)]
             else:
                 self.controls.setdefault(told["id"], {}).update(told)
+                if "width" in told:
+                    self.pictures[told["id"]] = {}  # every row comes after its size
 
     def set(self, control, value):
         """What the user sets: a sensor's voltage, a pin's level (`control` is "<device>.<key>")."""

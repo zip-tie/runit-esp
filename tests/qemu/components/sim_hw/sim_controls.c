@@ -9,6 +9,8 @@
  *   {"id":"20.voltage_1","value":10000}                            its value changed
  *   {"id":"20.voltage_1","gone":true}                              its device is gone
  *   {"id":"30.line","tx":"6869"}                                   bytes a serial line put out, hex
+ *   {"id":"21.picture","row":0,"runs":"f0ffff"}                    a row of a display's picture, hex; its description also has
+ *                                                                  `width` and `height`
  * and takes these lines:
  *   set <id> <value>     an input's value, also before the device exists: it is there when the device is created
  *   send <id> <hex>      bytes into a serial line
@@ -32,6 +34,7 @@
 #define LINE_RX_BUF   2048
 #define LINE_TX_BUF   4096
 #define TEXT_MAX      600u  // a `send` line with 256 bytes in hex, or a description
+#define ROW_MAX       2048u  // a display's row of 320 pixels with no two alike, in hex
 #define CONTROLS_MAX  320u  // about what a board full of expanders shows
 #define IRQ_QUEUE     64u
 #define SHOW_EVERY    5u    // steps between two looks for changed values
@@ -165,11 +168,18 @@ void sim_ctl_show(sim_ctl_t* ctl, int32_t value) {
   }
 }
 
-/** @brief The control of another device's pin, by its key: made with no description when the pin is not set up yet. */
-static sim_ctl_t* pin_row(sys_io_pin_t pin, bool analog) {
+/** @brief Made with no description when the pin is not set up yet. */
+sim_ctl_t* sim_pin_row(sys_io_pin_t pin, const char* key) {
   char id[SIM_ID_MAX];
-  snprintf(id, sizeof(id), "%u.%s_%u", (unsigned)pin.device, analog ? "mV" : "level", (unsigned)pin.pin);
-  return model_ctl(id);
+  snprintf(id, sizeof(id), "%u.%s_%u", (unsigned)pin.device, key, (unsigned)pin.pin);
+  sim_lock();
+  sim_ctl_t* ctl = model_ctl(id);
+  sim_unlock();
+  return ctl;
+}
+
+static sim_ctl_t* line_of(sys_io_pin_t pin, bool analog) {
+  return sim_pin_row(pin, analog ? "mV" : "level");
 }
 
 void sim_pin_drive(sys_io_pin_t pin, bool analog, int32_t value) {
@@ -177,7 +187,7 @@ void sim_pin_drive(sys_io_pin_t pin, bool analog, int32_t value) {
     return;
   }
   sim_lock();
-  sim_ctl_t* ctl = pin_row(pin, analog);
+  sim_ctl_t* ctl = line_of(pin, analog);
   if (!ctl->driven) {
     ctl->driven = true;
     ctl->tell = ctl->live;
@@ -193,7 +203,7 @@ void sim_pin_release(sys_io_pin_t pin, bool analog) {
     return;
   }
   sim_lock();
-  sim_ctl_t* ctl = pin_row(pin, analog);
+  sim_ctl_t* ctl = line_of(pin, analog);
   ctl->driven = false;
   ctl->set = false;  // back to the pin's default once it is set up again
   ctl->tell = ctl->live;
@@ -210,7 +220,8 @@ static void put_line(const char* line, int len) {
 /** @brief Tells one control: its description, its value, or that it is gone. */
 static void tell(sim_ctl_t* ctl) {
   static const char* const k_kinds[] = {
-      [SIM_INPUT] = "input", [SIM_SWITCH] = "switch", [SIM_OUTPUT] = "output", [SIM_SERIAL] = "serial"};
+      [SIM_INPUT] = "input", [SIM_SWITCH] = "switch", [SIM_OUTPUT] = "output", [SIM_SERIAL] = "serial",
+      [SIM_DISPLAY] = "display"};
   static char line[TEXT_MAX];  // this task's only
   int n = 0;
   const bool whole = ctl->tell;
@@ -221,11 +232,17 @@ static void tell(sim_ctl_t* ctl) {
     n = snprintf(line, sizeof(line), "{\"id\":\"%s\",\"gone\":true}\n", ctl->id);
   } else if (whole) {
     const sim_desc_t* d = ctl->desc;
+    char size[40] = "";
+    if (d->kind == SIM_DISPLAY) {
+      uint16_t width, height;
+      sim_lcd_told(ctl, &width, &height);
+      snprintf(size, sizeof(size), "\"width\":%u,\"height\":%u,", (unsigned)width, (unsigned)height);
+    }
     n = snprintf(line, sizeof(line),
                  "{\"id\":\"%s\",\"device\":%u,\"type\":%u,\"name\":\"%s\",\"kind\":\"%s\",\"unit\":\"%s\",\"scale\":%d,"
-                 "\"min\":%d,\"max\":%d,\"driven\":%s,\"value\":%d}\n",
+                 "\"min\":%d,\"max\":%d,%s\"driven\":%s,\"value\":%d}\n",
                  ctl->id, (unsigned)ctl->device, (unsigned)sim_device_type(ctl->device), ctl->name, k_kinds[d->kind],
-                 d->unit, (int)d->scale, (int)d->min, (int)d->max, ctl->driven ? "true" : "false", (int)ctl->value);
+                 d->unit, (int)d->scale, (int)d->min, (int)d->max, size, ctl->driven ? "true" : "false", (int)ctl->value);
   } else if (ctl->live && changed) {
     n = snprintf(line, sizeof(line), "{\"id\":\"%s\",\"value\":%d}\n", ctl->id, (int)ctl->value);
   }
@@ -245,14 +262,31 @@ static void tell_new(void) {
   }
 }
 
+/** @brief Bytes as hex digits; how many digits. */
+static int put_hex(char* out, const uint8_t* data, size_t len) {
+  static const char k_digits[] = "0123456789abcdef";
+  for (size_t i = 0; i < len; i++) {
+    out[2 * i] = k_digits[data[i] >> 4];
+    out[2 * i + 1] = k_digits[data[i] & 0xFu];
+  }
+  return (int)(2 * len);
+}
+
+size_t sim_row_out(const sim_ctl_t* ctl, uint16_t row, const uint8_t* runs, size_t len) {
+  static char line[ROW_MAX];  // the line's task only
+  int n = snprintf(line, sizeof(line), "{\"id\":\"%s\",\"row\":%u,\"runs\":\"", ctl->id, (unsigned)row);
+  n += put_hex(line + n, runs, len);
+  n += snprintf(line + n, sizeof(line) - (size_t)n, "\"}\n");
+  put_line(line, n);
+  return (size_t)n;
+}
+
 void sim_serial_out(const sim_ctl_t* ctl, const uint8_t* data, size_t len) {
   static char line[TEXT_MAX];  // the line's task only
   while (len > 0) {
     const size_t part = len < 256 ? len : 256;
     int n = snprintf(line, sizeof(line), "{\"id\":\"%s\",\"tx\":\"", ctl->id);
-    for (size_t i = 0; i < part; i++) {
-      n += snprintf(line + n, sizeof(line) - (size_t)n, "%02x", data[i]);
-    }
+    n += put_hex(line + n, data, part);
     n += snprintf(line + n, sizeof(line) - (size_t)n, "\"}\n");
     put_line(line, n);
     data += part;
@@ -338,6 +372,7 @@ static void line_task(void* arg) {
       tell_new();
       sim_uart_step();
     }
+    sim_lcd_step();
     vTaskDelay(pdMS_TO_TICKS(10) > 0 ? pdMS_TO_TICKS(10) : 1);
   }
 }
