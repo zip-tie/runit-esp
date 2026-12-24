@@ -5,6 +5,6 @@ idf_component_register(
     INCLUDE_DIRS "." "errors"
     PRIV_INCLUDE_DIRS "internal"
     REQUIRES errors utils router data_matrix
-    PRIV_REQUIRES esp_ringbuf timer
+    PRIV_REQUIRES esp_ringbuf time timer
     WHOLE_ARCHIVE
 )

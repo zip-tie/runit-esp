@@ -25,7 +25,8 @@ link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed) {
 // The queue goes with its characteristic or its link, so it is used under the lock alone: a sender that waits for room
 // does so here, not in the queue.
 err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms) {
-  const TickType_t start = xTaskGetTickCount();
+  board_deadline_t limit;
+  board_deadline_arm(&limit, wait_ms);
   const bool may_wait = (flags & (CMD_SEND_NOWAIT | CMD_SEND_SPARE)) == 0;
   while (data.len > 0) {
     link_txq_h tx = NULL;
@@ -48,8 +49,7 @@ err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t data, uint8_t fla
       return NULL;
     }
     ERR_CHECK(data.len <= max, ERR_BLE_TOO_LONG, .uuid = uuid, .len = (uint16_t)data.len, .max = (uint16_t)max);
-    ERR_CHECK(may_wait && xTaskGetTickCount() - start < MSEC(wait_ms), ERR_BLE_TX_FULL, .uuid = uuid,
-              .len = (uint16_t)data.len);
+    ERR_CHECK(may_wait && !board_deadline_due(&limit), ERR_BLE_TX_FULL, .uuid = uuid, .len = (uint16_t)data.len);
     vTaskDelay(MSEC(SEND_POLL_MS));
   }
   return NULL;

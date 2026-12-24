@@ -10,6 +10,7 @@
 #include "board_time.h"
 #include "kconfig/sys_mqtt.h"
 #include "sys_mqtt_codec.h"
+#include "utils.h"
 
 /** @brief Wait for the TX mutex [ms]. */
 #define SYS_MQTT_MUTEX_TIMEOUT_MS 1000u
@@ -29,7 +30,7 @@
  */
 static err_h lock_tx(sys_mqtt_client_t *self)
 {
-    if (xSemaphoreTake(self->mutex, pdMS_TO_TICKS(SYS_MQTT_MUTEX_TIMEOUT_MS)) != pdTRUE) {
+    if (xSemaphoreTake(self->mutex, MSEC(SYS_MQTT_MUTEX_TIMEOUT_MS)) != pdTRUE) {
         return ERR_NEW(ERR_MQTT_MUTEX_TIMEOUT, .wait_ms = SYS_MQTT_MUTEX_TIMEOUT_MS);
     }
     return NULL;

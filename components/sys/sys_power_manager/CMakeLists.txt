@@ -5,6 +5,6 @@ idf_component_register(
     INCLUDE_DIRS "." "errors" "router"
     PRIV_INCLUDE_DIRS "internal"
     REQUIRES errors utils cmd sys_device sys_event sys_io_contract sys_power_contract
-    PRIV_REQUIRES router sys_system freertos timer
+    PRIV_REQUIRES router sys_system freertos time timer
     WHOLE_ARCHIVE
 )

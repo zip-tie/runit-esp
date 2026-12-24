@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "board_deadline.h"
 #include "board_timer.h"
 #include "kconfig/sys_power_manager.h"
 #include "pwrm_budget.h"
@@ -38,8 +39,8 @@ typedef struct {
   bool input_error_reported;                                 /**< Its error was reported, once until it answers */
   struct {
     uint32_t mV, mA;
-    TickType_t at;
-  } pd_req;                                                  /**< The last USB-PD request sent, and when */
+    board_deadline_t settle;
+  } pd_req;                                                  /**< The last USB-PD request sent, and its time to get there */
   struct {
     bool open;                                               /**< From the interceptor's first stage to its second */
     uint8_t rail;                                            /**< The index of the rail it is for */

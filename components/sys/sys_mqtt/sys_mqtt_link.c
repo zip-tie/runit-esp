@@ -8,8 +8,8 @@
 #include "sys_mqtt_link.h"
 #include "sys_mqtt_topic.h"
 
+#include "board_deadline.h"
 #include "board_id.h"
-#include "board_time.h"
 #include "cmd.h"
 #include "board_mem.h"
 #include "esp_log.h"
@@ -67,7 +67,7 @@ typedef struct {
     link_txq_h txq;            /**< NULL until the link is first online; then for good (atomic: senders read it) */
     TaskHandle_t worker_task;  /**< NULL until the first connect; then for good */
     sys_mqtt_link_conn_state_t state; /**< The worker's only */
-    uint64_t retry_at_ms;      /**< OFFLINE tries again from then */
+    board_deadline_t retry;    /**< The backoff: OFFLINE does not try while it is armed */
     bool is_online;            /**< The session is up; written under g_mqtt_link_lock */
     bool connect_enabled;      /**< Wanted: set by sys_mqtt_link_connect, cleared by sys_mqtt_link_disconnect */
     bool initialized;          /**< sys_mqtt_link_init has run */
@@ -342,7 +342,7 @@ static void retry_later(err_h err)
     }
     close_session();
     s_mgr.state = SYS_MQTT_LINK_STATE_OFFLINE;
-    s_mgr.retry_at_ms = board_time_uptime_ms() + CONFIG_SYS_MQTT_RECONNECT_BACKOFF_MS;
+    board_deadline_arm(&s_mgr.retry, CONFIG_SYS_MQTT_RECONNECT_BACKOFF_MS);
 }
 
 /**
@@ -477,8 +477,9 @@ static err_h open_session(void)
  */
 static void step_offline(void)
 {
+    (void)board_deadline_take(&s_mgr.retry);
     /* Wi-Fi is wanted by the app or the boot, never by the link: it waits for it, with no timeout. */
-    if (board_time_uptime_ms() < s_mgr.retry_at_ms || !sys_wifi_is_connected()) {
+    if (s_mgr.retry.armed || !sys_wifi_is_connected()) {
         return;
     }
 
@@ -651,7 +652,7 @@ err_h sys_mqtt_link_connect(void)
 
     ERR_TRY(ensure_worker());
     s_mgr.connect_enabled = true;
-    s_mgr.retry_at_ms = 0u;
+    board_deadline_cancel(&s_mgr.retry);
     xTaskNotifyGive(s_mgr.worker_task);
     return NULL;
 }

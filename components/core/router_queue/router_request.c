@@ -6,6 +6,7 @@
 
 #include <string.h>
 
+#include "board_deadline.h"
 #include "board_timer.h"
 #include "err_record.h"
 #include "kconfig/errors.h"
@@ -25,7 +26,7 @@ typedef struct {
   uint8_t req_len;                   /**< Bytes of `req` kept */
   uint16_t seq;                      /**< The call's seq, echoed by its answer */
   data_matrix_port_id_t to;          /**< The port the request went out to */
-  TickType_t deadline;               /**< The tick count (compared by the difference) when the timer fails it */
+  board_deadline_t deadline;         /**< When the timer fails it */
   router_done_f cb;                  /**< The answer's callback; NULL: nobody wants it */
   void* ctx;                         /**< Given to `cb` */
   uint8_t req[CONFIG_ERRORS_RECORD_REQ_MAX];  /**< The request, kept for the record */
@@ -49,25 +50,25 @@ static struct {
 typedef enum {
   BY_SEQ,  // its seq and port (the answer, a waiter that gave up, a request that did not go out)
   BY_TO,   // its port (the link behind it ended)
-  BY_DUE,  // the tick count now (its deadline passed)
+  BY_DUE,  // its deadline has come
 } take_e;
 
 /**
  * @brief Takes the first matching call out of its slot, under s_lock, so only one ender gets it.
  * @param by   How to match: BY_SEQ, BY_TO or BY_DUE.
  * @param to   The port to match (BY_SEQ, BY_TO).
- * @param key  The seq (BY_SEQ) or the tick count (BY_DUE); unused for BY_TO.
+ * @param seq  The seq to match (BY_SEQ).
  * @param[out] out The call, when one is taken.
  * @return true when a call was taken.
  */
-static bool take_call(take_e by, data_matrix_port_id_t to, uint32_t key, call_t* out) {
+static bool take_call(take_e by, data_matrix_port_id_t to, uint16_t seq, call_t* out) {
   bool found = false;
   U_CRITICAL_GUARD(&s_lock);
   for (uint32_t i = 0; i < CONFIG_ROUTER_CALLS && !found; i++) {
     call_t* c = &s_call.calls[i];
-    found = c->used && (by == BY_SEQ  ? c->seq == key && c->to == to
+    found = c->used && (by == BY_SEQ  ? c->seq == seq && c->to == to
                         : by == BY_TO ? c->to == to
-                                      : (int32_t)(key - c->deadline) >= 0);
+                                      : board_deadline_due(&c->deadline));
     if (found) {
       *out = *c;
       c->used = false;
@@ -130,7 +131,7 @@ void router_request_fail_to(data_matrix_port_id_t to) {
 static void on_tick(void* arg) {
   (void)arg;
   call_t call;
-  while (take_call(BY_DUE, 0, (uint32_t)xTaskGetTickCount(), &call)) {
+  while (take_call(BY_DUE, 0, 0, &call)) {
     finish_call(&call, ROUTER_STATUS_ERROR, ERR_NEW(ERR_ROUTER_CALL_TIMEOUT, .port = call.to, .seq = call.seq), NULL,
                 0);
   }
@@ -170,8 +171,8 @@ static uint32_t timeout_or_default(uint32_t timeout_ms) {
 static err_h call_out(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags, uint32_t timeout_ms, router_done_f cb,
                       void* ctx, uint16_t* seq) {
   ERR_CHECK(req.data != NULL && req.len >= 2u && req.len <= CMD_DATA_MAX + 1u, ERR_BAD_ARG);
-  call_t call = {.used = true, .to = to, .cb = cb, .ctx = ctx,
-                 .deadline = xTaskGetTickCount() + MSEC(timeout_ms)};
+  call_t call = {.used = true, .to = to, .cb = cb, .ctx = ctx};
+  board_deadline_arm(&call.deadline, timeout_ms);
   call.req_len = (uint8_t)(req.len < sizeof(call.req) ? req.len : sizeof(call.req));
   memcpy(call.req, req.data, call.req_len);
   bool kept = false;
@@ -256,20 +257,19 @@ static err_h wait_done(void* ctx, const cmd_req_t* cmd, uint8_t status, const ui
 }
 
 /**
- * @brief Sleeps until the callback sets `done`, at most `limit` ticks. Another wake (an urgent command's, a timer's) is
+ * @brief Sleeps until the callback sets `done`, at most until `limit`. Another wake (an urgent command's, a timer's) is
  * no end: the flag is.
  * @param w     The waiter whose `done` flag is watched.
- * @param limit The most ticks to wait.
- * @return true when `done` is set, false when the limit passed first.
+ * @param limit The end of the wait; not armed: none.
+ * @return true when `done` is set, false when the limit came first.
  */
-static bool wait_flag(const waiter_t* w, TickType_t limit) {
-  const TickType_t start = xTaskGetTickCount();
+static bool wait_flag(const waiter_t* w, const board_deadline_t* limit) {
   while (!__atomic_load_n(&w->done, __ATOMIC_ACQUIRE)) {
-    const TickType_t spent = xTaskGetTickCount() - start;
-    if (spent >= limit) {
+    const TickType_t left = board_deadline_left(limit);
+    if (left == 0) {
       return false;
     }
-    (void)ulTaskNotifyTake(pdTRUE, limit - spent);
+    (void)ulTaskNotifyTake(pdTRUE, left);
   }
   return true;
 }
@@ -283,9 +283,12 @@ err_h router_request_wait(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags,
   uint16_t seq = 0;
   call_t call;
   ERR_TRY(call_out(to, req, flags, ms, wait_done, &w, &seq));
-  if (!wait_flag(&w, MSEC(ms + WAIT_MARGIN_MS)) && take_call(BY_SEQ, to, seq, &call)) {
+  board_deadline_t limit;
+  board_deadline_arm(&limit, ms + WAIT_MARGIN_MS);
+  if (!wait_flag(&w, &limit) && take_call(BY_SEQ, to, seq, &call)) {
     return ERR_NEW(ERR_ROUTER_CALL_TIMEOUT, .port = to, .seq = seq);  // taken out here: no callback touches `w`
   }
-  (void)wait_flag(&w, portMAX_DELAY);  // a call's end under way on another task says done
+  board_deadline_cancel(&limit);
+  (void)wait_flag(&w, &limit);  // a call's end under way on another task says done
   return w.err;
 }

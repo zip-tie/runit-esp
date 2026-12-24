@@ -61,8 +61,7 @@ static struct {
   bool connected;
   bool ready;  // GATT discovered and CCCD subscribed
   bool up;     // last state reported to hook
-  bool reconnect_pending;
-  TickType_t reconnect_at;
+  board_deadline_t reconnect;  // the next connect attempt
   ble_addr_t target;
   uint16_t svc_uuid;
   uint16_t chr_uuid;
@@ -80,15 +79,19 @@ static struct {
   void* ctx;
 } s_cl = {.mtu = BLE_ATT_MTU_DFLT};
 
+/** @brief Whether a connect attempt may start: a link is wanted, and no attempt or scan is on. Under g_ble_lock. */
+static bool may_connect(void) {
+  return s_cl.wanted && s_cl.synced && !s_cl.connected && !s_cl.connecting && !s_cl.scanning;
+}
+
 /**
  * @brief Arms the next connect attempt when a link is wanted. Not while an attempt or a scan is on: its end arms it.
  * The caller holds g_ble_lock and wakes the BLE task.
  * @param[in] ms How long to wait first
  */
 static void reconnect_in(uint32_t ms) {
-  if (s_cl.wanted && s_cl.synced && !s_cl.connected && !s_cl.connecting && !s_cl.scanning) {
-    s_cl.reconnect_pending = true;
-    s_cl.reconnect_at = xTaskGetTickCount() + MSEC(ms);
+  if (may_connect()) {
+    board_deadline_arm(&s_cl.reconnect, ms);
   }
 }
 
@@ -215,7 +218,7 @@ err_h sys_ble_scan_start(uint16_t duration_ms) {
     s_cl.scan_ms = duration_ms == 0 ? SCAN_DEFAULT_MS : duration_ms > SCAN_MAX_MS ? SCAN_MAX_MS : duration_ms;
     s_cl.scan_count = 0;
     s_cl.scanning = true;
-    s_cl.reconnect_pending = false;
+    board_deadline_cancel(&s_cl.reconnect);
     connecting = s_cl.connecting;
   }
   if (connecting) {
@@ -643,7 +646,7 @@ void sys_ble_central_close(void* ctx) {
   s_cl.link++;  // what NimBLE still tells about this link is not the next one's
   s_cl.wanted = false;
   drop_connection();
-  s_cl.reconnect_pending = false;
+  board_deadline_cancel(&s_cl.reconnect);
   s_cl.cb = NULL;
   s_cl.ctx = NULL;
   s_cl.tx = NULL;
@@ -678,9 +681,7 @@ err_h sys_ble_central_send(cmd_in_t data, uint8_t flags, uint32_t wait_ms) {
 
 TickType_t sys_ble_central_wait(void) {
   U_MUTEX_GUARD(g_ble_lock);
-  return until(s_cl.reconnect_pending && s_cl.wanted && s_cl.synced && !s_cl.connected && !s_cl.connecting &&
-                   !s_cl.scanning,
-               s_cl.reconnect_at);
+  return may_connect() ? board_deadline_left(&s_cl.reconnect) : portMAX_DELAY;
 }
 
 /** @brief The central link: a packet is a write without a response (ble_link_t). */
@@ -715,13 +716,11 @@ bool sys_ble_central_send_next(void) {
 
 void sys_ble_central_step(void) {
   lock();
-  const bool start_conn = s_cl.synced && s_cl.wanted && !s_cl.connected && !s_cl.connecting && !s_cl.scanning &&
-                          s_cl.reconnect_pending && until(true, s_cl.reconnect_at) == 0;
+  const bool start_conn = may_connect() && board_deadline_take(&s_cl.reconnect);
   const ble_addr_t target = s_cl.target;
   const uint8_t own_addr_type = s_cl.own_addr_type;
   const uint8_t link = s_cl.link;
   if (start_conn) {
-    s_cl.reconnect_pending = false;
     s_cl.connecting = true;
   }
   unlock();

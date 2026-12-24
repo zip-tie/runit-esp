@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include "board_deadline.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -58,11 +59,9 @@ typedef struct {
   bool connected;
   uint16_t conn;
   uint16_t mtu;
-  bool apply_pending;
+  board_deadline_t apply;  // armed: an apply is pending
   bool apply_retry;        // the pending apply tries again what failed: its errors are reported already
-  TickType_t apply_at;
-  bool mute;               // connected and the client has written nothing yet
-  TickType_t mute_until;   // then the BLE task drops it (CONFIG_SYS_BLE_FIRST_WRITE_MS)
+  board_deadline_t mute;   // armed: connected and the client has written nothing yet; due, the BLE task drops it
 } ble_t;
 
 /** @brief The registry's state (sys_ble.c). Guarded by g_ble_lock. */
@@ -82,17 +81,6 @@ static inline void lock(void) {
 /** @brief Gives g_ble_lock back. */
 static inline void unlock(void) {
   xSemaphoreGive(g_ble_lock);
-}
-
-/**
- * @brief The ticks left until `at`.
- * @param[in] pending Whether something is due at all
- * @param[in] at      The tick it is due at
- * @return 0 when `at` has passed, portMAX_DELAY when nothing is due (`pending` false), else the ticks left.
- */
-static inline TickType_t until(bool pending, TickType_t at) {
-  const TickType_t left = at - xTaskGetTickCount();
-  return !pending ? portMAX_DELAY : (int32_t)left > 0 ? left : 0;
 }
 
 /* sys_ble.c: the router's reads and shared helpers */

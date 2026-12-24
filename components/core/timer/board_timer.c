@@ -8,6 +8,7 @@
 
 #include <stddef.h>
 
+#include "board_deadline.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "kconfig/timer.h"
@@ -28,16 +29,6 @@ static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 U_TASK_DEFINE(board_timer_task_h, CONFIG_BOARD_TIMER_TASK_STACK);
 /** @brief The safety timers' task. */
 U_TASK_DEFINE(board_timer_safety_task_h, CONFIG_BOARD_TIMER_SAFETY_TASK_STACK);
-
-/**
- * @brief Whether a tick is due: `at` has come, right across the tick count's wrap.
- * @param now The current tick count.
- * @param at  The tick the timer is due at.
- * @return true when `now` is at or past `at`.
- */
-static bool due(TickType_t now, uint32_t at) {
-  return (int32_t)(now - at) >= 0;
-}
 
 /**
  * @brief Takes a timer out of the running list and marks it stopped. Under s_lock.
@@ -66,14 +57,14 @@ static board_timer_t* longest_due(const lane_t* lane, TickType_t now, TickType_t
   uint32_t pick_late = 0;
   *wait = portMAX_DELAY;
   for (board_timer_t* t = lane->running; t != NULL; t = t->next) {
-    if (due(now, t->due)) {
+    const TickType_t left = board_ticks_left(t->due, now);
+    if (left == 0) {
       const uint32_t late = now - t->due;
       if (pick == NULL || late > pick_late) {
         pick = t;
         pick_late = late;
       }
     } else {
-      const TickType_t left = t->due - now;
       *wait = left < *wait ? left : *wait;
     }
   }
@@ -105,7 +96,7 @@ static void timer_task(void* arg) {
           list_remove(t);
         } else {
           t->due += t->period;
-          if (due(now, t->due)) {
+          if (board_ticks_left(t->due, now) == 0) {
             t->due = now + t->period;  // late: the missed periods are skipped, not run in a burst
           }
         }

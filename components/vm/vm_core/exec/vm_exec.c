@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "vm_errors.h"
 #include "utils.h"
+#include "board_deadline.h"
 #include "board_timer.h"
 #include "vm_block.h"
 #include "vm_event.h"
@@ -174,14 +175,14 @@ err_h vm_exec_program_lock(vm_run_mode_e* out_previous) {
     return ERR_NEW(ERR_VM_EXEC_SELF_BARRIER, .operation = 1);
   }
 
-  const TickType_t start = xTaskGetTickCount();
-  const TickType_t limit = MSEC(CONFIG_VM_EXEC_LOCK_TIMEOUT_MS);
+  board_deadline_t limit;
+  board_deadline_arm(&limit, CONFIG_VM_EXEC_LOCK_TIMEOUT_MS);
   while (!try_barrier(out_previous)) {
-    if (xTaskGetTickCount() - start >= limit) return busy_err();
+    if (board_deadline_due(&limit)) return busy_err();
     vTaskDelay(1);
   }
   while (!try_quiescent()) {
-    if (xTaskGetTickCount() - start >= limit) {
+    if (board_deadline_due(&limit)) {
       drop_barrier();
       return busy_err();
     }
