@@ -331,7 +331,8 @@ static void end_session(session_t* s, bool silent, bool renamed, bool detached) 
  * @brief Handles a peer's hello, the same way for a board and a client. The session opens when the hello names this
  * board's boot id: the peer has this board's hello, and this board has its. A hello that shows that the peer's side of
  * an open session ended (another boot id, or this board's not named) ends it here first. Answered unless both sides are
- * open. A bad id, or one another open session holds, is reported as ERR_SESSION_ID_TAKEN and not answered.
+ * open. An id another open session holds (ERR_SESSION_CLIENT_TAKEN for a client's) and a bad one (ERR_SESSION_ID_TAKEN)
+ * are reported and not answered.
  * @param[in] s The session the hello came on
  * @param[in] src The peer's id, the frame's src
  * @param[in] body The hello's body
@@ -349,14 +350,15 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
   const bool heard = hello.peer_boot_id == board_boot_id();  // the peer has a hello of this start of the board
 
   bool refused = false;
+  bool taken = false;
   bool ended = false;
   bool renamed = false;
   bool stale = false;
   {
     U_CRITICAL_GUARD(&s_lock);
     const session_t* same = src != CMD_SRC_NONE ? open_with(src) : NULL;
-    refused = !(board || client) || (src != CMD_SRC_NONE && src == board_id()) ||  // nobody's, or this board's
-              (same != NULL && same != s);                                         // another open session has it
+    taken = same != NULL && same != s;  // another open session has it
+    refused = taken || !(board || client) || (src != CMD_SRC_NONE && src == board_id());  // nobody's, or this board's
     const bool same_boot = s->known && s->hello.boot_id == hello.boot_id;
     renamed = s->open && same_boot && heard && s->peer != src;  // the same start of the peer, under another id
     ended = s->open && (!same_boot || !heard || renamed);       // it restarted, or its side ended
@@ -367,7 +369,8 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
     }
   }
   if (refused) {
-    err_report(ERR_NEW(ERR_SESSION_ID_TAKEN, .board = src));
+    err_report(taken && client ? ERR_NEW(ERR_SESSION_CLIENT_TAKEN, .client = src)
+                               : ERR_NEW(ERR_SESSION_ID_TAKEN, .board = src));
     return;
   }
   if (ended || stale) {

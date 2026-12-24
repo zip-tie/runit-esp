@@ -27,11 +27,16 @@ static void attached(uint8_t prov, uint32_t ms, uint8_t flags) {
   tprov_logged = 0;
 }
 
+/** @brief Asserts that one error was reported, with this tag, and forgets it. */
+static void assert_refused(uint32_t tag) {
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(tag, err_tag(host_report(0)));
+  host_reports_clear();
+}
+
 /** @brief Asserts that one ERR_SESSION_ID_TAKEN was reported, and forgets it. */
 static void assert_id_taken(void) {
-  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
-  TEST_ASSERT_EQUAL_HEX32(ERR_SESSION_ID_TAKEN, err_tag(host_report(0)));
-  host_reports_clear();
+  assert_refused(ERR_SESSION_ID_TAKEN);
 }
 
 void test_a_board_s_hello_opens_the_session_and_is_answered(void) {
@@ -260,6 +265,18 @@ void test_an_id_another_open_session_holds_is_refused(void) {
   TEST_ASSERT_EQUAL_UINT8(0, info_of(4).open);
   hello_from(3, PEER, 1, 2);  // its own session's again: no error
   TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
+}
+
+void test_a_second_app_is_refused_as_an_app_and_the_first_goes_on(void) {
+  attached(3, 0, 0);
+  attached(4, 0, 0);
+  hello_from(3, CLIENT, 1, 2);
+  tprov_logged = 0;
+  hello_from(4, CLIENT, 7, 8);
+  assert_refused(ERR_SESSION_CLIENT_TAKEN);
+  TEST_ASSERT_EQUAL_UINT8(1, info_of(3).open);
+  TEST_ASSERT_EQUAL_UINT8(0, info_of(4).open);
+  TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);  // not answered
 }
 
 void test_of_two_half_open_sessions_with_one_id_the_second_is_refused(void) {
