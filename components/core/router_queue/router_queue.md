@@ -6,7 +6,8 @@ Runs this board's commands: queues them, routes them on one of three tasks and h
 - Commands come from two places: the router's port in the data matrix (a frame from a link) or this board's code (inject). An answer goes back the way the command came: to the port, or to the callback.
 - The router keeps nothing about senders: no registry of links, no state per peer. The port or the callback holds that.
 - Three rings, each with its task: urgent commands, normal ones of other boards (peer), all other normal ones (work). The client decides what is urgent; the firmware has no fixed list.
-- Normal commands run one at a time, whichever of the two tasks has them: the one that runs has the turn. A command that waits for another board gives the turn away, so that board's commands run here meanwhile and two boards never wait for each other. It takes the turn back when its handler has returned, or before the next command of a stored record.
+- Normal commands run one at a time, whichever of the two tasks has them: the one that runs has the turn. A command that waits for another board gives the turn away, so that board's commands run here meanwhile and two boards never wait for each other. It takes the turn back for its callback, or before the next command of a stored record.
+- An answer to a port is sent without the turn: it may wait for room on a slow link, and other boards' commands run meanwhile.
 - A command of another board ends on this board (`sys_session`, `sys_device_remote` refuse to pass it on), so the peer task does not wait for a third board. Only a stored record or a device here that uses another board's device can make it wait.
 - No-reply commands get no answer, but every failure is still reported with its command.
 - A refused frame (queue full, bad size) is answered with an error at once.

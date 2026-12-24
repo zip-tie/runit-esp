@@ -61,7 +61,7 @@ static __thread const cmd_req_t* s_route;
 static __thread enum {
   TURN_NONE,    // it runs no normal command
   TURN_HELD,    // its command has the turn
-  TURN_PASSED,  // its command waited for another board and gave the turn away
+  TURN_PASSED,  // its command gave the turn away: it waited for another board, or only its answer is left to send
 } s_turn;
 
 static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
@@ -291,7 +291,8 @@ err_h router_run_urgent(void (*fn)(void)) {
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief Routes one queued command, hands its answer to its done or its port, and reports what failed.
+ * @brief Routes one queued command, hands its answer to its done (in the turn) or its port (without it), and reports
+ * what failed.
  * @param slot The queued item: the item_t header, then its request.
  * @param size Bytes in `slot`.
  * @param[out] buf CMD_FRAME_MAX bytes: the answer's header, then its data.
@@ -310,16 +311,19 @@ static void process(const uint8_t* slot, size_t size, uint8_t* buf) {
   s_route = &cmd;
   err_h err = router_route((cmd_in_t){cmd.req, cmd.req_len}, &out);
   s_route = NULL;
-  router_turn_resume();
   if ((item.done != NULL || item.port != 0) && !(item.flags & ROUTER_FLAG_NOREPLY)) {
     uint32_t len = err != NULL ? err_record_cmd(&cmd, err, out.data, ERR_RECORD_MAX) : out.len;
     uint8_t status = err != NULL ? ROUTER_STATUS_ERROR : ROUTER_STATUS_OK;
     if (item.done != NULL) {
+      router_turn_resume();
       err_h lost = item.done(item.ctx, &cmd, status, out.data, len);
       if (lost != NULL) {
         report_cmd(&cmd, lost);
       }
-    } else {  // waits for room on the way back, at most the provider's bound; what is not taken is lost
+    } else {
+      // Waits for room on the way back, at most the provider's bound (what is not taken is lost), and without the turn:
+      // a slow client holds up only the commands behind its own.
+      router_turn_pass();
       answer_head(buf, cmd.req[0], cmd.seq, status, item.flags);
       (void)data_matrix_send_to(&router_port, item.port, item.flags & CMD_SEND_URGENT, buf, CMD_HEAD + len);
     }
@@ -339,9 +343,10 @@ static void route_ring(RingbufHandle_t rb, uint8_t* buf) {
     size_t size = 0;
     uint8_t* slot = xRingbufferReceive(rb, &size, portMAX_DELAY);
     if (slot != NULL) {
-      U_MUTEX_GUARD(router_turn);
+      (void)xSemaphoreTake(router_turn, portMAX_DELAY);
       s_turn = TURN_HELD;
       process(slot, size, buf);
+      router_turn_pass();
       s_turn = TURN_NONE;
       vRingbufferReturnItem(rb, slot);
     }

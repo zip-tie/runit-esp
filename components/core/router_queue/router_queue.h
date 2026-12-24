@@ -1,9 +1,9 @@
 /**
  * @file router_queue.h
  * @brief The commands of this board with their origin and their answers: the queue and the tasks that run them (the
- * work task, the peer task and the urgent one), the router's port in the data matrix, and this board's calls. A command comes from the
- * port (a frame, answered to the port it came from) or from this board's C (router_inject: answered to a callback,
- * router_done_f). The routing itself, the handler type and the op tables are router.h's. router_queue.md.
+ * work task, the peer task and the urgent one), the router's port in the data matrix, and this board's calls. A command
+ * comes from the port (a frame, answered to the port it came from) or from this board's C (router_inject: answered to a
+ * callback, router_done_f). The routing itself, the handler type and the op tables are router.h's. router_queue.md.
  */
 
 #pragma once
