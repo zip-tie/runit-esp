@@ -99,6 +99,29 @@
       }
     ]
   },
+  "presets": [
+    {
+      "id": "esp32s3_spi2_native",
+      "label": "SPI2 native pins (runIT PCB r1 SPI header)",
+      "description": "The fastest pins of SPI2, on the SPI header of runIT PCB r1 (SCLK=IO12, MOSI=IO11, MISO=IO13; chip selects IO10 and IO14)",
+      "values": {
+        "host": 2,
+        "sclk": {
+          "device": 0,
+          "pin": 12
+        },
+        "mosi": {
+          "device": 0,
+          "pin": 11
+        },
+        "miso": {
+          "device": 0,
+          "pin": 13
+        },
+        "max_transfer": 16384
+      }
+    }
+  ],
   "contracts": [
     "DEVICE",
     "SPI"
