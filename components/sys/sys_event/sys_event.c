@@ -9,6 +9,7 @@
 
 #include "board_time.h"
 #include "kconfig/sys_event.h"
+#include "stats_counter.h"
 #include "utils.h"
 
 ERR_MODULE_DEFINE(MODULE_ID_SYS_EVENT, ERR_SYS_EVENT_MAP)
@@ -66,10 +67,7 @@ static RingbufHandle_t* const s_rings[SYS_EVENT_LANE_COUNT] = {SYS_EVENT_LANES(L
 /** @brief The subscription table, and the per-lane counts of ISR events a full ring dropped. */
 static struct {
   sub_t subs[CONFIG_SYS_EVENT_MAX_SUBS];  // under s_lock; `fn` written with atomic stores, read without it too
-  /* ISR events a lane's ring couldn't take. Counts up and wraps; only the ISR side writes it, the lane's task reads it
-     (an aligned u32 is read and written whole) and reports what it has not reported yet. */
-  uint32_t isr_drops[SYS_EVENT_LANE_COUNT];           // ISRs of both cores count up: atomics only
-  uint32_t isr_drops_reported[SYS_EVENT_LANE_COUNT];  // each by its lane's task only
+  stats_counter_t isr_drops[SYS_EVENT_LANE_COUNT];  // ISR events a lane's ring couldn't take; its task reports them
 } s_event;
 /** @brief Spinlock of s_event.subs: short copies only. */
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;  // s_event.subs: short copies only, never held while calling out
@@ -222,7 +220,7 @@ err_h sys_event_publish(sys_event_key_t key, uint16_t flags, const void* data, u
     BaseType_t woken = pdFALSE;
     if (!valid || xRingbufferSendFromISR(*s_rings[lane], &item, ITEM_SIZE(len), &woken) != pdTRUE) {
       // An unknown lane: counted in the first.
-      (void)__atomic_fetch_add(&s_event.isr_drops[lane < SYS_EVENT_LANE_COUNT ? lane : 0u], 1u, __ATOMIC_RELAXED);
+      stats_counter_add(&s_event.isr_drops[lane < SYS_EVENT_LANE_COUNT ? lane : 0u], 1);
     }
     portYIELD_FROM_ISR(woken);
     return NULL;
@@ -304,10 +302,8 @@ static void event_task(void* arg) {
       ev->t_ms = board_time_at_uptime_ms(ev->t_ms);
     }
 
-    const uint32_t dropped = __atomic_load_n(&s_event.isr_drops[lane], __ATOMIC_RELAXED) -
-                             s_event.isr_drops_reported[lane];  // unsigned: across the wrap
+    const uint32_t dropped = stats_counter_take(&s_event.isr_drops[lane]);
     if (dropped > 0) {
-      s_event.isr_drops_reported[lane] += dropped;
       err_report(ERR_NEW(ERR_EVENT_QUEUE_FULL, .source = SYS_EVENT_ANY_SOURCE, .event = SYS_EVENT_ANY_TAG,
                          .dropped = dropped));
     }

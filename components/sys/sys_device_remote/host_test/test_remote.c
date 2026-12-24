@@ -429,6 +429,64 @@ void test_a_remote_device_can_not_be_subscribed_to(void) {
   TEST_ASSERT_NULL(ask(3, PEER, MODULE_ID_REMOTE, own, sizeof own));
 }
 
+/** @brief Queues the subscribed device's errors until the module's queue has lost some, before its task runs. */
+static void overfill(uint8_t id, uint32_t frames) {
+  err_h e = ERR_WRAP(ERR_NEW(ERR_BAD_ARG), ERR_DEV_ID, .id = id);
+  for (uint32_t i = 0; i < frames; i++) {
+    sys_device_remote_on_error(e, NULL);
+  }
+  err_free(e);
+}
+
+void test_frames_the_full_queue_lost_are_reported_once_with_their_count(void) {
+  const uint32_t frames = CONFIG_SYS_DEVICE_REMOTE_QUEUE_SIZE / 8u;  // an item takes 8 bytes of header alone
+  open_remote_peer(3, PEER, 0);
+  mk_tdev(1);
+  TEST_ASSERT_NULL(sys_device_remote_subscribe(1, PEER));
+  host_idle();
+  host_reports_clear();
+  tprov_logged = 0;
+
+  overfill(1, frames);
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());  // who queues reports nothing
+  host_idle();
+
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_REMOTE_QUEUE_FULL, err_tag(host_report(0)));
+  TEST_ASSERT_GREATER_THAN_UINT32(0, tprov_logged);
+  TEST_ASSERT_EQUAL_UINT32(frames - tprov_logged, HOST_REPORT_DATA(0, ERR_REMOTE_QUEUE_FULL)->dropped);
+
+  host_reports_clear();
+  overfill(1, 1);
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());  // room again: nothing more to tell
+}
+
+void test_frames_from_a_board_the_full_queue_lost_are_reported(void) {
+  const uint32_t frames = CONFIG_SYS_DEVICE_REMOTE_QUEUE_SIZE / 8u;
+  open_remote_peer(3, PEER, 0);
+  mk_remote(ALIAS, PEER, BEHIND, SYS_DEVICE_REMOTE_WIRELESS);
+  host_idle();
+  host_reports_clear();
+  static host_events_t s_repub;
+  host_events_listen(&s_repub, (sys_event_key_t){.tag = SYS_DEVICE_EV_SUSPENDED, .source = ALIAS,
+                                                 .channel = SYS_EVENT_ANY_CHANNEL});
+  uint8_t body[2 + sizeof(sys_event_t)] = {BEHIND, SYS_DEVICE_REMOTE_EVENT};
+  const sys_event_t ev = {.key = {.tag = SYS_DEVICE_EV_SUSPENDED, .source = BEHIND}};
+  memcpy(body + 2, &ev, sizeof ev);
+
+  for (uint32_t i = 0; i < frames; i++) {
+    peer_send(3, frame(CMD_TYPE(CMD_PUSH), PEER, MODULE_ID_REMOTE, (uint8_t)(i + 1u), body, sizeof body));
+  }
+  host_idle();
+
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
+  TEST_ASSERT_EQUAL_HEX32(ERR_REMOTE_QUEUE_FULL, err_tag(host_report(0)));
+  TEST_ASSERT_GREATER_THAN_UINT32(0, s_repub.count);
+  TEST_ASSERT_EQUAL_UINT32(frames - s_repub.count, HOST_REPORT_DATA(0, ERR_REMOTE_QUEUE_FULL)->dropped);
+  host_events_stop(&s_repub);
+}
+
 void test_nothing_of_a_remote_device_goes_to_a_subscriber(void) {
   open_remote_peer(3, PEER, 0);
   TEST_ASSERT_NULL(sys_device_remote_subscribe(ALIAS, PEER));  // before the device is there

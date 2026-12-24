@@ -4708,6 +4708,24 @@
           "description": "another board asked for device `id`, which is a remote device here, on `board`: a command goes to one board, never on to the next",
           "message": "Device {id} is not on this board but on {board}: another board cannot use it through this one",
           "hint": "Connect to {board} and use its device there."
+        },
+        {
+          "code": 4,
+          "tag": 3211268,
+          "name": "ERR_REMOTE_QUEUE_FULL",
+          "severity": 2,
+          "size": 4,
+          "fields": [
+            {
+              "name": "dropped",
+              "type": "u32",
+              "offset": 0,
+              "size": 4
+            }
+          ],
+          "description": "events and errors on their way to or from other boards that the full queue lost since the last report",
+          "message": "{dropped} events or errors between this board's devices and other boards were lost: the queue was full",
+          "hint": "Devices used across boards send faster than they can be passed on: slow them down, or allow a bigger queue."
         }
       ]
     },
