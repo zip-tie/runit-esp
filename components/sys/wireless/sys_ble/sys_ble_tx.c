@@ -10,12 +10,9 @@
 #include "sys_ble_internal.h"
 #include "utils.h"
 
-#define SEND_POLL_MS   2u   // sys_ble_tx_send: how often a sender that waits looks for room
-#define NOMEM_RETRY_MS 10u  // NimBLE out of buffers: the packet again
+#define SEND_POLL_MS 2u  // sys_ble_tx_send: how often a sender that waits looks for room
 
-/** @brief The item the BLE task is sending (BLE task only). */
-static U_PSRAM_BSS uint8_t s_item[CMD_FRAME_MAX];
-/** @brief One packet of s_item (BLE task only). */
+/** @brief The packet given to NimBLE, which copies it (BLE task only). */
 static U_PSRAM_BSS uint8_t s_pkt[BLE_ATT_ATTR_MAX_LEN];
 
 link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed) {
@@ -55,35 +52,50 @@ err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t data, uint8_t fla
   return NULL;
 }
 
-uint32_t sys_ble_tx_take(link_txq_h tx) {
+uint32_t sys_ble_tx_take(ble_link_t* link, link_txq_h tx, const ble_out_t* o) {
   link_txq_item_t item;
   if (!link_txq_take(tx, &item, 0)) {
     return 0;
   }
-  memcpy(s_item, item.data, item.len);  // at most CMD_FRAME_MAX: sys_ble_tx_send
+  memcpy(link->item, item.data, item.len);  // at most CMD_FRAME_MAX: sys_ble_tx_send
+  link->out = *o;
+  link->left = (link_frame_tx_t){.frame = {.data = link->item, .len = item.len},
+                                 .kind = o->framed ? LINK_FRAME_PACKET : LINK_FRAME_NONE};
   link_txq_done(tx, &item);
   return item.len;
 }
 
 /**
- * @brief Sends one packet of s_pkt; again while NimBLE has no buffer and the link is the same.
+ * @brief Finds what a link sends next: the item it has started, when that can still go, else its next one.
  * @param[in,out] link The link
- * @param[in]     o    Where it goes
- * @param[in]     len  The packet's bytes, its header included
- * @return true when NimBLE took it; false when it cannot go (the link changed, or NimBLE refused it).
+ * @return true when there is one in link->left.
  */
-static bool send_packet(ble_link_t* link, const ble_out_t* o, uint32_t len) {
-  int rc;
-  while ((rc = link->write(o, s_pkt, len)) == BLE_HS_ENOMEM) {
-    vTaskDelay(MSEC(NOMEM_RETRY_MS));
-    lock();
-    const bool same = link->alive(o->conn);
-    unlock();
-    if (!same) {
-      link->err_reported = false;
-      return false;
-    }
+static bool has_item(ble_link_t* link) {
+  U_MUTEX_GUARD(g_ble_lock);
+  if (link->left.frame.len > 0 && !link->alive(&link->out)) {
+    link->left.frame.len = 0;
+    link->err_reported = false;
   }
+  return link->left.frame.len > 0 || link->take(link) > 0;
+}
+
+ble_tx_e sys_ble_tx_next(ble_link_t* link) {
+  if (!has_item(link)) {
+    return BLE_TX_NONE;
+  }
+  // The largest MTU has room for more than a value may have; the peer refuses such a packet.
+  const uint32_t room = link->out.room < BLE_ATT_ATTR_MAX_LEN ? link->out.room : BLE_ATT_ATTR_MAX_LEN;
+  link_frame_tx_t next = link->left;
+  uint32_t n;
+  int rc = 0;
+  while (rc == 0 && (n = link_frame_next(&next, s_pkt, room)) > 0) {
+    rc = link->write(&link->out, s_pkt, n);
+    if (rc == BLE_HS_ENOMEM) {
+      return BLE_TX_HELD;  // link->left still has this packet
+    }
+    link->left = next;
+  }
+  link->left.frame.len = 0;
   if (rc == 0 || rc == BLE_HS_ENOTCONN) {
     link->err_reported = false;
   } else if (!link->err_reported) {
@@ -91,15 +103,5 @@ static bool send_packet(ble_link_t* link, const ble_out_t* o, uint32_t len) {
     link->err_reported = true;
     err_report(ERR_NEW(ERR_BLE_STACK, .rc = rc));
   }
-  return rc == 0;
-}
-
-void sys_ble_tx_packets(ble_link_t* link, const ble_out_t* o, uint32_t len) {
-  // The largest MTU has room for more than a value may have; the peer refuses such a packet.
-  const uint32_t room = o->room < BLE_ATT_ATTR_MAX_LEN ? o->room : BLE_ATT_ATTR_MAX_LEN;
-  link_frame_tx_t tx = {.frame = {.data = s_item, .len = len},
-                        .kind = o->framed ? LINK_FRAME_PACKET : LINK_FRAME_NONE};
-  uint32_t n;
-  while ((n = link_frame_next(&tx, s_pkt, room)) > 0 && send_packet(link, o, n)) {
-  }
+  return BLE_TX_SENT;
 }

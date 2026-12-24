@@ -137,12 +137,23 @@ typedef struct {
   bool framed;
 } ble_out_t;
 
-/** @brief A link of the BLE task: how its packets go to NimBLE (BLE task only). */
-typedef struct {
+/** @brief A link of the BLE task: how its items go to NimBLE, and the one on its way (BLE task only). */
+typedef struct ble_link {
+  uint32_t (*take)(struct ble_link* link);  // its next item, by sys_ble_tx_take; 0: none. Under g_ble_lock
   int (*write)(const ble_out_t* o, const uint8_t* pkt, uint32_t len);  // NimBLE's code; BLE_HS_ENOMEM: try again
-  bool (*alive)(uint16_t conn);  // whether `conn` is still the link's; called under g_ble_lock
-  bool err_reported;             // the current failure streak is reported already
+  bool (*alive)(const ble_out_t* o);  // whether the rest of an item can still go there. Under g_ble_lock
+  uint8_t* item;                      // the item on its way: CMD_FRAME_MAX bytes
+  ble_out_t out;                      // where it goes
+  link_frame_tx_t left;               // what is left of it; a frame of 0 bytes: no item
+  bool err_reported;                  // the current failure streak is reported already
 } ble_link_t;
+
+/** @brief What sys_ble_tx_next came to. */
+typedef enum {
+  BLE_TX_NONE = 0,  // nothing to send
+  BLE_TX_SENT,      // an item is done
+  BLE_TX_HELD,      // NimBLE has no buffer for the next packet: to be tried again
+} ble_tx_e;
 
 /**
  * @brief Finds the queue an item goes to; called under g_ble_lock.
@@ -172,21 +183,23 @@ link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed);
 MUST_USE err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms);
 
 /**
- * @brief Takes the next item of a queue for sys_ble_tx_packets (BLE task, under g_ble_lock). Its bytes are copied, so
- * the queue may go while they are sent.
- * @param[in] tx The queue
+ * @brief Takes the next item of a queue as the link's (its `take`, under g_ble_lock). Its bytes are copied, so the
+ * queue may go while they are sent.
+ * @param[in,out] link The link; it has no item
+ * @param[in]     tx   The queue
+ * @param[in]     o    Where its items go
  * @return The item's length, 0 when nothing is queued.
  */
-uint32_t sys_ble_tx_take(link_txq_h tx);
+uint32_t sys_ble_tx_take(ble_link_t* link, link_txq_h tx, const ble_out_t* o);
 
 /**
- * @brief Sends the item taken last as packets, each with its header when the way is framed (BLE task). The
- * rest of the item is dropped when a packet cannot go.
+ * @brief Sends a link's item as packets, each with its header when the way is framed (BLE task). It never waits: an
+ * item NimBLE has no buffers for stays the link's and goes on at the next call. The rest of an item is dropped when
+ * NimBLE refuses a packet or the item has nowhere to go any more.
  * @param[in,out] link The link
- * @param[in]     o    Where it goes
- * @param[in]     len  The item's length (sys_ble_tx_take)
+ * @return What it came to.
  */
-void sys_ble_tx_packets(ble_link_t* link, const ble_out_t* o, uint32_t len);
+ble_tx_e sys_ble_tx_next(ble_link_t* link);
 
 /* sys_ble_central.c: central link and scan */
 
@@ -207,11 +220,8 @@ TickType_t sys_ble_central_wait(void);
 /** @brief Runs the central link's step on the BLE task: starts a due (re)connect. */
 void sys_ble_central_step(void);
 
-/**
- * @brief Sends the central link's next queued frame (BLE task).
- * @return false when none was ready to go.
- */
-bool sys_ble_central_send_next(void);
+/** @brief Sends the central link's next queued frame (BLE task, sys_ble_tx_next). */
+ble_tx_e sys_ble_central_send_next(void);
 
 /**
  * @brief Starts a scan for boards with the service (sys_ble_scan_read gives the result). A connect attempt in progress
