@@ -78,8 +78,7 @@ U_TASK_DEFINE(sys_device_remote_task_h, CONFIG_SYS_DEVICE_REMOTE_TASK_STACK);
  * @return NULL; ERR_REMOTE_RELAY{id, board}
  */
 static err_h refuse_relay(cmd_in_t req, uint8_t src) {
-  const bool from_board = src >= CMD_SRC_BOARD_FIRST && src <= CMD_SRC_BOARD_LAST;
-  if (!from_board || req.len < REQ_HEAD || req.data[0] != MODULE_ID_SYS_DEVICE) {
+  if (!cmd_src_is_board(src) || req.len < REQ_HEAD || req.data[0] != MODULE_ID_SYS_DEVICE) {
     return NULL;
   }
   sys_device_router_hdr_t h;
@@ -412,7 +411,7 @@ static void frame_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8
   const uint8_t src = hdr.src;
   const uint8_t* data = packet + CMD_HEAD;
   const uint32_t len = size - CMD_HEAD;
-  if (src < CMD_SRC_BOARD_FIRST || src > CMD_SRC_BOARD_LAST) {
+  if (!cmd_src_is_board(src)) {
     return;
   }
   void* slot = NULL;

@@ -45,7 +45,7 @@ static struct {
  * @return true when it may be the board's id.
  */
 static bool id_ok(uint8_t id) {
-  return id == CMD_SRC_NONE || (id >= CMD_SRC_BOARD_FIRST && id <= CMD_SRC_BOARD_LAST);
+  return id == CMD_SRC_NONE || cmd_src_is_board(id);
 }
 
 /**

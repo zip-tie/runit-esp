@@ -337,7 +337,7 @@ static void on_time_tick(void* arg) {
 static err_h on_reached(const sys_event_t* event, void* ctx) {
   (void)ctx;
   const uint8_t peer = (uint8_t)event->key.source;
-  if (peer < CMD_SRC_BOARD_FIRST || peer > CMD_SRC_BOARD_LAST) {
+  if (!cmd_src_is_board(peer)) {
     return NULL;
   }
   if (gives_time()) {

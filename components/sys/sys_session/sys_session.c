@@ -281,8 +281,7 @@ err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except) 
     bool send = false;
     {
       U_CRITICAL_GUARD(&s_lock);
-      send = s->used && s->open && s->peer >= CMD_SRC_BOARD_FIRST && s->peer <= CMD_SRC_BOARD_LAST &&
-             s->peer != except;
+      send = s->used && s->open && cmd_src_is_board(s->peer) && s->peer != except;
     }
     if (send) {
       data_matrix_send(&s->line, CMD_SEND_NOWAIT | (flags & CMD_SEND_URGENT), frame, sizeof(frame));

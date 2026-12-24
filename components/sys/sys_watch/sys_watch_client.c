@@ -222,8 +222,7 @@ static void on_idle_tick(void* arg) {
  * ------------------------------------------------------------------------- */
 
 err_h sys_watch_read(uint8_t board, cmd_in_t read, void* buf, uint32_t cap, uint32_t* len) {
-  ERR_CHECK(board >= CMD_SRC_BOARD_FIRST && board <= CMD_SRC_BOARD_LAST && board != board_id() &&
-                read.len >= 2u && read.len <= SYS_WATCH_READ_MAX,
+  ERR_CHECK(cmd_src_is_board(board) && board != board_id() && read.len >= 2u && read.len <= SYS_WATCH_READ_MAX,
             ERR_BAD_ARG);
   ERR_CHECK(read.data[1] == CMD_DIR_READ, ERR_WATCH_NOT_READ, .id = 0);
 
