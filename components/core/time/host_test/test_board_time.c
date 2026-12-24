@@ -65,6 +65,25 @@ void test_board_time_counts_from_the_start_while_not_set(void) {
   TEST_ASSERT_EQUAL_UINT64(3000, board_time_now_ms());
 }
 
+void test_board_time_start_counts_a_clock_kept_over_a_restart_from_this_start(void) {
+  host_ticks_pass(800);
+  fake_clock_put(1533, 581000); /* never set: it counted on from the power's start */
+
+  board_time_start();
+
+  TEST_ASSERT_EQUAL_UINT64(board_time_uptime_ms(), board_time_now_ms());
+  TEST_ASSERT_FALSE(board_time_is_set());
+}
+
+void test_board_time_start_leaves_a_clock_that_was_set(void) {
+  fake_clock_put(1700000000, 5000);
+
+  board_time_start();
+
+  TEST_ASSERT_EQUAL_UINT32(0, fake_clock_sets());
+  TEST_ASSERT_EQUAL_UINT64(1700000000005ull, board_time_now_ms());
+}
+
 /* ---- setting it ------------------------------------------------------------------------------------------------- */
 
 void test_board_time_set_gives_the_clock_seconds_and_microseconds(void) {

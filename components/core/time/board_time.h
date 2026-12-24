@@ -4,7 +4,7 @@
  *
  * There is no battery clock: the time is a client's gift (board_time_set), kept over a software restart and lost with the
  * power. It is the system clock (settimeofday), so code that reads the C library's time sees the same one. A clock that
- * was never set counts from 1970 at the start, so anything before 2020 is "not set".
+ * was never set counts from 1970 at the start (board_time_start), so anything before 2020 is "not set".
  */
 
 #pragma once
@@ -14,6 +14,12 @@
 
 /** @brief 2020-01-01 UTC in ms: a clock reading before it was never set. */
 #define BOARD_TIME_SET_AFTER_MS 1577836800000ull
+
+/**
+ * @brief Starts the clock, once, before anything is stamped: one that was never set counts from this start. The system
+ * clock counts on over a restart that keeps the power, and would count from the power's start.
+ */
+void board_time_start(void);
 
 /**
  * @brief Whether a client has set the clock.
