@@ -12,6 +12,7 @@
 #include "fake_usb.h"
 #include "kconfig/provider_console.h"
 #include "provider_console.h"
+#include "esp_private/esp_gpio_reserve.h"
 #include "link_frame.h"
 
 #define CONSOLE 1
@@ -23,6 +24,14 @@ static struct {
   uint8_t data[64];
   uint32_t len;
 } s_in;
+
+static uint64_t s_reserved; /**< The pins reserved in ESP-IDF */
+
+uint64_t esp_gpio_reserve(uint64_t gpio_mask) {
+  const uint64_t before = s_reserved;
+  s_reserved |= gpio_mask;
+  return before;
+}
 
 /** @brief The port the console's frames go to. */
 static void taker_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
@@ -75,6 +84,11 @@ static void push(uint8_t first, uint32_t len, uint8_t flags) {
 }
 
 /* ---- out -------------------------------------------------------------------------------------------------------- */
+
+void test_console_reserves_its_uart_pins(void) {
+  TEST_ASSERT_EQUAL_HEX64((1ULL << CONFIG_ESP_CONSOLE_UART_TX_GPIO) | (1ULL << CONFIG_ESP_CONSOLE_UART_RX_GPIO),
+                          s_reserved);
+}
 
 void test_frame_goes_on_the_uart_and_on_usb(void) {
   TEST_ASSERT_TRUE(send(CONSOLE, 0, (const uint8_t*)"123456789", 9));

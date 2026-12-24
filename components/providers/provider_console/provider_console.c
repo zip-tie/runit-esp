@@ -13,6 +13,7 @@
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
 #include "errors_esp.h"
+#include "esp_private/esp_gpio_reserve.h"
 #include "kconfig/provider_console.h"
 #include "link_frame.h"
 #include "link_txq.h"
@@ -31,6 +32,7 @@
 #endif
 
 #define CONSOLE_PORT    CONFIG_ESP_CONSOLE_UART_NUM
+#define CONSOLE_PINS    ((1ULL << CONFIG_ESP_CONSOLE_UART_TX_GPIO) | (1ULL << CONFIG_ESP_CONSOLE_UART_RX_GPIO))
 #define USB_JTAG_TX_BUF 512u                        // the driver's TX buffer: a frame in a few writes
 #define USB_JTAG_PIECE  (USB_JTAG_TX_BUF / 2u)      // the longest write the driver takes at once
 #define USB_GONE_MS     5u                          // no USB host for this long: none is there
@@ -246,6 +248,9 @@ static err_h console_create(sys_data_provider_t* p, const void* cfg_in) {
     ERR_TRY_ESP(uart_driver_install(CONSOLE_PORT, CONFIG_PROVIDER_CONSOLE_DRIVER_RX_BUF, UART_TX_BUF, 0, NULL, 0));
     fflush(stdout);
     uart_vfs_dev_use_driver(CONSOLE_PORT);
+    // ESP-IDF sets these pins up at boot and reserves them for nobody. A device on them would take the console's TX, and what
+    // its line hears the console would hear too.
+    (void)esp_gpio_reserve(CONSOLE_PINS);
   }
 #if USB_JTAG
   if (!usb_serial_jtag_is_driver_installed()) {
