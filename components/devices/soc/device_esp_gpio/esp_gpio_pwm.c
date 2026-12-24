@@ -27,14 +27,19 @@ static struct {
   uint32_t channels_used;  // bit per LEDC channel
 } s_pwm;
 
+/** @brief The finest resolution used: one bit under the timer's. At the timer's own, a duty of 2^bits (always on) does not
+ * fit and overflows the counter (ESP-IDF, "LEDC: Change PWM duty cycle"). It is still finer than the contract's 12 bits. */
+#define MAX_BITS (SOC_LEDC_TIMER_BIT_WIDTH - 1)
+_Static_assert((1u << MAX_BITS) > IO_PWM_DUTY_MAX, "a contract step is at least one count");
+
 /**
  * @brief The finest duty resolution the clock gives at a frequency (the divider stays >= 1).
  * @param frequency_Hz The frequency, in Hz.
- * @return The resolution in bits, at most SOC_LEDC_TIMER_BIT_WIDTH.
+ * @return The resolution in bits, at most MAX_BITS.
  */
 static uint8_t resolution_bits(uint32_t frequency_Hz) {
   uint8_t bits = 0;
-  while (bits < SOC_LEDC_TIMER_BIT_WIDTH && ((uint64_t)frequency_Hz << (bits + 1)) <= ESP_GPIO_PWM_SRC_CLK_HZ) {
+  while (bits < MAX_BITS && ((uint64_t)frequency_Hz << (bits + 1)) <= ESP_GPIO_PWM_SRC_CLK_HZ) {
     bits++;
   }
   return bits;

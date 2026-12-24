@@ -220,7 +220,9 @@ esp_err_t __wrap_ledc_bind_channel_timer(ledc_mode_t mode, ledc_channel_t ch, le
 
 esp_err_t __wrap_ledc_set_duty(ledc_mode_t mode, ledc_channel_t ch, uint32_t duty) {
   (void)mode;
-  s_ledc.channel[ch].count = duty;
+  const uint8_t bits = s_ledc.bits[s_ledc.channel[ch].timer];
+  const bool overflow = bits == SOC_LEDC_TIMER_BIT_WIDTH && duty >= 1u << bits;  // as the chip's counter does
+  s_ledc.channel[ch].count = overflow ? 0 : duty;
   return ESP_OK;
 }
 

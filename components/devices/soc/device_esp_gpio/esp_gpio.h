@@ -16,13 +16,11 @@
  * A pin
  * ------------------------------------------------------------------------- */
 
-/** @brief An ADC pin: its ADC1 channel and the ADC task's filtered reading. */
+/** @brief An ADC pin: its ADC1 channel and the ADC task's reading. */
 typedef struct {
   adc_channel_t channel;          /**< Set by MODE */
   adc_cali_handle_t cali_handle;  /**< raw -> mV */
-  float raw_filtered;             /**< IIR-filtered raw reading */
   uint16_t last_mV;               /**< The latest reading: what VOLTAGE answers */
-  bool primed;                    /**< The filter was seeded with the first average (else it starts at 0 mV) */
   bool alert_active;              /**< The armed condition fired; cleared once the reading is back past the hysteresis */
   uint16_t past_count;            /**< Readings in a row meeting the condition (event_counter_threshold) */
 } esp_gpio_adc_t;
@@ -48,6 +46,8 @@ typedef struct {
   bool saved_level;        /**< The output level to bring back after a suspend */
   sys_io_intr_cfg_t intr;  /**< INTR: edges (the ISR) on a digital pin, thresholds (the ADC task) on an ADC pin */
   uint64_t last_isr_us;    /**< Time of the last edge let through, for the debounce */
+  uint8_t told_level;      /**< The level the last published edge told of (both edges, debounced) */
+  bool unsettled;          /**< An edge fell into the debounce window: the level is looked at again after it */
 } esp_gpio_pin_t;
 
 /**
@@ -56,6 +56,12 @@ typedef struct {
  * @return The pin's state, or NULL
  */
 esp_gpio_pin_t* esp_gpio_pin(uint8_t pin);
+
+/**
+ * @brief Publishes the level of each debounced switch (both edges) that ended on another level than the last edge told
+ * of, once its debounce window is over. Called by the task of the pins; takes the lock of the pins itself.
+ */
+void esp_gpio_settle_edges(void);
 
 /**
  * @brief Takes the lock of the pins, against the ADC task and the ISR's readers. Waits until it is taken. The device's
@@ -149,12 +155,12 @@ MUST_USE err_h esp_gpio_pwm_release(esp_gpio_pin_t* pin);
 /* ----------------------------------------------------------------------------
  * ADC (esp_gpio_adc.c)
  *
- * The pins in ADC mode: one continuous conversion over their ADC1 channels, read by a task that filters each pin's
- * reading (esp_gpio_adc_t.last_mV) and publishes the events of its armed thresholds, deferred.
+ * The pins in ADC mode: one continuous conversion over their ADC1 channels. Every 10 ms a task gives each pin the average
+ * of the samples of that time (esp_gpio_adc_t.last_mV) and publishes the events of its armed thresholds, deferred.
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief Starts the ADC task, once per boot (it idles while no pin is in ADC mode).
+ * @brief Starts the task of the ADC readings and of the debounced switches, once per boot.
  * @return The error of the task start
  */
 MUST_USE err_h esp_gpio_adc_start(void);

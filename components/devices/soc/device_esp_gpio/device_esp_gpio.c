@@ -376,6 +376,9 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_MODE) {
   esp_gpio_unlock();
   if (err == NULL && args->mode == SYS_IO_MODE_ADC) {
     err = esp_gpio_adc_update_channels();  // without the lock: it takes it itself
+    if (err != NULL) {
+      ERR_KEEP_FIRST(err, release_pin(args->pin));  // free for the next try; the conversion of the others starts again
+    }
   }
   return err;
 }
@@ -512,6 +515,7 @@ static void pin_isr(void* arg) {
   if (pin->intr.debounce) {
     const uint64_t now_us = board_time_uptime_us();
     if (now_us - pin->last_isr_us < DEBOUNCE_US) {
+      pin->unsettled = true;  // it may be the last one: esp_gpio_settle_edges() looks at the level after the window
       return;
     }
     pin->last_isr_us = now_us;
@@ -519,9 +523,39 @@ static void pin_isr(void* arg) {
   // A one-edge mode publishes its own edge (the level may have bounced back already); both edges: the level now.
   const bool rising = mode == SYS_IO_INTR_MODE_RISING_EDGE ||
                       (mode == SYS_IO_INTR_MODE_BOTH_EDGES && gpio_get_level((gpio_num_t)pin->io_num) != 0);
+  pin->told_level = rising;
   err_h err = rising ? SYS_EVENT_PUBLISH(IO_EV_RISING, s_gpio.device_id, pin->io_num, .level = 1)
                      : SYS_EVENT_PUBLISH(IO_EV_FALLING, s_gpio.device_id, pin->io_num, .level = 0);
   (void)err;
+}
+
+void esp_gpio_settle_edges(void) {
+  uint64_t rose = 0, fell = 0;
+  if (!esp_gpio_try_lock(MSEC(5))) {
+    return;  // the next turn
+  }
+  const uint8_t source = s_gpio.device_id;
+  for (uint8_t i = 0; i < GPIO_NUM_MAX; i++) {
+    esp_gpio_pin_t* p = esp_gpio_pin(i);
+    if (p == NULL || !p->unsettled || board_time_uptime_us() - p->last_isr_us < DEBOUNCE_US) {
+      continue;
+    }
+    p->unsettled = false;  // before the level: an edge from now on publishes, or says so again
+    const uint8_t level = gpio_get_level((gpio_num_t)i) != 0;
+    if (p->intr.mode == SYS_IO_INTR_MODE_BOTH_EDGES && level != p->told_level) {
+      p->told_level = level;
+      *(level ? &rose : &fell) |= 1ULL << i;
+    }
+  }
+  esp_gpio_unlock();
+  // Nobody to return to: a failed publish (the queue full) is reported.
+  for (uint8_t i = 0; i < GPIO_NUM_MAX; i++) {
+    if (rose & (1ULL << i)) {
+      err_report(SYS_EVENT_PUBLISH_DEFER(IO_EV_RISING, source, i, .level = 1));
+    } else if (fell & (1ULL << i)) {
+      err_report(SYS_EVENT_PUBLISH_DEFER(IO_EV_FALLING, source, i, .level = 0));
+    }
+  }
 }
 
 /**
@@ -544,6 +578,8 @@ static err_h arm_digital(const gpio_t* c, esp_gpio_pin_t* p, const sys_io_intr_c
             ERR_IO_FEATURE_UNSUPPORTED, .id = c->id, .pin = p->io_num);
   p->intr = *cfg;
   p->last_isr_us = 0;
+  p->unsettled = false;
+  p->told_level = gpio_get_level(pin) != 0;
   err_h err = ERR_ESP(gpio_set_intr_type(pin, k_gpio_intr_map[cfg->mode]));
   if (err == NULL) {
     err = ERR_ESP(gpio_isr_handler_add(pin, pin_isr, p));  // enables the interrupt; replaces an earlier handler

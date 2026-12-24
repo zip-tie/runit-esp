@@ -6,8 +6,8 @@ The MCU's own pins as one device on the IO contract: digital inputs and outputs,
 - One device per board; a second create is refused.
 - Pins held by native peripherals (flash, PSRAM, USB) are locked for no device, so nobody can write them. A mode change checks this again for peripherals started later.
 - PWM: pins share hardware timers by frequency, one channel per PWM pin. A duty written before any frequency uses the default frequency. Changing the frequency of a pin that shares its timer moves the pin to another timer; a pin alone on its timer is retuned in place. Which timers and channels PWM may use is configurable, so other users can keep theirs.
-- ADC: one continuous conversion over the pins in ADC mode, filtered in its own task (seeded with the first average, so a fresh pin does not ramp up from zero). A threshold event fires once its condition holds for a set number of readings in a row, then not again until the reading is back past the hysteresis. Events are published deferred, after the pin lock is released. A failed conversion keeps the last good reading.
-- Edge events with optional debounce.
+- ADC: one continuous conversion over the pins in ADC mode. Every 10 ms its own task gives each pin a new reading: the average of the samples of these 10 ms and of nothing older, so a program sees a fresh value on every pass. When the task is late, the oldest samples are dropped. A threshold event fires once its condition holds for a set number of readings in a row, then not again until the reading is back past the hysteresis. Events are published deferred, after the pin lock is released. A failed conversion keeps the last good reading.
+- Edge events with optional debounce. An edge inside the debounce window is not published, but with both edges armed the level is looked at again after the window, and a change is published then: the last event always tells the level the pin has.
 
 ## Flow
 - Create: lock the reserved pins, install the interrupt service and start the ADC task (both once per boot; they survive a remove).
