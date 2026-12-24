@@ -65,6 +65,7 @@ typedef struct {
 #if USB_JTAG
   line_rx_t usb_rx;              /**< The USB-Serial-JTAG's RX line */
   volatile bool usb_gone;        /**< The TX task found no USB host and waits for none, until the RX task sees one */
+  bool usb_full;                 /**< The host let a write wait its whole time: the next ones wait for nothing until it takes one */
 #endif
 } console_port_t;
 
@@ -94,7 +95,8 @@ static bool usb_host(console_port_t* p) {
 }
 
 /**
- * @brief Writes a frame to the USB-Serial-JTAG in pieces the driver takes, until the host stops reading.
+ * @brief Writes a frame to the USB-Serial-JTAG in pieces the driver takes, until the host stops reading. A host that is
+ * there and does not read (a cable with no program at its end) holds up one frame only, not the UART's next ones.
  * @param p    The console's line
  * @param data The frame's bytes
  * @param len  Their count
@@ -103,8 +105,9 @@ static void write_usb(console_port_t* p, const uint8_t* data, uint32_t len) {
   uint32_t done = 0;
   while (done < len && usb_host(p)) {
     const uint32_t piece = len - done < USB_JTAG_PIECE ? len - done : USB_JTAG_PIECE;
-    const int n = usb_serial_jtag_write_bytes(data + done, piece, MSEC(CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS));
-    if (n <= 0) {
+    const int n = usb_serial_jtag_write_bytes(data + done, piece, p->usb_full ? 0 : MSEC(CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS));
+    p->usb_full = n <= 0;
+    if (p->usb_full) {
       return;
     }
     done += (uint32_t)n;
