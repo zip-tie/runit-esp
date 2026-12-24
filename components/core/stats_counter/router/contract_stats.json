@@ -1,0 +1,32 @@
+{
+  "$schema": "../../../../schemas/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "service-definition",
+  "scope": "system",
+  "id": "STATS",
+  "router_key": 59,
+  "alias": "Counters",
+  "description": "What the board's modules count since the start, such as events and frames that a full queue lost.",
+  "category": "system",
+  "commands": [
+    {
+      "id": "LIST",
+      "op": 1,
+      "symbol": "STATS_OP_LIST",
+      "label": "Counters",
+      "description": "Every counter of the board (as many as one answer holds), in no given order: its code and what it has counted since the board started. Reading changes nothing.",
+      "read": {
+        "returns": {
+          "struct": "stats_counter_row_t",
+          "array": true,
+          "lead": { "id": "total", "raw_type": "u8", "label": "Number of counters" },
+          "description": "One row per counter",
+          "fields": [
+            { "id": "code", "label": "Counter", "type": "enum", "enum": "stats_counter", "raw_type": "u32", "size": 4, "offset": 0, "description": "The number of its module in the high 16 bits, its own in the low 16" },
+            { "id": "count", "label": "Count", "type": "integer", "raw_type": "u32", "size": 4, "offset": 4, "description": "All that was counted since the board started; wraps" }
+          ]
+        }
+      }
+    }
+  ]
+}

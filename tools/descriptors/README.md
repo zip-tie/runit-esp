@@ -7,7 +7,7 @@ The tools that check the JSON descriptors against `schemas/` and publish what th
 - A descriptor is written by hand next to its code and found by its file name: `device_*.json`, `contract_*.json`, `provider_*.json`, `block_*.json` and `errors_<module>.json`. A new one needs no registration.
 - Each descriptor names its schema in `$schema`, a relative path to `schemas/`. The schemas' own `description` fields document the format.
 - What lives in C is generated, never written twice:
-  - **enums**: enums and `#define` groups marked `//#ref-enum`, `//#ref-defines` or `//#ref-streams`, plus every `MODULE_ID_DECLARE`. Only marked groups are published, and every member needs an `@alias`.
+  - **enums**: enums and `#define` groups marked `//#ref-enum`, `//#ref-defines` or `//#ref-streams`, plus every `MODULE_ID_DECLARE` and `STATS_COUNTER_REGISTER`. Only marked groups are published, and every member needs an `@alias`.
   - **limits**: Kconfig options marked `#@limit`, with the values from `config/runit.config`.
   - **errors**: the error maps of the modules, with the message templates and hints from their `errors_<module>.json`, and ESP-IDF's names for its codes.
   - **blocks**: a block's `wire_id` and `state_len` come from its C definition and go into the bundled copy only.

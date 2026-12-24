@@ -69,6 +69,11 @@ static struct {
   sub_t subs[CONFIG_SYS_EVENT_MAX_SUBS];  // under s_lock; `fn` written with atomic stores, read without it too
   stats_counter_t isr_drops[SYS_EVENT_LANE_COUNT];  // ISR events a lane's ring couldn't take; its task reports them
 } s_event;
+
+STATS_COUNTER_REGISTER(STATS_EVENT_ISR_LOST_SYS, MODULE_ID_SYS_EVENT, 1, s_event.isr_drops[SYS_EVENT_LANE_SYS])  //@alias System events lost from interrupts @description Events of interrupts that the full queue of the system events could not take
+STATS_COUNTER_REGISTER(STATS_EVENT_ISR_LOST_DEVICE, MODULE_ID_SYS_EVENT, 2, s_event.isr_drops[SYS_EVENT_LANE_DEVICE])  //@alias Device events lost from interrupts @description Events of interrupts that the full queue of the device events could not take
+_Static_assert(SYS_EVENT_LANE_COUNT == 2, "each lane's counter is registered");
+
 /** @brief Spinlock of s_event.subs: short copies only. */
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;  // s_event.subs: short copies only, never held while calling out
 

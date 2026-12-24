@@ -22,7 +22,7 @@ READ, WRITE = 0, 1
 CLIENT = 0xF0
 SESSION_HELLO = 1
 # The modules' numbers, which are their router keys (<module>_id.h).
-SYS, ACTIONS, LOG, SESSION, DEVICE, VM, WIFI = 0x26, 0x28, 0x29, 0x2C, 0x2F, 0x34, 0x38
+SYS, ACTIONS, LOG, SESSION, DEVICE, VM, WIFI, STATS = 0x26, 0x28, 0x29, 0x2C, 0x2F, 0x34, 0x38, 0x3B
 HEAP = 0xE0  # components/qemu_board/qemu_heap.c
 
 # What ESP-IDF prints on the console, past the log, when the firmware dies.
@@ -251,6 +251,11 @@ class Board:
         """The least stack each task has had free since it started, in bytes, by the task's name."""
         rows = self.service(SYS, 9, dir=READ)
         return {name.split(b"\0")[0].decode(): free for name, free, _ in struct.iter_unpack("<16sHB", rows[1:])}
+
+    def counters(self):
+        """What the board's modules have counted since the start, by the counter's code."""
+        rows = self.service(STATS, 1, dir=READ)
+        return dict(struct.iter_unpack("<II", rows[1:]))
 
     def heap(self):
         internal, psram, intact = struct.unpack("<IIB", self.request(HEAP, bytes([READ, 0])))

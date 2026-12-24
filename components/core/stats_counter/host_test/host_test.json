@@ -1,3 +1,5 @@
 {
-  "includes": ["."]
+  "sources":  ["stats_counter.c", "router/stats_counter_router.c"],
+  "includes": [".", "router"],
+  "deps":     ["router"]
 }

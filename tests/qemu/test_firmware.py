@@ -129,6 +129,13 @@ class Firmware(BoardTest):
 
         self.assertGreater(struct.unpack("<I", self.board.service(SYS, 1, dir=READ))[0], 0)
 
+    def test_the_modules_counters_are_read_together_and_nothing_was_lost(self):
+        counters = self.board.counters()
+
+        # sys_event's two, sys_device_remote's, vm_core's: gathered by the linker from their own sources
+        self.assertLessEqual({0x2E0001, 0x2E0002, 0x310001, 0x340001}, set(counters))
+        self.assertEqual({0}, set(counters.values()))
+
     def test_a_chip_driver_works_on_the_simulated_bus(self):
         make_devices(self.board)
 
