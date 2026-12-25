@@ -98,6 +98,9 @@
     "DEVICE",
     "POWER_VREG"
   ],
+  "lacks": [
+    { "contract": "POWER_VREG", "events": ["UVP", "OTP"] }
+  ],
   "commands": [
     {
       "id": "protection",

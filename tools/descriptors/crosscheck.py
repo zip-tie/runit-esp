@@ -8,6 +8,8 @@
              the size of the row's C types, and their fields the name, offset and type of a C field
              every row of a table that is not SYS_DEVICE_OP_LOCAL has a command
   device     "type" is what its driver declares, "config" has the fields of its C struct
+  device     "lacks" names what its driver does not do of its contracts: the ops that are not in its op table, and the events its
+             code does not name; "unwired" entries are ops of a driver with a has_op
   device     a contract with a `channel` field needs the device's provides.channels (or provides.pins)
   field      a `control` fits its field: slider = a number with min, max and a default, switch = a choice of two options
   vm-block   no two block types have one number
@@ -29,8 +31,8 @@ import re
 
 from _blocks import block_numbers
 from _common import fail, load_json, rel, sim_sources, sources
-from _ops import device_types, op_code, ops, sides, table_modules
-from _structs import C_SCALARS, struct
+from _ops import device_types, entries, op_code, ops, sides, table_modules
+from _structs import C_SCALARS, code, struct
 from generate_enums import scan as scan_enums
 
 PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
@@ -160,6 +162,56 @@ class Checker:
             config = document.get("config")
             if config and "struct" in config:
                 self.payload(path, "config", config, config["struct"])
+
+    def lacks_check(self):
+        """What a device's `lacks` says against its driver: every .c and .h beside its descriptor."""
+        text = {path: "\n".join(code(c) for c in sources(".c", ".h") if path.parent in c.parents) for path, _ in self.devices.values()}
+        drivers = {}  # the ops some driver runs; one that none does is answered for them all (the locks of a pin)
+        for source in text.values():
+            for symbol, has in entries(source).items():
+                drivers.setdefault(symbol, set()).update(has)
+        for path, document in self.devices.values():
+            own, has_op = entries(text[path]), "SYS_DEVICE_TYPE_DEFINE_HAS_OP" in text[path]
+            said, wired = {}, set()
+            for i, lack in enumerate(document.get("lacks", [])):
+                at, name = f"lacks/{i}", lack["contract"]
+                if name not in document.get("contracts", []) or name not in self.contracts:
+                    self.error(path, at, f"'{name}' is not a contract of the device")
+                    continue
+                contract = self.contracts[name][1]
+                commands = {c["id"]: c for c in contract.get("commands", [])}
+                for text_id in lack.get("commands", []):
+                    command, _, side = text_id.partition(":")
+                    has = {s for s in ("read", "write") if s in commands.get(command, {})}
+                    if not has or side and side not in has:
+                        self.error(path, at, f"'{text_id}' is no command of {name}")
+                        continue
+                    for s in {side} if side else has:
+                        if "unwired" not in lack:
+                            said.setdefault(name, set()).add(f"{command}:{s}")
+                        elif s not in own.get(commands[command]["symbol"], set()) or not has_op:
+                            self.error(path, at, f"{command}:{s} does not follow the wiring: the driver has no has_op, or no such op")
+                        else:
+                            wired.add(command)
+                for event in lack.get("events", []):
+                    if event not in {e["id"] for e in contract.get("events", [])}:
+                        self.error(path, at, f"'{event}' is no event of {name}")
+                    said.setdefault(name, set()).add(event)
+                if "unwired" in lack and lack["unwired"]["field"] not in {f["id"] for f in (document.get("config") or {}).get("fields", [])}:
+                    self.error(path, at, f"'{lack['unwired']['field']}' is not a config field of the device")
+            if has_op and not wired:
+                self.error(path, "lacks", "the driver has a has_op: an `unwired` entry says which commands follow the wiring")
+            for name in document.get("contracts", []):
+                contract = self.contracts.get(name, (None, {}))[1]
+                if "router_key" in contract:  # the lifecycle: sys_device runs it for every device
+                    continue
+                found = {f"{c['id']}:{s}" for c in contract.get("commands", []) for s in ("read", "write")
+                         if s in c and s in drivers.get(c["symbol"], set()) - own.get(c["symbol"], set())}
+                found |= {e["id"] for e in contract.get("events", []) if "symbol" in e and not re.search(rf"\b{e['symbol']}\b", text[path])}
+                for thing in sorted(found - said.get(name, set())):
+                    self.error(path, "lacks", f"{name} {thing}: the driver does not have it")
+                for thing in sorted(said.get(name, set()) - found):
+                    self.error(path, "lacks", f"{name} {thing}: the driver has it")
 
     def payload(self, path, where, part, ctype):
         """A payload of a command, or a device's config, against its C type. Bytes and lists have no fixed size."""
@@ -440,6 +492,7 @@ def main():
     checker.leads_check()
     checker.mirrors_check()
     checker.ops_check()
+    checker.lacks_check()
     checker.controls_check()
     checker.simulation_check()
     count, missing = checker.blocks()

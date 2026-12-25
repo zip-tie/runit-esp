@@ -203,6 +203,61 @@ class OpsCheck(Tree):
             self.problems()
 
 
+class LacksCheck(Tree):
+    """A second driver, STRIP, of the contract LAMP: it has no OFF, and does not publish the lamp's event."""
+
+    def setUp(self):
+        super().setUp()
+        self.lamp["events"] = [{"id": "BURNT", "symbol": "LAMP_EV_BURNT"}]
+        self.change("source", "static const", "err_h burnt(void) { return SYS_EVENT_PUBLISH(LAMP_EV_BURNT, 0, 0); }\nstatic const")
+        self.bulb["contracts"] = ["LAMP"]
+        self.strip = {"id": "strip", "contracts": ["LAMP"], "config": {"fields": [{"id": "pins"}]},
+                      "lacks": [{"contract": "LAMP", "commands": ["OFF"], "events": ["BURNT"]}]}
+        self.strip_source = "OP_ENTRY(CONTRACT_LAMP, OP_LEVEL),  // LAMP_EV_BURNT\nSYS_DEVICE_TYPE_DEFINE(STRIP)"
+
+    def problems(self):
+        self.write()
+        for name, source, document in (("bulb", self.source, self.bulb), ("strip", self.strip_source, self.strip)):
+            folder = self.root / "components" / name
+            folder.mkdir()
+            (folder / f"device_{name}.c").write_text(source, encoding="utf-8")
+            (folder / f"device_{name}.json").write_text(json.dumps(document), encoding="utf-8")
+        for name in ("device_bulb.c", "device_bulb.json"):
+            (self.root / "components" / name).unlink()
+        checker = crosscheck.Checker()
+        checker.lacks_check()
+        return [p.split("device_strip.json: ")[-1] for p in checker.problems]
+
+    def test_what_is_said_as_the_driver_has_it_has_no_problem(self):
+        self.assertEqual([], self.problems())
+
+    def test_a_command_and_an_event_left_out_are_told(self):
+        del self.strip["lacks"]
+        self.assertEqual(["lacks: LAMP BURNT: the driver does not have it", "lacks: LAMP OFF:write: the driver does not have it"], self.problems())
+
+    def test_a_side_the_driver_has_is_told(self):
+        self.strip["lacks"][0]["commands"].append("LEVEL:read")
+        self.assertEqual(["lacks: LAMP LEVEL:read: the driver has it"], self.problems())
+
+    def test_a_name_the_contract_does_not_have_is_told(self):
+        self.strip["lacks"][0]["commands"].append("OFF:read")
+        self.assertEqual(["lacks/0: 'OFF:read' is no command of LAMP"], self.problems())
+
+    def test_what_follows_the_wiring_of_a_driver_with_a_has_op_has_no_problem(self):
+        entry = {"contract": "LAMP", "commands": ["LEVEL:read"], "unwired": {"field": "pins", "slots": [0]}}
+        self.strip_source = self.strip_source.replace("TYPE_DEFINE(", "TYPE_DEFINE_HAS_OP(")
+        self.strip["lacks"].append(entry)
+        self.assertEqual([], self.problems())
+
+    def test_wiring_said_of_a_driver_without_a_has_op_is_told(self):
+        self.strip["lacks"].append({"contract": "LAMP", "commands": ["LEVEL:read"], "unwired": {"field": "pins", "slots": [0]}})
+        self.assertEqual(["lacks/1: LEVEL:read does not follow the wiring: the driver has no has_op, or no such op"], self.problems())
+
+    def test_a_has_op_nothing_is_said_of_is_told(self):
+        self.strip_source = self.strip_source.replace("TYPE_DEFINE(", "TYPE_DEFINE_HAS_OP(")
+        self.assertEqual(["lacks: the driver has a has_op: an `unwired` entry says which commands follow the wiring"], self.problems())
+
+
 class Structs(Tree):
     def struct(self, name, header):
         self.header = header

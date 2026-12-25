@@ -84,6 +84,10 @@
     "HBRIDGE",
     "UART"
   ],
+  "lacks": [
+    { "contract": "POWER_VREG", "events": ["UVP", "OTP"] },
+    { "contract": "POWER_USB_PD", "events": ["OPTIONS_CHANGED"] }
+  ],
   "provides": {
     "pins": {
       "count": 16,

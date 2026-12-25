@@ -195,6 +195,42 @@
         }
       }
     },
+    "lacks": {
+      "type": "array",
+      "description": "What the device does not do of the contracts it implements: the commands its driver has no op for and the events it never publishes (sync compares both with the driver's code). The app does not offer them for it. An entry with `unwired` holds only while none of those pins is wired (the DRV8962 reads a current only with an IPROPI pin).",
+      "items": {
+        "type": "object",
+        "required": ["contract"],
+        "additionalProperties": false,
+        "properties": {
+          "contract": { "type": "string", "description": "One of the device's contracts." },
+          "commands": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Ids of the contract's commands; `ID:read` or `ID:write` for one side of a command that has both.",
+            "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*(:(read|write))?$" }
+          },
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Ids of the contract's events.",
+            "items": { "type": "string" }
+          },
+          "unwired": {
+            "type": "object",
+            "required": ["field", "slots"],
+            "additionalProperties": false,
+            "description": "A config field that is a list of pins, and the places in it.",
+            "properties": {
+              "field": { "type": "string" },
+              "slots": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "integer", "minimum": 0 } }
+            }
+          }
+        }
+      }
+    },
     "presets": {
       "type": "array",
       "description": "Ready configuration profiles for common hardware variants (e.g. SG90 for a servo, 50 Hz vs 1 kHz for the PCA9685).",

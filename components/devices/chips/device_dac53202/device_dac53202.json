@@ -76,6 +76,9 @@
     "DEVICE",
     "IO"
   ],
+  "lacks": [
+    { "contract": "IO", "commands": ["LEVEL", "TOGGLE", "PWM_DUTY", "PWM_FREQ", "MODE", "INTR", "LEVELS"], "events": ["RISING", "FALLING", "ADC_OUTSIDE", "ADC_INSIDE"] }
+  ],
   "bus": {
     "type": "i2c",
     "i2c": {

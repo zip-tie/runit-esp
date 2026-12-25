@@ -307,6 +307,9 @@
     "DEVICE",
     "IO"
   ],
+  "lacks": [
+    { "contract": "IO", "commands": ["MODE", "RESET", "INTR", "VOLTAGE", "VOLTAGES"], "events": ["RISING", "FALLING", "ADC_OUTSIDE", "ADC_INSIDE"] }
+  ],
   "provides": {
     "pins": {
       "count": 16,

@@ -74,6 +74,10 @@
     "POWER_USB_PD",
     "POWER_MONITOR"
   ],
+  "lacks": [
+    { "contract": "POWER_VREG", "events": ["SCP", "READY"] },
+    { "contract": "POWER_MONITOR", "commands": ["ALERT"], "events": ["OCP_WARNING", "OCP_CRITICAL"] }
+  ],
   "ranges": {
     "VOLTAGE.voltage_mV": {
       "min": 3.3,

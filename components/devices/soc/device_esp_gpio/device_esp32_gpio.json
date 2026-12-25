@@ -34,6 +34,9 @@
     "DEVICE",
     "IO"
   ],
+  "lacks": [
+    { "contract": "IO", "commands": ["VOLTAGE:write"] }
+  ],
   "provides": {
     "pins": {
       "count": 40,
