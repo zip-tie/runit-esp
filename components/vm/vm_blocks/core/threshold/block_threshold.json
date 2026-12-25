@@ -1,0 +1,57 @@
+{
+  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "threshold",
+  "alias": "Threshold",
+  "description": "Turns on when a signal reaches one value and off when it has gone back past another. Between the two it stays as it was, so a noisy signal does not make it flicker.",
+  "category": "logic",
+  "order": 25,
+  "tags": ["hysteresis", "schmitt", "comparator", "limit", "level", "thermostat", "alarm", "compare"],
+  "integration": "core",
+  "activation": {
+    "kind": "enabled",
+    "text": "Watches the signal on every pass while enabled. Not enabled it is off, and starts anew."
+  },
+  "eno": {
+    "alias": "On",
+    "description": "The level: on from Turns on at, until the signal is past Turns off at. Put it on another block's enable to gate that block."
+  },
+  "header": { "subtitle": "{signal} on {on_at} / off {off_at}" },
+  "body": ["on at {on_at}", "off at {off_at}"],
+  "inputs": [
+    {
+      "id": "signal",
+      "alias": "Signal",
+      "description": "The value watched: a temperature, a voltage, a current.",
+      "value": "float",
+      "required": true
+    }
+  ],
+  "fields": [
+    {
+      "id": "on_at",
+      "alias": "Turns on at",
+      "description": "The signal value that turns it on. Above Turns off at, it turns on when the signal rises to it (a fan); below, when the signal falls to it (a heater, a low battery).",
+      "type": "number",
+      "raw_type": "float",
+      "offset": 0,
+      "size": 4,
+      "required": true,
+      "input": "optional",
+      "accepts": ["number", "accessor"]
+    },
+    {
+      "id": "off_at",
+      "alias": "Turns off at",
+      "description": "The signal value past which it turns off again. The gap to Turns on at should be wider than the noise of the signal.",
+      "type": "number",
+      "raw_type": "float",
+      "offset": 4,
+      "size": 4,
+      "required": true,
+      "input": "optional",
+      "accepts": ["number", "accessor"]
+    }
+  ]
+}

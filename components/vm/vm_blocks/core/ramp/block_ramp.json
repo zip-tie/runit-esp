@@ -1,0 +1,77 @@
+{
+  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "ramp",
+  "alias": "Ramp",
+  "description": "Brings a value to its target gradually, at no more than a set rate, one for rising and one for falling: a motor that starts softly, a servo that does not jerk, a light that fades.",
+  "category": "data",
+  "order": 16,
+  "tags": ["slew", "rate", "limit", "soft start", "fade", "smooth", "acceleration", "gradual", "ease"],
+  "integration": "core",
+  "activation": {
+    "kind": "enabled",
+    "text": "Moves the value on every pass while enabled. Not enabled, the value stays where it is; to bring it down, give a target of 0 instead."
+  },
+  "eno": {
+    "alias": "Done",
+    "description": "On every pass the value was written, also once it is at the target. At target says when it has arrived."
+  },
+  "header": { "subtitle": "Ramp to {target}" },
+  "body": ["{target}", "up {up}, down {down}"],
+  "outputs": [
+    {
+      "id": "value",
+      "alias": "Value",
+      "description": "The value on its way to the target. It goes on from what is there: a retained value, or one written to the variable.",
+      "value": "float",
+      "required": true
+    },
+    {
+      "id": "reached",
+      "alias": "At target",
+      "description": "On while the value is the target.",
+      "value": "bool"
+    }
+  ],
+  "fields": [
+    {
+      "id": "target",
+      "alias": "Target",
+      "description": "Where the value goes. It may change at any time: the value turns towards the new one.",
+      "type": "number",
+      "raw_type": "float",
+      "offset": 0,
+      "size": 4,
+      "required": true,
+      "input": "optional",
+      "accepts": ["number", "accessor"]
+    },
+    {
+      "id": "up",
+      "alias": "Up / s",
+      "description": "The most the value rises in a second. 0: it does not rise.",
+      "type": "number",
+      "raw_type": "float",
+      "offset": 4,
+      "size": 4,
+      "min": 0,
+      "default": 10,
+      "input": "optional",
+      "accepts": ["number", "accessor"]
+    },
+    {
+      "id": "down",
+      "alias": "Down / s",
+      "description": "The most the value falls in a second, below 0 too. 0: it does not fall.",
+      "type": "number",
+      "raw_type": "float",
+      "offset": 8,
+      "size": 4,
+      "min": 0,
+      "default": 10,
+      "input": "optional",
+      "accepts": ["number", "accessor"]
+    }
+  ]
+}
