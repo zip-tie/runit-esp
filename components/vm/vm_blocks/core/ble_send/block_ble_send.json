@@ -4,15 +4,12 @@
   "kind": "vm-block",
   "id": "ble_send",
   "alias": "Bluetooth send",
-  "description": "Sends a value or folder as JSON on one of the project's Bluetooth channels (created in Project, Bluetooth), to an app on a phone for example, once each time its enable turns on.",
+  "description": "Sends a value or folder as JSON on one of the project's Bluetooth channels (created in Project, Bluetooth), to an app on a phone for example: each time it is run, or each time the value changes.",
   "category": "system",
   "order": 42,
   "tags": ["bluetooth", "ble", "notify", "send", "json", "folder", "object", "phone", "characteristic", "channel"],
   "integration": "core",
-  "activation": {
-    "kind": "enable-rising",
-    "text": "Sends the value once each time its enable turns on. A pulse from Run once, Every or On event sends one message; a block with no enable sources sends once when the program starts."
-  },
+  "activation": { "kind": "enabled", "text": "Its kind says when it sends: each time its enable turns on, or each time the value changes while the enable is on." },
   "eno": {
     "alias": "Sent",
     "description": "A one-pass pulse on the pass the message was queued for Bluetooth. Stays off while nobody listens on the channel. One message is one notification: one longer than the connection takes (its MTU less 3 bytes, often 180 to 500) is an error of the block."
@@ -38,6 +35,41 @@
       "offset": 0,
       "size": 1,
       "required": true
+    }
+  ],
+  "variants": [
+    {
+      "id": "run",
+      "alias": "Send when run",
+      "description": "Sends the value once each time the block's enable turns on.",
+      "activation": {
+        "kind": "enable-rising",
+        "text": "Sends the value once each time its enable turns on. A pulse from Run once, Every or On event sends one message; a block with no enable sources sends once when the program starts."
+      }
+    },
+    {
+      "id": "change",
+      "alias": "Send when the value changes",
+      "description": "Sends the value when the block's enable turns on, then each time the value changes. Nothing is sent while it stays the same.",
+      "activation": {
+        "kind": "enabled",
+        "text": "While active, sends the value at once and then each time it changes. A block with no enable sources is always active. A change made while nobody listens goes, with the newest value, once somebody does."
+      },
+      "fields": [
+        {
+          "id": "gap",
+          "alias": "At most every",
+          "description": "The least time between two messages, in milliseconds. Changes in between go as one message, with the newest value. 0: a message on every pass that changed it.",
+          "type": "number",
+          "raw_type": "u32",
+          "offset": 4,
+          "size": 4,
+          "unit": "ms",
+          "min": 0,
+          "default": 100
+        },
+        { "id": "mode", "alias": "Mode", "type": "number", "raw_type": "u8", "offset": 2, "size": 1, "fixed": 1, "hidden": true }
+      ]
     }
   ]
 }

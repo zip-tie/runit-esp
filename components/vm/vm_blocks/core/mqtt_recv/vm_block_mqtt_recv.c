@@ -15,5 +15,5 @@ static void vm_blk_mqtt_recv(vm_block_h b) {
 }
 
 // MQTT receive
-VM_BLOCK_TYPE_DEFINE(VM_BLK_MQTT_RECV, 24, .run = vm_blk_mqtt_recv, .check = vm_message_verify, .max_q = 1,
+VM_BLOCK_TYPE_DEFINE(VM_BLK_MQTT_RECV, 24, .run = vm_blk_mqtt_recv, .check = vm_message_recv_verify, .max_q = 1,
                      .state_len = sizeof(vm_message_recv_data_t));

@@ -25,7 +25,8 @@
   ],
   "deps": [
     "vm_core",
-    "random"
+    "random",
+    "crc"
   ],
   "config": {
     "CONFIG_ERRORS_POOL_BLOCK_SIZE": "40"
