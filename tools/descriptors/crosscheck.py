@@ -406,7 +406,7 @@ class Checker:
                     self.error(path, f"ranges/{key}", "names no field of a command of the device's contracts or of its own commands")
                 config_ids = {f["id"] for f in (document.get("config") or {}).get("fields", [])}
                 for i, entry in enumerate(r.get("by_config", [])):
-                    for name in list(entry["when"]) + [v for v in (entry["min"], entry["max"]) if isinstance(v, str)]:
+                    for name in list(entry["when"]) + [v for v in (entry["min"], entry["max"], entry.get("default")) if isinstance(v, str)]:
                         if name not in config_ids:
                             self.error(path, f"ranges/{key}/by_config/{i}", f"'{name}' is not a config field of the device")
                 if r["min"] >= r["max"]:
