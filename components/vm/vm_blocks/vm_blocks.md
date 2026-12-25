@@ -7,7 +7,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
 - Logic blocks:
   - formulas: float and bitwise
   - routing: IF (its condition is always a formula) and SWITCH (each case has its value: numbers, or texts)
-  - loops: FOR, and ITERATE (for each element)
+  - loops: FOR, and ITERATE (for each element, or for each base item of nested arrays)
   - data: SET (copies an object, or writes a constant: a number, or a text into a text), CLONE
   - timing and pulses: EDGE, IEC timers, LATCH, PERIODIC, COUNTER (IEC up, down and up/down), INCREMENT
   - values: MAP, RANDOM, CLOCK
@@ -35,6 +35,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
 
 - COUNTER reads its count from its output every pass, so a retained value or a write from the app carries on with no second copy. Up and down are sampled every pass, so enabling the block is never an edge.
 - ITERATE links each element into its item cell rather than copying it, so the body works on the element itself. It resolves the array again on every turn, because the body may replace it. Elements of a heap tree cannot be linked and are walked by index.
+- ITERATE over base items finds the item of a turn from the start of the array each time, as the body may change any of the arrays. It links the innermost array, so numbers are written in place there too.
 - INCREMENT works in place in the variable's own type and holds at the ends of that type. A counter that wraps is COUNTER.
 - IF's condition is always a formula, so there is one block and one path for conditions.
 - INCREMENT is one block with a direction, and COUNTER one block for counting up, down or both: the wired pins choose.

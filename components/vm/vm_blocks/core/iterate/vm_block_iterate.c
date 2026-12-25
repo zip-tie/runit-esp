@@ -2,6 +2,7 @@
  * @file vm_block_iterate.c
  * @brief The ITERATE block (VM_BLK_ITERATE): runs its span once per element of an array, linking each element in turn.
  */
+#include "kconfig/vm_core.h"
 #include "vm_blocks.h"
 #include "vm_exec.h"
 
@@ -10,6 +11,7 @@
  *  ->EN     |           | ->ENO
  *  ->ARRAY  |  ITERATE  | ->INDEX
  *           | (SPAN RUN)| ->ITEM
+ *           |           | ->POSITION
  *           -------------
  *
  *  VM_BLK_ITERATE -- runs the blocks of its span once per element of ARRAY, within one pass (FOR over the elements).
@@ -17,14 +19,18 @@
  *  that element of an array of objects holds, so the blocks below read and write the element itself through ITEM.
  *  An array of numbers has no object per element: ITEM is left as it is and the body takes INDEX. ARRAY is resolved
  *  again every turn (a block of the body may change it), and the loop ends at its end or at the turn budget.
+ *
+ *  With `flat` the elements are the base items of ARRAY and of every array inside it, at any depth and of any length,
+ *  first to last: each number of an array of numbers is one, a text is one. ITEM is linked to the innermost array and
+ *  POSITION is the place in it (ITEM[POSITION] is the item; a text is ITEM itself), INDEX counts them all.
  */
 
-/** @brief The state of an ITERATE block: the span it runs, its turn budget and its flags. */
+/** @brief The state of an ITERATE block: the span it runs, its turn budget, its flags and what it walks. */
 typedef struct vm_iterate_code_t {
   vm_span_t span;  /**< The span of blocks run once per element */
   uint16_t  max_turns;  /**< Turn budget per pass */
   uint8_t   rt;  /**< Runtime flags: VM_ITER_RT_* */
-  uint8_t   _pad;  /**< Padding */
+  uint8_t   flat;  /**< 1: every base item of nested arrays, 0: the elements of ARRAY */
 } vm_iterate_code_t;
 
 /** @brief The inputs of the ITERATE block. */
@@ -36,6 +42,7 @@ typedef enum vm_in_iterate_e {
 typedef enum vm_out_iterate_e {
   VM_OUT_ITER_INDEX = 0,  /**< The element's position, published before each turn */
   VM_OUT_ITER_ITEM,  /**< A pointer cell linked to the element's object before each turn */
+  VM_OUT_ITER_POSITION,  /**< The place of the item in the array ITEM points at (flat), else as INDEX */
 } vm_out_iterate_e;
 
 _Static_assert(offsetof(vm_iterate_code_t, span) == 0, "vm_block_span() reads the span off custom_data head");
@@ -60,17 +67,80 @@ static void vm_iter_capped(vm_block_h b, vm_iterate_code_t* c, uint32_t turns) {
                                 .cap = c->max_turns, .reason = VM_ITER_BAD_CAPPED), b);
 }
 
+/** @brief What one turn works on. */
+typedef struct {
+  bool     found;     /**< false: the loop is at its end */
+  bool     links;     /**< ITEM is linked to `item` */
+  vm_obj_h item;      /**< The object of the element; flat: the array the item is in, or the text */
+  uint32_t position;  /**< The place in the array */
+} vm_iter_turn_t;
+
 /**
- * @brief The array now: the whole object ARRAY names. A path that ends on a pointer element names the object linked
- * there, so an outer loop's ITEM can be walked too.
- * @param[in]  b The block
- * @param[out] p  The array's payload: its type, element count and elements
+ * @brief Finds the base item `*left` items further in `o` and the arrays inside it.
+ * @param[in]     o     The object walked; NULL holds none
+ * @param[in]     acc   ARRAY, named by the error
+ * @param[in]     depth How many arrays `o` is inside
+ * @param[in,out] left  Items to pass over; what is left of them when `o` has fewer
+ * @param[out]    turn  The item, when found
+ * @return NULL, or ERR_VM_ACC_DEPTH_EXCEEDED for arrays nested deeper than a path can go
+ */
+static MUST_USE err_h vm_iter_base_item(vm_obj_h o, const vm_accessor_t* acc, uint8_t depth, uint32_t* left,
+                                        vm_iter_turn_t* turn) {
+  if (!o) return NULL;
+  const vm_obj_payload_t p = vm_make_payload(o);
+  if (p.type != VM_OBJ_PTR) {
+    const uint32_t items = p.type == VM_OBJ_STR ? 1u : p.count;
+    if (*left < items) {
+      *turn = (vm_iter_turn_t){.found = true, .links = true, .item = o, .position = *left};
+    } else {
+      *left -= items;
+    }
+    return NULL;
+  }
+  ERR_CHECK(depth < CONFIG_VM_ACCESSOR_MAX_DEPTH, ERR_VM_ACC_DEPTH_EXCEEDED, .id = acc->id);
+  for (uint16_t i = 0; i < p.count && !turn->found; i++) {
+    ERR_TRY(vm_iter_base_item(((vm_obj_h*)p.ptr)[i], acc, (uint8_t)(depth + 1u), left, turn));
+  }
+  return NULL;
+}
+
+/**
+ * @brief The element of turn `i` as the array is now: the whole object ARRAY names. A path that ends on a pointer
+ * element names the object linked there, so an outer loop's ITEM can be walked too.
+ * @param[in]  b    The block
+ * @param[in]  i    The turn, from 0
+ * @param[out] turn The element; not found past the end
  * @return The error of resolving the array, else NULL
  */
-static err_h vm_iter_array(vm_block_h b, vm_obj_payload_t* p) {
+static MUST_USE err_h vm_iter_turn(vm_block_h b, uint32_t i, vm_iter_turn_t* turn) {
+  *turn = (vm_iter_turn_t){0};
+  const vm_accessor_t* acc = vm_block_get_inputs(b)[VM_IN_ITER_ARRAY];
   vm_obj_h arr = NULL;
-  ERR_TRY(vm_obj_get_obj(&arr, vm_block_get_inputs(b)[VM_IN_ITER_ARRAY]));
-  *p = vm_make_payload(arr);
+  ERR_TRY(vm_obj_get_obj(&arr, acc));
+  if (((const vm_iterate_code_t*)vm_block_get_custom_data(b))->flat) {
+    uint32_t left = i;
+    return vm_iter_base_item(arr, acc, 0, &left, turn);
+  }
+  const vm_obj_payload_t p = vm_make_payload(arr);
+  if (i >= p.count) return NULL;
+  const bool links = p.type == VM_OBJ_PTR;
+  *turn = (vm_iter_turn_t){
+      .found = true, .links = links, .item = links ? ((vm_obj_h*)p.ptr)[i] : NULL, .position = i};
+  return NULL;
+}
+
+/**
+ * @brief Publishes turn `i` on the outputs the block has.
+ * @param[in] b    The block
+ * @param[in] i    The turn
+ * @param[in] turn Its element
+ * @return NULL, or the error of the write that failed
+ */
+static MUST_USE err_h vm_iter_publish(vm_block_h b, uint32_t i, const vm_iter_turn_t* turn) {
+  vm_obj_h* q = vm_block_get_outputs(b);
+  if (b->cfg.q_cnt > VM_OUT_ITER_INDEX) ERR_TRY(VM_OBJ_SET_SCALAR(i, q[VM_OUT_ITER_INDEX]));
+  if (b->cfg.q_cnt > VM_OUT_ITER_ITEM && turn->links) ERR_TRY(vm_obj_link_direct(q[VM_OUT_ITER_ITEM], 0, turn->item));
+  if (b->cfg.q_cnt > VM_OUT_ITER_POSITION) ERR_TRY(VM_OBJ_SET_SCALAR(turn->position, q[VM_OUT_ITER_POSITION]));
   return NULL;
 }
 
@@ -85,38 +155,26 @@ static void vm_blk_iterate(vm_block_h b) {
   vm_block_claim_span(b, range.start, range.end);
 
   vm_iterate_code_t* c = (vm_iterate_code_t*)vm_block_get_custom_data(b);
-  vm_obj_h* q = vm_block_get_outputs(b);
-  vm_obj_h idx = (b->cfg.q_cnt > VM_OUT_ITER_INDEX) ? q[VM_OUT_ITER_INDEX] : NULL;
-  vm_obj_h item = (b->cfg.q_cnt > VM_OUT_ITER_ITEM) ? q[VM_OUT_ITER_ITEM] : NULL;
+  vm_iter_turn_t turn = {0};
+  const bool go = (b->cfg.rt & VM_BLK_RT_SPAN) && vm_block_is_enabled(b) && vm_block_check(b, vm_iter_turn(b, 0, &turn));
+  vm_block_set_eno(b, go && turn.found);
+  if (!go || !turn.found) return;
 
-  vm_obj_payload_t p = {0};
-  const bool go = (b->cfg.rt & VM_BLK_RT_SPAN) && vm_block_is_enabled(b) && vm_block_check(b, vm_iter_array(b, &p));
-  if (!go || p.count == 0) {
-    vm_block_set_eno(b, false);
-    return;
-  }
-  vm_block_set_eno(b, true);
-
-  uint32_t i = 0;
-  while (i < p.count) {
+  for (uint32_t i = 0; turn.found;) {
     if (unlikely(i >= c->max_turns)) {
       vm_iter_capped(b, c, i);
       return;
     }
-    if (idx && !vm_block_check(b, VM_OBJ_SET_SCALAR(i, idx))) return;
-    if (item && p.type == VM_OBJ_PTR) {
-      if (!vm_block_check(b, vm_obj_link_direct(item, 0, ((vm_obj_h*)p.ptr)[i]))) return;
-    }
+    if (!vm_block_check(b, vm_iter_publish(b, i, &turn))) return;
 
     vm_exec_run_range(range.start, range.end);
     if (vm_exec_cancelled()) return;
-    i++;
-    if (i < p.count && !vm_block_check(b, vm_iter_array(b, &p))) return;
+    if (!vm_block_check(b, vm_iter_turn(b, ++i, &turn))) return;
   }
 
   c->rt &= (uint8_t)~VM_ITER_RT_BAD;
 }
 
 // Iterate over
-VM_BLOCK_TYPE_DEFINE(VM_BLK_ITERATE, 22, .run = vm_blk_iterate, .max_in = 1, .max_q = 2, .required_in = 0x1u,
+VM_BLOCK_TYPE_DEFINE(VM_BLK_ITERATE, 22, .run = vm_blk_iterate, .max_in = 1, .max_q = 3, .required_in = 0x1u,
                      .state_len = sizeof(vm_iterate_code_t));

@@ -879,6 +879,89 @@ void test_iterate_over_its_turn_budget_stops_and_reports_once(void) {
   TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_FOR_BAD_LOOP));
 }
 
+/** ITERATE over every base item of `array`: the body adds 1 to `var`. `out`: index, item, position. */
+static void iterate_flat(vmh_prog_t* p, uint16_t array, const uint16_t out[3], uint16_t var, uint16_t cap) {
+  static vm_iterate_code_t code;
+  code = (vm_iterate_code_t){.span = {1, 2}, .max_turns = cap, .flat = 1};
+  const vmh_blk_t it = {.type = VM_BLK_ITERATE,
+                        .nin = 1,
+                        .in = {vmh_pin(p, array)},
+                        .nout = 3,
+                        .out = {out[0], out[1], out[2]},
+                        .state = &code,
+                        .state_len = sizeof code};
+  vmh_block(p, &it);
+  static const vm_block_increment_data_t one = {.step = 1.0f};
+  increment(p, &one, var, VM_ID_NONE, VM_ID_NONE, VM_ID_NONE);
+}
+
+static uint16_t numbers(vmh_prog_t* p, uint16_t n, float first) {
+  const uint16_t arr = vmh_obj(p, VM_OBJ_F, n, VM_OBJ_F_MUTABLE, NULL);
+  for (uint16_t k = 0; k < n; k++) {
+    const float v = first + (float)k;
+    vmh_data(p, arr, k, &v, sizeof v);
+  }
+  return arr;
+}
+
+static uint16_t array_of(vmh_prog_t* p, uint16_t n, const uint16_t* kids) {
+  const uint16_t arr = vmh_obj(p, VM_OBJ_PTR, n, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(p, arr, 0, kids, (uint16_t)(n * sizeof *kids));
+  return arr;
+}
+
+void test_iterate_flat_works_on_every_number_of_uneven_nested_arrays(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t a = numbers(&p, 2, 10.0f), one = vmh_f(&p, 20.0f), c = numbers(&p, 3, 30.0f);
+  const uint16_t inner = array_of(&p, 2, (uint16_t[]){one, c});
+  const uint16_t arr = array_of(&p, 2, (uint16_t[]){a, inner});
+  const uint16_t out[3] = {vmh_i32(&p, -1), vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, NULL), vmh_i32(&p, -1)};
+  struct {
+    vm_wire_idx_literal_t cell;
+    vm_wire_idx_ref_t at;
+  } steps = {{.kind = VM_IDX_LITERAL, .value = 0}, {.kind = VM_IDX_REF, .acc_id = vmh_pin(&p, out[2])}};
+  iterate_flat(&p, arr, out, vmh_acc(&p, out[1], 2, &steps, sizeof steps), 10);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(11.0f, vmh_get_f(a, 0));
+  TEST_ASSERT_EQUAL_FLOAT(12.0f, vmh_get_f(a, 1));
+  TEST_ASSERT_EQUAL_FLOAT(21.0f, vmh_get_f(one, 0));
+  for (uint16_t k = 0; k < 3; k++) {
+    TEST_ASSERT_EQUAL_FLOAT(31.0f + (float)k, vmh_get_f(c, k));
+  }
+  TEST_ASSERT_EQUAL_INT32(5, vmh_get_i32(out[0], 0));
+  TEST_ASSERT_EQUAL_INT32(2, vmh_get_i32(out[2], 0));
+}
+
+void test_iterate_flat_takes_a_text_as_one_item_and_passes_over_an_empty_cell(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t text = vmh_obj(&p, VM_OBJ_STR, 8, VM_OBJ_F_MUTABLE, NULL);
+  const uint16_t arr = vmh_obj(&p, VM_OBJ_PTR, 3, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(&p, arr, 1, (uint16_t[]){text, numbers(&p, 2, 0.0f)}, 2 * sizeof(uint16_t));
+  const uint16_t out[3] = {vmh_i32(&p, -1), vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, NULL), vmh_i32(&p, -1)};
+  const uint16_t turns = vmh_f(&p, 0.0f);
+  iterate_flat(&p, arr, out, vmh_pin(&p, turns), 10);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(3.0f, vmh_get_f(turns, 0));
+}
+
+void test_iterate_flat_counts_items_against_its_turn_budget(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t arr = array_of(&p, 2, (uint16_t[]){numbers(&p, 2, 0.0f), numbers(&p, 2, 0.0f)});
+  const uint16_t out[3] = {vmh_i32(&p, -1), vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, NULL), vmh_i32(&p, -1)};
+  const uint16_t turns = vmh_f(&p, 0.0f);
+  iterate_flat(&p, arr, out, vmh_pin(&p, turns), 3);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(3.0f, vmh_get_f(turns, 0));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_FOR_BAD_LOOP));
+}
+
 /* ---- EDGE, LATCH ----------------------------------------------------------------------------------------------- */
 
 static uint16_t edge(vmh_prog_t* p, vm_edge_type_e type, uint16_t en, uint16_t eno) {

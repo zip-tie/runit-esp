@@ -347,6 +347,16 @@
         "writes": { "type": "boolean", "default": false, "description": "An input pin only: the block writes the object this pin names, so the app offers only objects the program may write." },
         "element_of": { "$ref": "#/$defs/identifier", "description": "An output pin of value 'object' only: a pointer the block links, each turn, to an element of the object the input with this id reads (iterate: Item, an element of Array). A pin that reads it may go on into the element (Item.x): the app takes the element's shape from what that input reads." },
         "position": { "$ref": "#/$defs/identifier", "description": "With element_of only: the output (of value 'int') the block sets, each turn, to the element's position. Over an array of numbers there is no object to link, so the app reads the pointer as that array at this position (Array[Index]): the element itself, read and written in place." },
+        "flat": {
+          "type": "object",
+          "description": "With element_of only: how the pointer reads while a boolean field is on (iterate: Every base item). The block then walks the array and every array inside it, and links the pointer to the innermost one.",
+          "required": ["field", "position"],
+          "additionalProperties": false,
+          "properties": {
+            "field": { "$ref": "#/$defs/identifier", "description": "The boolean field that turns it on." },
+            "position": { "$ref": "#/$defs/identifier", "description": "The output (of value 'int') with the item's place in the array the pointer is linked to. A text is an item itself." }
+          }
+        },
         "hints": { "type": "array", "items": { "$ref": "#/$defs/hint" } }
       }
     },

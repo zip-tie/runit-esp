@@ -349,6 +349,10 @@ class Checker:
                 for key in ("overrides", "overrides_text"):
                     if pin.get(key) and pin[key] not in fields:
                         self.error(path, f"{where}/inputs/{pin['id']}/{key}", f"'{pin[key]}' is not a field of this block or variant")
+            for pin in block.get("outputs", []) + part.get("outputs", []):
+                flat = pin.get("flat")
+                if flat and (flat["field"] not in fields or flat["position"] not in pins):
+                    self.error(path, f"{where}/outputs/{pin['id']}/flat", f"'{flat['field']}' is not a field or '{flat['position']}' not a pin of this block or variant")
             known = set(fields) | set(args) | pins | set(block.get("editor_values", [])) | {"device", "variant"}
             lines = [part.get("header", block.get("header", {})).get("subtitle", "")] + list(part.get("body", block.get("body", [])))
             for line in lines:
