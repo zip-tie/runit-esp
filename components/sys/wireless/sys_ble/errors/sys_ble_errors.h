@@ -26,6 +26,8 @@
   X(M, ERR_BLE_TX_FULL,    9,  ERR_SEV_MEDIUM, { uint16_t uuid; uint16_t len; })                                        \
   X(M, ERR_BLE_TOO_LONG,   10, ERR_SEV_MEDIUM, { uint16_t uuid; uint16_t len; uint16_t max; })                          \
   X(M, ERR_BLE_FRAG,       11, ERR_SEV_LOW,    { uint16_t uuid; uint8_t hdr; uint8_t want; })                           \
-  X(M, ERR_BLE_HOOK,       12, ERR_SEV_MEDIUM, { uint16_t uuid; })
+  X(M, ERR_BLE_HOOK,       12, ERR_SEV_MEDIUM, { uint16_t uuid; })                                                      \
+  X(M, ERR_BLE_CHANNEL,    13, ERR_SEV_MEDIUM, { uint8_t id; })                                                         \
+  X(M, ERR_BLE_NO_CLIENT,  14, ERR_SEV_LOW,    { uint16_t uuid; })
 
 ERR_TAGS_DECLARE(MODULE_ID_BLE, ERR_SYS_BLE_MAP)

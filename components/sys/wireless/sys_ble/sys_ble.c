@@ -542,6 +542,24 @@ static bool takes(const ble_svc_t* s, const ble_char_t* c) {
   return s->registered && !c->adding && !c->removing && c->tx != NULL && c->val_handle != 0 && c->subscribed;
 }
 
+uint32_t sys_ble_value_max(uint16_t uuid) {
+  U_MUTEX_GUARD(g_ble_lock);
+  if (!g_ble.connected) {
+    return 0;
+  }
+  const uint32_t room = g_ble.mtu - SYS_BLE_ATT_HDR;
+  const ble_svc_t* s;
+  LL_FOREACH(g_ble.services, s) {
+    const ble_char_t* c;
+    LL_FOREACH(s->chars, c) {
+      if (c->uuid == uuid && takes(s, c)) {
+        return room < BLE_ATT_ATTR_MAX_LEN ? room : BLE_ATT_ATTR_MAX_LEN;
+      }
+    }
+  }
+  return 0;
+}
+
 /** @brief Whether the client is the same and still takes the characteristic's items (ble_link_t, under g_ble_lock). */
 static bool client_alive(const ble_out_t* o) {
   if (!g_ble.connected || g_ble.conn != o->conn) {

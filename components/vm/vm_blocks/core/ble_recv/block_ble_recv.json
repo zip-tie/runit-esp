@@ -1,0 +1,42 @@
+{
+  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "ble_recv",
+  "alias": "Bluetooth receive",
+  "description": "Pulses its output for one pass when a new message arrives on one of the project's Bluetooth channels (created in Project, Bluetooth), from an app on a phone for example, and gives the message: a pin that reads it can name a field of its JSON.",
+  "category": "system",
+  "order": 43,
+  "tags": ["bluetooth", "ble", "write", "receive", "recv", "json", "folder", "object", "pointer", "phone", "characteristic", "channel"],
+  "integration": "core",
+  "activation": {
+    "kind": "enabled",
+    "text": "Runs every pass while enabled and pulses Received for one pass whenever a newer message arrived on the channel."
+  },
+  "eno": {
+    "alias": "Received",
+    "description": "A one-pass pulse on the pass a new message arrived. Wire a Latch below it to hold the state."
+  },
+  "header": { "subtitle": "Receive from {channel}" },
+  "body": ["{channel}"],
+  "outputs": [
+    {
+      "id": "message",
+      "alias": "Message",
+      "description": "The last message. A pin that reads it names a field of its JSON (Message.temp, Message.motor.speed, Message.list[0]); with no field it reads the whole message: a plain number or boolean, or the object itself. A field the message does not have is an error of the block that reads it. Written to a Text variable it is the raw UTF-8 text; written to a number or boolean variable it is the number or true/on/false/off, and any other text is an error.",
+      "value": "object"
+    }
+  ],
+  "fields": [
+    {
+      "id": "channel",
+      "alias": "Channel",
+      "description": "The Bluetooth channel to receive from, created in Project -> Bluetooth. One write of the other program is one message.",
+      "type": "ble_channel",
+      "raw_type": "u8",
+      "offset": 0,
+      "size": 1,
+      "required": true
+    }
+  ]
+}

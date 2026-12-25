@@ -1,0 +1,5 @@
+{
+  "sources":  ["provider_ble.c"],
+  "includes": ["."],
+  "deps":     ["sys_data_provider", "sys_ble"]
+}

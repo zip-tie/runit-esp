@@ -6,7 +6,8 @@ One BLE characteristic, carrying data both ways, as a provider.
 
 - The characteristic is always both in (client writes) and out (notifications). A direction that is not wanted is simply a missing data matrix link, not a setting.
 - Framed carries whole items: session frames, or a stream's. One longer than a packet is cut and joined, whatever the client's MTU. Unframed carries raw bytes: a long item goes in pieces that nobody joins, so it is for a byte stream only.
-- The provider joins an existing service or creates a new one. A locked service (the board's own) cannot be joined. A characteristic belongs to one provider only.
+- Unframed is also a channel of `sys_ble`, under the provider's ID: the program sends and reads whole messages on it, beside what the data matrix carries.
+- The provider joins an existing service or creates a new one. A locked service (the board's own) cannot be joined. A service that a provider made stays until the last provider in it is removed, in any order. A characteristic belongs to one provider only.
 - The provider is up while a client is connected.
 
 ## Flow

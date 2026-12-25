@@ -1,16 +1,20 @@
 {
   "sources": [
-    "core/expr_core/vm_expr_core.c"
+    "core/expr_core/vm_expr_core.c",
+    "core/message_core/vm_message.c"
   ],
   "includes": [
     ".",
     "core/expr_core",
     "core/branch_core",
     "core/time_core",
+    "core/message_core",
     "../vm_screen_adapter",
     "../vm_screen_adapter/errors",
     "../../sys/sys_mqtt",
     "../../sys/sys_mqtt/errors",
+    "../../sys/wireless/sys_ble",
+    "../../sys/wireless/sys_ble/errors",
     "device-contract",
     "device-contract/hbridge",
     "../../sys/devices_contracts/sys_hbridge_contract",

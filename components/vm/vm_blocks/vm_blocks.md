@@ -11,6 +11,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
   - data: SET, CLONE
   - timing and pulses: EDGE, IEC timers, LATCH, PERIODIC, COUNTER (IEC up, down and up/down), INCREMENT
   - values: MAP, RANDOM, CLOCK
+  - messages: MQTT_SEND, MQTT_RECV, BLE_SEND and BLE_RECV, on one shared part (a value or folder to JSON and back); each names only its way
   - side effects: ACTION (queues a stored action), ON_EVENT, SHOW_SCREEN
 - Device blocks: one block per device contract (IO, HBRIDGE, power monitor, regulator, supply, USB-PD) and one per device type with its own ops (servo, motor driver, regulator, DC motor), all running on one shared engine.
 - Each block registers itself with a fixed number. Logic blocks use the low numbers and device blocks the high ones. There is no central list, and numbers never change.

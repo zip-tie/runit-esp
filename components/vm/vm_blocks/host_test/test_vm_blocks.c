@@ -1,7 +1,8 @@
 /**
  * @file test_vm_blocks.c
  * @brief Host tests of vm_blocks (core/ logic blocks): EXPR, EXPR_BIT, IF, SWITCH, SET, CLONE, INCREMENT, COUNTER,
- *        ITERATE, EDGE, LATCH, TIMER, PERIODIC, FOR, MAP, RANDOM, CLOCK, ACTION, SHOW_SCREEN, and ON_EVENT.
+ *        ITERATE, EDGE, LATCH, TIMER, PERIODIC, FOR, MAP, RANDOM, CLOCK, ACTION, SHOW_SCREEN, ON_EVENT, and the messages
+ *        (MQTT_SEND, MQTT_RECV, BLE_SEND, BLE_RECV).
  */
 #include <math.h>
 
@@ -11,6 +12,8 @@
 #include "vm_blocks.h"
 /* Each block is one self-contained source (VM_BLOCKS.MD); include them here to access their state structs. */
 #include "core/action/vm_block_action.c"
+#include "core/ble_recv/vm_block_ble_recv.c"
+#include "core/ble_send/vm_block_ble_send.c"
 #include "core/clock/vm_block_clock.c"
 #include "core/clone/vm_block_clone.c"
 #include "core/counter/vm_block_counter.c"
@@ -39,6 +42,8 @@
 #include "sys_system_events.h"
 #include "vm_expr_core.h"
 #include "vm_host.h"
+#include "vm_obj_dyn.h"
+#include "vm_obj_json.h"
 
 /* ---- a motor driver for the device blocks: it counts the drives and the coasts it gets ------------------------- */
 
@@ -152,8 +157,45 @@ static void mqtt_inject_rx(uint8_t channel, const char* text) {
   s_mqtt_rx_seq++;
 }
 
+/* Fake of sys_ble_channel: one channel, and what the next send comes to. */
+static uint8_t s_ble_channel;
+static char s_ble_tx[SYS_BLE_CHANNEL_MAX + 1u];
+static uint32_t s_ble_sends;
+static uint32_t s_ble_mtu; /* the bytes a message may have, 0 = nobody listens */
+static bool s_ble_full;
+static const char* s_ble_rx;
+static uint32_t s_ble_seq;
+
+err_h sys_ble_channel_send(uint8_t id, cmd_in_t data) {
+  ERR_CHECK(id == s_ble_channel, ERR_BLE_CHANNEL, .id = id);
+  ERR_CHECK(s_ble_mtu != 0, ERR_BLE_NO_CLIENT, .uuid = 0xEE01);
+  ERR_CHECK(data.len <= s_ble_mtu, ERR_BLE_TOO_LONG, .uuid = 0xEE01, .len = (uint16_t)data.len, .max = (uint16_t)s_ble_mtu);
+  ERR_CHECK(!s_ble_full, ERR_BLE_TX_FULL, .uuid = 0xEE01, .len = (uint16_t)data.len);
+  memcpy(s_ble_tx, data.data, data.len);
+  s_ble_tx[data.len] = '\0';
+  s_ble_sends++;
+  return NULL;
+}
+
+bool sys_ble_channel_poll(uint8_t id, uint32_t* seq, uint8_t* buf, size_t max_len, size_t* out_len) {
+  if (id != s_ble_channel || s_ble_rx == NULL || *seq == s_ble_seq) {
+    return false;
+  }
+  *out_len = strlen(s_ble_rx) < max_len ? strlen(s_ble_rx) : max_len;
+  memcpy(buf, s_ble_rx, *out_len);
+  *seq = s_ble_seq;
+  return true;
+}
+
 void setUp(void) {
   vmh_clean();
+  s_ble_channel = 0x10u;
+  s_ble_tx[0] = '\0';
+  s_ble_sends = 0;
+  s_ble_mtu = 100;
+  s_ble_full = false;
+  s_ble_rx = NULL;
+  s_ble_seq = 0;
   s_action = 0;
   s_actions = 0;
   s_screen = 0;
@@ -1225,7 +1267,7 @@ void test_mqtt_send_publishes_on_rising_edge_and_ignores_offline(void) {
   vmh_prog_t p;
   vmh_init(&p);
   const uint16_t en = vmh_b(&p, false), val = vmh_f(&p, 23.5f), eno = vmh_b(&p, false);
-  static const vm_block_mqtt_send_data_t cfg = {.channel = 0x10u};
+  static const vm_message_send_data_t cfg = {.channel = 0x10u};
   const vmh_blk_t b = {.type = VM_BLK_MQTT_SEND, .nin = 1, .in = {vmh_pin(&p, val)}, .nen = 1, .en = {vmh_pin(&p, en)},
                        .state = &cfg, .state_len = sizeof(cfg), .has_eno = true, .eno = eno};
   vmh_block(&p, &b);
@@ -1259,7 +1301,7 @@ void test_mqtt_send_with_no_channel_rejects_the_program(void) {
   vmh_prog_t p;
   vmh_init(&p);
   const uint16_t val = vmh_i32(&p, 1);
-  static const vm_block_mqtt_send_data_t cfg = {.channel = 0u};
+  static const vm_message_send_data_t cfg = {.channel = 0u};
   const vmh_blk_t b = {.type = VM_BLK_MQTT_SEND, .nin = 1, .in = {vmh_pin(&p, val)},
                        .state = &cfg, .state_len = sizeof(cfg)};
   vmh_block(&p, &b);
@@ -1270,7 +1312,7 @@ void test_mqtt_recv_pulses_and_parses_numbers_and_keywords(void) {
   vmh_prog_t p;
   vmh_init(&p);
   const uint16_t out = vmh_f(&p, 0.0f), eno = vmh_b(&p, false);
-  static const vm_block_mqtt_recv_data_t cfg = {.channel = 0x11u};
+  static const vm_message_recv_data_t cfg = {.channel = 0x11u};
   const vmh_blk_t b = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {out},
                        .state = &cfg, .state_len = sizeof(cfg), .has_eno = true, .eno = eno};
   vmh_block(&p, &b);
@@ -1298,7 +1340,7 @@ void test_mqtt_recv_keeps_an_integer_exact(void) {
   vmh_prog_t p;
   vmh_init(&p);
   const uint16_t out = vmh_i32(&p, 0), eno = vmh_b(&p, false);
-  static const vm_block_mqtt_recv_data_t cfg = {.channel = 0x11u};
+  static const vm_message_recv_data_t cfg = {.channel = 0x11u};
   const vmh_blk_t b = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {out},
                        .state = &cfg, .state_len = sizeof(cfg), .has_eno = true, .eno = eno};
   vmh_block(&p, &b);
@@ -1316,7 +1358,7 @@ void test_mqtt_recv_text_that_is_no_number_does_not_pulse(void) {
   vmh_prog_t p;
   vmh_init(&p);
   const uint16_t out = vmh_f(&p, 7.0f), eno = vmh_b(&p, false);
-  static const vm_block_mqtt_recv_data_t cfg = {.channel = 0x11u};
+  static const vm_message_recv_data_t cfg = {.channel = 0x11u};
   const vmh_blk_t b = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {out},
                        .state = &cfg, .state_len = sizeof(cfg), .has_eno = true, .eno = eno};
   vmh_block(&p, &b);
@@ -1369,10 +1411,10 @@ void test_mqtt_json_folder_send_and_recv_pointer_roundtrip(void) {
   pos += 5;
   const uint16_t speed_acc = vmh_acc(&p, rx_ptr, 3, speed_steps, (uint8_t)pos);
 
-  static const vm_block_mqtt_send_data_t send_cfg = {.channel = 0x12u};
-  static const vm_block_mqtt_recv_data_t recv_cfg = {.channel = 0x12u};
+  static const vm_message_send_data_t send_cfg = {.channel = 0x12u};
+  static const vm_message_recv_data_t recv_cfg = {.channel = 0x12u};
   static const vm_block_increment_data_t inc_cfg = {.step = 5.0f, .dir = VM_INC_UP};
-  static const vm_block_mqtt_send_data_t echo_cfg = {.channel = 0x13u};
+  static const vm_message_send_data_t echo_cfg = {.channel = 0x13u};
   const vmh_blk_t b_send = {.type = VM_BLK_MQTT_SEND, .nin = 1, .in = {vmh_pin(&p, folder)},
                             .state = &send_cfg, .state_len = sizeof(send_cfg), .has_eno = true, .eno = send_eno};
   const vmh_blk_t b_recv = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {rx_ptr},
@@ -1421,7 +1463,7 @@ void test_mqtt_recv_field_is_read_by_name_when_the_message_has_it(void) {
   memcpy(steps + sizeof slot + sizeof name, "temp", 4);
   const uint16_t temp = vmh_acc(&p, message, 2, steps, sizeof slot + sizeof name + 4);
 
-  static const vm_block_mqtt_recv_data_t recv_cfg = {.channel = 0x15u};
+  static const vm_message_recv_data_t recv_cfg = {.channel = 0x15u};
   static const vm_block_increment_data_t inc_cfg = {.step = 5.0f, .dir = VM_INC_UP};
   const vmh_blk_t b_recv = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {message},
                             .state = &recv_cfg, .state_len = sizeof(recv_cfg), .has_eno = true, .eno = received};
@@ -1569,7 +1611,7 @@ void test_mqtt_json_string_field_copies_into_fixed_text_var(void) {
   pos += 3;
   const uint16_t msg_acc = vmh_acc(&p, rx_ptr, 2, msg_steps, (uint8_t)pos);
 
-  static const vm_block_mqtt_recv_data_t recv_cfg = {.channel = 0x14u};
+  static const vm_message_recv_data_t recv_cfg = {.channel = 0x14u};
   static const vm_block_set_data_t set_cfg = {.value = 0.0f};
   const vmh_blk_t b_recv = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {rx_ptr},
                             .state = &recv_cfg, .state_len = sizeof(recv_cfg), .has_eno = true, .eno = recv_eno};
@@ -1718,4 +1760,84 @@ void test_a_command_does_not_wait_for_ever_for_a_block_that_hangs(void) {
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RESET_TO_START));
   TEST_ASSERT_EQUAL_INT(VM_RUN_FROZEN, vm_exec_mode());
   rm_bridge();
+}
+
+/* ---- BLE_SEND, BLE_RECV ---- */
+
+/** @brief Turns the enable off and on: one more message. */
+static void send_again(uint16_t en) {
+  TEST_ASSERT_NULL(vmh_write_b(en, false));
+  vmh_pass();
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  vmh_pass();
+}
+
+void test_ble_send_and_recv_carry_a_folder_as_json(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t rx = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, "rx");
+  const uint16_t received = vmh_b(&p, false), sent = vmh_b(&p, false);
+  static const vm_message_recv_data_t recv_cfg = {.channel = 0x10u};
+  static const vm_message_send_data_t send_cfg = {.channel = 0x10u};
+  const vmh_blk_t b_recv = {.type = VM_BLK_BLE_RECV, .nout = 1, .out = {rx},
+                            .state = &recv_cfg, .state_len = sizeof(recv_cfg), .has_eno = true, .eno = received};
+  const vmh_blk_t b_send = {.type = VM_BLK_BLE_SEND, .nin = 1, .in = {vmh_pin(&p, rx)}, .nen = 1, .en = {vmh_pin(&p, received)},
+                            .state = &send_cfg, .state_len = sizeof(send_cfg), .has_eno = true, .eno = sent};
+  vmh_block(&p, &b_recv);
+  vmh_block(&p, &b_send);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(received));
+
+  s_ble_rx = "{\"temp\":21.5,\"motor\":{\"speed\":80}}";
+  s_ble_seq = 7;
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(received));
+  TEST_ASSERT_TRUE(vmh_get_b(sent));
+  TEST_ASSERT_EQUAL_STRING(s_ble_rx, s_ble_tx);
+
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(received));
+  TEST_ASSERT_EQUAL_UINT32(1, s_ble_sends);
+}
+
+void test_ble_send_that_cannot_go_now_is_no_error(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t en = vmh_b(&p, false), val = vmh_i32(&p, 5), eno = vmh_b(&p, false);
+  static const vm_message_send_data_t cfg = {.channel = 0x10u};
+  const vmh_blk_t b = {.type = VM_BLK_BLE_SEND, .nin = 1, .in = {vmh_pin(&p, val)}, .nen = 1, .en = {vmh_pin(&p, en)},
+                       .state = &cfg, .state_len = sizeof(cfg), .has_eno = true, .eno = eno};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+  s_ble_mtu = 0;
+  send_again(en);
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  s_ble_mtu = 100;
+  s_ble_full = true;
+  send_again(en);
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  s_ble_full = false;
+  send_again(en); /* the program still runs */
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_STRING("5", s_ble_tx);
+}
+
+void test_ble_send_over_the_mtu_fails_the_block_and_sends_nothing(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t en = vmh_b(&p, false), val = vmh_i32(&p, 123456), eno = vmh_b(&p, false);
+  static const vm_message_send_data_t cfg = {.channel = 0x10u};
+  const vmh_blk_t b = {.type = VM_BLK_BLE_SEND, .nin = 1, .in = {vmh_pin(&p, val)}, .nen = 1, .en = {vmh_pin(&p, en)},
+                       .on_error = VM_BLK_ERR_CONTINUE, .state = &cfg, .state_len = sizeof(cfg), .has_eno = true, .eno = eno};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+  s_ble_mtu = 5;
+  send_again(en);
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_UINT32(0, s_ble_sends);
+  s_ble_mtu = 6;
+  send_again(en);
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_STRING("123456", s_ble_tx);
 }

@@ -123,6 +123,14 @@ void sys_ble_wake(void);
 /** @brief Returns when the hook call in flight is over: what it uses may go then. Not from a hook or with the lock. */
 void sys_ble_hooks_done(void);
 
+/**
+ * @brief The bytes one notification of a characteristic may have now: the MTU agreed with the client less
+ * SYS_BLE_ATT_HDR, at most the longest value of an attribute.
+ * @param[in] uuid The characteristic
+ * @return The bytes; 0 while no client takes what it sends.
+ */
+uint32_t sys_ble_value_max(uint16_t uuid);
+
 /* sys_ble_tx.c: the way out of both links */
 
 /** @brief The bytes in front of a notification's or a write's value in a packet: its opcode and handle. */
