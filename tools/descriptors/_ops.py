@@ -47,8 +47,16 @@ def sides():
     """{P_OP_NAME: {"read", "write"}}: the sides a module's router or any driver has a handler for."""
     found = {}
     for path in sources(".h", ".c"):
-        for kind, table, name in ENTRY_RE.findall(code(path)):
-            found.setdefault(f"{table}_{name}", set()).update(SIDES[kind])
+        for symbol, has in entries(code(path)).items():
+            found.setdefault(symbol, set()).update(has)
+    return found
+
+
+def entries(text):
+    """{P_OP_NAME: {"read", "write"}} of the entries in one text."""
+    found = {}
+    for kind, table, name in ENTRY_RE.findall(text):
+        found.setdefault(f"{table}_{name}", set()).update(SIDES[kind])
     return found
 
 

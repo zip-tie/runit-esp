@@ -207,6 +207,7 @@
           },
           "min": 0,
           "max": 255,
+          "default": 128,
           "step": 1
         },
         {
@@ -215,6 +216,7 @@
           },
           "min": "angle_min_deg",
           "max": "angle_max_deg",
+          "default": "default_pos",
           "step": 1
         }
       ]

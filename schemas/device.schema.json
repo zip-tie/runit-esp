@@ -177,7 +177,7 @@
           "step": { "type": "number", "exclusiveMinimum": 0 },
           "by_config": {
             "type": "array",
-            "description": "The range by the device's config: the first entry whose `when` holds (every config field equals its value) replaces min, max and step; none holds: the range above. min / max are a number or the id of a config field, times `scale` (a servo's angle_min_deg x 10).",
+            "description": "The range by the device's config: the first entry whose `when` holds (every config field equals its value) replaces min, max and step; none holds: the range above. min / max are a number or the id of a config field, times `scale` (a servo's angle_min_deg x 10). `default`, a number or a config field's id in the same way, replaces the field's default (a servo's default_pos).",
             "items": {
               "type": "object",
               "required": ["when", "min", "max"],
@@ -186,9 +186,46 @@
                 "when": { "type": "object", "minProperties": 1, "additionalProperties": { "type": ["number", "string", "boolean"] } },
                 "min": { "type": ["number", "string"] },
                 "max": { "type": ["number", "string"] },
+                "default": { "type": ["number", "string"] },
                 "scale": { "type": "number" },
                 "step": { "type": "number", "exclusiveMinimum": 0 }
               }
+            }
+          }
+        }
+      }
+    },
+    "lacks": {
+      "type": "array",
+      "description": "What the device does not do of the contracts it implements: the commands its driver has no op for and the events it never publishes (sync compares both with the driver's code). The app does not offer them for it. An entry with `unwired` holds only while none of those pins is wired (the DRV8962 reads a current only with an IPROPI pin).",
+      "items": {
+        "type": "object",
+        "required": ["contract"],
+        "additionalProperties": false,
+        "properties": {
+          "contract": { "type": "string", "description": "One of the device's contracts." },
+          "commands": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Ids of the contract's commands; `ID:read` or `ID:write` for one side of a command that has both.",
+            "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*(:(read|write))?$" }
+          },
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Ids of the contract's events.",
+            "items": { "type": "string" }
+          },
+          "unwired": {
+            "type": "object",
+            "required": ["field", "slots"],
+            "additionalProperties": false,
+            "description": "A config field that is a list of pins, and the places in it.",
+            "properties": {
+              "field": { "type": "string" },
+              "slots": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "integer", "minimum": 0 } }
             }
           }
         }

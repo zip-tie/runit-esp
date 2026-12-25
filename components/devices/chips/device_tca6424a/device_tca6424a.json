@@ -85,6 +85,9 @@
     "DEVICE",
     "IO"
   ],
+  "lacks": [
+    { "contract": "IO", "commands": ["PWM_DUTY", "PWM_FREQ", "VOLTAGE", "VOLTAGES"], "events": ["ADC_OUTSIDE", "ADC_INSIDE"] }
+  ],
   "bus": {
     "type": "i2c",
     "i2c": {
