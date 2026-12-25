@@ -1,7 +1,7 @@
 /**
  * @file test_vm_blocks.c
  * @brief Host tests of vm_blocks (core/ logic blocks): EXPR, EXPR_BIT, IF, SWITCH, SET, CLONE, INCREMENT, COUNTER,
- *        ITERATE, EDGE, LATCH, TIMER, PERIODIC, FOR, MAP, RANDOM, CLOCK, ACTION, SHOW_SCREEN, ON_EVENT, and the messages
+ *        ITERATE, EDGE, LATCH, TIMER, PERIODIC, FOR, MAP, RAMP, THRESHOLD, RANDOM, CLOCK, ACTION, SHOW_SCREEN, ON_EVENT, and the messages
  *        (MQTT_SEND, MQTT_RECV, BLE_SEND, BLE_RECV).
  */
 #include <math.h>
@@ -30,10 +30,12 @@
 #include "core/mqtt_send/vm_block_mqtt_send.c"
 #include "core/on_event/vm_block_on_event.c"
 #include "core/periodic/vm_block_periodic.c"
+#include "core/ramp/vm_block_ramp.c"
 #include "core/random/vm_block_random.c"
 #include "core/set/vm_block_set.c"
 #include "core/show_screen/vm_block_show_screen.c"
 #include "core/switch/vm_block_switch.c"
+#include "core/threshold/vm_block_threshold.c"
 #include "core/timer/vm_block_timer.c"
 #include "device-contract/hbridge/vm_block_hbridge.c"
 #include "device-contract/vm_block_device.c"
@@ -1270,6 +1272,207 @@ void test_map_with_an_empty_input_range_rejects_the_program(void) {
   const uint16_t x = vmh_f(&p, 0.0f), y = vmh_f(&p, 0.0f);
   static const vm_block_map_data_t d = {.in_min = 1, .in_max = 1, .out_min = 0, .out_max = 1};
   map(&p, &d, x, y);
+  TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+}
+
+/* ---- RAMP, THRESHOLD ------------------------------------------------------------------------------------------- */
+
+typedef struct {
+  uint16_t target, en, value, reached, eno;
+} ramp_t;
+
+/** A RAMP of `up` and `down` per second onto `value`; a pass is 10 ms. */
+static void ramp(vmh_prog_t* p, float up, float down, uint16_t value, ramp_t* r) {
+  const vm_block_ramp_data_t d = {.up = up, .down = down};
+  *r = (ramp_t){vmh_f(p, 0.0f), vmh_b(p, true), value, vmh_b(p, false), vmh_b(p, false)};
+  const vmh_blk_t b = {.type = VM_BLK_RAMP,
+                       .nin = 1,
+                       .in = {vmh_pin(p, r->target)},
+                       .nout = 2,
+                       .out = {r->value, r->reached},
+                       .nen = 1,
+                       .en = {vmh_pin(p, r->en)},
+                       .state = &d,
+                       .state_len = sizeof d,
+                       .has_eno = true,
+                       .eno = r->eno};
+  vmh_block(p, &b);
+}
+
+void test_ramp_rises_and_falls_at_its_two_rates_and_stops_on_the_target(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  ramp_t r;
+  ramp(&p, 100.0f, 200.0f, vmh_f(&p, 0.0f), &r);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(r.reached));
+
+  TEST_ASSERT_NULL(vmh_write_f(r.target, 2.5f));
+  vmh_passes(2);
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 2.0f, vmh_get_f(r.value, 0));
+  TEST_ASSERT_FALSE(vmh_get_b(r.reached));
+  TEST_ASSERT_TRUE(vmh_get_b(r.eno));
+  vmh_passes(3);
+  TEST_ASSERT_EQUAL_FLOAT(2.5f, vmh_get_f(r.value, 0));
+  TEST_ASSERT_TRUE(vmh_get_b(r.reached));
+
+  TEST_ASSERT_NULL(vmh_write_f(r.target, -10.0f));
+  vmh_pass();
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.5f, vmh_get_f(r.value, 0));
+  vmh_pass();
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, -1.5f, vmh_get_f(r.value, 0));
+}
+
+void test_ramp_holds_its_value_while_disabled_and_does_not_jump_after(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  ramp_t r;
+  ramp(&p, 100.0f, 100.0f, vmh_f(&p, 0.0f), &r);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_NULL(vmh_write_f(r.target, 50.0f));
+  vmh_passes(3);
+  TEST_ASSERT_NULL(vmh_write_b(r.en, false));
+  vmh_passes(10);
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 3.0f, vmh_get_f(r.value, 0));
+  TEST_ASSERT_FALSE(vmh_get_b(r.eno));
+  TEST_ASSERT_NULL(vmh_write_b(r.en, true));
+  vmh_pass();
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 4.0f, vmh_get_f(r.value, 0));
+}
+
+void test_ramp_goes_on_from_what_its_output_holds(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  ramp_t r;
+  ramp(&p, 100.0f, 100.0f, vmh_f(&p, 20.0f), &r);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 20.0f, vmh_get_f(r.value, 0));
+  vmh_pass();
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 19.0f, vmh_get_f(r.value, 0));
+  TEST_ASSERT_NULL(vmh_write_f(r.value, 5.0f));
+  vmh_pass();
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 4.0f, vmh_get_f(r.value, 0));
+}
+
+void test_ramp_slower_than_its_output_can_show_still_arrives(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  ramp_t whole, big;
+  ramp(&p, 10.0f, 10.0f, vmh_i32(&p, 0), &whole);
+  ramp(&p, 1.0f, 1.0f, vmh_f(&p, 1e6f), &big);  // 0.01 a pass is below the precision of 1e6
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_NULL(vmh_write_f(whole.target, 3.0f));
+  TEST_ASSERT_NULL(vmh_write_f(big.target, 1e6f + 1.0f));
+  vmh_passes(20);
+  TEST_ASSERT_EQUAL_INT32(2, vmh_get_i32(whole.value, 0));
+  vmh_passes(10);
+  TEST_ASSERT_EQUAL_INT32(3, vmh_get_i32(whole.value, 0));
+  vmh_passes(80);
+  TEST_ASSERT_EQUAL_FLOAT(1e6f + 1.0f, vmh_get_f(big.value, 0));
+}
+
+void test_ramp_with_a_rate_of_0_or_a_target_that_is_no_number_stays(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  ramp_t r;
+  ramp(&p, 0.0f, 100.0f, vmh_f(&p, 5.0f), &r);
+  vmh_start_scan(&p);
+  TEST_ASSERT_NULL(vmh_write_f(r.target, 50.0f));
+  vmh_passes(5);
+  TEST_ASSERT_EQUAL_FLOAT(5.0f, vmh_get_f(r.value, 0));
+  TEST_ASSERT_NULL(vmh_write_f(r.target, NAN));
+  vmh_passes(5);
+  TEST_ASSERT_EQUAL_FLOAT(5.0f, vmh_get_f(r.value, 0));
+  TEST_ASSERT_FALSE(vmh_get_b(r.eno));
+  TEST_ASSERT_NULL(vmh_write_f(r.target, 0.0f));
+  vmh_pass();
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 4.0f, vmh_get_f(r.value, 0));
+}
+
+typedef struct {
+  uint16_t signal, en, on;
+} threshold_t;
+
+static void threshold(vmh_prog_t* p, float on_at, float off_at, float signal, threshold_t* t) {
+  const vm_block_threshold_data_t d = {.on_at = on_at, .off_at = off_at};
+  *t = (threshold_t){vmh_f(p, signal), vmh_b(p, true), vmh_b(p, false)};
+  const vmh_blk_t b = {.type = VM_BLK_THRESHOLD,
+                       .nin = 1,
+                       .in = {vmh_pin(p, t->signal)},
+                       .nen = 1,
+                       .en = {vmh_pin(p, t->en)},
+                       .state = &d,
+                       .state_len = sizeof d,
+                       .has_eno = true,
+                       .eno = t->on};
+  vmh_block(p, &b);
+}
+
+void test_threshold_holds_its_level_between_its_two_values_in_both_directions(void) {
+  static const struct {
+    float on_at, off_at;
+    struct {
+      float signal;
+      bool on;
+    } at[7];
+  } k[] = {
+      {30.0f, 25.0f, {{27, false}, {29.9f, false}, {30, true}, {27, true}, {25, true}, {24.9f, false}, {27, false}}},
+      {3.3f, 3.6f, {{3.5f, false}, {3.4f, false}, {3.3f, true}, {3.5f, true}, {3.6f, true}, {3.7f, false}, {3.5f, false}}},
+      {10.0f, 10.0f, {{9, false}, {10, true}, {11, true}, {10, true}, {9, false}, {9, false}, {10, true}}},
+  };
+  for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+    vmh_prog_t p;
+    vmh_init(&p);
+    threshold_t t;
+    threshold(&p, k[i].on_at, k[i].off_at, k[i].at[0].signal, &t);
+    vmh_start_scan(&p);
+    for (size_t n = 0; n < 7; n++) {
+      TEST_ASSERT_NULL(vmh_write_f(t.signal, k[i].at[n].signal));
+      vmh_pass();
+      TEST_ASSERT_EQUAL(k[i].at[n].on, vmh_get_b(t.on));
+    }
+    vmh_clean();
+  }
+}
+
+void test_threshold_is_off_and_starts_anew_when_disabled_or_without_a_number(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  threshold_t t;
+  threshold(&p, 30.0f, 25.0f, 31.0f, &t);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(t.on));
+  TEST_ASSERT_NULL(vmh_write_b(t.en, false));
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(t.on));
+  TEST_ASSERT_NULL(vmh_write_b(t.en, true));
+  TEST_ASSERT_NULL(vmh_write_f(t.signal, 27.0f));
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(t.on));
+
+  TEST_ASSERT_NULL(vmh_write_f(t.signal, 31.0f));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(t.on));
+  TEST_ASSERT_NULL(vmh_write_f(t.signal, NAN));
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(t.on));
+}
+
+void test_ramp_and_threshold_with_a_constant_that_is_not_finite_reject_the_program(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  ramp_t r;
+  ramp(&p, INFINITY, 1.0f, vmh_f(&p, 0.0f), &r);
+  TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+  vmh_clean();
+  vmh_init(&p);
+  threshold_t t;
+  threshold(&p, NAN, 1.0f, 0.0f, &t);
   TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
 }
 
