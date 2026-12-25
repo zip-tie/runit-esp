@@ -114,7 +114,7 @@
               "type": "string",
               "raw_type": "bytes",
               "offset": 2,
-              "description": "X, Y, WIDTH, HEIGHT: i16; TEXT: UTF-8 bytes without the NUL; VALUE: i32; RANGE: i32 min, i32 max; POINTS: u16; a colour: u32 0xRRGGBB; FONT: u8 sys_screen_font_e. Empty (0 bytes) resets WIDTH, HEIGHT, colours or FONT."
+              "description": "X, Y, WIDTH, HEIGHT: i16; TEXT: UTF-8 bytes without the NUL; VALUE: i32; RANGE: i32 min, i32 max; POINTS: u16; a colour: u32 0xRRGGBB; FONT: u8 sys_screen_font_e; VISIBLE: u8, 0 hidden, 1 shown. Empty (0 bytes) resets WIDTH, HEIGHT, colours or FONT."
             }
           ]
         }

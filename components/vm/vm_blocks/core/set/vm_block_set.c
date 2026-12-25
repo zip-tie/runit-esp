@@ -21,9 +21,12 @@
  *
  *  Constant mode: with SOURCE unwired the block writes its `value` constant to the first
  *  scalar of DST (converted to DST's type: rounded, saturated) instead of copying.
+ *  A state longer than its struct holds a text constant instead: NUL-terminated bytes, written to
+ *  the text DST names (cut to its size, the rest zeroed).
  */
 
-/** @brief The state of a SET block: the constant written while SOURCE is unwired. */
+/** @brief The state of a SET block: the constant written while SOURCE is unwired. The bytes after it, if any, are a text
+ * constant with its NUL, written in place of `value`. */
 typedef struct __attribute__((aligned(4))) {
   float   value;   /**< Constant scalar value used in constant mode */
   uint8_t _pad[4]; /**< Padding to 8 bytes */
@@ -37,19 +40,28 @@ typedef enum vm_in_set_e {
   VM_IN_SET_DESTINATION,  /**< The destination object to write */
 } vm_in_set_e;
 
+static const char* set_text(vm_block_h b) {
+  return (const char*)vm_block_get_custom_data(b) + sizeof(vm_block_set_data_t);
+}
+
+static size_t set_text_size(vm_block_h b) {
+  return b->cfg.custom_len - sizeof(vm_block_set_data_t);
+}
+
 /**
- * @brief Load-time check: the constant value is finite.
+ * @brief Load-time check: the constant value is finite, the text constant ends with its NUL.
  * @param[in] b The block.
  * @return true when the state is valid.
  */
 static bool vm_verify_set(vm_block_h b) {
   vm_block_set_data_t data;
   memcpy(&data, vm_block_get_custom_data(b), sizeof(data));
-  return isfinite(data.value);
+  const size_t size = set_text_size(b);
+  return isfinite(data.value) && (size == 0u || set_text(b)[size - 1u] == '\0');
 }
 
 /**
- * @brief The SET run function: copies SOURCE to DST (or writes `value` if SOURCE is unwired) when enabled; sets ENO on
+ * @brief The SET run function: copies SOURCE to DST (or writes the constant if SOURCE is unwired) when enabled; sets ENO on
  * completion.
  * @param[in] b The block.
  */
@@ -61,6 +73,8 @@ static void vm_blk_set(vm_block_h b) {
   IF_BLOCK_ENABLED(b) {
     if (src) {
       BLOCK_CALL(vm_block_obj_copy_content(src, dst), b);
+    } else if (set_text_size(b) > 0u) {
+      BLOCK_CALL(vm_block_obj_set_text(dst, set_text(b), strlen(set_text(b))), b);
     } else {
       BLOCK_CALL(VM_OBJ_SET_SCALAR_USR(d->value, dst), b);
     }

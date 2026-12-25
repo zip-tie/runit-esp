@@ -6,13 +6,13 @@ The block palette: the block types the VM can run. The core knows no block. It l
 
 - Logic blocks:
   - formulas: float and bitwise
-  - routing: IF (its condition is always a formula) and SWITCH
-  - loops: FOR, and ITERATE (for each element)
-  - data: SET, CLONE
+  - routing: IF (its condition is always a formula) and SWITCH (each case has its value: numbers, or texts)
+  - loops: FOR, and ITERATE (for each element, or for each base item of nested arrays)
+  - data: SET (copies an object, or writes a constant: a number, or a text into a text), CLONE
   - timing and pulses: EDGE, IEC timers, LATCH, PERIODIC, COUNTER (IEC up, down and up/down), INCREMENT
   - values: MAP, RANDOM, CLOCK
   - messages: MQTT_SEND, MQTT_RECV, BLE_SEND and BLE_RECV, on one shared part (a value or folder to JSON and back); each names only its way
-  - side effects: ACTION (queues a stored action), ON_EVENT, SHOW_SCREEN
+  - side effects: ACTION (queues a stored action), ON_EVENT, SHOW_SCREEN (shows a screen, or keeps an element of one shown or hidden while enabled)
 - Device blocks: one block per device contract (IO, HBRIDGE, power monitor, regulator, supply, USB-PD) and one per device type with its own ops (servo, motor driver, regulator, DC motor), all running on one shared engine.
 - Each block registers itself with a fixed number. Logic blocks use the low numbers and device blocks the high ones. There is no central list, and numbers never change.
 - The pin shape and the state size are enforced at load, before the block's own check. Block bodies never check them again.
@@ -35,6 +35,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
 
 - COUNTER reads its count from its output every pass, so a retained value or a write from the app carries on with no second copy. Up and down are sampled every pass, so enabling the block is never an edge.
 - ITERATE links each element into its item cell rather than copying it, so the body works on the element itself. It resolves the array again on every turn, because the body may replace it. Elements of a heap tree cannot be linked and are walked by index.
+- ITERATE over base items finds the item of a turn from the start of the array each time, as the body may change any of the arrays. It links the innermost array, so numbers are written in place there too.
 - INCREMENT works in place in the variable's own type and holds at the ends of that type. A counter that wraps is COUNTER.
 - IF's condition is always a formula, so there is one block and one path for conditions.
 - INCREMENT is one block with a direction, and COUNTER one block for counting up, down or both: the wired pins choose.

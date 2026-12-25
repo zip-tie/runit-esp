@@ -110,6 +110,18 @@ err_h vm_screen_adapter_show(uint8_t screen_id) {
   return NULL;
 }
 
+static uint8_t s_element;
+static bool s_visible;
+static uint32_t s_visible_sets;
+static bool s_router_full;
+err_h vm_screen_adapter_set_visible(uint8_t widget_id, bool visible) {
+  ERR_CHECK(!s_router_full, ERR_NULL_PTR);
+  s_element = widget_id;
+  s_visible = visible;
+  s_visible_sets++;
+  return NULL;
+}
+
 /* Mock of sys_mqtt_link for MQTT_SEND and MQTT_RECV host tests. */
 static uint8_t s_mqtt_tx_channel;
 static char s_mqtt_tx_buf[SYS_MQTT_LINK_RX_MAX + 1u];
@@ -200,6 +212,8 @@ void setUp(void) {
   s_actions = 0;
   s_screen = 0;
   s_shows = 0;
+  s_visible_sets = 0;
+  s_router_full = false;
   s_mqtt_tx_channel = 0;
   s_mqtt_tx_buf[0] = '\0';
   s_mqtt_tx_len = 0;
@@ -392,32 +406,102 @@ void test_if_with_a_formula_of_an_unwired_input_rejects_the_program(void) {
   TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
 }
 
-void test_switch_drives_the_selected_case_and_none_out_of_range(void) {
+/** A SWITCH on `sel` with `n` cases: its outputs in `out`, its ENO returned. `values`: the state after the head. */
+static uint16_t switch_block(vmh_prog_t* p, uint16_t sel, uint8_t kind, const void* values, uint16_t size, uint16_t* out,
+                             uint8_t n) {
+  uint8_t state[sizeof(vm_block_switch_data_t) + 32] __attribute__((aligned(4))) = {kind};
+  memcpy(state + sizeof(vm_block_switch_data_t), values, size);
+  vmh_blk_t b = {.type = VM_BLK_SWITCH,
+                 .nin = 1,
+                 .in = {vmh_pin(p, sel)},
+                 .nout = n,
+                 .state = state,
+                 .state_len = (uint16_t)(sizeof(vm_block_switch_data_t) + size),
+                 .has_eno = true,
+                 .eno = vmh_b(p, false)};
+  for (uint8_t i = 0; i < n; i++) b.out[i] = out[i] = vmh_b(p, false);
+  vmh_block(p, &b);
+  return b.eno;
+}
+
+void test_switch_drives_the_case_with_the_value_of_its_selector_and_none_without_one(void) {
   vmh_prog_t p;
   vmh_init(&p);
-  const uint16_t sel = vmh_i32(&p, 2), eno = vmh_b(&p, false);
-  const uint16_t c0 = vmh_b(&p, false), c1 = vmh_b(&p, false), c2 = vmh_b(&p, false);
-  const vmh_blk_t b = {.type = VM_BLK_SWITCH,
-                       .nin = 1,
-                       .in = {vmh_pin(&p, sel)},
-                       .nout = 3,
-                       .out = {c0, c1, c2},
-                       .has_eno = true,
-                       .eno = eno};
-  vmh_block(&p, &b);
+  const uint16_t sel = vmh_f(&p, 9.6f);
+  const int32_t values[] = {-1, 10, 200};
+  uint16_t c[3];
+  const uint16_t eno = switch_block(&p, sel, VM_SWITCH_NUMBERS, values, sizeof values, c, 3);
   vmh_start_scan(&p);
 
   vmh_pass();
-  TEST_ASSERT_FALSE(vmh_get_b(c0));
-  TEST_ASSERT_FALSE(vmh_get_b(c1));
-  TEST_ASSERT_TRUE(vmh_get_b(c2));
+  TEST_ASSERT_FALSE(vmh_get_b(c[0]));
+  TEST_ASSERT_TRUE(vmh_get_b(c[1]));
+  TEST_ASSERT_FALSE(vmh_get_b(c[2]));
   TEST_ASSERT_TRUE(vmh_get_b(eno));
 
-  const int32_t five = 5;
-  TEST_ASSERT_NULL(vmh_write(sel, 0, &five, sizeof five));
+  TEST_ASSERT_NULL(vmh_write_f(sel, 1.0f));
   vmh_pass();
-  TEST_ASSERT_FALSE(vmh_get_b(c2));
+  TEST_ASSERT_FALSE(vmh_get_b(c[1]));
   TEST_ASSERT_FALSE(vmh_get_b(eno));
+
+  TEST_ASSERT_NULL(vmh_write_f(sel, -1.0f));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(c[0]));
+}
+
+void test_switch_compares_a_text_with_its_cases(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t sel = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(&p, sel, 0, "stop", 4);
+  uint16_t c[3];
+  const uint16_t eno = switch_block(&p, sel, VM_SWITCH_TEXTS, "go\0stop\0st", 11, c, 3);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(c[0]));
+  TEST_ASSERT_TRUE(vmh_get_b(c[1]));
+  TEST_ASSERT_FALSE(vmh_get_b(c[2]));
+
+  TEST_ASSERT_NULL(vmh_write(sel, 0, "go\0", 4));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(c[0]));
+  TEST_ASSERT_FALSE(vmh_get_b(c[1]));
+
+  TEST_ASSERT_NULL(vmh_write(sel, 0, "g\0\0", 4));
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(c[0]));
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+}
+
+void test_switch_with_text_cases_reports_a_selector_that_is_no_text(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t sel = vmh_i32(&p, 1);
+  uint16_t c[1];
+  const uint16_t eno = switch_block(&p, sel, VM_SWITCH_TEXTS, "1", 2, c, 1);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(c[0]));
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_ACC_TYPE_MISMATCH));
+}
+
+void test_switch_without_a_value_for_each_case_rejects_the_program(void) {
+  static const struct {
+    uint8_t kind, n;
+    uint16_t size;
+    const char* values;
+  } bad[] = {
+      {VM_SWITCH_NUMBERS, 2, 4, "\1\0\0"}, {VM_SWITCH_TEXTS, 2, 3, "go"}, {VM_SWITCH_TEXTS, 1, 2, "go"}, {2, 1, 4, "\1\0\0"}};
+  for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+    vmh_prog_t p;
+    vmh_init(&p);
+    uint16_t c[2];
+    switch_block(&p, vmh_i32(&p, 1), bad[i].kind, bad[i].values, bad[i].size, c, bad[i].n);
+    TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+    vmh_clean();
+  }
 }
 
 /* ---- SET, CLONE ------------------------------------------------------------------------------------------------ */
@@ -465,6 +549,73 @@ void test_set_with_a_constant_that_is_not_finite_rejects_the_program(void) {
   const vmh_blk_t b = {
       .type = VM_BLK_SET, .nin = 2, .in = {VM_ID_NONE, vmh_pin(&p, dst)}, .state = &d, .state_len = sizeof d};
   vmh_block(&p, &b);
+  TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+}
+
+/** A SET with SOURCE unwired and the text constant `text` (`size` bytes, its NUL included). */
+static void set_text_block(vmh_prog_t* p, uint16_t dst, const char* text, uint16_t size) {
+  uint8_t state[sizeof(vm_block_set_data_t) + 16] __attribute__((aligned(4))) = {0};
+  memcpy(state + sizeof(vm_block_set_data_t), text, size);
+  const vmh_blk_t b = {.type = VM_BLK_SET,
+                       .nin = 2,
+                       .in = {VM_ID_NONE, vmh_pin(p, dst)},
+                       .state = state,
+                       .state_len = (uint16_t)(sizeof(vm_block_set_data_t) + size)};
+  vmh_block(p, &b);
+}
+
+void test_set_writes_its_text_constant_and_zeroes_the_rest(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t dst = vmh_obj(&p, VM_OBJ_STR, 8, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(&p, dst, 0, "previous", 8);
+  set_text_block(&p, dst, "on", 3);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_MEMORY("on\0\0\0\0\0", vmh_object(dst)->payload, 8);
+}
+
+void test_set_cuts_a_text_constant_to_the_size_of_its_destination(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t dst = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE, NULL);
+  set_text_block(&p, dst, "running", 8);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_MEMORY("runn", vmh_object(dst)->payload, 4);
+}
+
+void test_set_with_an_empty_text_constant_clears_its_destination(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t dst = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(&p, dst, 0, "stop", 4);
+  set_text_block(&p, dst, "", 1);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_MEMORY("\0\0\0", vmh_object(dst)->payload, 4);
+}
+
+void test_set_refuses_a_text_constant_for_a_number_and_for_a_protected_text(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t number = vmh_i32(&p, 7);
+  const uint16_t guarded = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE | VM_OBJ_F_USR_PROTECTED, NULL);
+  set_text_block(&p, number, "on", 3);
+  set_text_block(&p, guarded, "on", 3);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(7, vmh_get_i32(number, 0));
+  TEST_ASSERT_EQUAL_UINT8(0, vmh_get_u8(guarded, 0));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_ACC_TYPE_MISMATCH));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_OBJ_USR_PROTECTED));
+}
+
+void test_set_with_a_text_constant_without_its_nul_rejects_the_program(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t dst = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE, NULL);
+  set_text_block(&p, dst, "on", 2);
   TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
 }
 
@@ -739,6 +890,89 @@ void test_iterate_over_its_turn_budget_stops_and_reports_once(void) {
   vmh_start_scan(&p);
   vmh_passes(2);
   TEST_ASSERT_EQUAL_FLOAT(6.0f, vmh_get_f(turns, 0));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_FOR_BAD_LOOP));
+}
+
+/** ITERATE over every base item of `array`: the body adds 1 to `var`. `out`: index, item, position. */
+static void iterate_flat(vmh_prog_t* p, uint16_t array, const uint16_t out[3], uint16_t var, uint16_t cap) {
+  static vm_iterate_code_t code;
+  code = (vm_iterate_code_t){.span = {1, 2}, .max_turns = cap, .flat = 1};
+  const vmh_blk_t it = {.type = VM_BLK_ITERATE,
+                        .nin = 1,
+                        .in = {vmh_pin(p, array)},
+                        .nout = 3,
+                        .out = {out[0], out[1], out[2]},
+                        .state = &code,
+                        .state_len = sizeof code};
+  vmh_block(p, &it);
+  static const vm_block_increment_data_t one = {.step = 1.0f};
+  increment(p, &one, var, VM_ID_NONE, VM_ID_NONE, VM_ID_NONE);
+}
+
+static uint16_t numbers(vmh_prog_t* p, uint16_t n, float first) {
+  const uint16_t arr = vmh_obj(p, VM_OBJ_F, n, VM_OBJ_F_MUTABLE, NULL);
+  for (uint16_t k = 0; k < n; k++) {
+    const float v = first + (float)k;
+    vmh_data(p, arr, k, &v, sizeof v);
+  }
+  return arr;
+}
+
+static uint16_t array_of(vmh_prog_t* p, uint16_t n, const uint16_t* kids) {
+  const uint16_t arr = vmh_obj(p, VM_OBJ_PTR, n, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(p, arr, 0, kids, (uint16_t)(n * sizeof *kids));
+  return arr;
+}
+
+void test_iterate_flat_works_on_every_number_of_uneven_nested_arrays(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t a = numbers(&p, 2, 10.0f), one = vmh_f(&p, 20.0f), c = numbers(&p, 3, 30.0f);
+  const uint16_t inner = array_of(&p, 2, (uint16_t[]){one, c});
+  const uint16_t arr = array_of(&p, 2, (uint16_t[]){a, inner});
+  const uint16_t out[3] = {vmh_i32(&p, -1), vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, NULL), vmh_i32(&p, -1)};
+  struct {
+    vm_wire_idx_literal_t cell;
+    vm_wire_idx_ref_t at;
+  } steps = {{.kind = VM_IDX_LITERAL, .value = 0}, {.kind = VM_IDX_REF, .acc_id = vmh_pin(&p, out[2])}};
+  iterate_flat(&p, arr, out, vmh_acc(&p, out[1], 2, &steps, sizeof steps), 10);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(11.0f, vmh_get_f(a, 0));
+  TEST_ASSERT_EQUAL_FLOAT(12.0f, vmh_get_f(a, 1));
+  TEST_ASSERT_EQUAL_FLOAT(21.0f, vmh_get_f(one, 0));
+  for (uint16_t k = 0; k < 3; k++) {
+    TEST_ASSERT_EQUAL_FLOAT(31.0f + (float)k, vmh_get_f(c, k));
+  }
+  TEST_ASSERT_EQUAL_INT32(5, vmh_get_i32(out[0], 0));
+  TEST_ASSERT_EQUAL_INT32(2, vmh_get_i32(out[2], 0));
+}
+
+void test_iterate_flat_takes_a_text_as_one_item_and_passes_over_an_empty_cell(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t text = vmh_obj(&p, VM_OBJ_STR, 8, VM_OBJ_F_MUTABLE, NULL);
+  const uint16_t arr = vmh_obj(&p, VM_OBJ_PTR, 3, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(&p, arr, 1, (uint16_t[]){text, numbers(&p, 2, 0.0f)}, 2 * sizeof(uint16_t));
+  const uint16_t out[3] = {vmh_i32(&p, -1), vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, NULL), vmh_i32(&p, -1)};
+  const uint16_t turns = vmh_f(&p, 0.0f);
+  iterate_flat(&p, arr, out, vmh_pin(&p, turns), 10);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(3.0f, vmh_get_f(turns, 0));
+}
+
+void test_iterate_flat_counts_items_against_its_turn_budget(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t arr = array_of(&p, 2, (uint16_t[]){numbers(&p, 2, 0.0f), numbers(&p, 2, 0.0f)});
+  const uint16_t out[3] = {vmh_i32(&p, -1), vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, NULL), vmh_i32(&p, -1)};
+  const uint16_t turns = vmh_f(&p, 0.0f);
+  iterate_flat(&p, arr, out, vmh_pin(&p, turns), 3);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(3.0f, vmh_get_f(turns, 0));
   TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_FOR_BAD_LOOP));
 }
 
@@ -1195,7 +1429,7 @@ void test_show_screen_shows_its_screen_once_per_rising_enable(void) {
   vmh_prog_t p;
   vmh_init(&p);
   const uint16_t en = vmh_b(&p, false);
-  static const vm_block_show_screen_data_t d = {.screen = 3};
+  static const vm_block_show_screen_data_t d = {.id = 3};
   const vmh_blk_t b = {
       .type = VM_BLK_SHOW_SCREEN, .nen = 1, .en = {vmh_pin(&p, en)}, .state = &d, .state_len = sizeof d};
   vmh_block(&p, &b);
@@ -1214,13 +1448,80 @@ void test_show_screen_shows_its_screen_once_per_rising_enable(void) {
   TEST_ASSERT_EQUAL_UINT32(2, s_shows);
 }
 
-void test_show_screen_with_no_screen_rejects_the_program(void) {
+/** A block that keeps element 9 shown or hidden while `en` is on. */
+static uint16_t element_block(vmh_prog_t* p, vm_show_mode_e mode, uint16_t en) {
+  const vm_block_show_screen_data_t d = {.id = 9, .mode = (uint8_t)mode};
+  const uint16_t eno = vmh_b(p, false);
+  const vmh_blk_t b = {.type = VM_BLK_SHOW_SCREEN,
+                       .nen = 1,
+                       .en = {vmh_pin(p, en)},
+                       .state = &d,
+                       .state_len = sizeof d,
+                       .has_eno = true,
+                       .eno = eno};
+  vmh_block(p, &b);
+  return eno;
+}
+
+void test_show_keeps_an_element_shown_or_hidden_while_enabled(void) {
+  static const vm_show_mode_e modes[] = {VM_SHOW_WHILE_ON, VM_HIDE_WHILE_ON};
+  for (size_t i = 0; i < sizeof modes / sizeof modes[0]; i++) {
+    const bool shown_on = modes[i] == VM_SHOW_WHILE_ON;
+    s_visible_sets = 0;
+    vmh_prog_t p;
+    vmh_init(&p);
+    const uint16_t en = vmh_b(&p, false);
+    const uint16_t eno = element_block(&p, modes[i], en);
+    vmh_start_scan(&p);
+
+    vmh_pass();
+    TEST_ASSERT_EQUAL_UINT8(9, s_element);
+    TEST_ASSERT_EQUAL(!shown_on, s_visible);
+    TEST_ASSERT_TRUE(vmh_get_b(eno));
+    vmh_passes(2);
+    TEST_ASSERT_EQUAL_UINT32(1, s_visible_sets);
+    TEST_ASSERT_FALSE(vmh_get_b(eno));
+
+    TEST_ASSERT_NULL(vmh_write_b(en, true));
+    vmh_passes(2);
+    TEST_ASSERT_EQUAL_UINT32(2, s_visible_sets);
+    TEST_ASSERT_EQUAL(shown_on, s_visible);
+    TEST_ASSERT_EQUAL_UINT32(0, s_shows);
+    vmh_clean();
+  }
+}
+
+void test_show_says_an_elements_state_again_when_the_queue_was_full_and_at_a_new_start(void) {
   vmh_prog_t p;
   vmh_init(&p);
-  static const vm_block_show_screen_data_t d = {.screen = 0};
-  const vmh_blk_t b = {.type = VM_BLK_SHOW_SCREEN, .state = &d, .state_len = sizeof d};
-  vmh_block(&p, &b);
-  TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+  const uint16_t en = vmh_b(&p, true);
+  const uint16_t eno = element_block(&p, VM_SHOW_WHILE_ON, en);
+  s_router_full = true;
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  s_router_full = false;
+  vmh_passes(2);
+  TEST_ASSERT_EQUAL_UINT32(1, s_visible_sets);
+  TEST_ASSERT_TRUE(s_visible);
+
+  vm_exec_request_stop();
+  host_ms(50);
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(2, s_visible_sets);
+}
+
+void test_show_with_no_id_or_an_unknown_mode_rejects_the_program(void) {
+  static const vm_block_show_screen_data_t bad[] = {{.id = 0}, {.id = 3, .mode = VM_HIDE_WHILE_ON + 1}};
+  for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+    vmh_prog_t p;
+    vmh_init(&p);
+    const vmh_blk_t b = {.type = VM_BLK_SHOW_SCREEN, .state = &bad[i], .state_len = sizeof bad[i]};
+    vmh_block(&p, &b);
+    TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+    vmh_clean();
+  }
 }
 
 #define T_EV_MODULE 0x7Eu

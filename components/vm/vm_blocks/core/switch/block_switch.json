@@ -4,7 +4,7 @@
   "kind": "vm-block",
   "id": "switch",
   "alias": "Switch",
-  "description": "N-way router: drives the output whose index equals the selector (rounded); out of range drives none.",
+  "description": "N-way router: each case has its value, a number or a text, and the one the selector has fires. When no case has it, none does.",
   "category": "flow",
   "order": 20,
   "tags": ["case", "route", "select", "branch"],
@@ -17,8 +17,9 @@
     {
       "id": "selector",
       "alias": "Selector",
-      "description": "The index of the case to drive, counted from 0.",
+      "description": "What the cases are compared with: a number (rounded), or a text.",
       "value": "int",
+      "text": true,
       "required": true
     }
   ],
@@ -26,7 +27,7 @@
     {
       "group": {
         "alias": "Case",
-        "description": "One output per case, numbered from 0. Only the one the selector names fires.",
+        "description": "One output per case. Only the one whose value the selector has fires.",
         "value": "flow",
         "flow": "conditional",
         "min": 1,

@@ -210,36 +210,6 @@ static err_h write_scalar_text(char* text, vm_obj_h out) {
   return VM_OBJ_SET_SCALAR(val, out);
 }
 
-static err_h write_text_object(vm_obj_h out, const uint8_t* data, size_t len) {
-  if (out == NULL) {
-    return vm_obj_null_obj_err();
-  }
-  if (!out->head.f.mutable) {
-    return vm_obj_not_mutable_err(vm_obj_get_id(out));
-  }
-  const size_t cap = out->head.payload_size;
-  const size_t copy = len < cap ? len : cap;
-  bool differs = (memcmp(out->payload, data, copy) != 0);
-  if (!differs) {
-    for (size_t i = copy; i < cap; i++) {
-      if (out->payload[i] != 0u) {
-        differs = true;
-        break;
-      }
-    }
-  }
-  if (vm_obj_write_counts(out, differs)) {
-    if (copy > 0u) {
-      memcpy(out->payload, data, copy);
-    }
-    if (copy < cap) {
-      memset(out->payload + copy, 0, cap - copy);
-    }
-    vm_obj_touch(out);
-  }
-  return NULL;
-}
-
 /* Enable-driven: pulses ENO for one pass whenever a newer message arrived on the channel. */
 void vm_message_recv(vm_block_h b, vm_message_poll_f poll) {
   if (!vm_block_is_enabled(b)) {
@@ -271,7 +241,7 @@ void vm_message_recv(vm_block_h b, vm_message_poll_f poll) {
       }
       BLOCK_CALL(e, b);
     } else if (out != NULL && out->head.d.obj_t == VM_OBJ_STR) {
-      BLOCK_CALL(write_text_object(out, (const uint8_t*)s_buf, len), b);
+      BLOCK_CALL(vm_block_text_write(out, s_buf, len), b);
     } else if (out != NULL) {
       BLOCK_CALL(write_scalar_text(s_buf, out), b);
     }

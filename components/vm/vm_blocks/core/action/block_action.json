@@ -11,7 +11,7 @@
   "integration": "core",
   "activation": {
     "kind": "enable-rising",
-    "text": "Runs once each time its enable turns on. A pulse from Edge, Every or On event fires it once per pulse; a block with no enable sources fires once, when the program starts."
+    "text": "Runs once each time its enable turns on. A pulse from Run once, Every or On event fires it once per pulse; a block with no enable sources fires once, when the program starts."
   },
   "eno": {
     "alias": "Queued",

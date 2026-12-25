@@ -67,6 +67,26 @@ static inline void vm_block_drive_gate(vm_block_h b, uint8_t pin, bool state) {
 }
 
 
+/**
+ * @brief A block's write of a text to a STR object it produces: the bytes that fit, the rest zeroed; a change only when
+ * something differs.
+ * @param out  The STR object (an output).
+ * @param text The bytes of the text; no NUL needed.
+ * @param len  Its length in bytes.
+ * @return NULL on success, or the error of a missing or not mutable object.
+ */
+MUST_USE err_h vm_block_text_write(vm_obj_h out, const char* text, size_t len);
+
+
+/**
+ * @brief The STR object an accessor names.
+ * @param[out] text The object; NULL on error.
+ * @param[in]  acc  Accessor of the object, or of the cell that holds it.
+ * @return NULL on success, the resolution error, or ERR_VM_ACC_TYPE_MISMATCH when it is no text.
+ */
+MUST_USE err_h vm_block_obj_text(vm_obj_h* text, const vm_accessor_t* acc);
+
+
 // User Mutation Boundary (vm_block_obj_*)
 /* User mutation boundary. Protected objects remain readable, and the block that
    produces one still writes it (VM_OBJ_SET_SCALAR). A protection check applies to each object
@@ -88,3 +108,12 @@ MUST_USE err_h vm_block_obj_copy_content(const vm_accessor_t* source, const vm_a
  * @return NULL on success, or the error of the refused or mismatched copy.
  */
 MUST_USE err_h vm_block_obj_clone_into(const vm_accessor_t* source, const vm_accessor_t* target);
+
+/**
+ * @brief User write: a text into the STR object the @p target accessor names, as vm_block_text_write does.
+ * @param target Accessor of the object; refused when it is no text or not writable by the user.
+ * @param text   The bytes of the text; no NUL needed.
+ * @param len    Its length in bytes.
+ * @return NULL on success, or the error of the refused write (the target is left as it was).
+ */
+MUST_USE err_h vm_block_obj_set_text(const vm_accessor_t* target, const char* text, size_t len);

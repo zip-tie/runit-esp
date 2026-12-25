@@ -3,34 +3,34 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "edge",
-  "alias": "Edge",
-  "description": "Pulses its output for one pass when the signal on its enable rises, falls or changes in either direction.",
+  "alias": "Run once",
+  "description": "Reads a signal and runs what follows once each time it changes: when it goes high, when it goes low, or both.",
   "category": "logic",
   "order": 10,
-  "tags": ["pulse", "rising", "falling", "trigger", "change", "detect"],
+  "tags": ["edge", "once", "one shot", "pulse", "rising", "falling", "trigger", "change", "detect"],
   "integration": "core",
-  "activation": { "kind": "enabled", "text": "Samples the enable on every pass, including the passes when it is off. The first sample only sets the starting level." },
+  "activation": { "kind": "enabled", "text": "Samples the enable on every pass, including the passes when it is off. The first sample only sets the starting level, so a signal that is high from the start runs nothing until it changes." },
   "enable": {
     "alias": "Signal",
-    "description": "The signal watched for edges. Connect a signal to the enable so Edge can detect its changes.",
+    "description": "The signal that is read. Connect it to the enable so the block can see it change.",
     "required": true
   },
   "eno": {
     "alias": "Pulse",
-    "description": "A one-pass pulse when the chosen edge occurs."
+    "description": "A one-pass pulse when the signal changes the chosen way: put what should run once on it."
   },
-  "header": { "subtitle": "{edge_type} edge" },
+  "header": { "subtitle": "Once: {edge_type}" },
   "body": ["{edge_type}"],
   "fields": [
     {
       "id": "edge_type",
-      "alias": "Edge",
-      "description": "Which change of the signal makes the block pulse its output.",
+      "alias": "When the signal",
+      "description": "Which change of the signal makes the block run what follows.",
       "type": "enum",
       "options": [
-        { "value": 0, "alias": "Rising", "description": "The signal changes from false to true." },
-        { "value": 1, "alias": "Falling", "description": "The signal changes from true to false." },
-        { "value": 2, "alias": "Both", "description": "The signal changes in either direction." }
+        { "value": 0, "alias": "Goes high", "description": "The signal changes from false to true." },
+        { "value": 1, "alias": "Goes low", "description": "The signal changes from true to false." },
+        { "value": 2, "alias": "Changes", "description": "The signal changes in either direction." }
       ],
       "default": 0,
       "raw_type": "u8",

@@ -170,8 +170,8 @@
     },
     "constantKind": {
       "type": "string",
-      "enum": ["enum", "number", "boolean", "string", "pin", "device", "accessor", "action", "event", "screen", "mqtt_channel", "ble_channel"],
-      "description": "enum: one of 'enum' group members or 'options'. number: with min/max/step/unit. pin: a pin of the selected device. device: a device. accessor: a reference to an object of the program (the app owns the model). action: a stored action of the project (a record of the action store); the app lists them by name and the wire carries its numeric id. event: an event the contracts of a device can raise (see 'device_field'). screen: a screen of the project's display; the app lists them by name and the wire carries its object ID. mqtt_channel: a custom MQTT channel created in Project, Wi-Fi & MQTT; the app lists them by name and the wire carries its provider ID. ble_channel: a Bluetooth channel of the project (a raw characteristic), created in Project -> Bluetooth; as mqtt_channel."
+      "enum": ["enum", "number", "boolean", "string", "pin", "device", "accessor", "action", "event", "screen", "screen_element", "mqtt_channel", "ble_channel"],
+      "description": "enum: one of 'enum' group members or 'options'. number: with min/max/step/unit. pin: a pin of the selected device. device: a device. accessor: a reference to an object of the program (the app owns the model). action: a stored action of the project (a record of the action store); the app lists them by name and the wire carries its numeric id. event: an event the contracts of a device can raise (see 'device_field'). screen: a screen of the project's display; the app lists them by name and the wire carries its object ID. screen_element: a widget of one of those screens, listed under its screen, by its object ID. mqtt_channel: a custom MQTT channel created in Project, Wi-Fi & MQTT; the app lists them by name and the wire carries its provider ID. ble_channel: a Bluetooth channel of the project (a raw characteristic), created in Project -> Bluetooth; as mqtt_channel."
     },
     "inputMode": {
       "type": "string",
@@ -341,10 +341,22 @@
         "required": { "type": "boolean", "default": false },
         "flow": { "$ref": "#/$defs/conditionalFlow" },
         "overrides": { "$ref": "#/$defs/identifier", "description": "An input pin only: the id of a field of the block that supplies the value while this pin is not wired (set: the constant stands in for the source). The app shows that field's value for the pin." },
+        "overrides_text": { "$ref": "#/$defs/identifier", "description": "Beside overrides: the id of the field (type 'string', raw_type 'bytes') that stands in while the object of the 'writes' pin is a text (set: Text for a text destination, Value for any other). Its bytes go, with a NUL, after the block's state; the state has none when another field stands in." },
         "hidden": { "type": "boolean", "default": false, "description": "The canvas leaves the pin off its block until something is wired to it (the block's details and the link window list it always): for a pin most programs leave unwired." },
+        "text": { "type": "boolean", "default": false, "description": "An input pin only: it takes a text besides a number (switch: Selector), so the app offers text variables too." },
         "writes": { "type": "boolean", "default": false, "description": "An input pin only: the block writes the object this pin names, so the app offers only objects the program may write." },
         "element_of": { "$ref": "#/$defs/identifier", "description": "An output pin of value 'object' only: a pointer the block links, each turn, to an element of the object the input with this id reads (iterate: Item, an element of Array). A pin that reads it may go on into the element (Item.x): the app takes the element's shape from what that input reads." },
         "position": { "$ref": "#/$defs/identifier", "description": "With element_of only: the output (of value 'int') the block sets, each turn, to the element's position. Over an array of numbers there is no object to link, so the app reads the pointer as that array at this position (Array[Index]): the element itself, read and written in place." },
+        "flat": {
+          "type": "object",
+          "description": "With element_of only: how the pointer reads while a boolean field is on (iterate: Every base item). The block then walks the array and every array inside it, and links the pointer to the innermost one.",
+          "required": ["field", "position"],
+          "additionalProperties": false,
+          "properties": {
+            "field": { "$ref": "#/$defs/identifier", "description": "The boolean field that turns it on." },
+            "position": { "$ref": "#/$defs/identifier", "description": "The output (of value 'int') with the item's place in the array the pointer is linked to. A text is an item itself." }
+          }
+        },
         "hints": { "type": "array", "items": { "$ref": "#/$defs/hint" } }
       }
     },

@@ -114,6 +114,13 @@ err_h vm_screen_adapter_show(uint8_t screen_id) {
   return router_inject(CMD_REQUEST_WRITE(SCREEN, OP_SHOW, .id = screen_id), 0u, NULL, NULL);
 }
 
+err_h vm_screen_adapter_set_visible(uint8_t widget_id, bool visible) {
+  uint8_t req[SET_HEAD + 1u];
+  memcpy(req, CMD_REQUEST_WRITE(SCREEN, OP_SET, .id = widget_id, .prop = SYS_SCREEN_PROP_VISIBLE).data, SET_HEAD);
+  req[SET_HEAD] = visible ? 1u : 0u;
+  return router_inject((cmd_in_t){req, sizeof req}, 0u, NULL, NULL);
+}
+
 void vm_screen_adapter_clear(void) {
   U_MUTEX_GUARD(vm_screen_mutex);
   s_binds_n = 0u;

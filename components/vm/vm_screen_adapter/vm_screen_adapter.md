@@ -18,7 +18,7 @@ Binds program values to screen widget properties, on this board or on another bo
 2. The target board runs the SET like any command and reports a refusal itself.
 3. Answer: clears "in flight". An answer that is not OK leaves the binding dirty, so the newest value is sent again later. This covers widgets that are created later.
 4. A board that is reached again gets all its bindings marked dirty, because it has rebuilt its widgets.
-5. Show screen (from the block) queues a SHOW to this board's router, once per pulse.
+5. The Show block queues to this board's router a SHOW of a screen, once per pulse, or a SET of whether a widget is shown, each time that changes.
 
 ## Constraints
 

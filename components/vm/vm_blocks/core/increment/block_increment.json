@@ -11,7 +11,7 @@
   "integration": "core",
   "activation": {
     "kind": "enabled",
-    "text": "Changes the variable on every pass while enabled. To change it once, enable it with a pulse (an edge, a tick, an event)."
+    "text": "Changes the variable on every pass while enabled. To change it once, enable it with a pulse (Run once, a tick, an event)."
   },
   "header": { "subtitle": "{variable} {dir} {step}" },
   "inputs": [

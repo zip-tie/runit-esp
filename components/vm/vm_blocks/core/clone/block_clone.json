@@ -11,7 +11,7 @@
   "integration": "core",
   "activation": {
     "kind": "enabled",
-    "text": "Copies on every pass while enabled. While the shape stays the same this refills the copy in place; to take a snapshot once, enable it with a pulse (an edge, a tick, an event)."
+    "text": "Copies on every pass while enabled. While the shape stays the same this refills the copy in place; to take a snapshot once, enable it with a pulse (Run once, a tick, an event)."
   },
   "eno": {
     "alias": "Copied",

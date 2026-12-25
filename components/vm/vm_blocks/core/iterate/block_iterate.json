@@ -4,10 +4,10 @@
   "kind": "vm-block",
   "id": "iterate",
   "alias": "Iterate over",
-  "description": "Runs the blocks below it once for each element of an array, within one pass: Index is the element's position and Item points at the element itself.",
+  "description": "Runs the blocks below it once for each element of an array, within one pass: Index is the element's position and Item points at the element itself. It can walk every number of nested arrays at once.",
   "category": "flow",
   "order": 35,
-  "tags": ["for each", "foreach", "loop", "array", "list", "each", "element", "repeat"],
+  "tags": ["for each", "foreach", "loop", "array", "list", "each", "element", "repeat", "nested", "2d", "flat"],
   "integration": "core",
   "activation": {
     "kind": "enabled",
@@ -33,16 +33,24 @@
     {
       "id": "index",
       "alias": "Index",
-      "description": "The element's position, from 0, published before each turn.",
+      "description": "The element's position, from 0, published before each turn. With Every base item, how many items came before it.",
       "value": "int"
     },
     {
       "id": "item",
       "alias": "Item",
-      "description": "Points at the element of an array of objects: the blocks below read and write the element itself through it, or a value inside it (Item.x). Over an array of numbers it is the number at Index, read and written in place.",
+      "description": "Points at the element of an array of objects: the blocks below read and write the element itself through it, or a value inside it (Item.x). Over an array of numbers it is the number at Index, read and written in place; with Every base item it is that item.",
       "value": "object",
       "element_of": "array",
-      "position": "index"
+      "position": "index",
+      "flat": { "field": "flat", "position": "position" }
+    },
+    {
+      "id": "position",
+      "alias": "Position",
+      "description": "With Every base item: the item's place, from 0, in the innermost array it is in.",
+      "value": "int",
+      "hidden": true
     }
   ],
   "fields": [
@@ -57,6 +65,16 @@
       "min": 1,
       "max": 65535,
       "default": 100
+    },
+    {
+      "id": "flat",
+      "alias": "Every base item",
+      "description": "Walks the array and every array inside it in one loop, whatever their depth and lengths: Item is each number (or text) in turn, not an inner array.",
+      "type": "boolean",
+      "raw_type": "u8",
+      "offset": 7,
+      "size": 1,
+      "default": false
     }
   ]
 }
