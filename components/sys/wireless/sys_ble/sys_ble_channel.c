@@ -84,7 +84,7 @@ err_h sys_ble_channel_send(uint8_t id, cmd_in_t data) {
   const uint32_t max = sys_ble_value_max(uuid);
   ERR_CHECK(max != 0, ERR_BLE_NO_CLIENT, .uuid = uuid);
   ERR_CHECK(data.len <= max, ERR_BLE_TOO_LONG, .uuid = uuid, .len = (uint16_t)data.len, .max = (uint16_t)max);
-  return sys_ble_send(uuid, data, CMD_SEND_NOWAIT, 0);
+  return sys_ble_send(uuid, data, (cmd_in_t){0}, CMD_SEND_NOWAIT, 0);
 }
 
 bool sys_ble_channel_poll(uint8_t id, uint32_t* seq, uint8_t* buf, size_t max_len, size_t* out_len) {

@@ -204,12 +204,15 @@ err_h sys_watch_remove(uint8_t owner, uint8_t id) {
   return NULL;
 }
 
-uint8_t sys_watch_list(sys_watch_info_t out[CONFIG_SYS_WATCH_MAX]) {
+uint8_t sys_watch_list(sys_watch_info_t* out, uint32_t max) {
   uint8_t n = 0;
   U_MUTEX_GUARD(sys_watch_mutex);
   for (watch_t* w = s_watch.watches; w < s_watch.watches + CONFIG_SYS_WATCH_MAX; w++) {
     if (USED(w)) {
-      out[n++] = (sys_watch_info_t){.head = w->head, .owner = w->owner, .read_len = w->read_len};
+      if (n < max) {
+        out[n] = (sys_watch_info_t){.head = w->head, .owner = w->owner, .read_len = w->read_len};
+      }
+      n++;
     }
   }
   return n;

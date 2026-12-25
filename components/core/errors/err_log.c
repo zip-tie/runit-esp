@@ -2,46 +2,46 @@
 
 /**
  * @file err_log.c
- * @brief A chain as log lines (err_log.h): one line per node, formatted into a stack buffer of
- * CONFIG_ERRORS_LOG_LINE_LEN bytes, at the chain's level.
+ * @brief A chain as log lines (err_log.h): one line per node, at the chain's level. A line is one ESP_LOG call and
+ * only a node's payload is made into text here: any task may report an error, so what this takes is on every task's
+ * stack.
  */
 
 #include "err_log.h"
 
-#include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 #include "err_internal.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "kconfig/errors.h"
 
-#define TAG          __FILE_NAME__
-#define LOG_LINE_LEN CONFIG_ERRORS_LOG_LINE_LEN
+#define TAG __FILE_NAME__
+
+/** @brief Room for a node's payload as text: " data:" and " xx" per byte, or an ESP-IDF code, " (0x12345678)". */
+#define PAYLOAD_TEXT_MAX (sizeof(" data:") + 3u * ERR_DATA_MAX)
+_Static_assert(PAYLOAD_TEXT_MAX >= sizeof(" (0x12345678)"), "no room for an ESP-IDF code");
+
+/**
+ * @brief The call site at the end of a line, " @ file:line func()", or nothing for a node without one: its strings are
+ * empty then, and "%.0lu" writes nothing for 0.
+ */
+#if CONFIG_ERRORS_INFO
+#define SITE_FORMAT "%s%s%s%.0lu%s%s%s"
+#define SITE_ARGS(at)                                                                                      \
+  , (at) != NULL ? " @ " : "", (at) != NULL ? (at)->file : "", (at) != NULL ? ":" : "",                    \
+      (at) != NULL ? (unsigned long)(at)->line : 0ul, (at) != NULL ? " " : "", (at) != NULL ? (at)->func : "", \
+      (at) != NULL ? "()" : ""
+#else
+#define SITE_FORMAT ""
+#define SITE_ARGS(at)
+#endif
 
 /** @brief Whether the chain lines are printed; set by err_log_enable, on at boot. */
 static volatile bool s_enabled = true;
 
 /** @brief The names of err_sev_e, by value. */
 static const char* const k_sev_names[] = {"NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"};
-
-/**
- * @brief Appends formatted text to a log line, never past LOG_LINE_LEN; the output is cut when the line is full.
- * @param[in,out] line The line buffer, LOG_LINE_LEN bytes.
- * @param[in,out] pos  The line's used length; advanced by what was written.
- * @param fmt          printf-style format, then its arguments.
- */
-static void append(char* line, size_t* pos, const char* fmt, ...) {
-  if (*pos >= LOG_LINE_LEN - 1) {
-    return;
-  }
-  va_list args;
-  va_start(args, fmt);
-  int n = vsnprintf(line + *pos, LOG_LINE_LEN - *pos, fmt, args);
-  va_end(args);
-  if (n > 0) {
-    *pos += (size_t)n < LOG_LINE_LEN - *pos ? (size_t)n : LOG_LINE_LEN - 1 - *pos;
-  }
-}
 
 /**
  * @brief The name of a severity.
@@ -53,38 +53,46 @@ static const char* sev_name(uint8_t sev) {
 }
 
 /**
- * @brief Formats one node as one line: [index] NAME (MODULE.code) SEV, the payload, the call site.
- * @param[out] line  The line buffer, LOG_LINE_LEN bytes.
- * @param index      The node's place in the chain, from 0.
- * @param e          The node, not NULL.
+ * @brief A node's payload as text: an ESP-IDF code in hex, anything else as " data: xx xx".
+ * @param[out] text PAYLOAD_TEXT_MAX bytes; empty for a node with no payload or of an unknown tag.
+ * @param      e    The node.
+ * @param      info Its tag, or NULL.
  */
-static void format_node(char* line, uint32_t index, err_h e) {
-  size_t pos = 0;
-  const err_tag_info_t* info = err_tag_info(e->tag);
-  const err_module_t* module = err_module(ERR_MODULE(e->tag));
-
-  append(line, &pos, "[%lu] ", (unsigned long)index);
-  if (info != NULL) {
-    append(line, &pos, "%s (%s.%u) %s", info->name, module->name, ERR_CODE(e->tag), sev_name(info->sev));
-  } else {
-    append(line, &pos, "unknown tag 0x%08lx", (unsigned long)e->tag);
-  }
-  // Payload: core ESP-IDF errors by name, everything else in hex.
+static void payload_text(char* text, err_h e, const err_tag_info_t* info) {
+  static const char k_hex[] = "0123456789abcdef";
+  text[0] = '\0';
   if (e->tag == ERR_ESP_ERR) {
-    esp_err_t code = ERR_DATA(e, ERR_ESP_ERR)->code;
-    append(line, &pos, " %s (0x%x)", esp_err_to_name(code), code);
+    snprintf(text, PAYLOAD_TEXT_MAX, " (0x%x)", (unsigned)ERR_DATA(e, ERR_ESP_ERR)->code);
   } else if (info != NULL && info->size > 0) {
-    append(line, &pos, " data:");
+    char* at = text + strlen(strcpy(text, " data:"));
     for (uint8_t i = 0; i < info->size; i++) {
-      append(line, &pos, " %02x", e->data[i]);
+      *at++ = ' ';
+      *at++ = k_hex[e->data[i] >> 4];
+      *at++ = k_hex[e->data[i] & 0x0Fu];
     }
+    *at = '\0';
   }
+}
 
-#if CONFIG_ERRORS_INFO
-  if (e->info != NULL) {
-    append(line, &pos, " @ %s:%lu %s()", e->info->file, (unsigned long)e->info->line, e->info->func);
+/**
+ * @brief Logs one node as one line: [index] NAME (MODULE.code) SEV, the payload, the call site.
+ * @param level The chain's level.
+ * @param index The node's place in the chain, from 0.
+ * @param e     The node, not NULL.
+ */
+static void log_node(esp_log_level_t level, uint32_t index, err_h e) {
+  const err_tag_info_t* info = err_tag_info(e->tag);
+  if (info == NULL) {
+    ESP_LOG_LEVEL(level, TAG, "[%lu] unknown tag 0x%08lx" SITE_FORMAT, (unsigned long)index,
+                  (unsigned long)e->tag SITE_ARGS(e->info));
+    return;
   }
-#endif
+  char payload[PAYLOAD_TEXT_MAX];
+  payload_text(payload, e, info);
+  const bool esp = e->tag == ERR_ESP_ERR;
+  ESP_LOG_LEVEL(level, TAG, "[%lu] %s (%s.%u) %s%s%s%s" SITE_FORMAT, (unsigned long)index, info->name,
+                err_module(ERR_MODULE(e->tag))->name, (unsigned)ERR_CODE(e->tag), sev_name(info->sev), esp ? " " : "",
+                esp ? esp_err_to_name(ERR_DATA(e, ERR_ESP_ERR)->code) : "", payload SITE_ARGS(e->info));
 }
 
 void err_log(err_h chain) {
@@ -106,13 +114,11 @@ void err_log_ctx(err_h chain, const char* context) {
     ESP_LOG_LEVEL(level, TAG, "%s", context);
   }
 
-  char line[LOG_LINE_LEN];
   uint32_t index = 0;
   uint32_t left = ERR_CHAIN_MAX;
   err_h e = chain;
   for (; e != NULL && left > 0; e = e->next, left--) {
-    format_node(line, index++, e);
-    ESP_LOG_LEVEL(level, TAG, "%s", line);
+    log_node(level, index++, e);
   }
   if (e != NULL) {
     ESP_LOG_LEVEL(level, TAG, "chain longer than the pool - corrupted (cycle?), stopped");

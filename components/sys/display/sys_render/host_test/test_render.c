@@ -15,7 +15,6 @@
 #include "sys_render/internal/sys_render_internal.h"
 #include "sys_render/router/sys_render_router.h"
 #include "sys_render/sys_render.h"
-#include "board_mem.h"
 #include "sys_render/sys_render_interface.h"
 
 #define DISP_TYPE 0x7F61u
@@ -28,41 +27,6 @@ extern bool tdisp_flush_fail;
 extern bool tdisp_flush_complete_sync;
 extern display_flush_done_f tdisp_last_done;
 extern void* tdisp_last_done_ctx;
-
-/* ---- fake board_mem_* ------------------------------------------------------------------------------------------ */
-
-static int s_mem_alloc_live;
-static int s_mem_fail_after = -1;
-static uint32_t s_mem_fail_caps;
-
-void* board_mem_alloc(uint32_t bytes, uint32_t caps) {
-  if ((s_mem_fail_caps != 0u) && ((caps & s_mem_fail_caps) == s_mem_fail_caps)) {
-    return NULL;
-  }
-  if (s_mem_fail_after == 0) {
-    return NULL;
-  }
-  if (s_mem_fail_after > 0) {
-    s_mem_fail_after--;
-  }
-  void* p = malloc(bytes);
-  if (p != NULL) {
-    s_mem_alloc_live++;
-  }
-  return p;
-}
-
-void board_mem_free(void* ptr) {
-  if (ptr != NULL) {
-    s_mem_alloc_live--;
-    free(ptr);
-  }
-}
-
-uint32_t board_mem_largest_free(uint32_t caps) {
-  (void)caps;
-  return 4096u;
-}
 
 /* ---- fake sys_render_driver ------------------------------------------------------------------------------------ */
 
@@ -199,8 +163,6 @@ void setUp(void) {
   tdisp_last_done = NULL;
   tdisp_last_done_ctx = NULL;
 
-  s_mem_fail_after = -1;
-  s_mem_fail_caps = 0;
   s_drv_inits = s_drv_deinits = 0;
   s_drv_disp_created = s_drv_disp_deleted = 0;
   s_drv_invalidates = s_drv_flush_ready = s_drv_test_screens = s_drv_timer_calls = 0;
@@ -216,7 +178,6 @@ void tearDown(void) {
   TEST_ASSERT_NULL(sys_render_reset());
   host_idle();
   host_events_stop(&s_render_events);
-  TEST_ASSERT_EQUAL_INT(0, s_mem_alloc_live);
   host_reports_clear();
   dev_teardown();
 }
@@ -245,24 +206,26 @@ void test_install_validation_and_rollback_on_alloc_or_engine_fail(void) {
   TEST_ASSERT_ERR_IS(ERR_RENDER_ROW_EXCEEDS_FLUSH_MAX, sys_render_install(&ok));
   tdisp_geom.flush_max = 240u * 2u * 20u;
 
+  const size_t blocks = host_heap_blocks();
+
   /* Engine init fail rolls back pool allocation cleanly. */
   s_drv_init_fail = true;
   TEST_ASSERT_ERR_IS(ERR_RENDER_ALLOC_FAILED, sys_render_install(&ok));
-  TEST_ASSERT_EQUAL_INT(0, s_mem_alloc_live);
+  TEST_ASSERT_EQUAL_size_t(blocks, host_heap_blocks());
   s_drv_init_fail = false;
 
   /* Display create fail rolls back engine + buffers + pool. */
   s_drv_disp_fail = true;
   TEST_ASSERT_ERR_IS(ERR_RENDER_ALLOC_FAILED, sys_render_install(&ok));
-  TEST_ASSERT_EQUAL_INT(0, s_mem_alloc_live);
+  TEST_ASSERT_EQUAL_size_t(blocks, host_heap_blocks());
   TEST_ASSERT_EQUAL_INT(1, s_drv_deinits);
   s_drv_disp_fail = false;
 
   /* Draw buffer alloc fail rolls back cleanly. */
-  s_mem_fail_after = 1;  // pool succeeds, first draw buffer fails on both primary and fallback
+  host_heap_fail_after(1);  // pool succeeds, first draw buffer fails on both primary and fallback
   TEST_ASSERT_ERR_IS(ERR_RENDER_ALLOC_FAILED, sys_render_install(&ok));
-  TEST_ASSERT_EQUAL_INT(0, s_mem_alloc_live);
-  s_mem_fail_after = -1;
+  host_heap_fail_after(-1);
+  TEST_ASSERT_EQUAL_size_t(blocks, host_heap_blocks());
 
   /* Valid install succeeds; second install fails with ALREADY_INSTALLED. */
   TEST_ASSERT_NULL(sys_render_install(&ok));
@@ -276,10 +239,14 @@ void test_install_validation_and_rollback_on_alloc_or_engine_fail(void) {
 void test_the_engine_gets_as_many_buffers_as_configured(void) {
   TEST_ASSERT_NULL(create_raw(1, DISP_TYPE, 0, NULL, 0));
   const sys_render_install_t ok = valid_install(1);
+  const size_t blocks = host_heap_blocks();
   TEST_ASSERT_NULL(sys_render_install(&ok));
-  TEST_ASSERT_EQUAL_INT(1 + CONFIG_SYS_RENDER_BUF_COUNT, s_mem_alloc_live);  // the pool and the buffers
+  TEST_ASSERT_EQUAL_size_t(blocks + 1 + CONFIG_SYS_RENDER_BUF_COUNT, host_heap_blocks());  // the pool and the buffers
   TEST_ASSERT_NOT_NULL(s_drv_cfg.buf1);
   TEST_ASSERT_EQUAL(CONFIG_SYS_RENDER_BUF_COUNT == 2, s_drv_cfg.buf2 != NULL);
+
+  TEST_ASSERT_NULL(sys_render_reset());
+  TEST_ASSERT_EQUAL_size_t(blocks, host_heap_blocks());
 }
 
 void test_the_test_screen_is_drawn_only_when_the_pool_has_room_for_all_of_it(void) {

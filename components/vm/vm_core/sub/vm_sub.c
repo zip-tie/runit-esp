@@ -61,7 +61,7 @@ static struct {
   uint16_t subscribed_ids[CONFIG_VM_SUB_MAX_SUBSCRIBERS];  // the list the sample scans
   uint16_t sub_count;
   subscriber_t subscriber;
-} s_list;
+} s_list U_PSRAM_BSS;
 
 /* ---------------------------------------------------------------------------
  * Tracking table
@@ -134,12 +134,12 @@ typedef struct {
  * @param self Telemetry port.
  * @param from Port the frame came from.
  * @param flags Frame flags, passed on.
- * @param data  Frame bytes.
- * @param len   Length of @p data in bytes.
+ * @param head  Frame.
+ * @param body  Empty: what comes in is in one part.
  */
-static void vm_stream_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                         uint32_t len) {
-  data_matrix_send_except(self, from, flags, data, len);
+static void vm_stream_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                         cmd_in_t body) {
+  data_matrix_send_except(self, from, flags, head, body);
 }
 
 /* The telemetry out, to its subscriber; other boards' in, passed on over the links. */
@@ -150,7 +150,7 @@ static struct {
   data_matrix_port_id_t to;  // the subscriber's sub-port, 0: it has no session
   sub_frame_t desc;
   sub_frame_t value;
-} s_frames;
+} s_frames U_PSRAM_BSS;
 
 /**
  * @brief Starts an empty frame: the header (op and a zero record count).

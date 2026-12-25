@@ -108,10 +108,13 @@ uint32_t link_txq_max_len(link_txq_h q, uint8_t flags) {
   return (uint32_t)xRingbufferGetMaxItemSize(q->rb[lane_of(q, flags)]);
 }
 
-bool link_txq_push(link_txq_h q, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms) {
+bool link_txq_push(link_txq_h q, const cmd_in_t* parts, uint32_t count, uint8_t flags, uint32_t wait_ms) {
   const uint32_t lane = lane_of(q, flags);
   RingbufHandle_t rb = q->rb[lane];
-  const uint32_t len = head.len + body.len;
+  uint32_t len = 0;
+  for (uint32_t i = 0; i < count; i++) {
+    len += parts[i].len;
+  }
   if ((flags & CMD_SEND_SPARE) && ring_used(rb, q->cap[lane]) + LINK_TXQ_BYTES(1, len) > q->cap[lane] / 2u) {
     return false;
   }
@@ -120,9 +123,12 @@ bool link_txq_push(link_txq_h q, cmd_in_t head, cmd_in_t body, uint8_t flags, ui
   if (xRingbufferSendAcquire(rb, &item, len, (flags & CMD_SEND_NOWAIT) ? NO_WAIT : MSEC(wait_ms)) != pdTRUE) {
     return false;
   }
-  memcpy(item, head.data, head.len);
-  if (body.len > 0) {
-    memcpy((uint8_t*)item + head.len, body.data, body.len);
+  uint8_t* at = item;
+  for (uint32_t i = 0; i < count; i++) {
+    if (parts[i].len > 0) {
+      memcpy(at, parts[i].data, parts[i].len);
+      at += parts[i].len;
+    }
   }
   (void)xRingbufferSendComplete(rb, item);
   link_txq_wake(q);

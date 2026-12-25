@@ -183,12 +183,14 @@ link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed);
  * @brief Queues one item on a link and wakes the BLE task: sys_ble_send and sys_ble_central_send.
  * @param[in] find    Finds the queue, again each time a sender that waits looks for room
  * @param[in] uuid    The characteristic, for `find` and the errors
- * @param[in] data    The item; an empty one is dropped
+ * @param[in] head    The item, or its first part; an empty item is dropped
+ * @param[in] body    The rest of an item in two parts, else empty
  * @param[in] flags   CMD_SEND_*
  * @param[in] wait_ms How long to wait for room; not with CMD_SEND_NOWAIT or CMD_SEND_SPARE
  * @return NULL, `find`'s error, ERR_BLE_TOO_LONG or ERR_BLE_TX_FULL.
  */
-MUST_USE err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms);
+MUST_USE err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t head, cmd_in_t body, uint8_t flags,
+                              uint32_t wait_ms);
 
 /**
  * @brief Takes the next item of a queue as the link's (its `take`, under g_ble_lock). Its bytes are copied, so the

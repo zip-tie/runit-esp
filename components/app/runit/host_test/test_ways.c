@@ -47,9 +47,8 @@ static uint32_t s_row_count;
 static data_matrix_port_t s_ports[64];
 static uint32_t s_port_count;
 
-static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                    uint32_t len) {
-  (void)self, (void)from, (void)flags, (void)data, (void)len;
+static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+  (void)self, (void)from, (void)flags, (void)head, (void)body;
 }
 
 static err_h add_port(data_matrix_port_id_t id) {

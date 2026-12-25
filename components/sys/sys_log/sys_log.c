@@ -1,17 +1,21 @@
 /**
  * @file sys_log.c
- * @brief Log output and error records: the ESP_LOG hook that sends lines to LOGS, the error history and the send of
- * error records to ERRORS. The options are read and written as one atomic word.
+ * @brief Log output and error records: the ESP_LOG hook that queues lines, the timer that sends them to LOGS, the error
+ * history and the send of error records to ERRORS. The options are read and written as one atomic word.
  */
 #include "sys_log.h"
 
 #include <string.h>
 
+#include "board_timer.h"
 #include "data_matrix.h"
 #include "err_log.h"
 #include "err_record.h"
 #include "errors_id.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/ringbuf.h"
+#include "freertos/task.h"
 #include "kconfig/sys_log.h"
 #include "sdkconfig.h"
 #include "sys_log_router.h"
@@ -25,9 +29,9 @@ _Static_assert(sizeof(sys_log_cfg_t) <= sizeof(uint32_t), "the options must fit 
 _Static_assert(CONFIG_LOG_DEFAULT_LEVEL <= LEVEL_MAX, "the default log level is above the compile-time ceiling");
 _Static_assert(ERR_RECORD_MAX <= CMD_DATA_MAX, "an error record must fit a frame");
 
-/** @brief The module's state: the options, the console hook, the history cursor and a line part in progress. */
+/** @brief The module's state: the options, the console hook and the history cursor. */
 static struct {
-  portMUX_TYPE lock;  // protects s_history, history_next, history_count and part
+  portMUX_TYPE lock;  // protects s_history, history_next and history_count
   union {
     sys_log_cfg_t cfg;
     uint32_t cfg_word;  // the three options at once: read and written with atomics only, every log line reads them
@@ -35,11 +39,6 @@ static struct {
   vprintf_like_t console;  // what ESP_LOG wrote to before the hook
   uint32_t history_next;
   uint32_t history_count;
-  struct {
-    TaskHandle_t task;  // whose line it starts
-    uint8_t len;
-    char text[PART_MAX];
-  } part;  // the start of a line written with no end, put before the rest its task writes next; under lock
 } s_log = {
     .lock = portMUX_INITIALIZER_UNLOCKED,
     .cfg = {.level = CONFIG_LOG_DEFAULT_LEVEL, .mirror_serial = 0, .trace_errors = 1},
@@ -53,6 +52,28 @@ static struct {
   uint8_t bytes[ERR_RECORD_MAX];
   uint8_t len;
 } s_history[CONFIG_SYS_LOG_ERRORS_KEPT] U_PSRAM_BSS;
+
+/** @brief A queued line, as its task wrote it: room for a whole frame, so that the timer makes the frame in place. */
+typedef struct {
+  TaskHandle_t task;              /**< Who wrote it: a line in two parts is joined by it */
+  uint32_t len;                   /**< The text's length, after the CMD_HEAD bytes of room for the header */
+  uint8_t packet[CMD_FRAME_MAX];  /**< The header's room, then the text */
+} line_t;
+
+_Static_assert(CONFIG_SYS_LOG_QUEUE_BYTES >= 3u * sizeof(line_t), "the queue holds no two lines");
+
+/**
+ * @brief The lines on their way to LOGS. A task formats its line here, in PSRAM, and the timers' task sends it: a log
+ * line takes no buffer and no send on the stack of the task that writes it.
+ */
+U_RINGBUFFER_PSRAM_DEFINE(log_lines, CONFIG_SYS_LOG_QUEUE_BYTES, RINGBUF_TYPE_NOSPLIT);
+
+/** @brief The start of a line written with no end, put before the rest its task writes next. The timers' task's own. */
+static struct {
+  TaskHandle_t task;  /**< Whose line it starts, NULL: none is kept */
+  uint32_t len;
+  char text[PART_MAX];
+} s_part;
 
 /**
  * @brief Removes ANSI colour sequences (ESC [ ... letter) and trailing CR/LF in place.
@@ -89,12 +110,12 @@ static __thread bool s_sending;  // this task is sending a line or a record: wha
  * @param[in] self  The port it arrived on (ERRORS)
  * @param[in] from  The port it came from
  * @param[in] flags The packet's flags
- * @param[in] data  The record
- * @param[in] len   Its length
+ * @param[in] head  The record
+ * @param[in] body  Empty: what comes in is in one part
  */
-static void errors_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                      uint32_t len) {
-  data_matrix_send_except(self, from, flags, data, len);
+static void errors_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                      cmd_in_t body) {
+  data_matrix_send_except(self, from, flags, head, body);
 }
 
 /** @brief The LOGS port: the log lines as text, out only. */
@@ -114,7 +135,7 @@ static data_matrix_port_t s_errors = {.id = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MO
 static void push(data_matrix_port_t* port, uint8_t urgent, uint8_t* packet, uint32_t len) {
   cmd_push_head(packet, (uint8_t)port->id, urgent);
   s_sending = true;
-  data_matrix_send(port, (uint8_t)(CMD_SEND_NOWAIT | urgent), packet, CMD_HEAD + len);
+  data_matrix_send(port, (uint8_t)(CMD_SEND_NOWAIT | urgent), (cmd_in_t){packet, CMD_HEAD + len}, (cmd_in_t){0});
   s_sending = false;
 }
 
@@ -133,33 +154,57 @@ static sys_log_cfg_t read_cfg(void) {
 /**
  * @brief Joins a line written in parts: a start with no end (the Wi-Fi driver writes "I (t) wifi:", then the message)
  * is kept, and the rest the same task writes next comes after it, so the line goes out whole.
- * @param[in,out] line The line as written; it is rewritten when joined
- * @param[in]     len  Its length
+ * @param[in]     task Who wrote the line
+ * @param[in,out] line The line as written, with room for CMD_DATA_MAX bytes; it is rewritten when joined
+ * @param[in]     len  Its length, not 0
  * @return The line's length to send now, 0 when it was kept
  */
-static size_t join_part(char* line, size_t len) {
-  const TaskHandle_t me = xTaskGetCurrentTaskHandle();
-  const bool start = line[len - 1u] != '\n' && len < PART_MAX;
-  U_CRITICAL_GUARD(&s_log.lock);
-  if (start) {
-    memcpy(s_log.part.text, line, len);
-    s_log.part.len = (uint8_t)len;
-    s_log.part.task = me;
-    len = 0;
-  } else if (s_log.part.task == me) {
-    if (s_log.part.len + len < CMD_DATA_MAX) {
-      memmove(&line[s_log.part.len], line, len);
-      memcpy(line, s_log.part.text, s_log.part.len);
-      len += s_log.part.len;
+static size_t join_part(TaskHandle_t task, char* line, size_t len) {
+  if (line[len - 1u] != '\n' && len < PART_MAX) {
+    memcpy(s_part.text, line, len);
+    s_part.len = (uint32_t)len;
+    s_part.task = task;
+    return 0;
+  }
+  if (s_part.task == task) {
+    if (s_part.len + len < CMD_DATA_MAX) {
+      memmove(&line[s_part.len], line, len);
+      memcpy(line, s_part.text, s_part.len);
+      len += s_part.len;
     }
-    s_log.part.task = NULL;
+    s_part.task = NULL;
   }
   return len;
 }
 
+static void send_line(void* ctx);
+
+/** @brief Sends the queued lines, one a call: started by every line, and by itself until none is left. */
+static board_timer_t s_send = BOARD_TIMER(send_line, NULL);
+
 /**
- * @brief The ESP_LOG hook: writes the line to the console when mirror_serial is set, and sends it to LOGS when the
- * scheduler runs, outside an ISR and a send of this task, and LOGS is linked.
+ * @brief Sends the oldest queued line out of LOGS. One a call, so that a flood of lines lets the other timers run.
+ * @param[in] ctx Unused
+ */
+static void send_line(void* ctx) {
+  (void)ctx;
+  size_t size = 0;
+  line_t* item = xRingbufferReceive(log_lines, &size, NO_WAIT);
+  if (item == NULL) {
+    return;
+  }
+  char* line = (char*)item->packet + CMD_HEAD;
+  const size_t len = item->len > 0 ? clean_line(line, join_part(item->task, line, item->len)) : 0;
+  if (len > 0) {
+    push(&s_logs, 0, item->packet, (uint32_t)len);
+  }
+  vRingbufferReturnItem(log_lines, item);
+  board_timer_once(&s_send, 0);
+}
+
+/**
+ * @brief The ESP_LOG hook: writes the line to the console when mirror_serial is set, and queues it for LOGS when the
+ * scheduler runs, outside an ISR and a send of this task, and LOGS is linked. A line the queue has no room for is lost.
  * @param[in] fmt  The printf format of the line
  * @param[in] args The format's arguments
  * @return What the console wrote, or 0 without a console
@@ -172,17 +217,15 @@ static int log_vprintf(const char* fmt, va_list args) {
 
   // Only from tasks, after the scheduler runs, not a line made while this task sends one (push), and only when LOGS is
   // linked: an unlinked port would drop it, so it is not even formatted.
+  void* room = NULL;
   if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING && !xPortInIsrContext() && !s_sending &&
-      data_matrix_linked(&s_logs)) {
-    uint8_t packet[CMD_FRAME_MAX];  // the header, then the line: one frame
-    char* line = (char*)packet + CMD_HEAD;
-    const int n = vsnprintf(line, CMD_DATA_MAX, fmt, copy);
-    if (n > 0) {
-      const size_t len = clean_line(line, join_part(line, (size_t)n < CMD_DATA_MAX ? (size_t)n : CMD_DATA_MAX - 1u));
-      if (len > 0) {
-        push(&s_logs, 0, packet, (uint32_t)len);
-      }
-    }
+      data_matrix_linked(&s_logs) && xRingbufferSendAcquire(log_lines, &room, sizeof(line_t), NO_WAIT) == pdTRUE) {
+    line_t* item = room;
+    const int n = vsnprintf((char*)item->packet + CMD_HEAD, CMD_DATA_MAX, fmt, copy);
+    item->task = xTaskGetCurrentTaskHandle();
+    item->len = n <= 0 ? 0u : (uint32_t)n < CMD_DATA_MAX ? (uint32_t)n : CMD_DATA_MAX - 1u;
+    (void)xRingbufferSendComplete(log_lines, item);
+    board_timer_once(&s_send, 0);
   }
   va_end(copy);
   return ret;

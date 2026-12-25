@@ -38,10 +38,13 @@ menu "device_esp_uart"
         int "RX task stack size (bytes)"
         default 4096
         range 2048 16384
+        help
+          The reader's code runs on it: a session's hello and what it starts,
+          with the answers sent back through the port.
 
     config ESP_UART_TX_TASK_STACK
         int "TX task stack size (bytes)"
-        default 3072
+        default 2048
         range 2048 16384
 
     config ESP_UART_RX_TASK_PRIO

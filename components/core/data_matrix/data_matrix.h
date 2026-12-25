@@ -5,29 +5,34 @@
  * tag, no format, no queue, no task, no waiting.
  *
  *   module A                         switch                          module B
- *   data_matrix_send(&A.port, ...)  -> for each link A -> B:  ------> B.port.in(&B.port, A, flags, data, len)
+ *   data_matrix_send(&A.port, ...)  -> for each link A -> B:  ------> B.port.in(&B.port, A, flags, head, body)
  *
  * A port is anything a provider's bytes reach, the commands included: a module's, a provider's, a session's. The
  * owner EMBEDS the port in its own struct and fills `id` and `in`; the switch keeps its place while it is registered.
  * In `in` the owner gets its struct back from `self` (DATA_MATRIX_OWNER).
  *
  *   typedef struct { data_matrix_port_t port; ... } my_t;
- *   static void my_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
- *                     uint32_t len) {
+ *   static void my_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+ *                     cmd_in_t body) {
  *     my_t* me = DATA_MATRIX_OWNER(self, my_t, port);   // ...
  *   }
  *   static my_t s_me = {.port = {.id = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, 0x2A), .in = my_in}};
- *   data_matrix_send(&s_me.port, CMD_SEND_URGENT, rec, len);
+ *   data_matrix_send(&s_me.port, CMD_SEND_URGENT, (cmd_in_t){rec, len}, (cmd_in_t){0});
  *
  * data_matrix_send hands a packet to every port linked from the sender, data_matrix_send_except to all but one (what a
  * port passes on, never back to `from`): where a port's output goes is its links. data_matrix_send_to hands it to one
  * registered port by its name, with no link: an answer to the `from` a packet came with, a call to the port its
  * caller names. data_matrix_push_to is a stream's packet for the one session that asked for it.
  *
+ * A packet is `head` and then `body`, so that a header goes before data that lies elsewhere with no copy of both. A
+ * provider sends what its line brought in one part (`body` empty), and a session passes it on as it is: a module's
+ * `in` finds the whole packet in `head`. The way out has either form, so a session's sub-port and a provider take both;
+ * in two parts, `head` has the whole frame header and at most DATA_MATRIX_HEAD_MAX bytes.
+ *
  * A packet carries its flags (CMD_SEND_*, cmd_types.h): the sender sets them, the switch hands them on unchanged
  * with the bytes, the taker honours what it can (a provider queues by them).
  *
- * The contract of a port: `in` is short, never blocks, copies what it keeps (`data` is valid for the call only); it
+ * The contract of a port: `in` is short, never blocks, copies what it keeps (the packet is valid for the call only); it
  * runs on the sender's task. The one wait: a provider's `in` waits for room on its line, at most its driver's bound,
  * when the sender did not say CMD_SEND_NOWAIT. Sends only from a task, never from an ISR; a packet with no link is
  * dropped. The switch does not wait for sends in flight, so the port's memory and its `in` stay valid after it is
@@ -46,7 +51,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "cmd_types.h"
+#include "cmd.h"
 #include "errors.h"
 
 #ifdef __cplusplus
@@ -74,6 +79,11 @@ typedef uint16_t data_matrix_port_id_t;
 /** @brief The struct a port is embedded in, from the port: `type` is the owner's struct, `member` the port's field. */
 #define DATA_MATRIX_OWNER(self, type, member) ((type*)(void*)((char*)(self) - offsetof(type, member)))
 
+/** @brief The most bytes of `head` of a packet in two parts: a frame's header and a stream's own fixed part. */
+#define DATA_MATRIX_HEAD_MAX 16u
+/** @brief The most bytes of a stream's own fixed part (data_matrix_push). */
+#define DATA_MATRIX_PUSH_HEAD_MAX (DATA_MATRIX_HEAD_MAX - CMD_HEAD)
+
 /** @brief A port: the switch's handle on an embedded data_matrix_port (see data_matrix_port below). */
 typedef struct data_matrix_port data_matrix_port_t;
 
@@ -83,11 +93,11 @@ typedef struct data_matrix_port data_matrix_port_t;
  * @param self   The port (DATA_MATRIX_OWNER gives its owner).
  * @param from   The port the packet came out of.
  * @param flags  The sender's CMD_SEND_*.
- * @param data   The packet, valid for the call only.
- * @param len    Bytes in data.
+ * @param head   The packet, or its first part; valid for the call only.
+ * @param body   The rest of a packet in two parts, else empty; valid for the call only.
  */
-typedef void (*data_matrix_in_f)(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags,
-                                 const uint8_t* data, uint32_t len);
+typedef void (*data_matrix_in_f)(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                                 cmd_in_t body);
 
 /** @brief One port, embedded in its owner's struct. */
 struct data_matrix_port {
@@ -139,10 +149,10 @@ MUST_USE err_h data_matrix_disconnect(const data_matrix_link_t* link);
  * registered or has no link. From a task only.
  * @param port   The owner's port.
  * @param flags  CMD_SEND_*: how the takers send it on.
- * @param data   The packet, borrowed for the call.
- * @param len    Bytes in data.
+ * @param head   The packet, or its first part; borrowed for the call.
+ * @param body   The rest of a packet in two parts, {0}: none; borrowed for the call.
  */
-void data_matrix_send(data_matrix_port_t* port, uint8_t flags, const uint8_t* data, uint32_t len);
+void data_matrix_send(data_matrix_port_t* port, uint8_t flags, cmd_in_t head, cmd_in_t body);
 
 /**
  * @brief Sends a packet out of a port to one registered port by its name, with no link: an answer to `from`, a call
@@ -150,12 +160,12 @@ void data_matrix_send(data_matrix_port_t* port, uint8_t flags, const uint8_t* da
  * @param port   The owner's port.
  * @param to     The target's name.
  * @param flags  CMD_SEND_*.
- * @param data   The packet, borrowed for the call.
- * @param len    Bytes in data.
+ * @param head   The packet, or its first part; borrowed for the call.
+ * @param body   The rest of a packet in two parts, {0}: none; borrowed for the call.
  * @return true when `to` is registered and took it; false: no such port, or it takes nothing.
  */
-bool data_matrix_send_to(data_matrix_port_t* port, data_matrix_port_id_t to, uint8_t flags, const uint8_t* data,
-                         uint32_t len);
+bool data_matrix_send_to(data_matrix_port_t* port, data_matrix_port_id_t to, uint8_t flags, cmd_in_t head,
+                         cmd_in_t body);
 
 /**
  * @brief Sends a packet out of a port to every port linked from it but one: what a port passes on, never back to the
@@ -163,11 +173,11 @@ bool data_matrix_send_to(data_matrix_port_t* port, data_matrix_port_id_t to, uin
  * @param port    The owner's port.
  * @param except  The port left out (the `from` of what is passed on).
  * @param flags   CMD_SEND_*.
- * @param data    The packet, borrowed for the call.
- * @param len     Bytes in data.
+ * @param head    The packet, or its first part; borrowed for the call.
+ * @param body    The rest of a packet in two parts, {0}: none; borrowed for the call.
  */
-void data_matrix_send_except(data_matrix_port_t* port, data_matrix_port_id_t except, uint8_t flags,
-                             const uint8_t* data, uint32_t len);
+void data_matrix_send_except(data_matrix_port_t* port, data_matrix_port_id_t except, uint8_t flags, cmd_in_t head,
+                             cmd_in_t body);
 
 /**
  * @brief Whether a port has a link out: a sender skips building what nobody would get.
@@ -178,11 +188,12 @@ bool data_matrix_linked(const data_matrix_port_t* port);
 
 /**
  * @brief Sends a PUSH out of a port, NOWAIT: [hdr PUSH, key = the port's number][head][data] to every port linked
- * from it. Nothing is built when none is linked; a PUSH over CMD_FRAME_MAX is dropped.
+ * from it, in two parts: `data` is not copied. A PUSH over CMD_FRAME_MAX, or a head over DATA_MATRIX_PUSH_HEAD_MAX, is
+ * dropped.
  * @param port     The owner's port: a module's stream, named by its module number.
  * @param urgent   CMD_SEND_URGENT or 0.
  * @param head     A fixed part before the data (NULL: none), borrowed for the call.
- * @param head_len Bytes in head.
+ * @param head_len Bytes in head, at most DATA_MATRIX_PUSH_HEAD_MAX.
  * @param data     The data, borrowed for the call.
  * @param len      Bytes in data.
  */

@@ -7,6 +7,7 @@
 
 #include <string.h>
 
+#include "board_mem.h"
 #include "board_time.h"
 #include "esp_log.h"
 #include "router_queue.h"
@@ -17,8 +18,8 @@
 /** @brief Log tag for system router handlers. */
 #define TAG __FILE_NAME__
 
-/** @brief Maximum FreeRTOS tasks sampled on the stack during OP_TASKS (reply fits fewer). */
-#define TASKS_MAX 32u
+/** @brief OP_TASKS: room for tasks that start while the list is made. */
+#define TASKS_SPARE 4u
 
 _Static_assert(sizeof(((sys_system_task_t*)0)->name) == CONFIG_FREERTOS_MAX_TASK_NAME_LEN, "a task's name");
 
@@ -80,12 +81,14 @@ ROUTER_WRITE(SYS, OP_SAFE_LEAVE) {
   return sys_system_leave_safe_state();
 }
 
-// Every task (as many as one answer holds): its name, the least stack it has had free and its priority, to see the
-// margin of the deepest call chains on the board.
-ROUTER_READ(SYS, OP_TASKS) {
-  TaskStatus_t all[TASKS_MAX];
-  const UBaseType_t n = uxTaskGetSystemState(all, TASKS_MAX, NULL);
-  ERR_CHECK(n > 0, ERR_CMD_OUT_FULL, .need = (uint16_t)uxTaskGetNumberOfTasks(), .cap = TASKS_MAX);
+/**
+ * @brief Writes the answer of OP_TASKS: the count, then a row for each task, as many as one answer holds.
+ * @param[in]     all  The tasks
+ * @param[in]     n    Their number
+ * @param[in,out] out  The answer
+ * @return NULL, or the error of an append
+ */
+static err_h reply_tasks(const TaskStatus_t* all, uint32_t n, cmd_out_t* out) {
   const uint32_t fit = (out->cap - 1u) / sizeof(sys_system_task_t);
   const uint8_t count = (uint8_t)(n < fit ? n : fit);
   ERR_TRY(cmd_append(out, &count, sizeof(count)));
@@ -98,6 +101,18 @@ ROUTER_READ(SYS, OP_TASKS) {
     ERR_TRY(cmd_append(out, &row, sizeof(row)));
   }
   return NULL;
+}
+
+// Every task: its name, the least stack it has had free and its priority, to see the margin of the deepest call chains
+// on the board. The list is made in PSRAM: it is longer than any other frame of a router task's stack.
+ROUTER_READ(SYS, OP_TASKS) {
+  const uint32_t room = (uint32_t)uxTaskGetNumberOfTasks() + TASKS_SPARE;
+  const uint32_t bytes = room * (uint32_t)sizeof(TaskStatus_t);
+  TaskStatus_t* all = board_mem_alloc(bytes, BOARD_MEM_SPIRAM);
+  ERR_CHECK(all != NULL, ERR_NO_MEM, .size = bytes);
+  err_h err = reply_tasks(all, (uint32_t)uxTaskGetSystemState(all, room, NULL), out);
+  board_mem_free(all);
+  return err;
 }
 
 /** @brief The ops of this module and their access sides (R: read, W: write), as the table declares them. */

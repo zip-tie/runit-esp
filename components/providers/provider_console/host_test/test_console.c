@@ -10,6 +10,7 @@
 
 #include "fake_uart.h"
 #include "fake_usb.h"
+#include "host_packet.h"
 #include "kconfig/provider_console.h"
 #include "provider_console.h"
 #include "esp_private/esp_gpio_reserve.h"
@@ -34,8 +35,10 @@ uint64_t esp_gpio_reserve(uint64_t gpio_mask) {
 }
 
 /** @brief The port the console's frames go to. */
-static void taker_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                     uint32_t len) {
+static void taker_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                     cmd_in_t body) {
+  uint8_t data[HOST_PACKET_MAX];
+  const uint32_t len = host_packet_join(data, head, body);
   (void)self, (void)from;
   s_in.packets++;
   s_in.flags = flags;

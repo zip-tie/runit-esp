@@ -189,9 +189,10 @@ static err_h call_out(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags, uin
   ERR_CHECK(kept, ERR_FULL, .max = CONFIG_ROUTER_CALLS);
   *seq = call.seq;
 
-  uint8_t frame[CMD_HEAD + req.len - 1u];
-  cmd_frame_request(frame, req, flags & ROUTER_FLAG_URGENT, CMD_SRC_NONE, call.seq);
-  if (data_matrix_send_to(&router_port, to, CMD_SEND_NOWAIT | (flags & CMD_SEND_URGENT), frame, sizeof(frame)) ||
+  uint8_t head[CMD_HEAD];
+  const cmd_in_t body = cmd_request_head(head, req, flags & ROUTER_FLAG_URGENT, CMD_SRC_NONE, call.seq);
+  if (data_matrix_send_to(&router_port, to, CMD_SEND_NOWAIT | (flags & CMD_SEND_URGENT), (cmd_in_t){head, CMD_HEAD},
+                          body) ||
       !take_call(BY_SEQ, to, call.seq, &call)) {
     return NULL;  // sent, or its link ended meanwhile: the callback has the end
   }

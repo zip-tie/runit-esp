@@ -10,7 +10,7 @@ menu "provider_console"
 
     config PROVIDER_CONSOLE_RX_TASK_STACK
         int "RX task stack (bytes)"
-        default 4096
+        default 3072
         range 2048 16384
         help
           The frame buffers are static, not on this stack. The session's
@@ -44,7 +44,7 @@ menu "provider_console"
 
     config PROVIDER_CONSOLE_TX_TASK_STACK
         int "TX task stack (bytes)"
-        default 3072
+        default 2048
         range 2048 16384
 
     config PROVIDER_CONSOLE_SEND_WAIT_MS

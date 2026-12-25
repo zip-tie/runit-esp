@@ -951,7 +951,11 @@ OP_DECLARE_WRITE_TAIL(CONTRACT_UART, OP_SEND) {
 }
 
 OP_DECLARE_WRITE(CONTRACT_UART, OP_SEND_FRAME) {
-  return tx_out(c, args->frame.data, args->frame.len, args->wait_ms);
+  uint8_t frame[TESTDEV_MSG_MAX];
+  cmd_out_t whole = {.data = frame, .cap = sizeof(frame)};
+  ERR_TRY(cmd_append(&whole, args->frame.data, args->frame.len));
+  ERR_TRY(cmd_append(&whole, args->body.data, args->body.len));
+  return tx_out(c, whole.data, whole.len, args->wait_ms);
 }
 
 OP_DECLARE_READ(CONTRACT_UART, OP_RECEIVE) {

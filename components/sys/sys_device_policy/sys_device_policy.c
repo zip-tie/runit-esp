@@ -37,7 +37,7 @@ static struct {
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 /** @brief Ringbuffer carrying serialized error records from reporting tasks to the policy task. */
-U_RINGBUFFER_DEFINE(sys_device_policy_ring, CONFIG_SYS_DEVICE_POLICY_QUEUE_BYTES, RINGBUF_TYPE_NOSPLIT);
+U_RINGBUFFER_PSRAM_DEFINE(sys_device_policy_ring, CONFIG_SYS_DEVICE_POLICY_QUEUE_BYTES, RINGBUF_TYPE_NOSPLIT);
 
 /** @brief Task handle and stack for the asynchronous fault-response task. */
 U_TASK_DEFINE(sys_device_policy_task_h, CONFIG_SYS_DEVICE_POLICY_TASK_STACK);

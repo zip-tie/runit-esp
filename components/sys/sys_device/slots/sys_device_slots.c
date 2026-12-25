@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "board_mem.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -18,18 +19,19 @@
 _Static_assert(SYS_DEVICE_COUNT <= 64, "a dependency mask has one bit per slot");
 
 /**
- * @brief One device of the registry. The slots are a static array indexed by the device ID, so a slot never moves
- * and its lock never goes away: a call that waits for the lock of a slot whose device was removed finds it not
- * installed. CREATE holds `lock` while create() runs and sets `F_INSTALLED` last, so a reader without `lock`
- * (sys_device_use, a sweep) never sees a half-made device. A device that takes calls is installed and not suspended.
+ * @brief One device of the registry. The slots are a static array indexed by the device ID, so a slot never moves. Its
+ * lock is made on the heap by the first CREATE of the ID (a board has a few devices, not all the IDs) and never goes
+ * away: a call that waits for the lock of a slot whose device was removed finds it not installed. CREATE holds `lock`
+ * while create() runs and sets `F_INSTALLED` last, so a reader without `lock` (sys_device_use, a sweep) never sees a
+ * half-made device. A device that takes calls is installed and not suspended.
  * `flags` and `gen` are written by the holder of `lock` only, with atomic stores (release), and read without a lock
  * (acquire): what a reader sees installed has its `type` and `instance`. `F_REMOVING` in `flags` is set under the table
  * lock as well, in one critical section with the check of `used_by`. The fields from `type` on are a device's and are
  * cleared when it is removed; the ones before it are the slot's and stay.
  */
 typedef struct {
-  StaticSemaphore_t lock_buf;  /**< Storage of `lock`, made once at boot */
-  SemaphoreHandle_t lock;      /**< The device's own lock: not recursive, a second take by its holder is an error */
+  SemaphoreHandle_t lock;      /**< The device's own lock: not recursive, a second take by its holder is an error. NULL:
+                                    the ID had no device yet. Set once (sys_device_slot_open), atomics only */
   uint16_t op;                 /**< The op `lock` was taken for; read without it for ERR_DEV_BUSY (a snapshot) */
   uint8_t gen;                 /**< Counts the devices the slot has had, a new one at the start of each CREATE
                                     (sys_device_slot_begin_create); atomics only */
@@ -58,22 +60,22 @@ static sys_device_slot_t s_slots[SYS_DEVICE_COUNT];
 static portMUX_TYPE s_table_lock = portMUX_INITIALIZER_UNLOCKED;
 
 /**
- * @brief Creates the mutex of every slot. Runs as a constructor, before app_main, like the static objects of utils.h
- * (U_MUTEX_DEFINE).
+ * @brief The lock of a slot.
+ * @param[in] s The slot
+ * @return The lock, NULL when the ID had no device yet; once there it stays the same
  */
-__attribute__((constructor)) static void slots_init(void) {
-  for (uint32_t i = 0; i < SYS_DEVICE_COUNT; i++) {
-    s_slots[i].lock = xSemaphoreCreateMutexStatic(&s_slots[i].lock_buf);
-  }
+static SemaphoreHandle_t lock_of(const sys_device_slot_t* s) {
+  return __atomic_load_n(&s->lock, __ATOMIC_ACQUIRE);
 }
 
 /**
  * @brief Whether the calling task holds the lock of a slot.
  * @param[in] s The slot
- * @return true when the lock's holder is this task
+ * @return true when the lock's holder is this task; false also when the slot has no lock
  */
 static bool held_by_me(const sys_device_slot_t* s) {
-  return xSemaphoreGetMutexHolder(s->lock) == xTaskGetCurrentTaskHandle();
+  const SemaphoreHandle_t lock = lock_of(s);
+  return lock != NULL && xSemaphoreGetMutexHolder(lock) == xTaskGetCurrentTaskHandle();
 }
 
 /**
@@ -105,26 +107,46 @@ static void flags_set(sys_device_slot_t* s, uint8_t set, uint8_t clear) {
   __atomic_store_n(&s->flags, (uint8_t)((s->flags & ~clear) | set), __ATOMIC_RELEASE);
 }
 
+err_h sys_device_slot_open(uint8_t id) {
+  ERR_CHECK(id < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = id);
+  sys_device_slot_t* s = &s_slots[id];
+  if (lock_of(s) != NULL) {
+    return NULL;
+  }
+  StaticSemaphore_t* made = board_mem_calloc(sizeof(*made), BOARD_MEM_INTERNAL);
+  ERR_CHECK(made != NULL, ERR_NO_MEM, .size = sizeof(*made));
+  const SemaphoreHandle_t lock = xSemaphoreCreateMutexStatic(made);
+  SemaphoreHandle_t none = NULL;
+  if (!__atomic_compare_exchange_n(&s->lock, &none, lock, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    vSemaphoreDelete(lock);  // another task's CREATE was first: its lock is the slot's
+    board_mem_free(made);
+  }
+  return NULL;
+}
+
 err_h sys_device_slot_lock(uint8_t id, uint16_t op) {
   ERR_CHECK(id < SYS_DEVICE_COUNT, ERR_DEV_BAD_ID, .id = id);
   sys_device_slot_t* s = &s_slots[id];
+  const SemaphoreHandle_t lock = lock_of(s);
+  ERR_CHECK(lock != NULL, ERR_DEV_NOT_FOUND, .id = id);
   ERR_CHECK(!held_by_me(s), ERR_DEV_REENTRY, .id = id);
-  const bool taken = xSemaphoreTake(s->lock, MSEC(CONFIG_SYS_DEVICE_LOCK_TIMEOUT_MS)) == pdTRUE;
+  const bool taken = xSemaphoreTake(lock, MSEC(CONFIG_SYS_DEVICE_LOCK_TIMEOUT_MS)) == pdTRUE;
   ERR_CHECK(taken, ERR_DEV_BUSY, .id = id, .op = s->op);  // the op of whoever holds it: a snapshot
   s->op = op;
   return NULL;
 }
 
 bool sys_device_slot_try_lock(uint8_t id, uint16_t op) {
-  if (id >= SYS_DEVICE_COUNT || xSemaphoreTake(s_slots[id].lock, 0) != pdTRUE) {
-    return false;  // held by another task, or by this one (not recursive: a take of its own fails at once)
+  const SemaphoreHandle_t lock = id < SYS_DEVICE_COUNT ? lock_of(&s_slots[id]) : NULL;
+  if (lock == NULL || xSemaphoreTake(lock, 0) != pdTRUE) {
+    return false;  // no device yet, held by another task, or by this one (not recursive: its own take fails at once)
   }
   s_slots[id].op = op;
   return true;
 }
 
 void sys_device_slot_unlock(uint8_t id) {
-  (void)xSemaphoreGive(s_slots[id].lock);
+  (void)xSemaphoreGive(lock_of(&s_slots[id]));
 }
 
 bool sys_device_slot_is_installed(uint8_t id) {

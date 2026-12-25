@@ -17,8 +17,8 @@ extern "C" {
  * @brief Prints a chain to the log, outermost node first, one line per node: `[i] NAME (MODULE.code) SEV`, the
  * payload (an ESP-IDF code by name, anything else in hex) and `@ file:line func()` where call-site info is on
  * (CONFIG_ERRORS_INFO). A tag this board does not know prints as `unknown tag 0x...`. The whole chain takes one log
- * level, from err_chain_sev: HIGH and CRITICAL error, MEDIUM warning, else info. A line longer than
- * CONFIG_ERRORS_LOG_LINE_LEN is cut. Borrows the chain: does not free it. Task context only (ESP_LOG).
+ * level, from err_chain_sev: HIGH and CRITICAL error, MEDIUM warning, else info. Borrows the chain: does not free it.
+ * Task context only (ESP_LOG).
  * @param chain  The chain, may be NULL (ignored).
  */
 void err_log(err_h chain);

@@ -40,6 +40,27 @@ void test_push_sends_header_head_then_data_nowait_to_every_target(void) {
   }
 }
 
+void test_push_hands_the_data_on_where_it_lies(void) {
+  static const uint8_t data[] = {0x01, 0x02, 0x03};
+  data_matrix_port_t* p = stream(0x24);
+
+  data_matrix_push(p, 0, "h", 1, data, sizeof data);
+
+  TEST_ASSERT_EQUAL_PTR(data, s_p[1].body);
+}
+
+void test_push_with_the_longest_head_goes_and_with_a_longer_one_is_dropped(void) {
+  static const uint8_t head[DATA_MATRIX_PUSH_HEAD_MAX + 1] = {1, 2, 3};
+  data_matrix_port_t* p = stream(0x24);
+
+  data_matrix_push(p, 0, head, DATA_MATRIX_PUSH_HEAD_MAX, "x", 1);
+  TEST_ASSERT_EQUAL_UINT32(DATA_MATRIX_HEAD_MAX + 1, s_p[1].len);
+
+  data_matrix_push(p, 0, head, DATA_MATRIX_PUSH_HEAD_MAX + 1, "x", 1);
+  data_matrix_push_to(p, pid(1), 0, head, DATA_MATRIX_PUSH_HEAD_MAX + 1, "x", 1);
+  TEST_ASSERT_EQUAL_UINT32(1, s_p[1].calls);
+}
+
 void test_push_urgent_marks_the_header_and_the_flags(void) {
   static const uint8_t want[] = {0x81, 0x00, 0x30, 0x00, 0x00, 0xEE};
   data_matrix_port_t* p = stream(0x30);

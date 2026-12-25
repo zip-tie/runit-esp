@@ -45,7 +45,7 @@ void test_data_matrix_register_of_a_name_already_registered_is_bad_arg_and_keeps
   TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, data_matrix_register(&s_p[1].port));
 
   TEST_ASSERT_EQUAL_UINT8(7, s_p[1].port.place); /* the refused port is not touched */
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[2].port, 0x0123, 0, (const uint8_t*)"x", 1));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[2].port, 0x0123, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0}));
   TEST_ASSERT_EQUAL_STRING("0", seen());
   reg(3); /* the refusal took no place: the next port gets place 1 */
   TEST_ASSERT_EQUAL_UINT8(1, s_p[3].port.place);
@@ -64,9 +64,9 @@ void test_data_matrix_names_differ_by_their_kind_byte_as_well(void) {
   reg_as(1, DATA_MATRIX_PORT(DATA_MATRIX_PORT_SESSION | 0x01, 0x2A));
   reg_as(2, DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, 0x2A));
 
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[9].port, 0x812A, 0, (const uint8_t*)"x", 1));
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[9].port, 0x012A, 0, (const uint8_t*)"x", 1));
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[9].port, 0x002A, 0, (const uint8_t*)"x", 1));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[9].port, 0x812A, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0}));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[9].port, 0x012A, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0}));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[9].port, 0x002A, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0}));
 
   TEST_ASSERT_EQUAL_STRING("120", seen());
 }
@@ -128,9 +128,9 @@ void test_data_matrix_unregister_frees_the_name(void) {
   reg(0);
   TEST_ASSERT_NULL(data_matrix_unregister(&s_p[0].port));
 
-  TEST_ASSERT_FALSE(data_matrix_send_to(&s_p[1].port, pid(0), 0, (const uint8_t*)"x", 1));
+  TEST_ASSERT_FALSE(data_matrix_send_to(&s_p[1].port, pid(0), 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0}));
   reg_as(1, pid(0));
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[2].port, pid(0), 0, (const uint8_t*)"x", 1));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[2].port, pid(0), 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0}));
   TEST_ASSERT_EQUAL_STRING("1", seen());
 }
 
@@ -156,8 +156,8 @@ void test_data_matrix_unregister_takes_its_links_out_and_to_it_and_keeps_the_oth
   TEST_ASSERT_EQUAL_HEX16(pid(3), got[1].to);
   TEST_ASSERT_EQUAL_HEX16(pid(4), got[2].from);
   TEST_ASSERT_EQUAL_HEX16(pid(1), got[2].to);
-  data_matrix_send(&s_p[0].port, 0, (const uint8_t*)"x", 1);
-  data_matrix_send(&s_p[4].port, 0, (const uint8_t*)"y", 1);
+  data_matrix_send(&s_p[0].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
+  data_matrix_send(&s_p[4].port, 0, (cmd_in_t){(const uint8_t*)"y", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_STRING("131", seen());
   TEST_ASSERT_EQUAL_UINT32(0, s_p[2].calls);
 }
@@ -174,7 +174,7 @@ void test_data_matrix_a_port_at_the_place_of_an_unregistered_one_has_none_of_its
 
   TEST_ASSERT_EQUAL_UINT8(0, s_p[3].port.place);
   TEST_ASSERT_FALSE(data_matrix_linked(&s_p[3].port));
-  data_matrix_send(&s_p[3].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[3].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_STRING("", seen());
   TEST_ASSERT_EQUAL_UINT32(0, data_matrix_links(NULL, 0));
 }
@@ -215,7 +215,7 @@ void test_data_matrix_connect_to_a_port_with_no_input_is_bad_arg_but_from_it_is_
   link_ok(pid(1), pid(0));
 
   TEST_ASSERT_EQUAL_UINT32(1, data_matrix_links(NULL, 0));
-  data_matrix_send(&s_p[1].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[1].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_STRING("0", seen());
 }
 
@@ -227,7 +227,7 @@ void test_data_matrix_connect_of_a_link_already_there_changes_nothing(void) {
   link_ok(pid(0), pid(1));
 
   TEST_ASSERT_EQUAL_UINT32(1, data_matrix_links(NULL, 0));
-  data_matrix_send(&s_p[0].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[0].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_UINT32(1, s_p[1].calls);
 }
 
@@ -248,7 +248,7 @@ void test_data_matrix_connect_past_the_targets_of_a_port_is_full_but_a_link_alre
   link_ok(pid(CONFIG_DATA_MATRIX_TARGETS + 1), pid(1)); /* another port's targets are its own */
 
   TEST_ASSERT_EQUAL_UINT32(CONFIG_DATA_MATRIX_TARGETS + 1, data_matrix_links(NULL, 0));
-  data_matrix_send(&s_p[0].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[0].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_UINT32(CONFIG_DATA_MATRIX_TARGETS, s_seen_len);
   TEST_ASSERT_EQUAL_UINT32(0, s_p[CONFIG_DATA_MATRIX_TARGETS + 1].calls);
 }
@@ -272,17 +272,17 @@ void test_data_matrix_disconnect_takes_out_that_link_only_wherever_it_is_among_t
   TEST_ASSERT_NULL(data_matrix_disconnect(&first));
 
   TEST_ASSERT_EQUAL_UINT32(3, data_matrix_links(NULL, 0));
-  data_matrix_send(&s_p[0].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[0].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_UINT32(0, s_p[1].calls);
   TEST_ASSERT_EQUAL_UINT32(1, s_p[2].calls);
   TEST_ASSERT_EQUAL_UINT32(1, s_p[3].calls);
-  data_matrix_send(&s_p[2].port, 0, (const uint8_t*)"y", 1);
+  data_matrix_send(&s_p[2].port, 0, (cmd_in_t){(const uint8_t*)"y", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_UINT32(1, s_p[1].calls); /* 2 -> 1 is another link */
 
   const data_matrix_link_t last = {.from = pid(0), .to = pid(3)};
   TEST_ASSERT_NULL(data_matrix_disconnect(&last));
   probes_clear();
-  data_matrix_send(&s_p[0].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[0].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_STRING("2", seen());
 }
 
@@ -297,13 +297,13 @@ void test_data_matrix_disconnect_finds_a_target_past_the_first(void) {
   const data_matrix_link_t end = {.from = pid(0), .to = pid(3)};
 
   TEST_ASSERT_NULL(data_matrix_disconnect(&middle));
-  data_matrix_send(&s_p[0].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[0].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_UINT32(0, s_p[2].calls);
   TEST_ASSERT_EQUAL_UINT32(2, s_seen_len);
 
   TEST_ASSERT_NULL(data_matrix_disconnect(&end)); /* now second of two */
   probes_clear();
-  data_matrix_send(&s_p[0].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[0].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_STRING("1", seen());
 }
 
@@ -336,7 +336,7 @@ void test_data_matrix_disconnect_frees_room_for_another_target(void) {
 
   link_ok(pid(0), pid(CONFIG_DATA_MATRIX_TARGETS + 1));
 
-  data_matrix_send(&s_p[0].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[0].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_UINT32(CONFIG_DATA_MATRIX_TARGETS, s_seen_len);
   TEST_ASSERT_EQUAL_UINT32(0, s_p[1].calls);
   TEST_ASSERT_EQUAL_UINT32(1, s_p[CONFIG_DATA_MATRIX_TARGETS + 1].calls);
@@ -353,7 +353,7 @@ void test_data_matrix_send_hands_the_packet_unchanged_to_every_target_with_the_s
   link_ok(pid(0), pid(1));
   link_ok(pid(0), pid(3));
 
-  data_matrix_send(&s_p[0].port, CMD_SEND_URGENT | CMD_SEND_NOWAIT, packet, sizeof packet);
+  data_matrix_send(&s_p[0].port, CMD_SEND_URGENT | CMD_SEND_NOWAIT, (cmd_in_t){packet, sizeof packet}, (cmd_in_t){0});
 
   for (uint32_t i = 1; i <= 3; i += 2) {
     TEST_ASSERT_EQUAL_UINT32(1, s_p[i].calls);
@@ -371,7 +371,7 @@ void test_data_matrix_send_of_a_port_with_no_link_reaches_nobody(void) {
   reg(1);
   link_ok(pid(1), pid(0));
 
-  data_matrix_send(&s_p[0].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[0].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
 
   TEST_ASSERT_EQUAL_STRING("", seen());
 }
@@ -382,12 +382,12 @@ void test_data_matrix_send_of_an_unregistered_port_reaches_nobody_even_at_a_link
   link_ok(pid(0), pid(1));
   s_p[2].port.id = pid(0);
 
-  data_matrix_send(&s_p[2].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[2].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   s_p[2].port.place = 0xFF;
-  data_matrix_send(&s_p[2].port, 0, (const uint8_t*)"x", 1);
-  data_matrix_send_except(&s_p[2].port, pid(9), 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[2].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
+  data_matrix_send_except(&s_p[2].port, pid(9), 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
   s_p[2].port.place = CONFIG_DATA_MATRIX_PORTS; /* one past the table */
-  data_matrix_send(&s_p[2].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[2].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
 
   TEST_ASSERT_EQUAL_STRING("", seen());
 }
@@ -400,7 +400,7 @@ void test_data_matrix_send_of_an_unregistered_port_reaches_nobody_after_its_plac
   link_ok(pid(2), pid(1));
   s_p[0].port.place = 0; /* a stale place: the switch looks at who holds it */
 
-  data_matrix_send(&s_p[0].port, 0, (const uint8_t*)"x", 1);
+  data_matrix_send(&s_p[0].port, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});
 
   TEST_ASSERT_EQUAL_STRING("", seen());
   TEST_ASSERT_FALSE(data_matrix_linked(&s_p[0].port));
@@ -408,7 +408,7 @@ void test_data_matrix_send_of_an_unregistered_port_reaches_nobody_after_its_plac
 
 /** @brief An input that passes on what it got to its own targets, but not back. */
 static void pass_on(probe_t* p) {
-  data_matrix_send_except(&p->port, p->from, p->flags, p->data, p->len);
+  data_matrix_send_except(&p->port, p->from, p->flags, (cmd_in_t){p->data, p->len}, (cmd_in_t){0});
 }
 
 void test_data_matrix_send_from_inside_an_input_goes_on_and_not_back(void) {
@@ -420,7 +420,7 @@ void test_data_matrix_send_from_inside_an_input_goes_on_and_not_back(void) {
   link_ok(pid(1), pid(0));
   link_ok(pid(1), pid(2));
 
-  data_matrix_send(&s_p[0].port, CMD_SEND_URGENT, (const uint8_t*)"ab", 2);
+  data_matrix_send(&s_p[0].port, CMD_SEND_URGENT, (cmd_in_t){(const uint8_t*)"ab", 2}, (cmd_in_t){0});
 
   TEST_ASSERT_EQUAL_STRING("12", seen());
   TEST_ASSERT_EQUAL_HEX16(pid(1), s_p[2].from);
@@ -436,7 +436,8 @@ void test_data_matrix_send_to_hands_it_to_the_named_port_with_no_link(void) {
   reg(2);
   link_ok(pid(0), pid(2));
 
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[0].port, pid(1), CMD_SEND_NOWAIT, (const uint8_t*)"abc", 3));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_p[0].port, pid(1), CMD_SEND_NOWAIT,
+                                       (cmd_in_t){(const uint8_t*)"abc", 3}, (cmd_in_t){0}));
 
   TEST_ASSERT_EQUAL_STRING("1", seen()); /* not to the linked one */
   TEST_ASSERT_EQUAL_HEX16(pid(0), s_p[1].from);
@@ -450,8 +451,8 @@ void test_data_matrix_send_to_an_unknown_port_or_one_with_no_input_is_false(void
   s_p[1].port.in = NULL;
   reg(1);
 
-  TEST_ASSERT_FALSE(data_matrix_send_to(&s_p[0].port, pid(2), 0, (const uint8_t*)"x", 1));
-  TEST_ASSERT_FALSE(data_matrix_send_to(&s_p[0].port, pid(1), 0, (const uint8_t*)"x", 1));
+  TEST_ASSERT_FALSE(data_matrix_send_to(&s_p[0].port, pid(2), 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0}));
+  TEST_ASSERT_FALSE(data_matrix_send_to(&s_p[0].port, pid(1), 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0}));
 
   TEST_ASSERT_EQUAL_STRING("", seen());
 }
@@ -466,7 +467,7 @@ void test_data_matrix_send_except_leaves_out_that_target_only(void) {
   link_ok(pid(0), pid(2));
   link_ok(pid(0), pid(3));
 
-  data_matrix_send_except(&s_p[0].port, pid(2), CMD_SEND_URGENT, (const uint8_t*)"q", 1);
+  data_matrix_send_except(&s_p[0].port, pid(2), CMD_SEND_URGENT, (cmd_in_t){(const uint8_t*)"q", 1}, (cmd_in_t){0});
 
   TEST_ASSERT_EQUAL_STRING("13", seen());
   TEST_ASSERT_EQUAL_HEX16(pid(0), s_p[3].from);
@@ -481,7 +482,7 @@ void test_data_matrix_send_except_of_a_port_not_linked_reaches_every_target(void
   link_ok(pid(0), pid(1));
   link_ok(pid(0), pid(2));
 
-  data_matrix_send_except(&s_p[0].port, pid(0), 0, (const uint8_t*)"q", 1);
+  data_matrix_send_except(&s_p[0].port, pid(0), 0, (cmd_in_t){(const uint8_t*)"q", 1}, (cmd_in_t){0});
 
   TEST_ASSERT_EQUAL_STRING("12", seen());
 }

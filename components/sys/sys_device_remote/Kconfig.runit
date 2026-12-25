@@ -25,7 +25,10 @@ menu "sys_device_remote"
 
     config SYS_DEVICE_REMOTE_TASK_STACK
         int "Task stack (bytes)"
-        default 4096
+        default 3072
         range 2048 16384
+        help
+          The task starts with the first subscription to a device, of
+          another board here or of this one at another board.
 
 endmenu

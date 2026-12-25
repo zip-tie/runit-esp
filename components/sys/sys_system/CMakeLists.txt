@@ -5,6 +5,6 @@ idf_component_register(
     SRCS "sys_system.c" "router/sys_system_router.c"
     INCLUDE_DIRS "." "router"
     REQUIRES errors utils cmd router sys_event
-    PRIV_REQUIRES router_queue timer time sys_session sys_device log esp_system
+    PRIV_REQUIRES router_queue timer time mem sys_session sys_device log esp_system
     WHOLE_ARCHIVE
 )

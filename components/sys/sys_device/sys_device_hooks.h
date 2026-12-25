@@ -120,6 +120,16 @@ uint8_t sys_device_find_remote(uint8_t board, uint8_t remote_id);
  */
 bool sys_device_remote_of(uint8_t id, sys_device_remote_t* where);
 
+/**
+ * @brief Whether device `id` has a side of an op of its type. Waits for the device's lock, as a call does: not from an
+ * op of that device.
+ * @param[in] id  A local device ID
+ * @param[in] dir cmd_dir_e
+ * @param[in] op  Op number, SYS_DEVICE_OP(contract, n)
+ * @return false too when there is no such device or its lock is not free in time
+ */
+bool sys_device_has_op(uint8_t id, uint8_t dir, uint16_t op);
+
 #ifdef __cplusplus
 }
 #endif

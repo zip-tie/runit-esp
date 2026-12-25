@@ -21,6 +21,7 @@
 #include "host_freertos.h"
 #include "host_err.h"
 #include "host_events.h"
+#include "host_packet.h"
 #include "host_test.h"
 
 /* A test module with non-notify (EDGE, DATA) and notify (FAULT) events. */
@@ -44,8 +45,9 @@ typedef struct {
   uint8_t data[CMD_FRAME_MAX];
 } sink_t;
 
-static void sink_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                    uint32_t len) {
+static void sink_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+  uint8_t data[HOST_PACKET_MAX];
+  const uint32_t len = host_packet_join(data, head, body);
   sink_t* s = DATA_MATRIX_OWNER(self, sink_t, port);
   s->calls++;
   s->from = from;
@@ -277,7 +279,7 @@ void test_incoming_event_relays_to_other_ports_without_local_publish(void) {
   pkt[CMD_HEAD + sizeof ev + 1] = 0xBB;
   pkt[CMD_HEAD + sizeof ev + 2] = 0xCC;
 
-  data_matrix_send(&s_a.port, CMD_SEND_URGENT, pkt, sizeof pkt);
+  data_matrix_send(&s_a.port, CMD_SEND_URGENT, (cmd_in_t){pkt, sizeof pkt}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_UINT32(0, s_a.calls);  // not echoed back to sender
   TEST_ASSERT_EQUAL_UINT32(1, s_b.calls);
   TEST_ASSERT_EQUAL_HEX8(CMD_SEND_URGENT, s_b.flags);
@@ -288,7 +290,7 @@ void test_incoming_event_relays_to_other_ports_without_local_publish(void) {
   /* Zero-length payload event also relays cleanly. */
   const sys_event_t empty = {.key = key(EVSTEST_EV_FAULT, 9, 4), .len = 0};
   memcpy(pkt + CMD_HEAD, &empty, sizeof empty);
-  data_matrix_send(&s_a.port, 0, pkt, CMD_HEAD + sizeof empty);
+  data_matrix_send(&s_a.port, 0, (cmd_in_t){pkt, CMD_HEAD + sizeof empty}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_UINT32(2, s_b.calls);
   TEST_ASSERT_EQUAL_UINT32(CMD_HEAD + sizeof empty, s_b.len);
 
@@ -302,11 +304,11 @@ void test_incoming_malformed_lengths_are_dropped(void) {
   memcpy(pkt + CMD_HEAD, &ev, sizeof ev);
 
   /* Shorter than header + event struct. */
-  data_matrix_send(&s_a.port, 0, pkt, CMD_HEAD + sizeof ev - 1u);
+  data_matrix_send(&s_a.port, 0, (cmd_in_t){pkt, CMD_HEAD + sizeof ev - 1u}, (cmd_in_t){0});
   /* Too short for declared payload length (len=2, gave 1). */
-  data_matrix_send(&s_a.port, 0, pkt, CMD_HEAD + sizeof ev + 1u);
+  data_matrix_send(&s_a.port, 0, (cmd_in_t){pkt, CMD_HEAD + sizeof ev + 1u}, (cmd_in_t){0});
   /* Too long for declared payload length (len=2, gave 3). */
-  data_matrix_send(&s_a.port, 0, pkt, CMD_HEAD + sizeof ev + 3u);
+  data_matrix_send(&s_a.port, 0, (cmd_in_t){pkt, CMD_HEAD + sizeof ev + 3u}, (cmd_in_t){0});
 
   TEST_ASSERT_EQUAL_UINT32(0, s_b.calls);
 }
@@ -321,7 +323,7 @@ static void send_router_req(uint8_t src, uint8_t dir, uint8_t op, const sys_even
   f[CMD_HEAD + 1] = op;
   memcpy(f + CMD_HEAD + 2, k, sizeof *k);
   s_req.calls = 0;
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_req.port, ROUTER_PORT, 0, f, sizeof f));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_req.port, ROUTER_PORT, 0, (cmd_in_t){f, sizeof f}, (cmd_in_t){0}));
   host_idle();
 }
 

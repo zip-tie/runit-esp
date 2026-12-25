@@ -59,21 +59,21 @@ void link_txq_free(link_txq_h q);
  * @brief The longest frame a lane takes: a longer one is refused however long it waits.
  * @param[in] q     The queue
  * @param[in] flags The frame's CMD_SEND_*: they choose the lane
- * @return Bytes, `head` and `body` together.
+ * @return Bytes, all the parts together.
  */
 uint32_t link_txq_max_len(link_txq_h q, uint8_t flags);
 
 /**
- * @brief Queues one frame, copied from two parts, and wakes the writer.
+ * @brief Queues one frame, copied from its parts, and wakes the writer.
  * @param[in] q       The queue
- * @param[in] head    The frame's first bytes, at least one
- * @param[in] body    The bytes after them (a CRC after the frame, a payload after its topic); {0}: none
+ * @param[in] parts   The frame's bytes, part after part; one byte at least in all
+ * @param[in] count   The number of parts
  * @param[in] flags   CMD_SEND_URGENT: the urgent lane. CMD_SEND_SPARE: refused at once when it would take its lane past
  *                    half (two such pushes at the same time may pass it by one frame). CMD_SEND_NOWAIT: `wait_ms` is 0
  * @param[in] wait_ms How long to wait for room
  * @return false: not queued (no room in time, refused as SPARE, or longer than link_txq_max_len()).
  */
-bool link_txq_push(link_txq_h q, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms);
+bool link_txq_push(link_txq_h q, const cmd_in_t* parts, uint32_t count, uint8_t flags, uint32_t wait_ms);
 
 /**
  * @brief The writer's: takes the next frame, the urgent ones first. Give it back with link_txq_done().

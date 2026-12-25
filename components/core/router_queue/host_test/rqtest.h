@@ -23,6 +23,7 @@
 #include "host_freertos.h"
 #include "host_log.h"
 #include "host_reports.h"
+#include "host_packet.h"
 #include "host_test.h"
 
 extern TaskHandle_t router_work_task_h;
@@ -193,8 +194,10 @@ typedef struct probe {
 /** @brief Session-like ports: A (0x8101), B (0x8201), and C (0x8301), which is linked from the router's port. */
 static probe_t s_a, s_b, s_c;
 
-static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                     uint32_t len) {
+static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                     cmd_in_t body) {
+  uint8_t data[HOST_PACKET_MAX];
+  const uint32_t len = host_packet_join(data, head, body);
   probe_t* p = DATA_MATRIX_OWNER(self, probe_t, port);
   p->frames++;
   p->from = from;
@@ -215,7 +218,7 @@ static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8
 
 /** @brief Sends a frame out of probe `p` to the router's port. */
 static inline void to_router(probe_t* p, const uint8_t* frame, uint32_t len) {
-  TEST_ASSERT_TRUE(data_matrix_send_to(&p->port, ROUTER_PORT, 0, frame, len));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&p->port, ROUTER_PORT, 0, (cmd_in_t){frame, len}, (cmd_in_t){0}));
 }
 
 /* ---- the done callback ------------------------------------------------------------------------------------------ */

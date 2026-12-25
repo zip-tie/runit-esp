@@ -94,7 +94,7 @@ static void scan_now(void) {
 
 static err_h send(uint8_t first, uint32_t len, uint8_t flags, uint32_t wait_ms) {
   uint8_t bytes[600] = {first};
-  return sys_ble_central_send((cmd_in_t){bytes, len}, flags, wait_ms);
+  return sys_ble_central_send((cmd_in_t){bytes, len}, (cmd_in_t){0}, flags, wait_ms);
 }
 
 /* ---- the link --------------------------------------------------------------------------------------------------- */
@@ -400,7 +400,7 @@ void test_frame_goes_as_writes_with_the_packet_header(void) {
   }
   link_up(); /* MTU 23: 19 bytes in a packet */
 
-  TEST_ASSERT_NULL(sys_ble_central_send((cmd_in_t){bytes, sizeof bytes}, 0, 0));
+  TEST_ASSERT_NULL(sys_ble_central_send((cmd_in_t){bytes, sizeof bytes}, (cmd_in_t){0}, 0, 0));
   host_idle();
 
   TEST_ASSERT_EQUAL_INT(2, g_peer.write_calls);

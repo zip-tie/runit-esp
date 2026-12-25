@@ -45,7 +45,8 @@ static uint8_t queue_sys(uint8_t src, uint8_t dir, uint8_t op, const void* paylo
     memcpy(f + CMD_HEAD + 2, payload, len);
   }
   s_peer_ans->calls = 0;
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_peer_ans->port, ROUTER_PORT, 0, f, CMD_HEAD + 2u + len));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_peer_ans->port, ROUTER_PORT, 0,
+                                       (cmd_in_t){f, CMD_HEAD + 2u + len}, (cmd_in_t){0}));
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(1, s_peer_ans->calls);
   TEST_ASSERT_TRUE(s_peer_ans->len >= CMD_HEAD);

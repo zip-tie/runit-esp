@@ -528,8 +528,8 @@ static err_h find_tx(uint16_t* uuid, link_txq_h* tx) {
   return NULL;
 }
 
-err_h sys_ble_send(uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms) {
-  return sys_ble_tx_send(find_tx, uuid, data, flags, wait_ms);
+err_h sys_ble_send(uint16_t uuid, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms) {
+  return sys_ble_tx_send(find_tx, uuid, head, body, flags, wait_ms);
 }
 
 /** @brief The client's link: a packet is a notification or an indication (ble_link_t). */

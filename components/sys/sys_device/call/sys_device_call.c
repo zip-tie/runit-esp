@@ -174,6 +174,11 @@ static err_h suspend_if_safe(uint8_t id, cmd_out_t* out) {
   return sys_device_registry_op(CONTRACT_SYS_DEVICE_OP_SUSPEND)->write((void*)(uintptr_t)id, (cmd_in_t){0}, out);
 }
 
+/** @brief Whether `op` makes a slot a device: CREATE, CREATE_REMOTE. */
+static bool makes_device(uint16_t op) {
+  return op == CONTRACT_SYS_DEVICE_OP_CREATE || op == CONTRACT_SYS_DEVICE_OP_CREATE_REMOTE;
+}
+
 /**
  * @brief The device's stage of a call, with the lock of its slot held. CREATE / CREATE_REMOTE make the slot a device; a
  * registry op runs on the device's ID (any state); a type's op on the driver's struct, a write only while not suspended
@@ -194,7 +199,7 @@ static err_h suspend_if_safe(uint8_t id, cmd_out_t* out) {
  */
 static err_h run_locked(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out, bool routed,
                         remote_call_t* remote, unlocked_t* later) {
-  if (op == CONTRACT_SYS_DEVICE_OP_CREATE || op == CONTRACT_SYS_DEVICE_OP_CREATE_REMOTE) {
+  if (makes_device(op)) {
     ERR_CHECK(dir == CMD_DIR_WRITE, ERR_DEV_UNKNOWN_OP, .op = op);
     if (gated()) {
       return refusal(id);  // no new device in the safe state, or while every device goes into it
@@ -290,6 +295,17 @@ static void publish_change(uint8_t source, uint32_t change, uint8_t gen) {
   }
 }
 
+bool sys_device_has_op(uint8_t id, uint8_t dir, uint16_t op) {
+  err_h err = sys_device_slot_lock(id, op);
+  if (err != NULL) {
+    err_free(err);
+    return false;
+  }
+  const bool has = sys_device_op_side(sys_device_type_op(id, op), dir) != NULL;
+  sys_device_slot_unlock(id);
+  return has;
+}
+
 /**
  * @brief Whether a sweep of `op` passes device `id` by: removed since the sweep took its snapshot, or a RESET its type
  * has no side for. The slot's lock is held: the driver is asked about its op.
@@ -323,6 +339,12 @@ static err_h call_device(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_
       return NULL;  // busy: the next step, or try, comes in its own time
     }
   } else {
+    if (how->gen != 0 && sys_device_slot_gen(id) == 0) {
+      return NULL;  // a delivery to an ID that had no device yet, nor a lock: as to one that is gone
+    }
+    if (makes_device(op)) {
+      ERR_TRY(sys_device_slot_open(id));
+    }
     ERR_TRY(sys_device_slot_lock(id, op));
   }
   const bool stale = how->gen != 0 && (!sys_device_slot_is_installed(id) || sys_device_slot_gen(id) != how->gen);

@@ -45,7 +45,7 @@ static void make(uint32_t bytes, uint32_t urgent_bytes) {
 /** @brief Queues `len` bytes, the first of them `first`, without a second part. */
 static bool push(uint8_t first, uint32_t len, uint8_t flags, uint32_t wait_ms) {
   uint8_t bytes[600] = {first};
-  return link_txq_push(s_q, (cmd_in_t){bytes, len}, (cmd_in_t){0}, flags, wait_ms);
+  return link_txq_push(s_q, &(cmd_in_t){bytes, len}, 1, flags, wait_ms);
 }
 
 /** @brief Takes the next frame without waiting and gives it back: its first byte, or -1 when nothing is queued. */
@@ -96,7 +96,7 @@ void test_take_gives_the_two_parts_as_one_frame(void) {
   const uint8_t head[] = {1, 2, 3};
   const uint8_t body[] = {4, 5};
 
-  TEST_ASSERT_TRUE(link_txq_push(s_q, (cmd_in_t){head, 3}, (cmd_in_t){body, 2}, 0, 0));
+  TEST_ASSERT_TRUE(link_txq_push(s_q, (const cmd_in_t[]){{head, 3}, {0}, {body, 2}}, 3, 0, 0));
 
   link_txq_item_t item;
   TEST_ASSERT_TRUE(link_txq_take(s_q, &item, 0));
@@ -163,7 +163,7 @@ void test_push_refuses_a_too_long_frame_at_once(void) {
   const TickType_t start = xTaskGetTickCount();
 
   /* 513 in two parts: their sum counts */
-  TEST_ASSERT_FALSE(link_txq_push(s_q, (cmd_in_t){k_zeros, 512}, (cmd_in_t){k_zeros, 1}, 0, 100));
+  TEST_ASSERT_FALSE(link_txq_push(s_q, (const cmd_in_t[]){{k_zeros, 512}, {k_zeros, 1}}, 2, 0, 100));
 
   TEST_ASSERT_EQUAL_UINT32(0, xTaskGetTickCount() - start);
 }

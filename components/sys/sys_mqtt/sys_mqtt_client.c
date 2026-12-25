@@ -660,8 +660,7 @@ err_h sys_mqtt_client_yield(sys_mqtt_client_t *self)
         return err;
     }
 
-    uint8_t chunk[SYS_MQTT_CLIENT_BUFFER_SIZE];
-    int received = self->transport_ops->receive(self->transport_ctx, chunk, sizeof(chunk));
+    int received = self->transport_ops->receive(self->transport_ctx, self->rx_chunk, sizeof(self->rx_chunk));
     if (received < 0) {
         self->state = SYS_MQTT_STATE_ERROR;
         return ERR_NEW(ERR_MQTT_TRANSPORT, .code = (int32_t)received);
@@ -671,5 +670,5 @@ err_h sys_mqtt_client_yield(sys_mqtt_client_t *self)
     }
 
     self->heard_ms = (uint32_t)board_time_uptime_ms();
-    return sys_mqtt_client_parser_feed(self, chunk, (size_t)received);
+    return sys_mqtt_client_parser_feed(self, self->rx_chunk, (size_t)received);
 }

@@ -233,27 +233,20 @@ err_h sys_ble_scan_start(uint16_t duration_ms) {
 }
 
 err_h sys_ble_scan_read(cmd_out_t* out) {
-  scan_peer_t copy[SCAN_MAX_PEERS];
-  uint8_t count = 0;
-  uint8_t scanning = 0;
   lock();
-  scanning = s_cl.scanning ? 1u : 0u;
-  count = s_cl.scan_count;
-  if (count > 0) {
-    memcpy(copy, s_cl.scan_peers, count * sizeof(copy[0]));
+  const uint8_t hdr[2] = {s_cl.scanning ? 1u : 0u, s_cl.scan_count};
+  err_h err = cmd_append(out, hdr, sizeof(hdr));
+  for (uint8_t i = 0; err == NULL && i < s_cl.scan_count; i++) {
+    const scan_peer_t* p = &s_cl.scan_peers[i];
+    uint8_t row[8 + SCAN_NAME_MAX] = {0};
+    row[0] = p->addr_type;
+    memcpy(row + 1, p->addr, 6);
+    row[7] = (uint8_t)p->rssi;
+    memcpy(row + 8, p->name, SCAN_NAME_MAX);
+    err = cmd_append(out, row, sizeof(row));
   }
   unlock();
-  const uint8_t hdr[2] = {scanning, count};
-  ERR_TRY(cmd_append(out, hdr, sizeof(hdr)));
-  for (uint8_t i = 0; i < count; i++) {
-    uint8_t row[8 + SCAN_NAME_MAX] = {0};
-    row[0] = copy[i].addr_type;
-    memcpy(row + 1, copy[i].addr, 6);
-    row[7] = (uint8_t)copy[i].rssi;
-    memcpy(row + 8, copy[i].name, SCAN_NAME_MAX);
-    ERR_TRY(cmd_append(out, row, sizeof(row)));
-  }
-  return NULL;
+  return err;
 }
 
 /* ----------------------------------------------------------------------------
@@ -678,8 +671,8 @@ static err_h find_tx(uint16_t* uuid, link_txq_h* tx) {
   return NULL;
 }
 
-err_h sys_ble_central_send(cmd_in_t data, uint8_t flags, uint32_t wait_ms) {
-  return sys_ble_tx_send(find_tx, 0, data, flags, wait_ms);
+err_h sys_ble_central_send(cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms) {
+  return sys_ble_tx_send(find_tx, 0, head, body, flags, wait_ms);
 }
 
 TickType_t sys_ble_central_wait(void) {

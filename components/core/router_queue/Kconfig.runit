@@ -31,7 +31,7 @@ menu "router_queue"
 
     config ROUTER_WORK_TASK_STACK
         int "Work task stack (bytes)"
-        default 6144
+        default 5120
         range 3072 32768
         help
           Runs the module routers of normal commands and their answer
@@ -39,7 +39,7 @@ menu "router_queue"
 
     config ROUTER_PEER_TASK_STACK
         int "Peer task stack (bytes)"
-        default 6144
+        default 5120
         range 3072 32768
         help
           Runs the same module routers as the work task, for the normal
@@ -55,7 +55,7 @@ menu "router_queue"
 
     config ROUTER_URGENT_TASK_STACK
         int "Urgent task stack (bytes)"
-        default 6144
+        default 5120
         range 3072 32768
         help
           Runs urgent commands and router_run_urgent (the safe-state

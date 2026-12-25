@@ -23,6 +23,7 @@
 
 #include "host_events.h"
 #include "host_reports.h"
+#include "host_packet.h"
 #include "host_test.h"
 
 #define VMH_MAX_OBJ    48
@@ -356,8 +357,10 @@ typedef struct {
 } vmh_tele_t;
 static vmh_tele_t vmh_tele;
 
-static inline void vmh_tele_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                               uint32_t len) {
+static inline void vmh_tele_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                               cmd_in_t body) {
+  uint8_t data[HOST_PACKET_MAX];
+  const uint32_t len = host_packet_join(data, head, body);
   (void)self, (void)from, (void)flags;
   if (vmh_tele.count < VMH_TELE_FRAMES && len <= VMH_TELE_BYTES) {
     memcpy(vmh_tele.data[vmh_tele.count], data, len);

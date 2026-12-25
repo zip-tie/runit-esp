@@ -68,8 +68,7 @@ static __thread enum {
   TURN_PASSED,  // its command gave the turn away: it waited for another board, or only its answer is left to send
 } s_turn;
 
-static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                    uint32_t len);
+static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body);
 
 data_matrix_port_t router_port = {.id = ROUTER_PORT, .in = port_in};
 
@@ -221,7 +220,8 @@ static void reject(data_matrix_port_id_t to, const cmd_hdr_t* hdr, const uint8_t
     uint8_t frame[CMD_HEAD + ERR_RECORD_MAX];
     const uint32_t rec = err_record_cmd(&cmd, err, frame + CMD_HEAD, ERR_RECORD_MAX);
     answer_head(frame, hdr->key, hdr->seq, ROUTER_STATUS_ERROR, flags);
-    (void)data_matrix_send_to(&router_port, to, CMD_SEND_NOWAIT | (flags & CMD_SEND_URGENT), frame, CMD_HEAD + rec);
+    (void)data_matrix_send_to(&router_port, to, CMD_SEND_NOWAIT | (flags & CMD_SEND_URGENT),
+                              (cmd_in_t){frame, CMD_HEAD + rec}, (cmd_in_t){0});
   }
   report_cmd(&cmd, err);
 }
@@ -231,26 +231,28 @@ static void reject(data_matrix_port_id_t to, const cmd_hdr_t* hdr, const uint8_t
  * @param self  The router's port.
  * @param from  The port the frame came from.
  * @param flags Unused.
- * @param data  The frame: [cmd_hdr_t][body].
- * @param len   Bytes in `data`.
+ * @param head  The frame: [cmd_hdr_t][body].
+ * @param body  Unused: what comes in is in one part.
  */
-static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                    uint32_t len) {
+static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
   (void)self;
   (void)flags;
-  if (len < CMD_HEAD) {
+  (void)body;
+  if (head.len < CMD_HEAD) {
     return;
   }
   cmd_hdr_t hdr;
-  memcpy(&hdr, data, CMD_HEAD);
+  memcpy(&hdr, head.data, CMD_HEAD);
+  const uint8_t* data = head.data + CMD_HEAD;
+  const uint32_t len = head.len - CMD_HEAD;
   const uint8_t kind = CMD_KIND_OF(hdr.type);
   if (kind == CMD_ANSWER) {
-    router_request_answer(from, &hdr, data + CMD_HEAD, len - CMD_HEAD);
+    router_request_answer(from, &hdr, data, len);
   } else if (kind == CMD_REQUEST) {
     const item_t item = {.seq = hdr.seq, .src = hdr.src, .flags = hdr.type & CMD_TYPE_FLAGS, .port = from};
-    err_h err = enqueue(&item, &hdr.key, data + CMD_HEAD, len - CMD_HEAD);
+    err_h err = enqueue(&item, &hdr.key, data, len);
     if (err != NULL) {
-      reject(from, &hdr, data + CMD_HEAD, len - CMD_HEAD, err);
+      reject(from, &hdr, data, len, err);
     }
   }
 }
@@ -328,7 +330,8 @@ static void process(const uint8_t* slot, size_t size, uint8_t* buf) {
       // a slow client holds up only the commands behind its own.
       router_turn_pass();
       answer_head(buf, cmd.req[0], cmd.seq, status, item.flags);
-      (void)data_matrix_send_to(&router_port, item.port, item.flags & CMD_SEND_URGENT, buf, CMD_HEAD + len);
+      (void)data_matrix_send_to(&router_port, item.port, item.flags & CMD_SEND_URGENT,
+                                (cmd_in_t){buf, CMD_HEAD + len}, (cmd_in_t){0});
     }
   }
   if (err != NULL) {

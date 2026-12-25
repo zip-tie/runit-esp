@@ -22,12 +22,21 @@ extern "C" {
 #endif
 
 /**
+ * @brief Makes the lock of slot `id` when it has none: before the lock is taken for a CREATE. It stays when the device
+ * goes. Any task, also two at once.
+ * @param[in] id Device ID
+ * @return ERR_DEV_BAD_ID{id} past SYS_DEVICE_COUNT, ERR_NO_MEM
+ */
+MUST_USE err_h sys_device_slot_open(uint8_t id);
+
+/**
  * @brief Takes the lock of slot `id` for op `op`, waiting at most CONFIG_SYS_DEVICE_LOCK_TIMEOUT_MS. Not recursive:
  * the task that holds it must not take it again. The slot remembers `op` while it is locked, for the error of whoever
  * waits too long.
  * @param[in] id Device ID
  * @param[in] op The op the lock is taken for
- * @return ERR_DEV_BAD_ID{id} past SYS_DEVICE_COUNT, ERR_DEV_REENTRY{id} when this task holds the lock already,
+ * @return ERR_DEV_BAD_ID{id} past SYS_DEVICE_COUNT, ERR_DEV_NOT_FOUND{id} when the ID had no device yet (no lock,
+ *         sys_device_slot_open), ERR_DEV_REENTRY{id} when this task holds the lock already,
  *         ERR_DEV_BUSY{id, op} when another task still held it after the timeout (`op`: the op that task runs)
  */
 MUST_USE err_h sys_device_slot_lock(uint8_t id, uint16_t op);
@@ -37,7 +46,8 @@ MUST_USE err_h sys_device_slot_lock(uint8_t id, uint16_t op);
  * on its own time).
  * @param[in] id Device ID
  * @param[in] op The op the lock is taken for
- * @return true when taken; false past SYS_DEVICE_COUNT or when any task (this one too) holds it
+ * @return true when taken; false past SYS_DEVICE_COUNT, when the ID had no device yet, or when any task (this one too)
+ *         holds it
  */
 bool sys_device_slot_try_lock(uint8_t id, uint16_t op);
 

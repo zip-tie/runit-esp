@@ -5,11 +5,13 @@
  *
  * Portable across ESP32 and ESP32-S3 via SOC_UART_NUM. A port is made by CREATE with any controller, mode, rate and pins
  * (a way to another board, a port for a device, a raw port the app reads); its struct (the registry's, on the heap), its
- * queues and its two tasks live as long as it does. Its reader is one at a time (sys_uart_contract.h). A send waits in
- * its TX queue (link_txq.h); the TX task puts it on the line, framed on a FRAMED port (link_frame.h).
+ * buffers in PSRAM (port_buf_t), its queues and its two tasks live as long as it does. Its reader is one at a time
+ * (sys_uart_contract.h). A send waits in its TX queue (link_txq.h); the TX task puts it on the line, framed on a FRAMED
+ * port (link_frame.h).
  */
 
 #include "board_deadline.h"
+#include "board_mem.h"
 #include "driver/gpio.h"
 #include "driver/uart.h"
 #include "errors_esp.h"
@@ -42,6 +44,18 @@ typedef struct __attribute__((packed)) {
 } esp_uart_cfg_t;
 
 _Static_assert(sizeof(esp_uart_cfg_t) == 16, "esp_uart_cfg_t size");
+_Static_assert(CONFIG_ESP_UART_RX_QUEUE % 4 == 0, "ESP_UART_RX_QUEUE must be a multiple of 4");
+
+/** @brief The bytes of a port, in PSRAM: only tasks touch them. */
+typedef struct {
+  _Alignas(4) uint8_t rx_queue[CONFIG_ESP_UART_RX_QUEUE];  /**< Of port_t.rx_rb */
+  uint8_t line[LINK_FRAME_LINE_MAX];                       /**< What the TX task is writing */
+  struct __attribute__((packed)) {
+    sys_uart_rx_t hdr;  /**< What a subscriber gets before the message */
+    uint8_t data[LINK_FRAME_CODE_MAX];
+  } rx;                 /**< The message the RX task is joining */
+  uint8_t chunk[RX_CHUNK];
+} port_buf_t;
 
 /** @brief One UART port: the controller, its line settings, its tasks and its rings (the SYS_DEVICE_CTX). */
 typedef struct {
@@ -65,17 +79,13 @@ typedef struct {
   volatile bool stopping;
   bool installed;
   QueueHandle_t events;     // esp_driver_uart's
+  port_buf_t* buf;
   RingbufHandle_t rx_rb;    // messages for RECEIVE while nobody reads
+  StaticRingbuffer_t rx_rb_mem;
   link_txq_h txq;
-  uint8_t line[LINK_FRAME_LINE_MAX];  // what the TX task is writing
   TaskHandle_t rx_task;
   TaskHandle_t tx_task;
   SemaphoreHandle_t exited;  // given by each task as it ends
-  struct __attribute__((packed)) {
-    sys_uart_rx_t hdr;  // what a subscriber gets before the message
-    uint8_t data[LINK_FRAME_CODE_MAX];
-  } rx;
-  uint8_t chunk[RX_CHUNK];
 } port_t;
 
 #define SYS_DEVICE_CTX port_t
@@ -108,8 +118,8 @@ static void flush_rx(port_t* c) {
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief Delivers one whole message in c->rx.data: to the C hook under the lock, to the RECEIVE ring, or to the subscriber
- * after the lock is let go. A hook is called under the lock: once RX_HOOK lets go, it is never called again.
+ * @brief Delivers one whole message in c->buf->rx.data: to the C hook under the lock, to the RECEIVE ring, or to the
+ * subscriber after the lock is let go. A hook is called under the lock: once RX_HOOK lets go, it is never called again.
  * @param c The port.
  * @param len The message length, in bytes.
  * @param[in,out] seq The RX task's count of flushes. A message assembled before a flush is dropped.
@@ -130,19 +140,19 @@ static void deliver(port_t* c, uint32_t len, uint32_t* seq) {
     op = c->owner_op;
     const bool here = !flushed && owner == SYS_DEVICE_ID_NONE;  // not dropped, not a subscriber's
     if (here && c->cb != NULL) {
-      c->cb(c->cb_ctx, c->rx.data, len);
+      c->cb(c->cb_ctx, c->buf->rx.data, len);
     } else if (here) {  // for RECEIVE: when full, the oldest goes
       size_t old_len = 0;
       void* old = NULL;
-      while (xRingbufferSend(c->rx_rb, c->rx.data, len, 0) != pdTRUE &&
+      while (xRingbufferSend(c->rx_rb, c->buf->rx.data, len, 0) != pdTRUE &&
              (old = xRingbufferReceive(c->rx_rb, &old_len, 0)) != NULL) {
         vRingbufferReturnItem(c->rx_rb, old);
       }
     }
   }
   if (owner != SYS_DEVICE_ID_NONE) {
-    c->rx.hdr.port = c->id;
-    err_report(sys_device_deliver(owner, gen, op, &c->rx, (uint32_t)sizeof(c->rx.hdr) + len));
+    c->buf->rx.hdr.port = c->id;
+    err_report(sys_device_deliver(owner, gen, op, &c->buf->rx, (uint32_t)sizeof(c->buf->rx.hdr) + len));
   }
 }
 
@@ -151,7 +161,7 @@ static void deliver(port_t* c, uint32_t len, uint32_t* seq) {
  * @param c The port.
  * @param buf The bytes.
  * @param n Their number.
- * @param[in,out] frame The frame being joined, in c->rx.data.
+ * @param[in,out] frame The frame being joined, in c->buf->rx.data.
  * @param[in,out] seq The RX task's count of flushes, see deliver().
  */
 static void feed_framed(port_t* c, const uint8_t* buf, uint32_t n, link_frame_rx_t* frame, uint32_t* seq) {
@@ -173,11 +183,11 @@ static void feed_framed(port_t* c, const uint8_t* buf, uint32_t n, link_frame_rx
 static void feed_raw(port_t* c, const uint8_t* buf, uint32_t n, uint32_t* len, uint32_t* seq) {
   for (uint32_t i = 0; i < n; i++) {
     if (c->mode == SYS_UART_MODE_RAW_LINE && buf[i] == '\n') {
-      deliver(c, (*len > 0 && c->rx.data[*len - 1u] == '\r') ? *len - 1u : *len, seq);
+      deliver(c, (*len > 0 && c->buf->rx.data[*len - 1u] == '\r') ? *len - 1u : *len, seq);
       *len = 0;
       continue;
     }
-    c->rx.data[(*len)++] = buf[i];
+    c->buf->rx.data[(*len)++] = buf[i];
     if (*len == CMD_FRAME_MAX) {
       deliver(c, *len, seq);
       *len = 0;
@@ -195,7 +205,7 @@ static void rx_task(void* arg) {
   const bool framed = c->mode == SYS_UART_MODE_FRAMED;
   uint32_t len = 0;       // a raw port: the message being assembled
   link_frame_rx_t frame;  // a FRAMED port: the frame being joined
-  link_frame_rx_init(&frame, LINK_FRAME_STREAM, c->rx.data, sizeof(c->rx.data));
+  link_frame_rx_init(&frame, LINK_FRAME_STREAM, c->buf->rx.data, sizeof(c->buf->rx.data));
   uint32_t seq = c->flush_seq;
   uart_event_t ev;
   while (!c->stopping) {
@@ -209,15 +219,15 @@ static void rx_task(void* arg) {
     if (seq != c->flush_seq) {
       seq = c->flush_seq;
       len = 0;
-      link_frame_rx_init(&frame, LINK_FRAME_STREAM, c->rx.data, sizeof(c->rx.data));
+      link_frame_rx_init(&frame, LINK_FRAME_STREAM, c->buf->rx.data, sizeof(c->buf->rx.data));
     }
     if (ev.type == UART_DATA) {
       int got = 0;
-      while ((got = uart_read_bytes(c->uart, c->chunk, sizeof(c->chunk), 0)) > 0) {
+      while ((got = uart_read_bytes(c->uart, c->buf->chunk, sizeof(c->buf->chunk), 0)) > 0) {
         if (framed) {
-          feed_framed(c, c->chunk, (uint32_t)got, &frame, &seq);
+          feed_framed(c, c->buf->chunk, (uint32_t)got, &frame, &seq);
         } else {
-          feed_raw(c, c->chunk, (uint32_t)got, &len, &seq);
+          feed_raw(c, c->buf->chunk, (uint32_t)got, &len, &seq);
         }
       }
       if (c->mode == SYS_UART_MODE_RAW && ev.timeout_flag) {  // a pause in the line: a RAW message ends
@@ -253,11 +263,11 @@ static void tx_task(void* arg) {
     }
     link_frame_tx_t tx = {.frame = {.data = item.data, .len = item.len},
                           .kind = c->mode == SYS_UART_MODE_FRAMED ? LINK_FRAME_STREAM : LINK_FRAME_NONE};
-    const uint32_t len = link_frame_next(&tx, c->line, sizeof(c->line));  // `line` has room for a whole frame
+    const uint32_t len = link_frame_next(&tx, c->buf->line, sizeof(c->buf->line));  // `line` has room for a whole frame
     link_txq_done(c->txq, &item);  // copied: its room is free while the line is still busy with it
     uint32_t pos = 0;
     while (pos < len && !c->stopping) {
-      const int n = uart_tx_chars(c->uart, (const char*)(c->line + pos), len - pos);
+      const int n = uart_tx_chars(c->uart, (const char*)(c->buf->line + pos), len - pos);
       if (n > 0) {
         pos += (uint32_t)n;
       } else {
@@ -272,14 +282,16 @@ static void tx_task(void* arg) {
 /**
  * @brief Queues one frame for the TX task.
  * @param c The port.
- * @param frame The bytes, 1..CMD_FRAME_MAX.
+ * @param frame The frame, or its first part.
+ * @param body The rest of a frame in two parts, else empty: 1..CMD_FRAME_MAX bytes in all.
  * @param wait_ms How long to wait for room in the queue (0: do not wait), at most SYS_UART_WAIT_MAX_MS.
  * @param flags The frame's queue flags (CMD_SEND_*, see link_txq_push).
  * @return NULL, ERR_BAD_ARG for a bad frame or wait, or ERR_UART_BUSY when the queue has no room.
  */
-static err_h send(port_t* c, cmd_in_t frame, uint16_t wait_ms, uint8_t flags) {
-  ERR_CHECK(frame.len > 0 && frame.len <= CMD_FRAME_MAX && wait_ms <= SYS_UART_WAIT_MAX_MS, ERR_BAD_ARG);
-  ERR_CHECK(link_txq_push(c->txq, frame, (cmd_in_t){0}, flags, wait_ms), ERR_UART_BUSY, .port = c->id);
+static err_h send(port_t* c, cmd_in_t frame, cmd_in_t body, uint16_t wait_ms, uint8_t flags) {
+  const uint32_t len = frame.len + body.len;
+  ERR_CHECK(len > 0 && len <= CMD_FRAME_MAX && wait_ms <= SYS_UART_WAIT_MAX_MS, ERR_BAD_ARG);
+  ERR_CHECK(link_txq_push(c->txq, (const cmd_in_t[]){frame, body}, 2, flags, wait_ms), ERR_UART_BUSY, .port = c->id);
   return NULL;
 }
 
@@ -335,7 +347,7 @@ OP_DECLARE_WRITE_TAIL(CONTRACT_UART, OP_SEND) {
   const bool held = c->owner != SYS_DEVICE_ID_NONE ? c->owner != sys_device_caller()
                                                    : c->cb != NULL && c->mode == SYS_UART_MODE_FRAMED;
   ERR_CHECK(!held, ERR_UART_IN_USE, .port = c->id, .owner = c->owner);
-  return send(c, (cmd_in_t){tail, tail_len}, args->wait_ms, args->flags);
+  return send(c, (cmd_in_t){tail, tail_len}, (cmd_in_t){0}, args->wait_ms, args->flags);
 }
 
 /**
@@ -345,7 +357,7 @@ OP_DECLARE_WRITE_TAIL(CONTRACT_UART, OP_SEND) {
  * @return NULL, or the error of send().
  */
 OP_DECLARE_WRITE(CONTRACT_UART, OP_SEND_FRAME) {
-  return send(c, args->frame, args->wait_ms, args->flags);
+  return send(c, args->frame, args->body, args->wait_ms, args->flags);
 }
 
 /**
@@ -373,7 +385,7 @@ static err_h read_one(port_t* c, cmd_in_t tx, uint16_t wait_ms, cmd_out_t* out) 
   ERR_CHECK(!busy, ERR_UART_IN_USE, .port = c->id, .owner = c->owner);
   board_deadline_t limit;  // of the send and the answer together
   board_deadline_arm(&limit, wait_ms);
-  err_h err = tx.len > 0 ? send(c, tx, wait_ms, 0) : NULL;
+  err_h err = tx.len > 0 ? send(c, tx, (cmd_in_t){0}, wait_ms, 0) : NULL;
   if (err == NULL) {
     size_t len = 0;
     void* item = xRingbufferReceive(c->rx_rb, &len, board_deadline_left(&limit));
@@ -548,6 +560,7 @@ static err_h port_release(void* arg) {
   if (c->rx_rb != NULL) {
     vRingbufferDelete(c->rx_rb);
   }
+  board_mem_free(c->buf);
   if (c->exited != NULL) {
     vSemaphoreDelete(c->exited);
   }
@@ -615,10 +628,13 @@ static err_h create(uint8_t id, port_t* c, const esp_uart_cfg_t* cfg) {
   ERR_TRY(sys_device_res_add(id, &c->res, port_release, c));  // from here on, a failure releases what was made
   c->lock = xSemaphoreCreateMutex();
   c->exited = xSemaphoreCreateCounting(2, 0);
-  c->rx_rb = xRingbufferCreate(CONFIG_ESP_UART_RX_QUEUE, RINGBUF_TYPE_NOSPLIT);
+  c->buf = board_mem_alloc(sizeof(*c->buf), BOARD_MEM_SPIRAM);
+  if (c->buf != NULL) {
+    c->rx_rb = xRingbufferCreateStatic(sizeof(c->buf->rx_queue), RINGBUF_TYPE_NOSPLIT, c->buf->rx_queue, &c->rx_rb_mem);
+  }
   c->txq = link_txq_create(CONFIG_ESP_UART_TX_QUEUE, LINK_TXQ_BYTES(2, CMD_FRAME_MAX));
   ERR_CHECK(c->txq != NULL && c->lock != NULL && c->exited != NULL && c->rx_rb != NULL, ERR_NO_MEM,
-            .size = CONFIG_ESP_UART_TX_QUEUE + CONFIG_ESP_UART_RX_QUEUE);
+            .size = CONFIG_ESP_UART_TX_QUEUE + sizeof(port_buf_t));
 
 #if CONFIG_UART_ISR_IN_IRAM
   const int intr = ESP_INTR_FLAG_IRAM;

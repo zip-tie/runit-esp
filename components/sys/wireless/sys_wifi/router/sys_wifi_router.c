@@ -51,9 +51,11 @@ ROUTER_WRITE(WIFI, OP_SCAN)
 
 ROUTER_READ(WIFI, OP_SCAN_RESULTS)
 {
-  sys_wifi_ap_t aps[SYS_WIFI_SCAN_MAX];
-  size_t count = sys_wifi_get_scan(aps, SYS_WIFI_SCAN_MAX);
-  return cmd_reply(out, aps, (uint32_t)(count * sizeof(aps[0])));
+  // Straight into the answer: a network is packed, so any place of it will do, and one answer has room for them all.
+  _Static_assert(SYS_WIFI_SCAN_MAX * sizeof(sys_wifi_ap_t) <= CMD_DATA_MAX, "a scan's networks fit an answer");
+  const size_t count = sys_wifi_get_scan((sys_wifi_ap_t*)out->data, out->cap / sizeof(sys_wifi_ap_t));
+  out->len = (uint32_t)(count * sizeof(sys_wifi_ap_t));
+  return NULL;
 }
 
 /** @brief The ops of this module and their access sides (R: read, W: write), as the table declares them. */

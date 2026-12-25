@@ -1,5 +1,9 @@
 {
   "sources":  ["sys_device_remote.c", "router/sys_device_remote_router.c"],
   "includes": [".", "config", "errors", "router"],
-  "deps":     ["sys_watch", "sys_device", "sys_device_router"]
+  "deps":     ["sys_watch", "sys_device", "sys_device_router"],
+  "variants": {
+    "esp32s3": {"target": "esp32s3"},
+    "esp32": {"target": "esp32"}
+  }
 }
