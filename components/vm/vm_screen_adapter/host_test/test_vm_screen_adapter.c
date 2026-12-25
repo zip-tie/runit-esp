@@ -2,7 +2,7 @@
  * @file test_vm_screen_adapter.c
  * @brief Host tests of vm_screen_adapter (vm_screen_adapter.c, vm_screen_template.c): binding validation/limits,
  *        LATEST vs EVERY modes, in-flight call cap, reset accounting, retries, remote boards, UTF-8 truncation,
- *        text templates, time/duration formatting, and show requests.
+ *        text templates, time/duration formatting, and requests of the Show block.
  */
 #include <math.h>
 #include <string.h>
@@ -612,6 +612,19 @@ void test_show_queues_sys_screens_show_to_this_boards_router_unanswered(void) {
   TEST_ASSERT_NOT_NULL(e);
   err_free(e);
   TEST_ASSERT_EQUAL_INT(0, on_way());
+}
+
+void test_set_visible_queues_the_set_of_a_widget_to_this_boards_router_unanswered(void) {
+  for (uint8_t on = 0; on <= 1; on++) {
+    TEST_ASSERT_NULL(vm_screen_adapter_set_visible(9u, on != 0));
+    const call_t* c = &s_calls[s_call_first];
+    TEST_ASSERT_EQUAL_UINT8(SELF, c->board);
+    const uint8_t want[] = {MODULE_ID_SCREEN, CMD_DIR_WRITE, SCREEN_OP_SET, 9u, SYS_SCREEN_PROP_VISIBLE, on};
+    TEST_ASSERT_EQUAL_UINT32(sizeof want, c->len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want, c->req, sizeof want);
+    TEST_ASSERT_NULL(c->done);
+    s_call_first = s_call_n = 0;
+  }
 }
 
 void test_every_makes_its_source_count_every_write_latest_not(void) {

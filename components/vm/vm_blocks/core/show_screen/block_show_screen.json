@@ -3,32 +3,88 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "show_screen",
-  "alias": "Show screen",
-  "description": "Shows one of the project's screens on the board's display once each time its enable turns on.",
+  "alias": "Show",
+  "description": "Shows a screen on the board's display, or shows or hides an element of a screen while the block is active.",
   "category": "system",
   "order": 30,
-  "tags": ["screen", "display", "show", "page", "switch", "lcd"],
+  "tags": ["screen", "display", "show", "hide", "visible", "element", "widget", "page", "switch", "lcd"],
   "integration": "core",
-  "activation": {
-    "kind": "enable-rising",
-    "text": "Shows the screen once each time its enable turns on. A pulse from Edge, Every or On event fires it once per pulse; a block with no enable sources fires once, when the program starts."
-  },
+  "activation": { "kind": "enabled", "text": "A screen is shown once each time the enable turns on. An element follows the enable." },
   "eno": {
     "alias": "Shown",
-    "description": "A one-pass pulse on the pass the screen was asked for. A screen the board has not is reported afterwards, not by this block."
+    "description": "A one-pass pulse on the pass the display was asked for the change. A screen or an element the board has not is reported afterwards, not by this block."
   },
-  "header": { "subtitle": "Show {screen}" },
-  "body": ["{screen}"],
-  "fields": [
+  "variants": [
     {
       "id": "screen",
-      "alias": "Screen",
-      "description": "The screen to show, one of the project's. It cannot be empty.",
-      "type": "screen",
-      "raw_type": "u8",
-      "offset": 0,
-      "size": 1,
-      "required": true
+      "alias": "Show a screen",
+      "description": "Shows one of the project's screens on the board's display once each time its enable turns on.",
+      "activation": {
+        "kind": "enable-rising",
+        "text": "Shows the screen once each time its enable turns on. A pulse from Run once, Every or On event fires it once per pulse; a block with no enable sources fires once, when the program starts."
+      },
+      "header": { "subtitle": "Show {screen}" },
+      "body": ["{screen}"],
+      "fields": [
+        {
+          "id": "screen",
+          "alias": "Screen",
+          "description": "The screen to show, one of the project's. It cannot be empty.",
+          "type": "screen",
+          "raw_type": "u8",
+          "offset": 0,
+          "size": 1,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "element_on",
+      "alias": "Show an element while active",
+      "description": "An element of a screen (with everything inside it) is shown while the block's enable is on and hidden while it is off.",
+      "activation": {
+        "kind": "enabled",
+        "text": "The element is visible while the enable is on. A block with no enable sources keeps it visible."
+      },
+      "header": { "subtitle": "Show {element}" },
+      "body": ["{element}"],
+      "fields": [
+        {
+          "id": "element",
+          "alias": "Element",
+          "description": "The element of a screen, one of the project's. It cannot be empty.",
+          "type": "screen_element",
+          "raw_type": "u8",
+          "offset": 0,
+          "size": 1,
+          "required": true
+        },
+        { "id": "mode", "alias": "Mode", "type": "number", "raw_type": "u8", "offset": 2, "size": 1, "fixed": 1, "hidden": true }
+      ]
+    },
+    {
+      "id": "element_off",
+      "alias": "Hide an element while active",
+      "description": "An element of a screen (with everything inside it) is hidden while the block's enable is on and shown while it is off.",
+      "activation": {
+        "kind": "enabled",
+        "text": "The element is hidden while the enable is on. A block with no enable sources keeps it hidden."
+      },
+      "header": { "subtitle": "Hide {element}" },
+      "body": ["{element}"],
+      "fields": [
+        {
+          "id": "element",
+          "alias": "Element",
+          "description": "The element of a screen, one of the project's. It cannot be empty.",
+          "type": "screen_element",
+          "raw_type": "u8",
+          "offset": 0,
+          "size": 1,
+          "required": true
+        },
+        { "id": "mode", "alias": "Mode", "type": "number", "raw_type": "u8", "offset": 2, "size": 1, "fixed": 2, "hidden": true }
+      ]
     }
   ]
 }

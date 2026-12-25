@@ -21,7 +21,7 @@ typedef struct {
 } sys_screen_prop_def_t;
 
 /** @brief The properties of each type, a bit per sys_screen_prop_e, by sys_screen_type_e */
-extern const uint16_t sys_screen_type_props[SYS_SCREEN_TYPE_LAST + 1];
+extern const uint32_t sys_screen_type_props[SYS_SCREEN_TYPE_LAST + 1];
 
 /** @brief What each property takes, by sys_screen_prop_e */
 extern const sys_screen_prop_def_t sys_screen_props[SYS_SCREEN_PROP_LAST + 1];

@@ -449,6 +449,21 @@ void test_colours_and_the_font_on_the_types_that_have_them(void) {
   TEST_ASSERT_EQUAL_INT(ARRAY_LEN(good) + 1, s_set_n);
 }
 
+void test_every_widget_is_shown_or_hidden_but_not_a_screen(void) {
+  make_widgets();
+  const uint8_t off = 0, on = 1, two = 2;
+  for (uint8_t id = 2; id <= 4; id++) {
+    TEST_ASSERT_NULL(sys_screen_set(id, SYS_SCREEN_PROP_VISIBLE, &off, 1));
+    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_PROP_VISIBLE, s_set_prop);
+    TEST_ASSERT_EQUAL_UINT8(0, s_set_data[0]);
+    TEST_ASSERT_NULL(sys_screen_set(id, SYS_SCREEN_PROP_VISIBLE, &on, 1));
+  }
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(1, SYS_SCREEN_PROP_VISIBLE, &off, 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_VALUE, sys_screen_set(2, SYS_SCREEN_PROP_VISIBLE, &two, 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_LEN, sys_screen_set(2, SYS_SCREEN_PROP_VISIBLE, NULL, 0));
+  TEST_ASSERT_EQUAL_INT(6, s_set_n);
+}
+
 void test_the_arc_the_led_and_the_chart_show_a_value_in_their_colour(void) {
   make_gauges();
   TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_TYPE_CHART, s_objs[3].type);

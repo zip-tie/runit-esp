@@ -152,15 +152,19 @@ static const shared_t k_shared[SYS_SCREEN_PROP_LAST + 1] = {
 };
 
 /**
- * @brief A property every object takes the same way, by k_shared; a background colour also makes the background
- * opaque, and its reset removes that opacity again.
+ * @brief A property every object takes the same way: whether it is shown is a flag, the others are styles by k_shared; a
+ * background colour also makes the background opaque, and its reset removes that opacity again.
  * @param obj The screen or the widget
- * @param prop sys_screen_prop_e, one of k_shared
+ * @param prop sys_screen_prop_e, VISIBLE or one of k_shared
  * @param data The value, little-endian
  * @param len Its bytes (0 resets)
  */
 static void shared_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
 {
+    if (prop == SYS_SCREEN_PROP_VISIBLE) {
+        lv_obj_set_flag(obj, LV_OBJ_FLAG_HIDDEN, data[0] == 0u);
+        return;
+    }
     style_set(obj, k_shared[prop].style, LV_PART_MAIN, k_shared[prop].kind, data, len);
     if (prop == SYS_SCREEN_PROP_BG_COLOR) {
         static const uint8_t cover[2] = {LV_OPA_COVER, 0u};

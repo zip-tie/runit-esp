@@ -15,21 +15,21 @@
 /** @brief A property's bit in a type's set of properties */
 #define P(name) (1u << SYS_SCREEN_PROP_##name)
 
-_Static_assert(SYS_SCREEN_PROP_LAST < 16, "a type's properties are the bits of a u16");
+_Static_assert(SYS_SCREEN_PROP_LAST < 32, "a type's properties are the bits of a u32");
 
-/** @brief Common geometry properties every widget has */
-#define P_GEOM (P(X) | P(Y) | P(WIDTH) | P(HEIGHT))
+/** @brief The properties every widget has: its place, its size, whether it is shown */
+#define P_WIDGET (P(X) | P(Y) | P(WIDTH) | P(HEIGHT) | P(VISIBLE))
 
 /** @brief The properties of each type: a new widget is a row here and one of the engine's table */
-const uint16_t sys_screen_type_props[SYS_SCREEN_TYPE_LAST + 1] = {
+const uint32_t sys_screen_type_props[SYS_SCREEN_TYPE_LAST + 1] = {
     [SYS_SCREEN_TYPE_SCREEN]    = P(TEXT_COLOR) | P(BG_COLOR) | P(FONT),
-    [SYS_SCREEN_TYPE_CONTAINER] = P_GEOM | P(TEXT_COLOR) | P(BG_COLOR) | P(BORDER_COLOR) | P(FONT) | P(RADIUS) |
+    [SYS_SCREEN_TYPE_CONTAINER] = P_WIDGET | P(TEXT_COLOR) | P(BG_COLOR) | P(BORDER_COLOR) | P(FONT) | P(RADIUS) |
                                   P(BORDER_WIDTH),
-    [SYS_SCREEN_TYPE_LABEL]     = P_GEOM | P(TEXT) | P(TEXT_COLOR) | P(BG_COLOR) | P(FONT),
-    [SYS_SCREEN_TYPE_BAR]       = P_GEOM | P(VALUE) | P(RANGE) | P(BG_COLOR) | P(INDICATOR_COLOR),
-    [SYS_SCREEN_TYPE_ARC]       = P_GEOM | P(VALUE) | P(RANGE) | P(BG_COLOR) | P(INDICATOR_COLOR),
-    [SYS_SCREEN_TYPE_LED]       = P_GEOM | P(VALUE) | P(INDICATOR_COLOR),
-    [SYS_SCREEN_TYPE_CHART]     = P_GEOM | P(VALUE) | P(RANGE) | P(POINTS) | P(BG_COLOR) | P(BORDER_COLOR) |
+    [SYS_SCREEN_TYPE_LABEL]     = P_WIDGET | P(TEXT) | P(TEXT_COLOR) | P(BG_COLOR) | P(FONT),
+    [SYS_SCREEN_TYPE_BAR]       = P_WIDGET | P(VALUE) | P(RANGE) | P(BG_COLOR) | P(INDICATOR_COLOR),
+    [SYS_SCREEN_TYPE_ARC]       = P_WIDGET | P(VALUE) | P(RANGE) | P(BG_COLOR) | P(INDICATOR_COLOR),
+    [SYS_SCREEN_TYPE_LED]       = P_WIDGET | P(VALUE) | P(INDICATOR_COLOR),
+    [SYS_SCREEN_TYPE_CHART]     = P_WIDGET | P(VALUE) | P(RANGE) | P(POINTS) | P(BG_COLOR) | P(BORDER_COLOR) |
                                   P(INDICATOR_COLOR),
 };
 
@@ -53,6 +53,7 @@ const sys_screen_prop_def_t sys_screen_props[SYS_SCREEN_PROP_LAST + 1] = {
     [SYS_SCREEN_PROP_POINTS]          = {.size = 2u, .pool = POINT_BYTES},
     [SYS_SCREEN_PROP_RADIUS]          = {.size = 2u, .reset = true, .max = SYS_SCREEN_RADIUS_ROUND},
     [SYS_SCREEN_PROP_BORDER_WIDTH]    = {.size = 2u, .reset = true, .max = INT16_MAX},
+    [SYS_SCREEN_PROP_VISIBLE]         = {.size = 1u, .max = 1u},
 };
 
 bool sys_screen_prop_size(uint8_t prop, uint8_t *out)

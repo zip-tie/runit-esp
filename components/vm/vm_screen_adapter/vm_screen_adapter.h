@@ -10,6 +10,7 @@
  */
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "errors.h"
@@ -64,12 +65,21 @@ MUST_USE err_h vm_screen_adapter_bind_template(uint8_t board, uint8_t widget_id,
                                                const void *data, uint32_t data_len);
 
 /**
- * @brief Queues sys_screen's SHOW of screen `screen_id` to this board's router (the Show screen block), never waited
+ * @brief Queues sys_screen's SHOW of screen `screen_id` to this board's router (the Show block), never waited
  * for: a screen the board has not is refused and reported where it runs, by the router.
  * @param screen_id Screen to show (sys_screen's ID)
  * @return router_inject's error (ERR_ROUTER_QUEUE_FULL), or NULL
  */
 MUST_USE err_h vm_screen_adapter_show(uint8_t screen_id);
+
+/**
+ * @brief Queues sys_screen's SET of SYS_SCREEN_PROP_VISIBLE of widget `widget_id` to this board's router (the Show block),
+ * never waited for: a widget the board has not is refused and reported where it runs, by the router.
+ * @param widget_id Widget to show or hide (sys_screen's ID)
+ * @param visible false hides it
+ * @return router_inject's error (ERR_ROUTER_QUEUE_FULL), or NULL
+ */
+MUST_USE err_h vm_screen_adapter_set_visible(uint8_t widget_id, bool visible);
 
 /** @brief Drops every binding and template (SETs still on their way are still counted until answered): the VM's reset
  * hook. */

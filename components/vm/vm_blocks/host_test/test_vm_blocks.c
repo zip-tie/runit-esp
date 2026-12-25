@@ -110,6 +110,18 @@ err_h vm_screen_adapter_show(uint8_t screen_id) {
   return NULL;
 }
 
+static uint8_t s_element;
+static bool s_visible;
+static uint32_t s_visible_sets;
+static bool s_router_full;
+err_h vm_screen_adapter_set_visible(uint8_t widget_id, bool visible) {
+  ERR_CHECK(!s_router_full, ERR_NULL_PTR);
+  s_element = widget_id;
+  s_visible = visible;
+  s_visible_sets++;
+  return NULL;
+}
+
 /* Mock of sys_mqtt_link for MQTT_SEND and MQTT_RECV host tests. */
 static uint8_t s_mqtt_tx_channel;
 static char s_mqtt_tx_buf[SYS_MQTT_LINK_RX_MAX + 1u];
@@ -200,6 +212,8 @@ void setUp(void) {
   s_actions = 0;
   s_screen = 0;
   s_shows = 0;
+  s_visible_sets = 0;
+  s_router_full = false;
   s_mqtt_tx_channel = 0;
   s_mqtt_tx_buf[0] = '\0';
   s_mqtt_tx_len = 0;
@@ -1415,7 +1429,7 @@ void test_show_screen_shows_its_screen_once_per_rising_enable(void) {
   vmh_prog_t p;
   vmh_init(&p);
   const uint16_t en = vmh_b(&p, false);
-  static const vm_block_show_screen_data_t d = {.screen = 3};
+  static const vm_block_show_screen_data_t d = {.id = 3};
   const vmh_blk_t b = {
       .type = VM_BLK_SHOW_SCREEN, .nen = 1, .en = {vmh_pin(&p, en)}, .state = &d, .state_len = sizeof d};
   vmh_block(&p, &b);
@@ -1434,13 +1448,80 @@ void test_show_screen_shows_its_screen_once_per_rising_enable(void) {
   TEST_ASSERT_EQUAL_UINT32(2, s_shows);
 }
 
-void test_show_screen_with_no_screen_rejects_the_program(void) {
+/** A block that keeps element 9 shown or hidden while `en` is on. */
+static uint16_t element_block(vmh_prog_t* p, vm_show_mode_e mode, uint16_t en) {
+  const vm_block_show_screen_data_t d = {.id = 9, .mode = (uint8_t)mode};
+  const uint16_t eno = vmh_b(p, false);
+  const vmh_blk_t b = {.type = VM_BLK_SHOW_SCREEN,
+                       .nen = 1,
+                       .en = {vmh_pin(p, en)},
+                       .state = &d,
+                       .state_len = sizeof d,
+                       .has_eno = true,
+                       .eno = eno};
+  vmh_block(p, &b);
+  return eno;
+}
+
+void test_show_keeps_an_element_shown_or_hidden_while_enabled(void) {
+  static const vm_show_mode_e modes[] = {VM_SHOW_WHILE_ON, VM_HIDE_WHILE_ON};
+  for (size_t i = 0; i < sizeof modes / sizeof modes[0]; i++) {
+    const bool shown_on = modes[i] == VM_SHOW_WHILE_ON;
+    s_visible_sets = 0;
+    vmh_prog_t p;
+    vmh_init(&p);
+    const uint16_t en = vmh_b(&p, false);
+    const uint16_t eno = element_block(&p, modes[i], en);
+    vmh_start_scan(&p);
+
+    vmh_pass();
+    TEST_ASSERT_EQUAL_UINT8(9, s_element);
+    TEST_ASSERT_EQUAL(!shown_on, s_visible);
+    TEST_ASSERT_TRUE(vmh_get_b(eno));
+    vmh_passes(2);
+    TEST_ASSERT_EQUAL_UINT32(1, s_visible_sets);
+    TEST_ASSERT_FALSE(vmh_get_b(eno));
+
+    TEST_ASSERT_NULL(vmh_write_b(en, true));
+    vmh_passes(2);
+    TEST_ASSERT_EQUAL_UINT32(2, s_visible_sets);
+    TEST_ASSERT_EQUAL(shown_on, s_visible);
+    TEST_ASSERT_EQUAL_UINT32(0, s_shows);
+    vmh_clean();
+  }
+}
+
+void test_show_says_an_elements_state_again_when_the_queue_was_full_and_at_a_new_start(void) {
   vmh_prog_t p;
   vmh_init(&p);
-  static const vm_block_show_screen_data_t d = {.screen = 0};
-  const vmh_blk_t b = {.type = VM_BLK_SHOW_SCREEN, .state = &d, .state_len = sizeof d};
-  vmh_block(&p, &b);
-  TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+  const uint16_t en = vmh_b(&p, true);
+  const uint16_t eno = element_block(&p, VM_SHOW_WHILE_ON, en);
+  s_router_full = true;
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  s_router_full = false;
+  vmh_passes(2);
+  TEST_ASSERT_EQUAL_UINT32(1, s_visible_sets);
+  TEST_ASSERT_TRUE(s_visible);
+
+  vm_exec_request_stop();
+  host_ms(50);
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(2, s_visible_sets);
+}
+
+void test_show_with_no_id_or_an_unknown_mode_rejects_the_program(void) {
+  static const vm_block_show_screen_data_t bad[] = {{.id = 0}, {.id = 3, .mode = VM_HIDE_WHILE_ON + 1}};
+  for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+    vmh_prog_t p;
+    vmh_init(&p);
+    const vmh_blk_t b = {.type = VM_BLK_SHOW_SCREEN, .state = &bad[i], .state_len = sizeof bad[i]};
+    vmh_block(&p, &b);
+    TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+    vmh_clean();
+  }
 }
 
 #define T_EV_MODULE 0x7Eu
