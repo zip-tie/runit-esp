@@ -11,17 +11,23 @@
 #include "kconfig/provider_ble.h"
 #include "provider_ble.h"
 #include "sys_ble.h"
+#include "sys_ble_channel.h"
 #include "sys_data_provider_driver.h"
 
 /** @brief The provider: its base, its characteristic and service, and the hook it holds on the characteristic. */
-typedef struct {
+typedef struct provider_ble {
   sys_data_provider_t base;
+  struct provider_ble* next; /**< In s_made */
   uint16_t svc;
   uint16_t chr;
   bool hooked;        /**< It holds the characteristic's hook */
   uint8_t rx_flags;   /**< CMD_SEND_* of what the client writes, out of the port */
-  bool own_svc;       /**< The provider made the service: it removes it */
+  bool own_svc;       /**< A provider made the service, and this one removes it when no other is left in it */
+  bool channel;       /**< It is raw: its characteristic is a channel with the provider's ID (sys_ble_channel.h) */
 } provider_ble_t;
+
+/** @brief The providers whose characteristic is made. The registry serializes create and remove, the only users. */
+static provider_ble_t* s_made;
 
 /**
  * @brief The characteristic's hook, on the BLE host task. A write is one message (one frame on a framed
@@ -35,6 +41,9 @@ static void on_ble_rx(void* ctx, const uint8_t* data, uint32_t len) {
   if (data == NULL) {
     sys_data_provider_set_up(&me->base, len != 0u);
     return;
+  }
+  if (me->channel) {
+    sys_ble_channel_rx((uint8_t)me->base.port.id, data, len);
   }
   data_matrix_send(&me->base.port, me->rx_flags, data, len);
 }
@@ -55,8 +64,20 @@ static void ble_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t
   err_free(sys_ble_send(me->chr, (cmd_in_t){.data = data, .len = len}, flags, CONFIG_PROVIDER_BLE_SEND_WAIT_MS));
 }
 
+/** @brief Hands the service to another provider in it, or removes it when there is none. */
+static void leave_service(provider_ble_t* me) {
+  provider_ble_t* other;
+  LL_FOREACH(s_made, other) {
+    if (other->svc == me->svc) {
+      other->own_svc = true;
+      return;
+    }
+  }
+  err_report(sys_ble_service_remove(me->svc));
+}
+
 /**
- * @brief Takes out what the provider made: its hook, its characteristic, and its service when the provider made it.
+ * @brief Takes out what the provider made: its hook, its characteristic, and its service with the last provider in it.
  * Each failure is reported, and the stack is applied at the end.
  * @param me The provider
  */
@@ -64,11 +85,15 @@ static void drop(provider_ble_t* me) {
   if (me->hooked) {
     err_report(sys_ble_hook(me->chr, NULL, me, NULL));
   }
+  if (me->channel) {
+    sys_ble_channel_close((uint8_t)me->base.port.id);  // after the hook: none of its calls runs any more
+  }
   if (me->chr != 0) {
+    LL_DELETE(s_made, me);
     err_report(sys_ble_char_remove(me->chr));
   }
   if (me->own_svc) {
-    err_report(sys_ble_service_remove(me->svc));
+    leave_service(me);
   }
   sys_ble_apply();
 }
@@ -97,7 +122,14 @@ static err_h ble_create(sys_data_provider_t* p, const void* cfg_in) {
   if (err == NULL) {
     err = sys_ble_char_create(cfg->svc, cfg->chr, SYS_BLE_CHR_WRITE | SYS_BLE_CHR_NOTIFY | framed,
                               SYS_BLE_TX_BYTES(CONFIG_PROVIDER_BLE_TX_ITEMS), cfg->name[0] != '\0' ? cfg->name : NULL);
-    me->chr = err == NULL ? cfg->chr : 0;
+    if (err == NULL) {
+      me->chr = cfg->chr;
+      LL_APPEND(s_made, me);
+    }
+  }
+  if (err == NULL && framed == 0u) {
+    err = sys_ble_channel_open((uint8_t)p->port.id, cfg->chr);
+    me->channel = err == NULL;
   }
   if (err == NULL) {
     err = sys_ble_hook(cfg->chr, on_ble_rx, me, NULL);

@@ -1,0 +1,43 @@
+{
+  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "ble_send",
+  "alias": "Bluetooth send",
+  "description": "Sends a value or folder as JSON on one of the project's Bluetooth channels (created in Project, Bluetooth), to an app on a phone for example, once each time its enable turns on.",
+  "category": "system",
+  "order": 42,
+  "tags": ["bluetooth", "ble", "notify", "send", "json", "folder", "object", "phone", "characteristic", "channel"],
+  "integration": "core",
+  "activation": {
+    "kind": "enable-rising",
+    "text": "Sends the value once each time its enable turns on. A pulse from Edge, Every or On event sends one message; a block with no enable sources sends once when the program starts."
+  },
+  "eno": {
+    "alias": "Sent",
+    "description": "A one-pass pulse on the pass the message was queued for Bluetooth. Stays off while nobody listens on the channel. One message is one notification: one longer than the connection takes (its MTU less 3 bytes, often 180 to 500) is an error of the block."
+  },
+  "header": { "subtitle": "Send {value} to {channel}" },
+  "body": ["{channel}"],
+  "inputs": [
+    {
+      "id": "value",
+      "alias": "Value",
+      "description": "The folder, array, text, number or boolean to send. Folders (including nested folders) and arrays are serialized as compact JSON; text variables are sent as raw UTF-8; single numbers and booleans are formatted as ASCII text.",
+      "value": "object",
+      "required": true
+    }
+  ],
+  "fields": [
+    {
+      "id": "channel",
+      "alias": "Channel",
+      "description": "The Bluetooth channel to send on, created in Project -> Bluetooth.",
+      "type": "ble_channel",
+      "raw_type": "u8",
+      "offset": 0,
+      "size": 1,
+      "required": true
+    }
+  ]
+}

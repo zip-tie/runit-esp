@@ -36,4 +36,11 @@ menu "sys_ble"
           A service NimBLE refused is tried again this long after, until it works or it is removed. Its error is
           reported once.
 
+    config SYS_BLE_CHANNELS_MAX
+        int "Channels (raw characteristics whose last message is kept)"
+        default 8
+        range 1 32
+        help
+          Each raw characteristic a provider makes is a channel, and its last message in is kept (512 bytes, in PSRAM).
+
 endmenu

@@ -48,6 +48,14 @@
     "ERR_BLE_HOOK": {
       "message": "Bluetooth {uuid} already has a receiver",
       "hint": "Only one connection can listen to this characteristic: remove the other one first."
+    },
+    "ERR_BLE_CHANNEL": {
+      "message": "Bluetooth channel {id} is not on the board",
+      "hint": "Press Apply in Project: Bluetooth, or write the project to the board."
+    },
+    "ERR_BLE_NO_CLIENT": {
+      "message": "Nobody listens on Bluetooth {uuid}",
+      "hint": "Connect the other program and turn on its notifications for this characteristic."
     }
   }
 }

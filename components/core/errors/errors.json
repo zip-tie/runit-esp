@@ -4034,6 +4034,41 @@
           ],
           "message": "Bluetooth {uuid} already has a receiver",
           "hint": "Only one connection can listen to this characteristic: remove the other one first."
+        },
+        {
+          "code": 13,
+          "tag": 2949133,
+          "name": "ERR_BLE_CHANNEL",
+          "severity": 2,
+          "size": 1,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            }
+          ],
+          "message": "Bluetooth channel {id} is not on the board",
+          "hint": "Press Apply in Project: Bluetooth, or write the project to the board."
+        },
+        {
+          "code": 14,
+          "tag": 2949134,
+          "name": "ERR_BLE_NO_CLIENT",
+          "severity": 1,
+          "size": 2,
+          "fields": [
+            {
+              "name": "uuid",
+              "type": "u16",
+              "offset": 0,
+              "size": 2,
+              "id_kind": "ble_uuid"
+            }
+          ],
+          "message": "Nobody listens on Bluetooth {uuid}",
+          "hint": "Connect the other program and turn on its notifications for this characteristic."
         }
       ]
     },
