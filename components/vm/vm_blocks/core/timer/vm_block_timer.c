@@ -38,23 +38,20 @@ typedef enum {
 #define VM_TIMER_F_PREV_IN     (1u << 2)  /**< Enable state on the previous scan */
 #define VM_TIMER_F_INVERTED    (1u << 3)  /**< Invert Q output (app-configured) */
 
-/** @brief The state of a TIMER block: mode, time base, preset, start timestamp and elapsed time. */
+/** @brief The state of a TIMER block: mode, time base, preset and start timestamp. */
 typedef struct __attribute__((aligned(8))) {
   uint8_t  mode;       /**< Timer behavior: on-delay, off-delay or pulse, and their inverted versions */
   uint8_t  flags;      /**< Option/runtime bits; only VM_TIMER_F_INVERTED (0x08) is set by the app */
   uint8_t  time_base;  /**< Unit of the preset and of the elapsed time (vm_timer_unit_e) */
-  uint8_t  _pad1;      /**< Padding */
-  uint32_t _pad2;      /**< Padding to 8-byte alignment */
+  uint8_t  _pad;       /**< Padding */
   uint32_t pt;         /**< Preset time constant used while PT pin is unwired */
   uint64_t start_ms;   /**< Program timestamp (ms) when timing started */
-  uint32_t elapsed;    /**< Current elapsed time ET in `time_base` units */
 } vm_block_timer_data_t;
 
-_Static_assert(sizeof(vm_block_timer_data_t) == 32, "vm_block_timer_data_t must be 32 bytes");
+_Static_assert(sizeof(vm_block_timer_data_t) == 16, "vm_block_timer_data_t must be 16 bytes");
 _Static_assert(offsetof(vm_block_timer_data_t, time_base) == 2, "time_base must be at offset 2");
-_Static_assert(offsetof(vm_block_timer_data_t, pt) == 8, "pt must be at offset 8");
-_Static_assert(offsetof(vm_block_timer_data_t, start_ms) == 16, "start_ms must be at offset 16");
-_Static_assert(offsetof(vm_block_timer_data_t, elapsed) == 24, "elapsed must be at offset 24");
+_Static_assert(offsetof(vm_block_timer_data_t, pt) == 4, "pt must be at offset 4");
+_Static_assert(offsetof(vm_block_timer_data_t, start_ms) == 8, "start_ms must be at offset 8");
 
 /**
  * @brief Initializes timer configuration in block custom data with millisecond units.
@@ -87,33 +84,33 @@ typedef enum vm_out_timer_e {
 #include <string.h>
 
 /**
- * @brief Updates `d->elapsed` from `now - d->start_ms` (clamped at `pt`) and checks if preset `pt` has elapsed.
- * @param[in,out] d   Timer state.
- * @param[in]     pt  Preset time in `d->time_base` units.
- * @param[in]     now Current program time in milliseconds.
+ * @brief The time since `d->start_ms`, clamped at the preset `pt`, and whether the preset has elapsed.
+ * @param[in]  d   Timer state.
+ * @param[in]  pt  Preset time in `d->time_base` units.
+ * @param[in]  now Current program time in milliseconds.
+ * @param[out] et  Elapsed time in `d->time_base` units.
  * @return true when elapsed >= pt.
  */
-static bool vm_timer_elapsed(vm_block_timer_data_t* d, uint32_t pt, uint64_t now) {
+static bool vm_timer_elapsed(const vm_block_timer_data_t* d, uint32_t pt, uint64_t now, uint32_t* et) {
   const uint64_t scale = vm_timer_unit_scale_ms(d->time_base);
   const uint64_t pt_ms_total = (uint64_t)pt * scale;
   const uint64_t elapsed = now >= d->start_ms ? now - d->start_ms : 0;
   if (elapsed >= pt_ms_total) {
-    d->elapsed = pt;
+    *et = pt;
     return true;
   }
-  d->elapsed = (uint32_t)(elapsed / scale);
+  *et = (uint32_t)(elapsed / scale);
   return false;
 }
 
 /**
- * @brief Starts the timer running from timestamp `now` with elapsed reset to 0.
+ * @brief Starts the timer running from timestamp `now`.
  * @param[in,out] d   Timer state.
  * @param[in]     now Current program time in milliseconds.
  */
 static void vm_timer_start(vm_block_timer_data_t* d, uint64_t now) {
   d->flags |= VM_TIMER_F_RUNNING;
   d->start_ms = now;
-  d->elapsed = 0;
 }
 
 /**
@@ -123,21 +120,21 @@ static void vm_timer_start(vm_block_timer_data_t* d, uint64_t now) {
  * @param[in]     reset  Holds the timer at its start.
  * @param[in]     pt     Preset time in `d->time_base` units.
  * @param[in]     now    Current program time in milliseconds.
+ * @param[out]    et     Elapsed time ET in `d->time_base` units.
  * @return Resulting Q state (after optional inversion).
  */
-static bool vm_timer_step(vm_block_timer_data_t* d, bool in_val, bool reset, uint32_t pt, uint64_t now) {
+static bool vm_timer_step(vm_block_timer_data_t* d, bool in_val, bool reset, uint32_t pt, uint64_t now,
+                          uint32_t* et) {
   const bool first_scan = !(d->flags & VM_TIMER_F_INITIALIZED);
   const bool prev_in = (d->flags & VM_TIMER_F_PREV_IN) != 0;
   bool q = false;
+  *et = 0;
 
   // Preserve wire aliases: an inverted mode and the inversion flag combine by XOR.
   const uint8_t base_mode = d->mode % 3u;
   const bool invert = (d->mode >= VM_TIMER_TON_INV) != ((d->flags & VM_TIMER_F_INVERTED) != 0);
 
-  if (reset) {
-    d->flags &= ~VM_TIMER_F_RUNNING;
-    d->elapsed = 0;
-  }
+  if (reset) d->flags &= ~VM_TIMER_F_RUNNING;
 
   switch (reset ? VM_TIMER_MODE_CNT : base_mode) {
     case VM_TIMER_TON: {
@@ -145,12 +142,11 @@ static bool vm_timer_step(vm_block_timer_data_t* d, bool in_val, bool reset, uin
         if (first_scan || !(d->flags & VM_TIMER_F_RUNNING)) {
           vm_timer_start(d, now);
         } else {
-          (void)vm_timer_elapsed(d, pt, now);
+          (void)vm_timer_elapsed(d, pt, now, et);
         }
-        q = (d->elapsed >= pt);
+        q = (*et >= pt);
       } else {
         d->flags &= ~VM_TIMER_F_RUNNING;
-        d->elapsed = 0;
         q = false;
       }
       break;
@@ -159,7 +155,6 @@ static bool vm_timer_step(vm_block_timer_data_t* d, bool in_val, bool reset, uin
     case VM_TIMER_TOF: {
       if (in_val) {
         d->flags &= ~VM_TIMER_F_RUNNING;
-        d->elapsed = 0;
         q = true;
       } else {
         if (!first_scan && prev_in) {
@@ -167,14 +162,14 @@ static bool vm_timer_step(vm_block_timer_data_t* d, bool in_val, bool reset, uin
           vm_timer_start(d, now);
           q = (pt > 0);
         } else if (d->flags & VM_TIMER_F_RUNNING) {
-          if (vm_timer_elapsed(d, pt, now)) {
+          if (vm_timer_elapsed(d, pt, now, et)) {
             d->flags &= ~VM_TIMER_F_RUNNING;
             q = false;
           } else {
             q = true;
           }
         } else {
-          d->elapsed = pt;
+          *et = pt;
           q = false;
         }
       }
@@ -187,14 +182,13 @@ static bool vm_timer_step(vm_block_timer_data_t* d, bool in_val, bool reset, uin
         vm_timer_start(d, now);
         q = (pt > 0);
       } else if (d->flags & VM_TIMER_F_RUNNING) {
-        if (vm_timer_elapsed(d, pt, now)) {
+        if (vm_timer_elapsed(d, pt, now, et)) {
           d->flags &= ~VM_TIMER_F_RUNNING;
           q = false;
         } else {
           q = true;
         }
       } else {
-        d->elapsed = 0;
         q = false;
       }
       break;
@@ -248,11 +242,12 @@ static void vm_blk_timer(vm_block_h b) {
     return;
   }
   const uint64_t now = vm_now_ms();  // program time, latched at the top of the pass; never 0 inside a pass
-  const bool q = vm_timer_step(&state, vm_block_is_enabled(b), reset, pt, now);
+  uint32_t et = 0;
+  const bool q = vm_timer_step(&state, vm_block_is_enabled(b), reset, pt, now, &et);
   memcpy(vm_block_get_custom_data(b), &state, sizeof(state));
   vm_block_set_eno(b, q);
   if (b->cfg.q_cnt > VM_OUT_TIMER_ET) {
-    BLOCK_CALL(VM_OBJ_SET_SCALAR(state.elapsed, vm_block_get_outputs(b)[VM_OUT_TIMER_ET]), b);
+    BLOCK_CALL(VM_OBJ_SET_SCALAR(et, vm_block_get_outputs(b)[VM_OUT_TIMER_ET]), b);
   }
 }
 

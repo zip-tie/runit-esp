@@ -37,7 +37,7 @@ extern "C" {
  * a stored frame another meaning (a module's key, an op, a frame's fields): the profile and the project are then
  * written again from the app.
  */
-#define SYS_ACTIONS_FIRMWARE_VERSION 4u
+#define SYS_ACTIONS_FIRMWARE_VERSION 5u
 
 /* ----------------------------------------------------------------------------
  * IDs: [class u8][index u24]. The one place they are assigned; never renumber.
