@@ -28,6 +28,7 @@
 #include "core/map/vm_block_map.c"
 #include "core/mqtt_recv/vm_block_mqtt_recv.c"
 #include "core/mqtt_send/vm_block_mqtt_send.c"
+#include "core/on_change/vm_block_on_change.c"
 #include "core/on_event/vm_block_on_event.c"
 #include "core/periodic/vm_block_periodic.c"
 #include "core/ramp/vm_block_ramp.c"
@@ -35,8 +36,10 @@
 #include "core/set/vm_block_set.c"
 #include "core/show_screen/vm_block_show_screen.c"
 #include "core/switch/vm_block_switch.c"
+#include "core/text/vm_block_text.c"
 #include "core/threshold/vm_block_threshold.c"
 #include "core/timer/vm_block_timer.c"
+#include "core/toggle/vm_block_toggle.c"
 #include "device-contract/hbridge/vm_block_hbridge.c"
 #include "device-contract/vm_block_device.c"
 #include "sys_device_driver.h"
@@ -1138,6 +1141,61 @@ void test_timer_pulse_runs_its_preset_once_started_whatever_the_input(void) {
   TEST_ASSERT_FALSE(vmh_get_b(q));
 }
 
+/** @brief A timer with its Reset wired, enabled from `en`. */
+static void prog_reset_timer(vmh_prog_t* p, vm_timer_mode_e mode, uint16_t* en, uint16_t* reset, uint16_t* q, uint16_t* et) {
+  vmh_init(p);
+  *en = vmh_b(p, false);
+  *reset = vmh_b(p, false);
+  *q = vmh_b(p, false);
+  *et = vmh_u32(p, 0);
+  vm_block_timer_init_data(&s_timer, mode, 30, false);
+  const vmh_blk_t b = {.type = VM_BLK_TIMER, .nin = 2, .in = {VM_ID_NONE, vmh_pin(p, *reset)}, .nout = 1, .out = {*et},
+                       .nen = 1, .en = {vmh_pin(p, *en)}, .state = &s_timer, .state_len = sizeof s_timer, .has_eno = true, .eno = *q};
+  vmh_block(p, &b);
+}
+
+void test_timer_reset_makes_an_on_delay_count_anew(void) {
+  vmh_prog_t p;
+  uint16_t en, reset, q, et;
+  prog_reset_timer(&p, VM_TIMER_TON, &en, &reset, &q, &et);
+  vmh_start_scan(&p);
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  vmh_passes(4);
+  TEST_ASSERT_TRUE(vmh_get_b(q));
+  TEST_ASSERT_NULL(vmh_write_b(reset, true));
+  vmh_passes(5);
+  TEST_ASSERT_FALSE(vmh_get_b(q));
+  TEST_ASSERT_EQUAL_UINT32(0, vmh_get_u32(et, 0));
+  TEST_ASSERT_NULL(vmh_write_b(reset, false));
+  vmh_passes(3);
+  TEST_ASSERT_FALSE(vmh_get_b(q));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(q));
+}
+
+void test_timer_reset_ends_a_running_pulse_or_off_delay(void) {
+  static const vm_timer_mode_e modes[] = {VM_TIMER_TP, VM_TIMER_TOF};
+  for (size_t i = 0; i < ARRAY_LEN(modes); i++) {
+    vmh_prog_t p;
+    uint16_t en, reset, q, et;
+    prog_reset_timer(&p, modes[i], &en, &reset, &q, &et);
+    vmh_start_scan(&p);
+    vmh_pass();
+    TEST_ASSERT_NULL(vmh_write_b(en, true));
+    vmh_pass();
+    TEST_ASSERT_NULL(vmh_write_b(en, false));
+    vmh_pass();
+    TEST_ASSERT_TRUE(vmh_get_b(q));
+    TEST_ASSERT_NULL(vmh_write_b(reset, true));
+    vmh_pass();
+    TEST_ASSERT_FALSE(vmh_get_b(q));
+    TEST_ASSERT_NULL(vmh_write_b(reset, false));
+    vmh_pass();
+    TEST_ASSERT_FALSE(vmh_get_b(q));
+    vmh_clean();
+  }
+}
+
 static vm_block_periodic_data_t s_periodic;
 
 static uint16_t prog_periodic(vmh_prog_t* p, uint32_t period_ms) {
@@ -1517,6 +1575,33 @@ void test_random_spreads_the_generator_word_over_its_range(void) {
   TEST_ASSERT_EQUAL_FLOAT(6.0f, vmh_get_f(die, 0));
 }
 
+void test_random_once_draws_on_each_rising_enable_only(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t en = vmh_b(&p, false), y = vmh_f(&p, -1.0f), done = vmh_b(&p, false);
+  static const vm_block_random_data_t d = {.min = 0.0f, .max = 9.0f, .whole = 1, .once = 1};
+  const vmh_blk_t b = {.type = VM_BLK_RANDOM, .nout = 1, .out = {y}, .nen = 1, .en = {vmh_pin(&p, en)},
+                       .state = &d, .state_len = sizeof d, .has_eno = true, .eno = done};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(-1.0f, vmh_get_f(y, 0));
+  for (uint32_t n = 3; n <= 4; n++) {
+    host_random_push(n);
+    TEST_ASSERT_NULL(vmh_write_b(en, true));
+    vmh_pass();
+    TEST_ASSERT_EQUAL_FLOAT((float)n, vmh_get_f(y, 0));
+    TEST_ASSERT_TRUE(vmh_get_b(done));
+    host_random_push(8);
+    vmh_pass();
+    TEST_ASSERT_EQUAL_FLOAT((float)n, vmh_get_f(y, 0));
+    TEST_ASSERT_FALSE(vmh_get_b(done));
+    (void)esp_random(); /* takes the word the block left */
+    TEST_ASSERT_NULL(vmh_write_b(en, false));
+    vmh_pass();
+  }
+}
+
 void test_random_with_no_value_in_its_range_rejects_the_program(void) {
   static const vm_block_random_data_t bad[] = {
       {.min = 2.0f, .max = 1.0f},
@@ -1565,6 +1650,33 @@ void test_clock_gives_the_zoned_time_once_set_and_the_uptime_in_its_unit(void) {
   vmh_pass();
   TEST_ASSERT_EQUAL_INT32(1700000000 + 7200, vmh_get_i32(time, 0));
   TEST_ASSERT_TRUE(vmh_get_b(set));
+}
+
+void test_clock_gives_the_hour_minute_and_weekday_of_its_time_zone(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  uint16_t out[VM_OUT_CLOCK_CNT];
+  for (size_t i = 0; i < ARRAY_LEN(out); i++) {
+    out[i] = vmh_i32(&p, -1);
+  }
+  static const vm_block_clock_data_t d = {.offset_min = 120};
+  vmh_blk_t b = {.type = VM_BLK_CLOCK, .nout = VM_OUT_CLOCK_CNT, .state = &d, .state_len = sizeof d};
+  memcpy(b.out, out, sizeof out);
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+  const struct {
+    uint64_t unix_s;
+    int32_t hour, minute, weekday;
+  } want[] = {{1700000000u, 0, 13, 3}, /* Tuesday 22:13 UTC is Wednesday here */
+              {1700344800u, 0, 0, 7},  /* Sunday 19 November 2023, midnight */
+              {1700431199u, 23, 59, 7}};
+  for (size_t i = 0; i < ARRAY_LEN(want); i++) {
+    TEST_ASSERT_TRUE(board_time_set(want[i].unix_s * 1000u));
+    vmh_pass();
+    TEST_ASSERT_EQUAL_INT32(want[i].hour, vmh_get_i32(out[VM_OUT_CLOCK_HOUR], 0));
+    TEST_ASSERT_EQUAL_INT32(want[i].minute, vmh_get_i32(out[VM_OUT_CLOCK_MINUTE], 0));
+    TEST_ASSERT_EQUAL_INT32(want[i].weekday, vmh_get_i32(out[VM_OUT_CLOCK_WEEKDAY], 0));
+  }
 }
 
 void test_clock_with_no_time_zone_or_unit_rejects_the_program(void) {
@@ -2446,6 +2558,208 @@ void test_a_command_does_not_wait_for_ever_for_a_block_that_hangs(void) {
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RESET_TO_START));
   TEST_ASSERT_EQUAL_INT(VM_RUN_FROZEN, vm_exec_mode());
   rm_bridge();
+}
+
+/* ---- ON_CHANGE, TOGGLE, TEXT ----------------------------------------------------------------------------------- */
+
+static void on_change_block(vmh_prog_t* p, uint16_t acc, uint16_t en, uint16_t eno) {
+  static const vm_block_on_change_data_t d = {0};
+  vmh_blk_t b = {.type = VM_BLK_ON_CHANGE, .nin = 1, .in = {acc}, .state = &d, .state_len = sizeof d, .has_eno = true, .eno = eno};
+  if (en != VM_ID_NONE) {
+    b.nen = 1;
+    b.en[0] = vmh_pin(p, en);
+  }
+  vmh_block(p, &b);
+}
+
+/** @brief One pass; whether the block with this ENO pulsed in it. */
+static bool pass_pulses(uint16_t eno) {
+  vmh_pass();
+  return vmh_get_b(eno);
+}
+
+void test_on_change_pulses_once_per_new_value_and_not_for_the_first(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_f(&p, 1.0f), eno = vmh_b(&p, false);
+  on_change_block(&p, vmh_pin(&p, val), VM_ID_NONE, eno);
+  vmh_start_scan(&p);
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+  TEST_ASSERT_NULL(vmh_write_f(val, 2.0f));
+  TEST_ASSERT_TRUE(pass_pulses(eno));
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+  TEST_ASSERT_NULL(vmh_write_f(val, 9.0f)); /* there and back between two looks */
+  TEST_ASSERT_NULL(vmh_write_f(val, 2.0f));
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+}
+
+void test_on_change_counts_a_change_made_while_it_was_not_enabled(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t en = vmh_b(&p, true), val = vmh_f(&p, 1.0f), eno = vmh_b(&p, false);
+  on_change_block(&p, vmh_pin(&p, val), en, eno);
+  vmh_start_scan(&p);
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+  TEST_ASSERT_NULL(vmh_write_b(en, false));
+  TEST_ASSERT_NULL(vmh_write_f(val, 2.0f));
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  TEST_ASSERT_TRUE(pass_pulses(eno));
+}
+
+void test_on_change_takes_the_value_anew_at_a_new_start(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_f(&p, 1.0f), eno = vmh_b(&p, false);
+  on_change_block(&p, vmh_pin(&p, val), VM_ID_NONE, eno);
+  vmh_start_scan(&p);
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RESET_TO_START));
+  TEST_ASSERT_NULL(vmh_write_f(val, 2.0f));
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));
+  host_ms(VMH_NOTICE_MS);
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+}
+
+void test_on_change_watches_all_inside_a_folder_and_the_element_an_index_picks(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t root = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, "root"), motor = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, "motor");
+  const uint16_t speed = vmh_obj(&p, VM_OBJ_U32, 1, VM_OBJ_F_MUTABLE, "speed");
+  vmh_data(&p, root, 0, &motor, sizeof motor);
+  vmh_data(&p, motor, 0, &speed, sizeof speed);
+  const uint16_t list = vmh_obj(&p, VM_OBJ_I32, 3, VM_OBJ_F_MUTABLE, NULL), at = vmh_u32(&p, 0);
+  const int32_t items[3] = {5, 6, 6};
+  vmh_data(&p, list, 0, items, sizeof items);
+  const vm_wire_idx_ref_t step = {.kind = VM_IDX_REF, .acc_id = vmh_pin(&p, at)};
+  const uint16_t folder = vmh_b(&p, false), element = vmh_b(&p, false);
+  on_change_block(&p, vmh_pin(&p, root), VM_ID_NONE, folder);
+  on_change_block(&p, vmh_acc(&p, list, 1, &step, sizeof step), VM_ID_NONE, element);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_NULL(vmh_write_u32(speed, 80));
+  TEST_ASSERT_TRUE(pass_pulses(folder));
+  TEST_ASSERT_FALSE(vmh_get_b(element));
+  TEST_ASSERT_NULL(vmh_write_u32(at, 1));
+  TEST_ASSERT_FALSE(pass_pulses(folder));
+  TEST_ASSERT_TRUE(vmh_get_b(element));
+  TEST_ASSERT_NULL(vmh_write_u32(at, 2)); /* another element with the same number */
+  TEST_ASSERT_FALSE(pass_pulses(element));
+}
+
+void test_on_change_tells_messages_apart_by_a_name_too(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t rx = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, "rx"), got = vmh_b(&p, false), eno = vmh_b(&p, false);
+  static const vm_message_recv_data_t cfg = {.channel = 0x11u};
+  const vmh_blk_t recv = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {rx}, .state = &cfg, .state_len = sizeof cfg, .has_eno = true, .eno = got};
+  vmh_block(&p, &recv);
+  on_change_block(&p, vmh_pin(&p, rx), got, eno); /* enabled by each message's pulse */
+  vmh_start_scan(&p);
+  mqtt_inject_rx(0x11u, "{\"a\":1}");
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+  mqtt_inject_rx(0x11u, "{\"a\":1}");
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+  mqtt_inject_rx(0x11u, "{\"b\":1}");
+  TEST_ASSERT_TRUE(pass_pulses(eno));
+}
+
+void test_toggle_turns_with_each_press_and_reset_keeps_it_off(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t en = vmh_b(&p, true), reset = vmh_b(&p, false), on = vmh_b(&p, false);
+  static const vm_block_toggle_data_t d = {0};
+  const vmh_blk_t b = {.type = VM_BLK_TOGGLE, .nin = 1, .in = {vmh_pin(&p, reset)}, .nen = 1, .en = {vmh_pin(&p, en)},
+                       .state = &d, .state_len = sizeof d, .has_eno = true, .eno = on};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+  TEST_ASSERT_FALSE(pass_pulses(on)); /* on from the start: no press */
+  static const bool want[] = {true, false, true};
+  for (size_t i = 0; i < ARRAY_LEN(want); i++) {
+    TEST_ASSERT_NULL(vmh_write_b(en, false));
+    TEST_ASSERT_EQUAL(i > 0 && want[i - 1], pass_pulses(on));
+    TEST_ASSERT_NULL(vmh_write_b(en, true));
+    TEST_ASSERT_EQUAL(want[i], pass_pulses(on));
+    TEST_ASSERT_EQUAL(want[i], pass_pulses(on));
+  }
+  TEST_ASSERT_NULL(vmh_write_b(reset, true));
+  TEST_ASSERT_FALSE(pass_pulses(on));
+  TEST_ASSERT_NULL(vmh_write_b(en, false));
+  vmh_pass();
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  TEST_ASSERT_FALSE(pass_pulses(on)); /* a press under reset is lost */
+  TEST_ASSERT_NULL(vmh_write_b(reset, false));
+  TEST_ASSERT_FALSE(pass_pulses(on));
+}
+
+/** @brief A TEXT block with `n` slots; returns its state's length in `state`. */
+static uint16_t text_state(uint8_t* state, const vm_block_text_slot_t* slots, uint8_t n, const char* text) {
+  const vm_block_text_data_t head = {.slot_n = n, .text_len = (uint8_t)strlen(text)};
+  memcpy(state, &head, sizeof head);
+  if (n > 0) {
+    memcpy(state + sizeof head, slots, n * sizeof *slots);
+  }
+  memcpy(state + sizeof head + n * sizeof *slots, text, head.text_len);
+  return (uint16_t)(sizeof head + n * sizeof *slots + head.text_len);
+}
+
+void test_text_puts_its_values_in_their_places(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t name = vmh_obj(&p, VM_OBJ_STR, 8, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(&p, name, 0, "Oven", 4);
+  const uint16_t temp = vmh_f(&p, 21.456f), secs = vmh_u32(&p, 3661), en = vmh_b(&p, true), eno = vmh_b(&p, false);
+  const uint16_t out = vmh_obj(&p, VM_OBJ_STR, 40, VM_OBJ_F_MUTABLE, NULL);
+  static const vm_block_text_slot_t slots[4] = {{0}, {.decimals = 1}, {.format = VM_TEXT_TIME}, {0}};
+  uint8_t state[64];
+  const uint16_t len = text_state(state, slots, 4, "\xFF: \xFF \xC2\xB0" "C at \xFF, \xFF");
+  const vmh_blk_t b = {.type = VM_BLK_TEXT, .nin = 4, .in = {vmh_pin(&p, name), vmh_pin(&p, temp), vmh_pin(&p, secs), VM_ID_NONE},
+                       .nout = 1, .out = {out}, .nen = 1, .en = {vmh_pin(&p, en)}, .state = state, .state_len = len, .has_eno = true, .eno = eno};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+  TEST_ASSERT_TRUE(pass_pulses(eno));
+  TEST_ASSERT_EQUAL_STRING("Oven: 21.5 \xC2\xB0" "C at 01:01:01, --", (const char*)vmh_object(out)->payload);
+
+  TEST_ASSERT_NULL(vmh_write_b(en, false));
+  TEST_ASSERT_NULL(vmh_write_f(temp, 5.0f));
+  TEST_ASSERT_FALSE(pass_pulses(eno));
+  TEST_ASSERT_EQUAL_STRING("Oven: 21.5 \xC2\xB0" "C at 01:01:01, --", (const char*)vmh_object(out)->payload);
+}
+
+void test_text_too_long_is_cut_between_two_characters(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t out = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE, NULL);
+  uint8_t state[32];
+  const uint16_t len = text_state(state, NULL, 0, "abc\xC2\xB0" "C");
+  const vmh_blk_t b = {.type = VM_BLK_TEXT, .nout = 1, .out = {out}, .state = state, .state_len = len};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_MEMORY("abc\0", vmh_object(out)->payload, 4);
+}
+
+void test_text_with_a_bad_state_or_output_rejects_the_program(void) {
+  static const vm_block_text_slot_t good = {0}, decimals = {.decimals = VM_TEXT_DECIMALS_MAX + 1u}, format = {.format = VM_TEXT_FORMAT_CNT};
+  const struct {
+    const vm_block_text_slot_t* slot;
+    const char* text;
+    int extra;
+    vm_obj_t_e out;
+  } bad[] = {{&good, "none", 0, VM_OBJ_STR}, {&good, "\xFF\xFF", 0, VM_OBJ_STR}, {&decimals, "\xFF", 0, VM_OBJ_STR},
+             {&format, "\xFF", 0, VM_OBJ_STR}, {&good, "\xFF", 1, VM_OBJ_STR}, {&good, "\xFF", 0, VM_OBJ_U8}};
+  for (size_t i = 0; i < ARRAY_LEN(bad); i++) {
+    vmh_prog_t p;
+    vmh_init(&p);
+    uint8_t state[32] = {0};
+    const uint16_t len = (uint16_t)(text_state(state, bad[i].slot, 1, bad[i].text) + bad[i].extra);
+    const vmh_blk_t b = {.type = VM_BLK_TEXT, .nin = 1, .in = {vmh_pin(&p, vmh_i32(&p, 1))}, .nout = 1,
+                         .out = {vmh_obj(&p, bad[i].out, 8, VM_OBJ_F_MUTABLE, NULL)}, .state = state, .state_len = len};
+    vmh_block(&p, &b);
+    TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+    vmh_clean();
+  }
 }
 
 /* ---- BLE_SEND, BLE_RECV ---- */

@@ -7,6 +7,7 @@
     "obj/vm_obj_access_internal.c",
     "obj/vm_obj_dyn.c",
     "obj/vm_obj_json.c",
+    "obj/vm_text.c",
     "block/vm_block_build.c",
     "block/vm_block_run.c",
     "block/vm_block_helpers.c",

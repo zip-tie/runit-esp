@@ -1,6 +1,6 @@
 /**
  * @file vm_block_random.c
- * @brief The RANDOM block (VM_BLK_RANDOM): produces a new random float or integer in [min, max] on each enabled pass.
+ * @brief The RANDOM block (VM_BLK_RANDOM): produces a new random float or integer in [min, max] on each enabled pass, or once per rising enable.
  */
 #include "vm_blocks.h"
 
@@ -10,10 +10,11 @@
  *           |           | ->Y
  *           -------------
  *
- *  VM_BLK_RANDOM -- a new random Y on every enabled pass, from the hardware generator (board_random_u32):
+ *  VM_BLK_RANDOM -- a new random Y on every enabled pass, or (`once`) on each rise of EN, one with no enable sources at the
+ *  start of the program; from the hardware generator (board_random_u32):
  *    a number: Y in [min, max), evenly spread (max itself only when min == max);
  *    whole numbers (`whole`): Y one of the whole numbers in [min, max], ends included, each as likely.
- *  The ends are constants of the state (floats). Not enabled: Y keeps its value, ENO off.
+ *  The ends are constants of the state (floats). ENO is on for a pass that wrote Y; else Y keeps its value.
  */
 
 /** @brief The outputs of the RANDOM block. */
@@ -26,7 +27,9 @@ typedef struct __attribute__((aligned(4))) {
   float min;       /**< Lowest value Y takes */
   float max;       /**< Highest value (exclusive for continuous mode unless min == max); not below min */
   uint8_t whole;   /**< 1: Y is a whole number in [min, max]; 0: continuous in [min, max) */
-  uint8_t _pad[3]; /**< Padding to 12 bytes */
+  uint8_t once;    /**< 1: a new Y on each rising enable; 0: on every enabled pass */
+  uint8_t prev_en; /**< The enable of the last pass (the block's own) */
+  uint8_t _pad;    /**< Padding to 12 bytes */
 } vm_block_random_data_t;
 
 _Static_assert(sizeof(vm_block_random_data_t) == 12, "vm_block_random_data_t must be 12 bytes");
@@ -40,7 +43,7 @@ _Static_assert(offsetof(vm_block_random_data_t, whole) == 8, "whole must be at o
 #define VM_RANDOM_WHOLE_SPAN 16777215.0f
 
 /**
- * @brief Load-time check: bounds are finite with min <= max, whole is 0/1 and whole-mode span has at least one integer
+ * @brief Load-time check: bounds are finite with min <= max, whole and once are 0/1 and whole-mode span has at least one integer
  * within VM_RANDOM_WHOLE_SPAN.
  * @param[in] b The block.
  * @return true when the state is valid.
@@ -48,7 +51,7 @@ _Static_assert(offsetof(vm_block_random_data_t, whole) == 8, "whole must be at o
 static bool vm_verify_random(vm_block_h b) {
   vm_block_random_data_t d;
   memcpy(&d, vm_block_get_custom_data(b), sizeof(d));
-  if (!isfinite(d.min) || !isfinite(d.max) || d.min > d.max || d.whole > 1) {
+  if (!isfinite(d.min) || !isfinite(d.max) || d.min > d.max || d.whole > 1 || d.once > 1) {
     return false;
   }
   return !d.whole || (ceilf(d.min) <= floorf(d.max) && floorf(d.max) - ceilf(d.min) <= VM_RANDOM_WHOLE_SPAN);
@@ -70,19 +73,21 @@ static float vm_random_value(const vm_block_random_data_t* d, uint32_t r) {
 }
 
 /**
- * @brief The RANDOM run function: draws from board_random_u32() and writes Y when enabled; leaves Y unchanged when disabled.
+ * @brief The RANDOM run function: draws from board_random_u32() and writes Y on the passes its `once` says; Y stays on others.
  * @param[in] b The block.
  */
 static void vm_blk_random(vm_block_h b) {
-  IF_BLOCK_ENABLED(b) {
-    vm_block_random_data_t d;
-    memcpy(&d, vm_block_get_custom_data(b), sizeof(d));
+  vm_block_random_data_t d;
+  memcpy(&d, vm_block_get_custom_data(b), sizeof(d));
+  const bool en = vm_block_is_enabled(b);
+  const bool draws = en && (!d.once || vm_block_first_run(b) || !d.prev_en);
+  d.prev_en = en ? 1u : 0u;
+  memcpy(vm_block_get_custom_data(b), &d, sizeof(d));
+  if (draws) {
     const float y = vm_random_value(&d, board_random_u32());
     BLOCK_CALL(VM_OBJ_SET_SCALAR(y, vm_block_get_outputs(b)[VM_OUT_RANDOM_Y]), b);
-    vm_block_set_eno(b, !vm_block_failed(b));
-    return;
   }
-  vm_block_set_eno(b, false);
+  vm_block_set_eno(b, draws && !vm_block_failed(b));
 }
 
 // Random

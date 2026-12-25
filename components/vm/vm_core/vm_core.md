@@ -16,6 +16,7 @@ The program runtime. It runs a program that the app compiles off the device and 
   - On error a block either stops the flow below it (ENO off) or continues. Either way it reports, once per episode of the same root cause.
   - Everything from the wire is untrusted. IDs, counts and lengths are checked before anything is stored.
 - Change tracking: every object keeps the window its value last changed in. Readers (telemetry, retained values, screen bindings) compare windows, so readers of any pace share one mark. A write marks an object only when it changes the value.
+- Text templates: literal text with marks where values go, rendered in one place (`vm_text`) for the labels of a screen and the TEXT block.
 - Hooks let modules follow the program without being part of it. They sample at the end of each pass and reset with the program. They never wait.
 - Run modes: normal (fixed pass period, an overrun restarts the period), scan (one pass per command), block (one block per command, sampling at each stop), pause and resume, reset. Slow motion is a debugging aid.
 - A block watchdog reports a block that runs too long, once until it recovers.

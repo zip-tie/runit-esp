@@ -27,4 +27,4 @@ Binds program values to screen widget properties, on this board or on another bo
 - This is the only module that knows both the VM and the screen. Neither of them knows the other.
 - A value goes as the screen's SET command through the router: one path for this board's screen and another board's.
 - A refused or lost SET leaves its binding dirty and is sent again at the next pass, because another board's widgets may not exist yet. A board reached again marks its bindings dirty, because a restarted board has lost its widgets' values.
-- Formatted text is built on the board from a template, so the board needs no parser for format strings.
+- Formatted text is built on the board from a template (vm_core's `vm_text`), so the board needs no parser for format strings.

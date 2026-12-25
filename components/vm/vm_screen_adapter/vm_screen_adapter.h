@@ -51,7 +51,7 @@ MUST_USE err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t boa
 /**
  * @brief Binds a text template to SYS_SCREEN_PROP_TEXT of widget `widget_id` of `board`'s screen in update mode `mode`.
  * `data` holds `slot_n` packed `vm_screen_slot_t` entries followed immediately by the UTF-8 template bytes containing
- * `slot_n` markers of VM_SCREEN_TEMPLATE_SLOT_MARK (0xFF).
+ * `slot_n` markers of VM_TEXT_SLOT_MARK (0xFF).
  * @param board CMD_SRC_SELF: this board's screen; else a board of a session (as in vm_screen_adapter_bind)
  * @param widget_id Label of that screen (a sys_screen ID)
  * @param mode vm_screen_mode_e (LATEST or EVERY)

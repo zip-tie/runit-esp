@@ -9,7 +9,8 @@ The block palette: the block types the VM can run. The core knows no block. It l
   - routing: IF (its condition is always a formula) and SWITCH (each case has its value: numbers, or texts)
   - loops: FOR, and ITERATE (for each element, or for each base item of nested arrays)
   - data: SET (copies an object, or writes a constant: a number, or a text into a text), CLONE
-  - timing and pulses: EDGE, IEC timers, LATCH, PERIODIC, COUNTER (IEC up, down and up/down), INCREMENT
+  - texts: TEXT (a text with the values of its inputs in it)
+  - timing and pulses: EDGE (a signal turns), ON_CHANGE (any value, a whole folder too, is another one), TOGGLE (each press turns a held level), IEC timers, LATCH, PERIODIC, COUNTER (IEC up, down and up/down), INCREMENT
   - levels: THRESHOLD (on at one value of a signal, off at another)
   - values: MAP, RAMP (follows a target at a limited rate), RANDOM, CLOCK
   - messages: MQTT_SEND, MQTT_RECV, BLE_SEND and BLE_RECV, on one shared part (a value or folder to JSON and back; a send goes on each run, or on each change of the value); each names only its way
@@ -40,6 +41,10 @@ The block palette: the block types the VM can run. The core knows no block. It l
 - ITERATE links each element into its item cell rather than copying it, so the body works on the element itself. It resolves the array again on every turn, because the body may replace it. Elements of a heap tree cannot be linked and are walked by index.
 - ITERATE over base items finds the item of a turn from the start of the array each time, as the body may change any of the arrays. It links the innermost array, so numbers are written in place there too.
 - A send on a change looks at the VM's change marks first and builds the message only when one is newer; it then compares the message with the one sent last by a checksum, so a value written there and back sends nothing.
+- ON_CHANGE compares with the value it last looked at, also across passes it was not enabled in, so it may be enabled by the pulse of the block that makes the value.
+- TOGGLE's level is its ENO, as LATCH's is.
+- TEXT renders its template with the code that renders the labels of a screen, so both show a value alike. Its values are inputs, not object IDs, so each can be anything a wire can read.
+- TIMER's inputs are its preset, then Reset. A reset timer does not run, so a pulse waits for the next rise.
 - INCREMENT works in place in the variable's own type and holds at the ends of that type. A counter that wraps is COUNTER.
 - IF's condition is always a formula, so there is one block and one path for conditions.
 - INCREMENT is one block with a direction, and COUNTER one block for counting up, down or both: the wired pins choose.

@@ -1,7 +1,8 @@
 {
   "sources": [
     "core/expr_core/vm_expr_core.c",
-    "core/message_core/vm_message.c"
+    "core/message_core/vm_message.c",
+    "core/value_core/vm_value.c"
   ],
   "includes": [
     ".",
@@ -9,6 +10,7 @@
     "core/branch_core",
     "core/time_core",
     "core/message_core",
+    "core/value_core",
     "../vm_screen_adapter",
     "../vm_screen_adapter/errors",
     "../../sys/sys_mqtt",

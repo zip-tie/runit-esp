@@ -20,6 +20,7 @@
 #include "utils.h"
 #include "vm_exec.h"
 #include "vm_obj.h"
+#include "vm_text.h"
 
 ERR_MODULE_DEFINE(MODULE_ID_VM_SCREEN, ERR_VM_SCREEN_MAP)
 
@@ -166,12 +167,12 @@ static bool bind_encode(const bind_t *b, uint8_t *out, uint32_t *len) {
     if (type != VM_OBJ_STR) {
       return false;
     }
-    *len = vm_screen_utf8_fit(data, vlen, CONFIG_SYS_SCREEN_TEXT_MAX);
+    *len = vm_text_fit(data, vlen, CONFIG_SYS_SCREEN_TEXT_MAX);
     memcpy(out, data, *len);
     return true;
   }
-  double x;  // the value as a double (vm_screen_number); outside the u32/i32 range it is refused below
-  if (!vm_screen_number(type, data, &x) || x < -2147483648.0 || x >= 4294967296.0) {
+  double x;  // the value as a double (vm_text_number); outside the u32/i32 range it is refused below
+  if (!vm_text_number(type, data, &x) || x < -2147483648.0 || x >= 4294967296.0) {
     return false;
   }
   const int64_t n = (int64_t)(x < 0.0 ? x - 0.5 : x + 0.5);

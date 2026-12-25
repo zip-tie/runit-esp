@@ -1,0 +1,50 @@
+{
+  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "text",
+  "alias": "Text",
+  "description": "Makes a text with values in it, such as Temp: 21.5 °C, for a text variable, a message, a label or a case of Switch.",
+  "category": "data",
+  "order": 21,
+  "tags": ["string", "format", "template", "label", "message", "join", "concatenate", "number to text", "print"],
+  "integration": "core",
+  "state_variable": true,
+  "editor": "text-template",
+  "editor_default": "{0}",
+  "editor_values": [
+    "template"
+  ],
+  "activation": {
+    "kind": "enabled",
+    "text": "Writes the text on every pass while enabled. Not enabled, it stays as it is."
+  },
+  "eno": {
+    "alias": "Done",
+    "description": "On for each pass the text was written. Off when a value in it cannot be read: -- stands for it."
+  },
+  "header": { "subtitle": "{template}" },
+  "inputs": [
+    {
+      "group": {
+        "alias": "Value",
+        "description": "A value of the text, by its place in it: a number, a true / false value or a text.",
+        "value": "any",
+        "text": true,
+        "min": 0,
+        "max": 8,
+        "label": "hidden",
+        "required": true
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "id": "text",
+      "alias": "Text",
+      "description": "The text. A longer one than the text variable holds is cut.",
+      "value": "text",
+      "required": true
+    }
+  ]
+}

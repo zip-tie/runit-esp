@@ -22,6 +22,7 @@
 #include "vm_obj_dyn.h"
 #include "vm_screen_adapter.h"
 #include "vm_store.h"
+#include "vm_text.h"
 
 #include "host_err.h"
 #include "host_test.h"
@@ -582,9 +583,9 @@ void test_template_shows_seconds_as_a_time_of_day_or_a_duration(void) {
   obj_f(1u, 11u, 93785.9f);
   obj_i32(2u, 12u, -65);
   const vm_screen_slot_t slots[] = {
-      {.obj_id = 10u, .idx = 0u, .format = VM_SCREEN_SLOT_TIME},
-      {.obj_id = 11u, .idx = 0u, .decimals = 2u, .format = VM_SCREEN_SLOT_DURATION},
-      {.obj_id = 12u, .idx = 0u, .format = VM_SCREEN_SLOT_DURATION},
+      {.obj_id = 10u, .idx = 0u, .format = VM_TEXT_TIME},
+      {.obj_id = 11u, .idx = 0u, .decimals = 2u, .format = VM_TEXT_DURATION},
+      {.obj_id = 12u, .idx = 0u, .format = VM_TEXT_DURATION},
   };
   const uint8_t fmt[] = {0xFFu, ' ', 0xFFu, ' ', 0xFFu};
   TEST_ASSERT_NULL(bind_tpl(3u, VM_SCREEN_MODE_LATEST, slots, 3u, fmt, sizeof fmt));
@@ -634,7 +635,7 @@ void test_every_makes_its_source_count_every_write_latest_not(void) {
   TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_EVERY));
   TEST_ASSERT_NULL(vm_screen_adapter_bind(11u, 0u, SELF, 4u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
   const vm_screen_slot_t slot = {.obj_id = 12u};
-  const uint8_t mark = VM_SCREEN_TEMPLATE_SLOT_MARK;
+  const uint8_t mark = VM_TEXT_SLOT_MARK;
   TEST_ASSERT_NULL(bind_tpl(5u, VM_SCREEN_MODE_EVERY, &slot, 1u, &mark, 1u));
   TEST_ASSERT_NULL(vm_screen_adapter_bind(13u, 0u, SELF, 6u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_EVERY));
   TEST_ASSERT_EQUAL_UINT8(1u, ((vm_obj_h)s_registry[10])->head.f.every_write);
@@ -651,10 +652,10 @@ void test_template_validation_and_limits(void) {
   TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 1u, no_mark, sizeof no_mark));
   TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 1u, two_marks, sizeof two_marks));
   TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATE, bind_tpl(3u, VM_SCREEN_MODE_LATEST, one, 0u, no_mark, sizeof no_mark));
-  const vm_screen_slot_t bad_dec[] = {{.obj_id = 10u, .idx = 0u, .decimals = VM_SCREEN_TEMPLATE_DECIMALS_MAX + 1u}};
+  const vm_screen_slot_t bad_dec[] = {{.obj_id = 10u, .idx = 0u, .decimals = VM_TEXT_DECIMALS_MAX + 1u}};
   TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATE,
                      bind_tpl(3u, VM_SCREEN_MODE_LATEST, bad_dec, 1u, one_mark, sizeof one_mark));
-  const vm_screen_slot_t bad_fmt[] = {{.obj_id = 10u, .idx = 0u, .format = VM_SCREEN_SLOT_FORMAT_CNT}};
+  const vm_screen_slot_t bad_fmt[] = {{.obj_id = 10u, .idx = 0u, .format = VM_TEXT_FORMAT_CNT}};
   TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_TEMPLATE,
                      bind_tpl(3u, VM_SCREEN_MODE_LATEST, bad_fmt, 1u, one_mark, sizeof one_mark));
   TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_MODE, bind_tpl(3u, VM_SCREEN_MODE_LAST + 1u, one, 1u, one_mark, sizeof one_mark));

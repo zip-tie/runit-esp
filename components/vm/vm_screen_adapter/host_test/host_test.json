@@ -2,6 +2,7 @@
   "sources": [
     "vm_screen_adapter.c",
     "vm_screen_template.c",
+    "../vm_core/obj/vm_text.c",
     "../../sys/display/sys_screen/sys_screen_props.c"
   ],
   "includes": [
