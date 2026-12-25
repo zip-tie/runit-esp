@@ -11,12 +11,14 @@
  *           -------------
  *  ->EN     |   TIMER   | ->ENO
  *  ->PT     | (TON/TOF/ | ->ET
- *           |    TP)    |
+ *  ->RESET  |    TP)    |
  *           -------------
  *
  *  VM_BLK_TIMER -- IEC standard timer (TON, TOF, TP, plus inverted variants).
  *  Computes the output Q (published as ENO) and elapsed time ET from the enable EN (the timer's input) and preset duration PT.
  *  Time base is load-configurable: ms (0), s (1), min (2), hr (3).
+ *  RESET holds the timer at its start while it is on: ET 0, Q off (inverted: on). Then TON counts anew, a TOF or TP that
+ *  was running is over, and a TP waits for the next rise of EN. Unwired it reads false.
  */
 
 /** @brief Operating mode of a TIMER block. */
@@ -73,7 +75,8 @@ static inline void vm_block_timer_init_data(void* buffer, vm_timer_mode_e mode, 
 
 /** @brief The inputs of the TIMER block. */
 typedef enum vm_in_timer_e {
-  VM_IN_TIMER_PT = 0,  /**< The preset time, in the chosen time unit */
+  VM_IN_TIMER_PT    = 0,  /**< The preset time, in the chosen time unit */
+  VM_IN_TIMER_RESET = 1,  /**< Holds the timer at its start while on */
 } vm_in_timer_e;
 
 /** @brief The outputs of the TIMER block. */
@@ -117,11 +120,12 @@ static void vm_timer_start(vm_block_timer_data_t* d, uint64_t now) {
  * @brief Pure IEC timer state transition (TON/TOF/TP + inversion): no accessors, outputs, clock reads or diagnostics.
  * @param[in,out] d      Timer state.
  * @param[in]     in_val Current enable state.
+ * @param[in]     reset  Holds the timer at its start.
  * @param[in]     pt     Preset time in `d->time_base` units.
  * @param[in]     now    Current program time in milliseconds.
  * @return Resulting Q state (after optional inversion).
  */
-static bool vm_timer_step(vm_block_timer_data_t* d, bool in_val, uint32_t pt, uint64_t now) {
+static bool vm_timer_step(vm_block_timer_data_t* d, bool in_val, bool reset, uint32_t pt, uint64_t now) {
   const bool first_scan = !(d->flags & VM_TIMER_F_INITIALIZED);
   const bool prev_in = (d->flags & VM_TIMER_F_PREV_IN) != 0;
   bool q = false;
@@ -130,7 +134,12 @@ static bool vm_timer_step(vm_block_timer_data_t* d, bool in_val, uint32_t pt, ui
   const uint8_t base_mode = d->mode % 3u;
   const bool invert = (d->mode >= VM_TIMER_TON_INV) != ((d->flags & VM_TIMER_F_INVERTED) != 0);
 
-  switch (base_mode) {
+  if (reset) {
+    d->flags &= ~VM_TIMER_F_RUNNING;
+    d->elapsed = 0;
+  }
+
+  switch (reset ? VM_TIMER_MODE_CNT : base_mode) {
     case VM_TIMER_TON: {
       if (in_val) {
         if (first_scan || !(d->flags & VM_TIMER_F_RUNNING)) {
@@ -231,13 +240,15 @@ static void vm_blk_timer(vm_block_h b) {
   vm_block_timer_data_t state;
   memcpy(&state, vm_block_get_custom_data(b), sizeof(state));
   uint32_t pt = 0;
-  if (!vm_block_check(b, VM_BLOCK_GET_PARAM(pt, b, VM_IN_TIMER_PT, state.pt))) {
+  bool reset = false;
+  if (!vm_block_check(b, VM_BLOCK_GET_PARAM(pt, b, VM_IN_TIMER_PT, state.pt)) ||
+      !vm_block_check(b, VM_BLOCK_GET_PARAM(reset, b, VM_IN_TIMER_RESET, false))) {
     // case when error or non activated
     vm_block_set_eno(b, false);
     return;
   }
   const uint64_t now = vm_now_ms();  // program time, latched at the top of the pass; never 0 inside a pass
-  const bool q = vm_timer_step(&state, vm_block_is_enabled(b), pt, now);
+  const bool q = vm_timer_step(&state, vm_block_is_enabled(b), reset, pt, now);
   memcpy(vm_block_get_custom_data(b), &state, sizeof(state));
   vm_block_set_eno(b, q);
   if (b->cfg.q_cnt > VM_OUT_TIMER_ET) {
@@ -246,5 +257,5 @@ static void vm_blk_timer(vm_block_h b) {
 }
 
 // Timer
-VM_BLOCK_TYPE_DEFINE(VM_BLK_TIMER, 9, .run = vm_blk_timer, .check = vm_verify_timer, .max_in = 1, .max_q = 1,
+VM_BLOCK_TYPE_DEFINE(VM_BLK_TIMER, 9, .run = vm_blk_timer, .check = vm_verify_timer, .max_in = 2, .max_q = 1,
                      .state_len = sizeof(vm_block_timer_data_t));

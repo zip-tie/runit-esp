@@ -10,7 +10,7 @@ file(GLOB_RECURSE srcs RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "core/*.c" "device
 
 idf_component_register(
     SRCS ${srcs}
-    INCLUDE_DIRS "core/expr_core" "core/branch_core" "core/time_core" "core/message_core" "device-contract"
+    INCLUDE_DIRS "core/expr_core" "core/branch_core" "core/time_core" "core/message_core" "core/value_core" "device-contract"
     REQUIRES vm_core errors crc utils time random sys_event sys_device sys_session sys_watch sys_mqtt sys_ble vm_screen_adapter
              sys_io_contract sys_hbridge_contract sys_power_contract
     PRIV_REQUIRES device_dc_motor device_drv8962 device_servo device_tps55289

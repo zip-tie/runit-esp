@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "on_change",
+  "alias": "On change",
+  "description": "Runs what follows once each time a value changes: a number, a text, an array, or anything inside a folder.",
+  "category": "logic",
+  "order": 11,
+  "tags": ["change", "different", "new value", "detect", "trigger", "pulse", "edge", "folder", "text"],
+  "integration": "core",
+  "activation": {
+    "kind": "enabled",
+    "text": "Looks at the value on every pass while enabled. The first look only takes the value. A change made while it was not enabled counts at the next look."
+  },
+  "eno": {
+    "alias": "Changed",
+    "description": "A one-pass pulse when the value is not what it was at the look before: put what should run then on it. The same value written again is no change."
+  },
+  "header": { "subtitle": "When {value} changes" },
+  "inputs": [
+    {
+      "id": "value",
+      "alias": "Value",
+      "description": "What is watched: a number, a true / false value, a text, an array or a folder. A change of anything inside a folder counts.",
+      "value": "object",
+      "required": true
+    }
+  ]
+}

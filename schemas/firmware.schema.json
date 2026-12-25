@@ -28,7 +28,7 @@
     "tables": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["vm_obj_widths", "vm_expr_ops", "vm_screen_slot_format"],
+      "required": ["vm_obj_widths", "vm_expr_ops", "vm_text_format"],
       "properties": {
         "vm_obj_widths": {
           "type": "object",
@@ -51,7 +51,7 @@
             "bit": { "$ref": "#/$defs/exprOpTable" }
           }
         },
-        "vm_screen_slot_format": {
+        "vm_text_format": {
           "type": "object",
           "additionalProperties": { "type": "integer", "minimum": 0 }
         }

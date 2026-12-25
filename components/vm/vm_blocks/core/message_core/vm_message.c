@@ -17,6 +17,7 @@
 #include "vm_clock.h"
 #include "vm_obj_dyn.h"
 #include "vm_obj_json.h"
+#include "vm_value.h"
 
 /* vm_message_send_data_t.flags */
 #define SEND_F_PREV_EN   (1u << 0)  // the enable of the last pass
@@ -142,34 +143,6 @@ static bool send_message(vm_block_h b, const vm_message_send_data_t* state, size
   return sent;
 }
 
-/** @brief Whether `o` or anything under it changed since `from`; a tree too deep to walk counts as changed. */
-static bool tree_changed(vm_obj_h o, vm_pass_t from, uint32_t depth) {
-  if (o == NULL) {
-    return false;
-  }
-  if (vm_obj_changed_since(o, from) || depth >= CONFIG_VM_OBJ_COPY_MAX_DEPTH) {
-    return true;
-  }
-  if (o->head.d.obj_t != VM_OBJ_PTR) {
-    return false;
-  }
-  const uint16_t n = vm_obj_get_items_cnt(o);
-  for (uint16_t i = 0; i < n; i++) {
-    if (tree_changed(((vm_obj_h*)o->payload)[i], from, depth + 1u)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** @brief Whether the message of a value may differ from the one at `from`: the value, or the wire to it, changed. */
-static bool value_changed(const vm_accessor_t* acc, const vm_obj_payload_t* p, vm_pass_t from) {
-  if (p->type == VM_OBJ_PTR && acc->count > 0u) {  // one slot of the owner: its other slots are not in the message
-    return vm_obj_changed_since(p->owner, from) || tree_changed(*(vm_obj_h*)p->ptr, from, 0u);
-  }
-  return tree_changed(p->owner, from, 0u);
-}
-
 /** @brief An enabled pass of VM_SEND_ON_CHANGE. @return Whether a message went. */
 static bool send_on_change(vm_block_h b, vm_message_send_data_t* state, bool rising, vm_message_send_f send) {
   const uint32_t now = (uint32_t)vm_now_ms();
@@ -185,7 +158,7 @@ static bool send_on_change(vm_block_h b, vm_message_send_data_t* state, bool ris
   }
   const uint32_t seen = (uint32_t)(uintptr_t)p.ptr;
   const bool due = (state->flags & SEND_F_DUE) != 0u;
-  if (!due && seen == state->seen && !value_changed(vm_block_get_inputs(b)[SEND_IN_VALUE], &p, state->from)) {
+  if (!due && seen == state->seen && !vm_value_changed(vm_block_get_inputs(b)[SEND_IN_VALUE], &p, state->from)) {
     return false;
   }
 

@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "toggle",
+  "alias": "Toggle",
+  "description": "One button for on and off: each time its signal turns on, the output turns the other way and stays so.",
+  "category": "logic",
+  "order": 15,
+  "tags": ["button", "switch", "on off", "flip-flop", "press", "alternate", "invert", "hold"],
+  "integration": "core",
+  "activation": {
+    "kind": "enabled",
+    "text": "Reads the signal on every pass. A signal that is on from the start of the program is no press until it goes off and on again."
+  },
+  "enable": {
+    "alias": "Signal",
+    "description": "The button: each time it turns on, the output turns the other way.",
+    "required": true
+  },
+  "eno": {
+    "alias": "On",
+    "description": "The held level: off when the program starts, then turned the other way by each press. Put it on another block's enable to gate that block."
+  },
+  "header": { "subtitle": "Toggle" },
+  "inputs": [
+    {
+      "id": "reset",
+      "alias": "Reset",
+      "description": "Turns the output off and keeps it off while it is on.",
+      "value": "bool",
+      "hidden": true
+    }
+  ]
+}

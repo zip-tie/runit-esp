@@ -21,8 +21,24 @@
     "alias": "Q",
     "description": "The timer's output level: true after the on-delay, during a pulse, or until the off-delay ends. Put it on another block's enable to gate that block."
   },
-  "header": { "subtitle": "{mode} {pt} {time_base}" },
-  "body": ["{mode}", "{pt} {time_base}"],
+  "header": { "subtitle": "{mode} {preset} {time_base}" },
+  "body": ["{mode}", "{preset} {time_base}"],
+  "inputs": [
+    {
+      "id": "preset",
+      "alias": "Preset",
+      "description": "The preset time, in the chosen unit. A wired preset wins over the one in the body.",
+      "value": "int",
+      "overrides": "pt"
+    },
+    {
+      "id": "reset",
+      "alias": "Reset",
+      "description": "Holds the timer at its start while it is on: the elapsed time is 0 and the output is off (inverted: on). After it an on-delay counts anew; an off-delay or a pulse that was running is over.",
+      "value": "bool",
+      "hidden": true
+    }
+  ],
   "outputs": [
     {
       "id": "elapsed",
@@ -71,9 +87,7 @@
       "size": 4,
       "min": 0,
       "default": 0,
-      "required": true,
-      "input": "optional",
-      "accepts": ["number", "accessor"]
+      "required": true
     }
   ]
 }

@@ -53,7 +53,7 @@ typedef struct __attribute__((aligned(4))) {
   uint8_t mode;      /**< vm_send_mode_e */
   uint8_t _pad;
   uint32_t gap_ms;   /**< ON_CHANGE: the least time between two messages, 0 = every pass */
-  uint32_t from;     /**< ON_CHANGE: the window the value was last looked at (vm_obj_changed_since) */
+  uint32_t from;     /**< ON_CHANGE: the window the value was last looked at (vm_value_changed) */
   uint32_t seen;     /**< ON_CHANGE: where the value was then: a wire with an index may pick another one */
   uint32_t sum;      /**< ON_CHANGE: the checksum of the message that went, or was refused, last */
   uint32_t last_ms;  /**< ON_CHANGE: the program time of the last try to send */

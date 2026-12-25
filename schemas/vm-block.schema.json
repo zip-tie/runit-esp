@@ -165,8 +165,8 @@
     },
     "valueKind": {
       "type": "string",
-      "enum": ["bool", "int", "float", "any", "object", "cell", "flow"],
-      "description": "What a wire carries. 'flow' is an execution wire (enable / gate), not a value. 'object' is a reference to an object of the program (a whole tree, not one number); the app owns the model. 'cell' is an element of a pointer object, a place a block hangs a tree it builds on (clone: Copy to)."
+      "enum": ["bool", "int", "float", "any", "text", "object", "cell", "flow"],
+      "description": "What a wire carries. 'flow' is an execution wire (enable / gate), not a value. 'text' is a text: an output writes a text variable, or one of its own. 'object' is a reference to an object of the program (a whole tree, not one number); the app owns the model. 'cell' is an element of a pointer object, a place a block hangs a tree it builds on (clone: Copy to)."
     },
     "constantKind": {
       "type": "string",
@@ -378,6 +378,7 @@
         "max": { "type": "integer", "minimum": 1 },
         "label": { "type": "string", "enum": ["shown", "hidden"], "default": "hidden" },
         "required": { "type": "boolean", "default": false },
+        "text": { "type": "boolean", "default": false, "description": "Input pins only: each takes a text besides a number (text: Value)." },
         "flow": { "$ref": "#/$defs/conditionalFlow", "description": "Every pin of the run is such an output (switch: one per case)." }
       }
     },

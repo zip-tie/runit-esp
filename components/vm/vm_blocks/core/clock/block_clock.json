@@ -4,10 +4,10 @@
   "kind": "vm-block",
   "id": "clock",
   "alias": "Clock",
-  "description": "Gives the date and time (seconds since 1970, shifted to your time zone) and the time since the board started, in the unit you choose.",
+  "description": "Gives the date and time (seconds since 1970, shifted to your time zone), its hour, minute and day of the week, and the time since the board started, in the unit you choose.",
   "category": "time",
   "order": 30,
-  "tags": ["time", "date", "now", "utc", "uptime", "hour", "minute", "time zone", "rtc"],
+  "tags": ["time", "date", "now", "utc", "uptime", "hour", "minute", "weekday", "day of the week", "schedule", "time zone", "rtc"],
   "integration": "core",
   "activation": {
     "kind": "enabled",
@@ -31,13 +31,34 @@
       "alias": "Uptime",
       "description": "The time since the board started, in whole units of the chosen unit. Pauses of the program count too.",
       "value": "int"
+    },
+    {
+      "id": "hour",
+      "alias": "Hour",
+      "description": "The hour of Time, 0 to 23; 0 while the board's clock was never set.",
+      "value": "int",
+      "hidden": true
+    },
+    {
+      "id": "minute",
+      "alias": "Minute",
+      "description": "The minute of Time, 0 to 59; 0 while the board's clock was never set.",
+      "value": "int",
+      "hidden": true
+    },
+    {
+      "id": "weekday",
+      "alias": "Weekday",
+      "description": "The day of the week of Time, 1 for Monday to 7 for Sunday; 0 while the board's clock was never set.",
+      "value": "int",
+      "hidden": true
     }
   ],
   "fields": [
     {
       "id": "offset_min",
       "alias": "Time zone",
-      "description": "Minutes added to UTC for Time: 60 for UTC+1 (winter in Poland), 120 for UTC+2 (summer). No summer time rules: change it yourself.",
+      "description": "Minutes added to UTC for Time and its parts: 60 for UTC+1 (winter in Poland), 120 for UTC+2 (summer). No summer time rules: change it yourself.",
       "type": "number",
       "raw_type": "i16",
       "offset": 0,

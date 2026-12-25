@@ -4,7 +4,7 @@
   "kind": "vm-block",
   "id": "random",
   "alias": "Random",
-  "description": "Gives a new random value on every pass, from Min to Max: with decimals (37.82) or whole numbers only (1, 2, 3).",
+  "description": "Gives a new random value on every pass, or one each time it is run, from Min to Max: with decimals (37.82) or whole numbers only (1, 2, 3).",
   "category": "data",
   "order": 17,
   "tags": [
@@ -19,11 +19,11 @@
   "integration": "core",
   "activation": {
     "kind": "enabled",
-    "text": "Draws a new value on every pass while enabled; gate it with Every for a new one at a steady rate. Not enabled, Y keeps its last value."
+    "text": "New value says when: on every pass while enabled, or once each time its enable turns on (with no enable sources: once, when the program starts). Else Y keeps its last value."
   },
   "eno": {
     "alias": "Done",
-    "description": "On every pass Y was written."
+    "description": "On for each pass Y was written."
   },
   "header": {
     "subtitle": "{min}..{max} {whole}"
@@ -80,6 +80,28 @@
           "value": 1,
           "alias": "Whole numbers",
           "description": "Only whole numbers from Min to Max, both included, each as likely, such as 1, 2, 3; there must be one between them."
+        }
+      ],
+      "default": 0
+    },
+    {
+      "id": "once",
+      "alias": "New value",
+      "description": "When Y gets a new value.",
+      "type": "enum",
+      "raw_type": "u8",
+      "offset": 9,
+      "size": 1,
+      "options": [
+        {
+          "value": 0,
+          "alias": "On every pass",
+          "description": "A new value on every pass while the block is enabled."
+        },
+        {
+          "value": 1,
+          "alias": "Once each run",
+          "description": "One value each time the enable turns on: a throw of a die per press. With no enable sources, one when the program starts."
         }
       ],
       "default": 0

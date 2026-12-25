@@ -5,7 +5,7 @@
 idf_component_register(
     SRCS "../errors/vm_errors.c"
          "store/vm_store.c"
-         "obj/vm_obj_build.c" "obj/vm_obj_access.c" "obj/vm_obj_access_internal.c" "obj/vm_obj_dyn.c" "obj/vm_obj_json.c"
+         "obj/vm_obj_build.c" "obj/vm_obj_access.c" "obj/vm_obj_access_internal.c" "obj/vm_obj_dyn.c" "obj/vm_obj_json.c" "obj/vm_text.c"
          "block/vm_block_build.c" "block/vm_block_run.c" "block/vm_block_helpers.c" "block/vm_blocks.c"
          "exec/vm_event.c" "exec/vm_exec.c" "exec/vm_clock.c" "exec/vm_stats.c" "exec/vm_override.c"
          "loader/vm_loader.c"

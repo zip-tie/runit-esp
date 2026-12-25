@@ -140,12 +140,12 @@ def extract_vm_obj_widths(ptr_wire_size: int) -> dict[str, dict[str, int]]:
     return out
 
 
-def extract_slot_formats() -> dict[str, int]:
-    path_str = "components/vm/vm_screen_adapter/vm_screen_template.h"
+def extract_text_formats() -> dict[str, int]:
+    path_str = "components/vm/vm_core/obj/vm_text.h"
     _, text = read_rel(path_str)
-    m = re.search(r"typedef\s+enum\s*\{(.*?)\}\s*vm_screen_slot_format_e\s*;", text, re.DOTALL)
+    m = re.search(r"typedef\s+enum\s*\{(.*?)\}\s*vm_text_format_e\s*;", text, re.DOTALL)
     if not m:
-        fail(f"{path_str}: vm_screen_slot_format_e not found")
+        fail(f"{path_str}: vm_text_format_e not found")
     body = strip_comments(m.group(1))
     out = {}
     val = -1
@@ -153,17 +153,17 @@ def extract_slot_formats() -> dict[str, int]:
         line = line.strip()
         if not line:
             continue
-        em = re.match(r"^(VM_SCREEN_SLOT_\w+)(?:\s*=\s*(.+))?$", line)
+        em = re.match(r"^(VM_TEXT_\w+)(?:\s*=\s*(.+))?$", line)
         if not em:
             continue
         name = em.group(1)
         val = evaluate(em.group(2).strip(), {}, f"{path_str}: {name}") if em.group(2) else val + 1
         if name.endswith("_CNT"):
             continue
-        key = name.removeprefix("VM_SCREEN_SLOT_").lower()
+        key = name.removeprefix("VM_TEXT_").lower()
         out[key] = val
     if not out:
-        fail(f"{path_str}: no members in vm_screen_slot_format_e")
+        fail(f"{path_str}: no members in vm_text_format_e")
     return out
 
 
@@ -241,6 +241,7 @@ def build_firmware() -> dict:
         "SYS_SCREEN_RADIUS_ROUND": extract_int_define("components/sys/display/sys_screen/sys_screen.h", "SYS_SCREEN_RADIUS_ROUND"),
         "SYS_WATCH_ENTRY_HEAD": extract_int_define("components/sys/sys_watch/internal/sys_watch_internal.h", "SYS_WATCH_ENTRY_HEAD"),
         "UART_PROVIDER_BASE": extract_int_define("components/providers/provider_uart/provider_uart.c", "AUTO_BASE"),
+        "VM_BLOCK_TEXT_MAX": extract_int_define("components/vm/vm_blocks/core/text/vm_block_text.c", "VM_BLOCK_TEXT_MAX"),
         "VM_DEV_FIELDS_MAX": vm_dev_fields_max,
         "VM_EXPR_CONST_SIZE": extract_static_assert_size("components/vm/vm_blocks/core/expr_core/vm_expr_core.h", "vm_expr_k_t") or 4,
         "VM_EXPR_STACK_MAX": extract_int_define("components/vm/vm_blocks/core/expr_core/vm_expr_core.h", "VM_EXPR_STACK_MAX"),
@@ -251,9 +252,9 @@ def build_firmware() -> dict:
         "VM_OBJ_PTR_WIRE_SIZE": vm_obj_ptr_wire,
         "VM_RETAIN_HDR_LEN": extract_int_define("components/vm/vm_core/retain/vm_retain.c", "RETAIN_HDR_LEN"),
         "VM_RETAIN_REC_FIXED": extract_int_define("components/vm/vm_core/retain/vm_retain.c", "RETAIN_REC_FIXED"),
-        "VM_SCREEN_TEMPLATE_DECIMALS_MAX": extract_enum_value("components/vm/vm_screen_adapter/vm_screen_template.h", "VM_SCREEN_TEMPLATE_DECIMALS_MAX"),
-        "VM_SCREEN_TEMPLATE_SLOT_MARK": extract_enum_value("components/vm/vm_screen_adapter/vm_screen_template.h", "VM_SCREEN_TEMPLATE_SLOT_MARK"),
         "VM_SUB_MAX_DEPTH": extract_int_define("components/vm/vm_core/sub/vm_sub.c", "SUB_MAX_DEPTH"),
+        "VM_TEXT_DECIMALS_MAX": extract_enum_value("components/vm/vm_core/obj/vm_text.h", "VM_TEXT_DECIMALS_MAX"),
+        "VM_TEXT_SLOT_MARK": extract_enum_value("components/vm/vm_core/obj/vm_text.h", "VM_TEXT_SLOT_MARK"),
         "VM_WIRE_HEAD_NAME_SHIFT": extract_int_define("components/vm/vm_core/loader/vm_wire.h", "VM_WIRE_HEAD_NAME_SHIFT"),
         "VM_WIRE_HEAD_TYPE_MASK": extract_int_define("components/vm/vm_core/loader/vm_wire.h", "VM_WIRE_HEAD_TYPE_MASK"),
     }
@@ -401,7 +402,7 @@ def build_firmware() -> dict:
             "float": extract_expr_op_table("components/vm/vm_blocks/core/expr_core/vm_expr_core.h", "vm_expr_ops", "VM_EXPR_"),
         },
         "vm_obj_widths": extract_vm_obj_widths(vm_obj_ptr_wire),
-        "vm_screen_slot_format": extract_slot_formats(),
+        "vm_text_format": extract_text_formats(),
     }
 
     return {

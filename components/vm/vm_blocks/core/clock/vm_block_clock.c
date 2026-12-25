@@ -1,6 +1,6 @@
 /**
  * @file vm_block_clock.c
- * @brief The CLOCK block (VM_BLK_CLOCK): the board's date and time, and its uptime, on every enabled pass.
+ * @brief The CLOCK block (VM_BLK_CLOCK): the board's date and time, whole and in parts, and its uptime, on every enabled pass.
  */
 #include <string.h>
 #include "board_time.h"
@@ -12,20 +12,26 @@
  *  ->EN     |   CLOCK   | ->ENO
  *           |           | ->TIME
  *           |           | ->UPTIME
+ *           |           | ->HOUR, MINUTE, WEEKDAY
  *           -------------
  *
  *  VM_BLK_CLOCK -- the board's clocks on every enabled pass:
  *    TIME   the date and time in seconds since 1970 (UTC) plus the state's offset (a time zone), 0 while the board's
  *           clock was never set (board_time_unix_ms: the app sets it);
  *    UPTIME the time since the board started, in whole units of the state's unit (vm_timer_unit_e), real time
- *           (board_time_uptime_us), not the program's clock; held at the largest i32.
+ *           (board_time_uptime_us), not the program's clock; held at the largest i32;
+ *    HOUR (0..23), MINUTE (0..59) and WEEKDAY (1 Monday .. 7 Sunday) of TIME; all 0 while the clock was never set.
  *  ENO: the board's clock is set. Not enabled: the outputs keep their values, ENO off.
  */
 
 /** @brief The outputs of the CLOCK block. */
 typedef enum vm_out_clock_e {
-  VM_OUT_CLOCK_TIME   = 0,
-  VM_OUT_CLOCK_UPTIME = 1,
+  VM_OUT_CLOCK_TIME    = 0,
+  VM_OUT_CLOCK_UPTIME  = 1,
+  VM_OUT_CLOCK_HOUR    = 2,
+  VM_OUT_CLOCK_MINUTE  = 3,
+  VM_OUT_CLOCK_WEEKDAY = 4,
+  VM_OUT_CLOCK_CNT,
 } vm_out_clock_e;
 
 /** @brief The state of a CLOCK block: the time-zone offset of TIME, and the unit of UPTIME. */
@@ -80,7 +86,21 @@ static int32_t vm_clock_uptime(uint64_t uptime_us, uint8_t unit) {
 }
 
 /**
- * @brief The CLOCK run function: on each enabled pass writes TIME and UPTIME to the wired outputs; ENO is on while the
+ * @brief HOUR, MINUTE and WEEKDAY of a time.
+ * @param[in]  time TIME (vm_clock_time), 0: not known
+ * @param[out] v    The outputs' values, by vm_out_clock_e
+ */
+static void vm_clock_parts(int32_t time, int32_t v[VM_OUT_CLOCK_CNT]) {
+  if (time <= 0) {
+    return;
+  }
+  v[VM_OUT_CLOCK_HOUR] = time / 3600 % 24;
+  v[VM_OUT_CLOCK_MINUTE] = time / 60 % 60;
+  v[VM_OUT_CLOCK_WEEKDAY] = (time / 86400 + 3) % 7 + 1;  // 1 January 1970 was a Thursday
+}
+
+/**
+ * @brief The CLOCK run function: on each enabled pass writes every output the block has; ENO is on while the
  * board's clock is set. Not enabled: the outputs keep their values and ENO is off.
  * @param[in] b The block
  */
@@ -89,14 +109,13 @@ static void vm_blk_clock(vm_block_h b) {
     vm_block_clock_data_t d;
     memcpy(&d, vm_block_get_custom_data(b), sizeof(d));
     const uint64_t unix_ms = board_time_unix_ms();
-    if (b->cfg.q_cnt > VM_OUT_CLOCK_TIME) {
-      BLOCK_CALL(VM_OBJ_SET_SCALAR(vm_clock_time(unix_ms, d.offset_min), vm_block_get_outputs(b)[VM_OUT_CLOCK_TIME]),
-                 b);
-    }
-    if (b->cfg.q_cnt > VM_OUT_CLOCK_UPTIME) {
-      BLOCK_CALL(VM_OBJ_SET_SCALAR(vm_clock_uptime(board_time_uptime_us(), d.unit),
-                                   vm_block_get_outputs(b)[VM_OUT_CLOCK_UPTIME]),
-                 b);
+    int32_t v[VM_OUT_CLOCK_CNT] = {
+        [VM_OUT_CLOCK_TIME] = vm_clock_time(unix_ms, d.offset_min),
+        [VM_OUT_CLOCK_UPTIME] = vm_clock_uptime(board_time_uptime_us(), d.unit),
+    };
+    vm_clock_parts(v[VM_OUT_CLOCK_TIME], v);
+    for (uint8_t i = 0; i < b->cfg.q_cnt; i++) {
+      BLOCK_CALL(VM_OBJ_SET_SCALAR(v[i], vm_block_get_outputs(b)[i]), b);
     }
     vm_block_set_eno(b, unix_ms != 0u && !vm_block_failed(b));
     return;
@@ -105,5 +124,5 @@ static void vm_blk_clock(vm_block_h b) {
 }
 
 // Clock
-VM_BLOCK_TYPE_DEFINE(VM_BLK_CLOCK, 18, .run = vm_blk_clock, .check = vm_verify_clock, .max_q = 2,
+VM_BLOCK_TYPE_DEFINE(VM_BLK_CLOCK, 18, .run = vm_blk_clock, .check = vm_verify_clock, .max_q = VM_OUT_CLOCK_CNT,
                      .state_len = sizeof(vm_block_clock_data_t));
