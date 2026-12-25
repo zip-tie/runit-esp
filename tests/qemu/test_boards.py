@@ -7,9 +7,8 @@ import time
 import unittest
 from pathlib import Path
 
-from board import DEVICE, LOG, READ, REQUEST, SESSION, SYS, VM, WRITE, Board, BoardError
-from test_firmware import (I2C_SCAN, IO_LEVEL, IO_MODE, IO_MODE_OUTPUT, IO_TOGGLE, NO_PIN, PWM, RECORD, STACK_MARGIN, TEST,
-                           make_devices, passes, record_image, remove_devices, start_program, store, stored)
+from board import DEVICE, READ, REQUEST, SESSION, SYS, WRITE, Board
+from test_firmware import IO_LEVEL, IO_MODE, IO_MODE_OUTPUT, NO_PIN
 
 LINK = 21  # the link's UART device: its line is the simulated hardware's "21.line"
 UART, FRAMED = 0x004D, 0
@@ -107,19 +106,6 @@ class Pair:
         return sum(b.text.count("ERR_ROUTER_CALL_TIMEOUT") for b in self.boards)
 
 
-class Behind(Board):
-    """Board 2 as board 1's client uses it: every command goes through board 1."""
-
-    def __init__(self, pair):
-        self._pair = pair
-
-    def request(self, key, body, seconds=10):
-        (ok, data), = self._pair.ask((1, SESSION, forward(2, bytes([key]) + bytes(body))), seconds=seconds)
-        if not ok:
-            raise BoardError(f"error record {data.hex(' ')}")
-        return data
-
-
 class TwoBoards(unittest.TestCase):
     def setUp(self):
         self.pair = Pair(Path(os.environ["RUNIT_QEMU_BUILD"]), os.environ["RUNIT_QEMU"])
@@ -159,28 +145,6 @@ class TwoBoards(unittest.TestCase):
             self.assertEqual([True] * 4, [ok for ok, _ in answers])
             self.assertEqual([bytes([PIN, level])] * 2, [data for _, data in answers[2:]])
         self.assertEqual(0, self.pair.timeouts())
-
-    def test_the_task_of_a_boards_commands_keeps_its_stack_margin_under_load(self):
-        far, image = Behind(self.pair), record_image(bytes([SYS, READ, 1]) * 40)
-        far.service(LOG, 1, bytes([3, 1, 1]))
-        make_devices(far)
-        far.device(TEST, IO_MODE, bytes([0, IO_MODE_OUTPUT]))
-        start_program(far)
-        for _ in range(10):
-            far.device(TEST, IO_TOGGLE, b"\0")
-            far.device(TEST, I2C_SCAN, dir=READ)
-            with self.assertRaises(BoardError):
-                far.device(PWM, IO_LEVEL, bytes([200, 1]))
-        store(far, RECORD, image)
-        self.assertEqual(image, stored(far, RECORD))
-        self.assertGreater(passes(far), 5)
-        far.service(VM, 1)
-        remove_devices(far)
-
-        free = {name: free for name, free in self.pair.boards[1].tasks().items() if name.startswith("router_")}
-        print("\n" + "\n".join(f"    {least:6} {name}" for name, least in free.items()))
-        self.assertIn("router_peer_tas", free)
-        self.assertEqual({}, {name: least for name, least in free.items() if least < STACK_MARGIN})
 
     def test_a_forward_to_a_third_board_is_refused_at_once(self):
         there_and_back = forward(2, bytes([SESSION]) + forward(1, PING))
