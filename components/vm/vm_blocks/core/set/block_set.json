@@ -11,7 +11,7 @@
   "integration": "core",
   "activation": {
     "kind": "enabled",
-    "text": "Writes on every pass while enabled: the destination follows the source (or holds the constant). To write once, enable it with a pulse (an edge, a tick, an event)."
+    "text": "Writes on every pass while enabled: the destination follows the source (or holds the constant). To write once, enable it with a pulse (Run once, a tick, an event)."
   },
   "header": { "subtitle": "{destination} = {source}" },
   "inputs": [
