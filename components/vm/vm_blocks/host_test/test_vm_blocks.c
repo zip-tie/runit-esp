@@ -392,32 +392,102 @@ void test_if_with_a_formula_of_an_unwired_input_rejects_the_program(void) {
   TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
 }
 
-void test_switch_drives_the_selected_case_and_none_out_of_range(void) {
+/** A SWITCH on `sel` with `n` cases: its outputs in `out`, its ENO returned. `values`: the state after the head. */
+static uint16_t switch_block(vmh_prog_t* p, uint16_t sel, uint8_t kind, const void* values, uint16_t size, uint16_t* out,
+                             uint8_t n) {
+  uint8_t state[sizeof(vm_block_switch_data_t) + 32] __attribute__((aligned(4))) = {kind};
+  memcpy(state + sizeof(vm_block_switch_data_t), values, size);
+  vmh_blk_t b = {.type = VM_BLK_SWITCH,
+                 .nin = 1,
+                 .in = {vmh_pin(p, sel)},
+                 .nout = n,
+                 .state = state,
+                 .state_len = (uint16_t)(sizeof(vm_block_switch_data_t) + size),
+                 .has_eno = true,
+                 .eno = vmh_b(p, false)};
+  for (uint8_t i = 0; i < n; i++) b.out[i] = out[i] = vmh_b(p, false);
+  vmh_block(p, &b);
+  return b.eno;
+}
+
+void test_switch_drives_the_case_with_the_value_of_its_selector_and_none_without_one(void) {
   vmh_prog_t p;
   vmh_init(&p);
-  const uint16_t sel = vmh_i32(&p, 2), eno = vmh_b(&p, false);
-  const uint16_t c0 = vmh_b(&p, false), c1 = vmh_b(&p, false), c2 = vmh_b(&p, false);
-  const vmh_blk_t b = {.type = VM_BLK_SWITCH,
-                       .nin = 1,
-                       .in = {vmh_pin(&p, sel)},
-                       .nout = 3,
-                       .out = {c0, c1, c2},
-                       .has_eno = true,
-                       .eno = eno};
-  vmh_block(&p, &b);
+  const uint16_t sel = vmh_f(&p, 9.6f);
+  const int32_t values[] = {-1, 10, 200};
+  uint16_t c[3];
+  const uint16_t eno = switch_block(&p, sel, VM_SWITCH_NUMBERS, values, sizeof values, c, 3);
   vmh_start_scan(&p);
 
   vmh_pass();
-  TEST_ASSERT_FALSE(vmh_get_b(c0));
-  TEST_ASSERT_FALSE(vmh_get_b(c1));
-  TEST_ASSERT_TRUE(vmh_get_b(c2));
+  TEST_ASSERT_FALSE(vmh_get_b(c[0]));
+  TEST_ASSERT_TRUE(vmh_get_b(c[1]));
+  TEST_ASSERT_FALSE(vmh_get_b(c[2]));
   TEST_ASSERT_TRUE(vmh_get_b(eno));
 
-  const int32_t five = 5;
-  TEST_ASSERT_NULL(vmh_write(sel, 0, &five, sizeof five));
+  TEST_ASSERT_NULL(vmh_write_f(sel, 1.0f));
   vmh_pass();
-  TEST_ASSERT_FALSE(vmh_get_b(c2));
+  TEST_ASSERT_FALSE(vmh_get_b(c[1]));
   TEST_ASSERT_FALSE(vmh_get_b(eno));
+
+  TEST_ASSERT_NULL(vmh_write_f(sel, -1.0f));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(c[0]));
+}
+
+void test_switch_compares_a_text_with_its_cases(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t sel = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(&p, sel, 0, "stop", 4);
+  uint16_t c[3];
+  const uint16_t eno = switch_block(&p, sel, VM_SWITCH_TEXTS, "go\0stop\0st", 11, c, 3);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(c[0]));
+  TEST_ASSERT_TRUE(vmh_get_b(c[1]));
+  TEST_ASSERT_FALSE(vmh_get_b(c[2]));
+
+  TEST_ASSERT_NULL(vmh_write(sel, 0, "go\0", 4));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(c[0]));
+  TEST_ASSERT_FALSE(vmh_get_b(c[1]));
+
+  TEST_ASSERT_NULL(vmh_write(sel, 0, "g\0\0", 4));
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(c[0]));
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+}
+
+void test_switch_with_text_cases_reports_a_selector_that_is_no_text(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t sel = vmh_i32(&p, 1);
+  uint16_t c[1];
+  const uint16_t eno = switch_block(&p, sel, VM_SWITCH_TEXTS, "1", 2, c, 1);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(c[0]));
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_ACC_TYPE_MISMATCH));
+}
+
+void test_switch_without_a_value_for_each_case_rejects_the_program(void) {
+  static const struct {
+    uint8_t kind, n;
+    uint16_t size;
+    const char* values;
+  } bad[] = {
+      {VM_SWITCH_NUMBERS, 2, 4, "\1\0\0"}, {VM_SWITCH_TEXTS, 2, 3, "go"}, {VM_SWITCH_TEXTS, 1, 2, "go"}, {2, 1, 4, "\1\0\0"}};
+  for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+    vmh_prog_t p;
+    vmh_init(&p);
+    uint16_t c[2];
+    switch_block(&p, vmh_i32(&p, 1), bad[i].kind, bad[i].values, bad[i].size, c, bad[i].n);
+    TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+    vmh_clean();
+  }
 }
 
 /* ---- SET, CLONE ------------------------------------------------------------------------------------------------ */

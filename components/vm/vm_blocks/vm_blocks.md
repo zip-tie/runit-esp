@@ -6,7 +6,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
 
 - Logic blocks:
   - formulas: float and bitwise
-  - routing: IF (its condition is always a formula) and SWITCH
+  - routing: IF (its condition is always a formula) and SWITCH (each case has its value: numbers, or texts)
   - loops: FOR, and ITERATE (for each element)
   - data: SET (copies an object, or writes a constant: a number, or a text into a text), CLONE
   - timing and pulses: EDGE, IEC timers, LATCH, PERIODIC, COUNTER (IEC up, down and up/down), INCREMENT

@@ -31,6 +31,18 @@ err_h vm_block_text_write(vm_obj_h out, const char* text, size_t len) {
   return NULL;
 }
 
+err_h vm_block_obj_text(vm_obj_h* text, const vm_accessor_t* acc) {
+  *text = NULL;
+  vm_obj_h obj = NULL;
+  ERR_TRY(vm_obj_get_obj(&obj, acc));
+  if (obj->head.d.obj_t != VM_OBJ_STR) {
+    return ERR_NEW(ERR_VM_ACC_TYPE_MISMATCH, .id = acc->id, .chain_pos = acc->count, .expected = VM_OBJ_STR,
+                   .actual = (uint8_t)obj->head.d.obj_t, .obj_id = vm_obj_get_id(obj));
+  }
+  *text = obj;
+  return NULL;
+}
+
 
 // --- User Mutation Boundaries (vm_block_obj_*) ---
 
@@ -44,11 +56,7 @@ err_h vm_block_obj_clone_into(const vm_accessor_t* source, const vm_accessor_t* 
 
 err_h vm_block_obj_set_text(const vm_accessor_t* target, const char* text, size_t len) {
   vm_obj_h obj = NULL;
-  ERR_TRY(vm_obj_get_obj(&obj, target));
-  if (obj->head.d.obj_t != VM_OBJ_STR) {
-    return ERR_NEW(ERR_VM_ACC_TYPE_MISMATCH, .id = target->id, .chain_pos = target->count, .expected = VM_OBJ_STR,
-                   .actual = (uint8_t)obj->head.d.obj_t, .obj_id = vm_obj_get_id(obj));
-  }
+  ERR_TRY(vm_block_obj_text(&obj, target));
   ERR_TRY(vm_internal_obj_writable(obj));
   return vm_block_text_write(obj, text, len);
 }
