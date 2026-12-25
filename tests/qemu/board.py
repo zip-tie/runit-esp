@@ -25,6 +25,8 @@ SESSION_HELLO = 1
 # The modules' numbers, which are their router keys (<module>_id.h).
 SYS, ACTIONS, LOG, SESSION, DEVICE, VM, WIFI, STATS = 0x26, 0x28, 0x29, 0x2C, 0x2F, 0x34, 0x38, 0x3B
 HEAP = 0xE0  # components/qemu_board/qemu_heap.c
+SEND_MAX = 256  # bytes in one `send` line: the simulated hardware drops a longer one (sim_controls.c)
+NUDGE = 0.2  # seconds with nothing sent on a line of the board, after which it gets something empty
 
 # What ESP-IDF prints on the console, past the log, when the firmware dies.
 PANIC = re.compile(r"Guru Meditation|assert failed|abort\(\) was called|stack overflow|Stack canary|CORRUPT HEAP|"
@@ -77,7 +79,7 @@ class Board:
 
     def __init__(self, build, qemu):
         self._text, self.pushes, self.answers, self.hello = "", [], {}, None
-        self._rest, self._seq, self.boot_id = b"", 0, None
+        self._rest, self._seq, self.boot_id, self._told = b"", 0, None, {}
         self.controls, self.sent, self.pictures, self._rows, self._sim_rest = {}, {}, {}, {}, b""
         self._build = build
         self._dir = tempfile.TemporaryDirectory(prefix="runit_qemu_", ignore_cleanup_errors=True)
@@ -119,12 +121,17 @@ class Board:
         return self._text + self._rest.decode("latin1")
 
     def _pump(self, seconds):
-        """Takes what the board sends within `seconds`; whether its console sent anything."""
+        """Takes what the board sends within `seconds`. Everything that waits for the board does it here."""
+        # QEMU's UARTs now and then keep the last bytes they took until one more comes, also while the board sends. These are
+        # no frame and no control.
+        for line, nothing in ((self._line, b"\0"), (self._sim_line, b"\n")):
+            if time.monotonic() - self._told.get(line, 0) >= NUDGE:
+                self._tell(line, nothing)
         ready = select.select([self._line, self._sim_out], [], [], max(seconds, 0))[0]
         if self._sim_out in ready:
             self._sim_pump()
         if self._line not in ready:
-            return False
+            return
         data = self._line.recv(65536)
         if not data:
             raise BoardError("QEMU ended; the board printed:\n" + self.printed())
@@ -135,7 +142,6 @@ class Board:
                 self._take(frame[:-2])
             else:
                 self._text += chunk.decode("latin1")
-        return True
 
     def _take(self, frame):
         kind, src, key, seq = struct.unpack_from("<BBBH", frame)
@@ -150,7 +156,11 @@ class Board:
 
     def _send(self, kind, key, seq, data):
         frame = struct.pack("<BBBH", kind << 6, CLIENT, key, seq) + data
-        self._line.sendall(b"\0" + cobs_encode(frame + struct.pack("<H", crc16(frame))) + b"\0")
+        self._tell(self._line, b"\0" + cobs_encode(frame + struct.pack("<H", crc16(frame))) + b"\0")
+
+    def _tell(self, line, data):
+        line.sendall(data)
+        self._told[line] = time.monotonic()
 
     def wait(self, what, ready, seconds):
         """Takes what comes until `ready()` is true, and returns that."""
@@ -162,9 +172,7 @@ class Board:
             left = end - time.monotonic()
             if left <= 0:
                 raise BoardError(f"{what}: nothing in {seconds} s; the board printed:\n{self.printed()}")
-            if not self._pump(min(left, 0.2)):
-                # QEMU's UART now and then keeps the last bytes it took until one more comes. This one is no frame.
-                self._line.sendall(b"\0")
+            self._pump(min(left, NUDGE))
         return got
 
     def run(self, seconds):
@@ -207,11 +215,12 @@ class Board:
 
     def set(self, control, value):
         """What the user sets: a sensor's voltage, a pin's level (`control` is "<device>.<key>")."""
-        self._sim_line.sendall(f"set {control} {value}\n".encode())
+        self._tell(self._sim_line, f"set {control} {value}\n".encode())
 
     def send(self, control, data):
         """Bytes into a serial line of the board."""
-        self._sim_line.sendall(f"send {control} {data.hex()}\n".encode())
+        for at in range(0, len(data), SEND_MAX):
+            self._tell(self._sim_line, f"send {control} {data[at:at + SEND_MAX].hex()}\n".encode())
 
     def shown(self, control, value, within=0, seconds=5):
         """Waits until the board shows `value` on a control, or a value `within` it."""

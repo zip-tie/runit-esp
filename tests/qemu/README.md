@@ -34,13 +34,14 @@ The first build takes minutes, a later one under a minute, and the tests about a
   fault or an edge reaches the firmware as its event.
 - A stored record is there after a restart.
 - Two boards linked over a UART use each other at the same time, by forwarded commands and by each other's devices, and
-  every command is answered; a command for a third board is refused at once. The task that runs another board's commands
-  keeps its stack's margin under the load of the stack test, sent through the other board.
+  every command is answered; a command for a third board is refused at once.
 
 A panic fails the test and shows what the board printed, with its backtrace as files and lines.
 
 ## What is not checked
 
+- **Two boards under load**: how fast the emulated boards run depends on the computer, and a call between boards ends after
+  a time. That needs boards.
 - **Bluetooth and Wi-Fi**: QEMU has no radio. NimBLE is not started, so the stacks of its host and controller tasks, and
   the interrupts of the radio, are not in the numbers. Wi-Fi's driver answers `ESP_ERR_NOT_SUPPORTED`.
 - **ESP-IDF's bus and pin drivers, and the wires**: the simulated hardware takes their place, so their interrupts, their
@@ -137,6 +138,10 @@ the flash's layout:
 - `efuse`: a file of the build with the chip's fuses
 
 The console speaks the session's frames between the log's text (`components/core/link_frame/link_frame.md`).
+
+QEMU's UARTs now and then keep the last bytes they took until one more comes. So a program that waits for the board sends
+something empty on each line it has sent nothing on for a while, also when the board keeps sending: a zero byte on the
+console, an empty line to the hardware (`Board._pump()`).
 
 ## Adding a test
 
