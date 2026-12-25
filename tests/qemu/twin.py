@@ -18,7 +18,8 @@ ARGS = ["-nographic", "-monitor", "none", "-M", "{target}", "-m", "8M",
         "-drive", "file={flash},if=mtd,format=raw",
         "-drive", "file={efuse},if=none,format=raw,id=efuse",
         "-global", "driver=nvram.{target}.efuse,property=drive,value=efuse",
-        "-serial", "tcp:127.0.0.1:{console}", "-serial", "tcp:127.0.0.1:{hardware}"]
+        "-serial", "tcp:127.0.0.1:{console}", "-serial", "tcp:127.0.0.1:{hardware}",
+        "-semihosting-config", "enable=on,target=native"]  # what the simulated hardware tells, on QEMU's standard output
 
 
 def find_qemu(given=None):

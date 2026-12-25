@@ -3,7 +3,8 @@
  * @brief The panel of an SPI display (ILI9341, ST7789): it takes the driver's commands as the chip does, keeps the picture
  * in its RAM and shows the part behind the glass, as the user sees it in the orientation set.
  *
- * The bytes come in the interrupt at the end of a transfer (sim_spi.c); the simulation's task sends the rows that changed.
+ * The bytes come in the interrupt at the end of a transfer (sim_spi.c). The simulation's task takes a picture over between two
+ * of LVGL's, and sends the rows that are other than before.
  * The module is taken to be as its device's settings say: its mirroring, colour order and inversion are not seen here.
  */
 #include <string.h>
@@ -17,7 +18,7 @@
 #define RAM_W        240u  // both controllers', in orientation 0
 #define RAM_H        320u
 #define RUN_MAX      255u
-#define STEP_BYTES   800u  // sent in one step at most: QEMU puts them out one by one, and the firmware waits meanwhile
+#define DRAWING_WAIT_MS 10u  // for LVGL to end its picture; the next step waits again
 
 /* MIPI DCS commands */
 #define SWRESET 0x01u
@@ -58,7 +59,9 @@ struct sim_lcd_s {
   volatile uint8_t turn;       // MADCTL's MX, MY and MV against `upright`
   volatile bool awake;
   volatile bool on;
-  volatile bool turned;        // the picture's size is due on the line
+  volatile bool drawn;         // something came since the picture was taken over
+  uint8_t shown_turn;          // `turn` of the picture taken over
+  bool all;                    // every row is due on the line, also one that did not change
   uint8_t op;                  // the command whose data comes
   uint8_t arg[4];
   uint8_t args;
@@ -66,11 +69,15 @@ struct sim_lcd_s {
   uint16_t x, y;               // where the next pixel goes
   uint8_t high;                // the first byte of a pixel cut by the end of a transfer
   bool half;
-  volatile bool changed[RAM_H];  // rows of the glass that are due on the line
+  volatile bool changed[RAM_H];  // rows of the glass drawn since then
 };
 
 static sim_lcd_t s_lcd[LCDS];
-U_PSRAM_BSS static uint16_t s_ram[LCDS][RAM_H][RAM_W];  // in orientation 0, however the picture is turned
+U_PSRAM_BSS static uint16_t s_ram[LCDS][RAM_H][RAM_W];    // in orientation 0, however the picture is turned
+U_PSRAM_BSS static uint16_t s_shown[LCDS][RAM_H * RAM_W];  // the picture taken over: the glass's rows, as the user has them
+U_MUTEX_DEFINE(sim_drawing);                               // LVGL draws, or the picture is taken over
+
+uint32_t __real_lv_timer_handler(void);
 
 /** @brief The glass in the columns and rows of the present turn. */
 static area_t glass(const sim_lcd_t* l, uint8_t turn) {
@@ -92,10 +99,10 @@ static uint16_t* pixel(const sim_lcd_t* l, uint8_t turn, uint32_t column, uint32
   return &s_ram[l - s_lcd][y][x];
 }
 
-static void all_changed(sim_lcd_t* l) {
-  for (size_t row = 0; row < RAM_H; row++) {
-    l->changed[row] = true;
-  }
+/** @brief From one pixel of a row to the next, in the RAM. */
+static ptrdiff_t step_of(uint8_t turn) {
+  const bool down = (turn & MADCTL_MV) != 0;  // the picture's row runs along the RAM's column
+  return (down ? (ptrdiff_t)RAM_W : 1) * (turn & (down ? MADCTL_MY : MADCTL_MX) ? -1 : 1);
 }
 
 /* ---- What comes on the bus: in an interrupt, or in the driver's task while nothing is queued ---- */
@@ -136,7 +143,7 @@ static void take_argument(sim_lcd_t* l, uint8_t value) {
     const uint8_t turn = (value ^ l->upright) & (MADCTL_MX | MADCTL_MY | MADCTL_MV);
     if (turn != l->turn) {
       l->turn = turn;
-      l->turned = true;
+      l->drawn = true;
     }
   } else if ((l->op == CASET || l->op == RASET) && l->args == 4) {
     const uint16_t from = (uint16_t)(l->arg[0] << 8 | l->arg[1]);
@@ -150,9 +157,8 @@ static void take_argument(sim_lcd_t* l, uint8_t value) {
 static void put_piece(sim_lcd_t* l, uint8_t turn, const uint8_t* data, size_t count) {
   uint16_t* at = pixel(l, turn, l->x, l->y);
   if (at != NULL) {
-    const bool down = (turn & MADCTL_MV) != 0;  // the picture's row runs along the RAM's column
-    const ptrdiff_t step = (down ? (ptrdiff_t)RAM_W : 1) * (turn & (down ? MADCTL_MY : MADCTL_MX) ? -1 : 1);
-    const size_t room = (down ? RAM_H : RAM_W) - l->x;
+    const ptrdiff_t step = step_of(turn);
+    const size_t room = (turn & MADCTL_MV ? RAM_H : RAM_W) - l->x;
     for (size_t i = 0; i < count && i < room; i++) {
       at[(ptrdiff_t)i * step] = (uint16_t)(data[2u * i] << 8 | data[2u * i + 1u]);
     }
@@ -179,6 +185,7 @@ static void put_pixels(sim_lcd_t* l, const uint8_t* data, size_t count) {
     data += 2u * n;
     count -= n;
   }
+  l->drawn = true;
 }
 
 /** @brief Pixels, which the end of a transfer may cut in half. */
@@ -258,10 +265,14 @@ void sim_lcd_detach(sim_lcd_t* l) {
 
 void sim_lcd_told(const sim_ctl_t* ctl, uint16_t* width, uint16_t* height) {
   sim_lcd_t* l = ctl->ctx;
-  const area_t g = glass(l, l->turn);
+  const area_t g = glass(l, l->shown_turn);
   *width = g.w;
   *height = g.h;
-  all_changed(l);
+  for (size_t row = 0; row < RAM_H; row++) {
+    l->changed[row] = true;
+  }
+  l->all = true;
+  l->drawn = true;
 }
 
 /** @brief How bright the picture is, in 1/1000: 0 while the panel is off or asleep. */
@@ -275,53 +286,86 @@ static int32_t brightness(const sim_lcd_t* l) {
   return l->cfg.flags & SYS_DISPLAY_FLAG_BL_ACTIVE_LOW ? 1000 - l->backlight->value : l->backlight->value;
 }
 
-/** @brief Sends one row of the glass as runs of one colour; the bytes sent. */
-static size_t send_row(const sim_lcd_t* l, uint8_t turn, const area_t* g, uint16_t row) {
+/** @brief Takes over a row of the glass, which the driver has checked to lie in the RAM; whether it is another than the user has. */
+static bool take_over_row(sim_lcd_t* l, const area_t* g, uint16_t row) {
+  const uint16_t* from = pixel(l, l->shown_turn, g->x, (uint32_t)g->y + row);
+  const ptrdiff_t step = step_of(l->shown_turn);
+  uint16_t* to = &s_shown[l - s_lcd][(size_t)row * g->w];
+  bool other = false;
+  for (size_t x = 0; x < g->w; x++) {
+    const uint16_t colour = from[(ptrdiff_t)x * step];
+    other = other || to[x] != colour;
+    to[x] = colour;
+  }
+  return other;
+}
+
+/** @brief Takes over what was drawn since the last time and marks the rows to send; whether there is one. */
+static bool take_over(sim_lcd_t* l, bool* due) {
+  if (l->turn != l->shown_turn) {
+    l->shown_turn = l->turn;
+    l->picture->tell = true;  // its new size first, then all of it
+    return false;
+  }
+  const area_t g = glass(l, l->shown_turn);
+  bool any = false;
+  l->drawn = false;  // before the rows: one drawn from now on is for the next time
+  for (uint16_t row = 0; row < g.h; row++) {
+    const bool changed = __atomic_exchange_n(&l->changed[row], false, __ATOMIC_ACQ_REL);
+    due[row] = (changed && take_over_row(l, &g, row)) || l->all;
+    any = any || due[row];
+  }
+  l->all = false;
+  return any;
+}
+
+/** @brief Sends one row of the picture taken over as runs of one colour. */
+static void send_row(const sim_lcd_t* l, uint16_t width, uint16_t row) {
   static uint8_t runs[RAM_H * 3u];  // the simulation's task only
+  const uint16_t* at = &s_shown[l - s_lcd][(size_t)row * width];
   size_t n = 0;
-  for (uint32_t x = 0; x < g->w;) {
-    const uint16_t* at = pixel(l, turn, g->x + x, (uint32_t)g->y + row);
-    const uint16_t colour = at != NULL ? *at : 0;
-    uint32_t count = 1;
-    while (count < RUN_MAX && x + count < g->w) {
-      at = pixel(l, turn, g->x + x + count, (uint32_t)g->y + row);
-      if ((at != NULL ? *at : 0) != colour) {
-        break;
-      }
+  for (size_t x = 0; x < width;) {
+    size_t count = 1;
+    while (count < RUN_MAX && x + count < width && at[x + count] == at[x]) {
       count++;
     }
     runs[n++] = (uint8_t)count;
-    runs[n++] = (uint8_t)(colour >> 8);
-    runs[n++] = (uint8_t)colour;
+    runs[n++] = (uint8_t)(at[x] >> 8);
+    runs[n++] = (uint8_t)at[x];
     x += count;
   }
-  return sim_row_out(l->picture, row, runs, n);
+  sim_row_out(l->picture, row, runs, n);
+}
+
+/** @brief LVGL's turn: it draws one picture, or nothing. No picture is taken over meanwhile, so the user never sees a half. */
+uint32_t __wrap_lv_timer_handler(void) {
+  (void)xSemaphoreTake(sim_drawing, portMAX_DELAY);
+  const uint32_t next = __real_lv_timer_handler();
+  (void)xSemaphoreGive(sim_drawing);
+  return next;
 }
 
 void sim_lcd_step(void) {
-  static uint16_t from[LCDS];  // the row the last step ended at: every row has its turn
+  static bool due[RAM_H];
   for (size_t i = 0; i < LCDS; i++) {
     sim_lcd_t* l = &s_lcd[i];
     if (!l->used) {
       continue;
     }
     sim_ctl_show(l->picture, brightness(l));
-    if (l->turned) {
-      l->turned = false;
-      l->picture->tell = true;
+    if (l->picture->tell || !l->drawn || xSemaphoreTake(sim_drawing, pdMS_TO_TICKS(DRAWING_WAIT_MS)) != pdTRUE) {
+      continue;
     }
-    if (l->picture->tell) {
-      continue;  // its size first
-    }
-    const uint8_t turn = l->turn;
-    const area_t g = glass(l, turn);
-    size_t sent = 0;
-    for (uint16_t n = 0; n < g.h && sent < STEP_BYTES; n++) {
-      const uint16_t row = (uint16_t)((from[i] + 1u) % g.h);
-      from[i] = row;
-      if (__atomic_exchange_n(&l->changed[row], false, __ATOMIC_ACQ_REL)) {
-        sent += send_row(l, turn, &g, row);
+    const bool any = sim_interrupts_done() && take_over(l, due);
+    (void)xSemaphoreGive(sim_drawing);
+    if (any) {
+      const area_t g = glass(l, l->shown_turn);
+      for (uint16_t row = 0; row < g.h; row++) {
+        if (due[row]) {
+          send_row(l, g.w, row);
+        }
       }
+      sim_picture_out(l->picture);
     }
   }
 }

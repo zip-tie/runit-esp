@@ -9,7 +9,7 @@ idf_component_register(
     WHOLE_ARCHIVE
 )
 foreach(f
-        sys_device_registry_create sys_device_slot_uninstall sys_io_claim_fast_drive
+        sys_device_registry_create sys_device_slot_uninstall sys_io_claim_fast_drive lv_timer_handler
         i2c_new_master_bus i2c_del_master_bus i2c_master_bus_reset i2c_master_probe i2c_master_bus_add_device
         i2c_master_bus_rm_device i2c_master_transmit i2c_master_receive i2c_master_transmit_receive
         i2c_master_multi_buffer_transmit
