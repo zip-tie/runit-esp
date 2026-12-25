@@ -15,7 +15,7 @@
  *  ->VALUE  | MQTT_SEND |
  *           -------------
  *
- *  VM_BLK_MQTT_SEND -- Publishes VALUE on an MQTT channel (provider ID created in Connections) via sys_mqtt_link_send.
+ *  VM_BLK_MQTT_SEND -- Publishes VALUE on an MQTT channel (provider ID created in Project, Wi-Fi & MQTT) via sys_mqtt_link_send.
  *
  *  - Fires once per rising edge of its enable: a pulse from EDGE, PERIODIC or ON_EVENT publishes one message;
  *    a block with no enable sources publishes once when the program starts.

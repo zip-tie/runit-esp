@@ -4,7 +4,7 @@
   "kind": "vm-block",
   "id": "mqtt_send",
   "alias": "MQTT send",
-  "description": "Publishes a value or folder as JSON on one of the project's MQTT channels (created in Connections) once each time its enable turns on.",
+  "description": "Publishes a value or folder as JSON on one of the project's MQTT channels (created in Project, Wi-Fi & MQTT) once each time its enable turns on.",
   "category": "system",
   "order": 40,
   "tags": ["mqtt", "publish", "send", "json", "folder", "object", "wifi", "broker", "topic", "network", "channel"],
@@ -32,7 +32,7 @@
     {
       "id": "channel",
       "alias": "Channel",
-      "description": "The MQTT channel to publish on, created in Project -> Connections.",
+      "description": "The MQTT channel to publish on, created in Project -> Wi-Fi & MQTT.",
       "type": "mqtt_channel",
       "raw_type": "u8",
       "offset": 0,

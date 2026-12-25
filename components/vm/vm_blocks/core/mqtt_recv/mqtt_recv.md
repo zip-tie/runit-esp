@@ -1,6 +1,6 @@
 # MQTT receive (`VM_BLK_MQTT_RECV`)
 
-Polls a custom MQTT channel created in **Project → Connections** (`provider_mqtt` / `sys_mqtt_link`) for incoming messages.
+Polls a custom MQTT channel created in **Project → Wi-Fi & MQTT** (`provider_mqtt` / `sys_mqtt_link`) for incoming messages.
 
 - **Activation:** every enabled pass (`enabled`). Pulses `Received` (`ENO`) for one pass whenever a newer message arrived.
 - **Output (`Message`, pointer to object by default):**

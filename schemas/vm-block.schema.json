@@ -171,7 +171,7 @@
     "constantKind": {
       "type": "string",
       "enum": ["enum", "number", "boolean", "string", "pin", "device", "accessor", "action", "event", "screen", "mqtt_channel"],
-      "description": "enum: one of 'enum' group members or 'options'. number: with min/max/step/unit. pin: a pin of the selected device. device: a device. accessor: a reference to an object of the program (the app owns the model). action: a stored action of the project (a record of the action store); the app lists them by name and the wire carries its numeric id. event: an event the contracts of a device can raise (see 'device_field'). screen: a screen of the project's display; the app lists them by name and the wire carries its object ID. mqtt_channel: a custom MQTT channel created in Connections; the app lists them by name and the wire carries its provider ID."
+      "description": "enum: one of 'enum' group members or 'options'. number: with min/max/step/unit. pin: a pin of the selected device. device: a device. accessor: a reference to an object of the program (the app owns the model). action: a stored action of the project (a record of the action store); the app lists them by name and the wire carries its numeric id. event: an event the contracts of a device can raise (see 'device_field'). screen: a screen of the project's display; the app lists them by name and the wire carries its object ID. mqtt_channel: a custom MQTT channel created in Project, Wi-Fi & MQTT; the app lists them by name and the wire carries its provider ID."
     },
     "inputMode": {
       "type": "string",
