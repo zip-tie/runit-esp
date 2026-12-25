@@ -180,6 +180,21 @@ void test_failed_connect_is_tried_again_after_a_second(void) {
   TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
 }
 
+void test_connection_lost_before_it_is_told_of_is_tried_again_after_a_second(void) {
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+  fake_peer_lost_untold();
+
+  host_ms(990);
+  TEST_ASSERT_EQUAL_INT(1, g_peer.connect_calls);
+  host_ms(20);
+  TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
+  fake_peer_connected(CONN);
+
+  TEST_ASSERT_EQUAL_INT(1, s_heard.up);
+  TEST_ASSERT_EQUAL_INT(0, s_heard.down);
+}
+
 void test_lost_link_is_told_and_made_again(void) {
   link_up();
 
@@ -251,6 +266,31 @@ void test_end_of_a_closed_link_does_not_end_the_next_one(void) {
   TEST_ASSERT_EQUAL_INT(1, g_peer.write_calls);
 }
 
+void test_untold_connection_of_a_closed_link_lets_the_next_one_connect(void) {
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+  sys_ble_central_close(&s_heard);
+  TEST_ASSERT_NULL(open_link());
+
+  fake_peer_lost_untold();
+  host_idle();
+
+  TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
+}
+
+void test_end_of_a_closed_link_does_not_end_the_next_ones_attempt(void) {
+  link_up();
+  void* const first = g_peer.gap_arg;
+  sys_ble_central_close(&s_heard);
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+
+  fake_peer_disconnected_of(first);
+  host_ms(2000);
+
+  TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls); /* the attempt is still on: no other one */
+}
+
 void test_link_closed_while_its_attempt_starts_is_not_connected(void) {
   TEST_ASSERT_NULL(open_link());
   g_peer.on_connect = close_link;
@@ -308,6 +348,16 @@ void test_scan_starts_too_when_the_attempt_connects_before_the_cancel(void) {
   fake_peer_connected(CONN);
 
   TEST_ASSERT_EQUAL_INT(1, s_heard.up);
+  TEST_ASSERT_EQUAL_INT(1, g_peer.scan_calls);
+}
+
+void test_scan_starts_too_when_the_peer_goes_before_its_connection_is_told_of(void) {
+  TEST_ASSERT_NULL(open_link());
+  host_idle();
+  TEST_ASSERT_NULL(sys_ble_scan_start(1000));
+
+  fake_peer_lost_untold();
+
   TEST_ASSERT_EQUAL_INT(1, g_peer.scan_calls);
 }
 

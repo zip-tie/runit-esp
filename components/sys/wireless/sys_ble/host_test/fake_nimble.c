@@ -57,6 +57,11 @@ void fake_peer_disconnected_of(void* arg) {
   to_link(&e, arg);
 }
 
+void fake_peer_lost_untold(void) {
+  g_peer.attempt = false;
+  fake_peer_disconnected();
+}
+
 void fake_peer_disconnected(void) {
   fake_peer_disconnected_of(g_peer.gap_arg);
 }
