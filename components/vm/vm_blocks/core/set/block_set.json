@@ -4,7 +4,7 @@
   "kind": "vm-block",
   "id": "set",
   "alias": "Set",
-  "description": "Copies the source object (whole trees included) into the destination, or writes a constant when the source is unwired. Types and counts must match.",
+  "description": "Copies the source object (whole trees included) into the destination, or writes a constant (a number or a text) when the source is unwired. Types and counts must match.",
   "category": "data",
   "order": 20,
   "tags": ["assign", "copy", "write", "store"],
@@ -18,9 +18,10 @@
     {
       "id": "source",
       "alias": "Source",
-      "description": "The object to copy. Leave it unwired to write the Value constant instead.",
+      "description": "The object to copy. Leave it unwired to write a constant instead: a number, or a text into a text variable.",
       "value": "object",
-      "overrides": "value"
+      "overrides": "value",
+      "overrides_text": "text"
     },
     {
       "id": "destination",
@@ -41,6 +42,14 @@
       "offset": 0,
       "size": 4,
       "default": 0
+    },
+    {
+      "id": "text",
+      "alias": "Text",
+      "description": "The text written into a text variable while the source is unwired. The rest of the variable is cleared.",
+      "type": "string",
+      "raw_type": "bytes",
+      "offset": 8
     }
   ]
 }

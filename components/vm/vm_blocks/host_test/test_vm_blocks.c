@@ -468,6 +468,73 @@ void test_set_with_a_constant_that_is_not_finite_rejects_the_program(void) {
   TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
 }
 
+/** A SET with SOURCE unwired and the text constant `text` (`size` bytes, its NUL included). */
+static void set_text_block(vmh_prog_t* p, uint16_t dst, const char* text, uint16_t size) {
+  uint8_t state[sizeof(vm_block_set_data_t) + 16] __attribute__((aligned(4))) = {0};
+  memcpy(state + sizeof(vm_block_set_data_t), text, size);
+  const vmh_blk_t b = {.type = VM_BLK_SET,
+                       .nin = 2,
+                       .in = {VM_ID_NONE, vmh_pin(p, dst)},
+                       .state = state,
+                       .state_len = (uint16_t)(sizeof(vm_block_set_data_t) + size)};
+  vmh_block(p, &b);
+}
+
+void test_set_writes_its_text_constant_and_zeroes_the_rest(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t dst = vmh_obj(&p, VM_OBJ_STR, 8, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(&p, dst, 0, "previous", 8);
+  set_text_block(&p, dst, "on", 3);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_MEMORY("on\0\0\0\0\0", vmh_object(dst)->payload, 8);
+}
+
+void test_set_cuts_a_text_constant_to_the_size_of_its_destination(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t dst = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE, NULL);
+  set_text_block(&p, dst, "running", 8);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_MEMORY("runn", vmh_object(dst)->payload, 4);
+}
+
+void test_set_with_an_empty_text_constant_clears_its_destination(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t dst = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE, NULL);
+  vmh_data(&p, dst, 0, "stop", 4);
+  set_text_block(&p, dst, "", 1);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_MEMORY("\0\0\0", vmh_object(dst)->payload, 4);
+}
+
+void test_set_refuses_a_text_constant_for_a_number_and_for_a_protected_text(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t number = vmh_i32(&p, 7);
+  const uint16_t guarded = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE | VM_OBJ_F_USR_PROTECTED, NULL);
+  set_text_block(&p, number, "on", 3);
+  set_text_block(&p, guarded, "on", 3);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(7, vmh_get_i32(number, 0));
+  TEST_ASSERT_EQUAL_UINT8(0, vmh_get_u8(guarded, 0));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_ACC_TYPE_MISMATCH));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_OBJ_USR_PROTECTED));
+}
+
+void test_set_with_a_text_constant_without_its_nul_rejects_the_program(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t dst = vmh_obj(&p, VM_OBJ_STR, 4, VM_OBJ_F_MUTABLE, NULL);
+  set_text_block(&p, dst, "on", 2);
+  TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+}
+
 void test_clone_builds_a_copy_once_then_refills_it_in_place(void) {
   vmh_prog_t p;
   vmh_init(&p);

@@ -8,7 +8,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
   - formulas: float and bitwise
   - routing: IF (its condition is always a formula) and SWITCH
   - loops: FOR, and ITERATE (for each element)
-  - data: SET, CLONE
+  - data: SET (copies an object, or writes a constant: a number, or a text into a text), CLONE
   - timing and pulses: EDGE, IEC timers, LATCH, PERIODIC, COUNTER (IEC up, down and up/down), INCREMENT
   - values: MAP, RANDOM, CLOCK
   - messages: MQTT_SEND, MQTT_RECV, BLE_SEND and BLE_RECV, on one shared part (a value or folder to JSON and back); each names only its way

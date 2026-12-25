@@ -346,8 +346,9 @@ class Checker:
             for field in fields.values():
                 self.field(path, f"{where}/fields/{field['id']}", field, fields, configs, variant_ids)
             for pin in block.get("inputs", []) + part.get("inputs", []):
-                if pin.get("overrides") and pin["overrides"] not in fields:
-                    self.error(path, f"{where}/inputs/{pin['id']}/overrides", f"'{pin['overrides']}' is not a field of this block or variant")
+                for key in ("overrides", "overrides_text"):
+                    if pin.get(key) and pin[key] not in fields:
+                        self.error(path, f"{where}/inputs/{pin['id']}/{key}", f"'{pin[key]}' is not a field of this block or variant")
             known = set(fields) | set(args) | pins | set(block.get("editor_values", [])) | {"device", "variant"}
             lines = [part.get("header", block.get("header", {})).get("subtitle", "")] + list(part.get("body", block.get("body", [])))
             for line in lines:
