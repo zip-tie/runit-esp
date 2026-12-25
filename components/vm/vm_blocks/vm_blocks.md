@@ -12,7 +12,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
   - timing and pulses: EDGE, IEC timers, LATCH, PERIODIC, COUNTER (IEC up, down and up/down), INCREMENT
   - levels: THRESHOLD (on at one value of a signal, off at another)
   - values: MAP, RAMP (follows a target at a limited rate), RANDOM, CLOCK
-  - messages: MQTT_SEND, MQTT_RECV, BLE_SEND and BLE_RECV, on one shared part (a value or folder to JSON and back); each names only its way
+  - messages: MQTT_SEND, MQTT_RECV, BLE_SEND and BLE_RECV, on one shared part (a value or folder to JSON and back; a send goes on each run, or on each change of the value); each names only its way
   - side effects: ACTION (queues a stored action), ON_EVENT, SHOW_SCREEN (shows a screen, or keeps an element of one shown or hidden while enabled)
 - Device blocks: one block per device contract (IO, HBRIDGE, power monitor, regulator, supply, USB-PD) and one per device type with its own ops (servo, motor driver, regulator, DC motor), all running on one shared engine.
 - Each block registers itself with a fixed number. Logic blocks use the low numbers and device blocks the high ones. There is no central list, and numbers never change.
@@ -39,6 +39,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
 - THRESHOLD takes its direction from the order of its two values, so there is one block for a fan and a heater. The level is its ENO, as LATCH's is.
 - ITERATE links each element into its item cell rather than copying it, so the body works on the element itself. It resolves the array again on every turn, because the body may replace it. Elements of a heap tree cannot be linked and are walked by index.
 - ITERATE over base items finds the item of a turn from the start of the array each time, as the body may change any of the arrays. It links the innermost array, so numbers are written in place there too.
+- A send on a change looks at the VM's change marks first and builds the message only when one is newer; it then compares the message with the one sent last by a checksum, so a value written there and back sends nothing.
 - INCREMENT works in place in the variable's own type and holds at the ends of that type. A counter that wraps is COUNTER.
 - IF's condition is always a formula, so there is one block and one path for conditions.
 - INCREMENT is one block with a direction, and COUNTER one block for counting up, down or both: the wired pins choose.

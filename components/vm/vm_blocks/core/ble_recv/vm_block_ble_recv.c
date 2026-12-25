@@ -15,5 +15,5 @@ static void vm_blk_ble_recv(vm_block_h b) {
 }
 
 // Bluetooth receive
-VM_BLOCK_TYPE_DEFINE(VM_BLK_BLE_RECV, 26, .run = vm_blk_ble_recv, .check = vm_message_verify, .max_q = 1,
+VM_BLOCK_TYPE_DEFINE(VM_BLK_BLE_RECV, 26, .run = vm_blk_ble_recv, .check = vm_message_recv_verify, .max_q = 1,
                      .state_len = sizeof(vm_message_recv_data_t));

@@ -24,5 +24,5 @@ static void vm_blk_ble_send(vm_block_h b) {
 }
 
 // Bluetooth send
-VM_BLOCK_TYPE_DEFINE(VM_BLK_BLE_SEND, 25, .run = vm_blk_ble_send, .check = vm_message_verify, .max_in = 1,
+VM_BLOCK_TYPE_DEFINE(VM_BLK_BLE_SEND, 25, .run = vm_blk_ble_send, .check = vm_message_send_verify, .max_in = 1,
                      .required_in = 0x1u, .state_len = sizeof(vm_message_send_data_t));

@@ -1812,6 +1812,188 @@ void test_mqtt_send_with_no_channel_rejects_the_program(void) {
   TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
 }
 
+/* ---- a send on a change ---- */
+
+static const vm_message_send_data_t k_each_change = {.channel = 0x10u, .mode = VM_SEND_ON_CHANGE};
+
+/** @brief A SEND of `type` with the value on `acc`; its enable is `en`, or none (VM_ID_NONE). */
+static void send_block(vmh_prog_t* p, uint8_t type, uint16_t acc, uint16_t en, uint16_t eno, const vm_message_send_data_t* cfg) {
+  vmh_blk_t b = {.type = type, .nin = 1, .in = {acc}, .on_error = VM_BLK_ERR_CONTINUE,
+                 .state = cfg, .state_len = sizeof(*cfg), .has_eno = true, .eno = eno};
+  if (en != VM_ID_NONE) {
+    b.nen = 1;
+    b.en[0] = vmh_pin(p, en);
+  }
+  vmh_block(p, &b);
+}
+
+/** @brief One pass sent `text` and pulsed ENO; the message before it was number `n - 1`. */
+static void pass_sends(uint32_t n, const char* text, uint16_t eno) {
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(n, s_mqtt_tx_count);
+  TEST_ASSERT_EQUAL_STRING(text, s_mqtt_tx_buf);
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+}
+
+/** @brief A pass that sends nothing: `n` messages went so far. */
+static void pass_is_quiet(uint32_t n, uint16_t eno) {
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(n, s_mqtt_tx_count);
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+}
+
+void test_send_on_change_sends_at_once_and_then_each_new_value(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_f(&p, 1.5f), eno = vmh_b(&p, false);
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_pin(&p, val), VM_ID_NONE, eno, &k_each_change);
+  vmh_start_scan(&p);
+  pass_sends(1, "1.5", eno);
+  pass_is_quiet(1, eno);
+  TEST_ASSERT_NULL(vmh_write_f(val, 1.5f)); /* the same value again */
+  pass_is_quiet(1, eno);
+  TEST_ASSERT_NULL(vmh_write_f(val, 2.0f));
+  pass_sends(2, "2", eno);
+  TEST_ASSERT_NULL(vmh_write_f(val, 9.0f)); /* there and back between two passes */
+  TEST_ASSERT_NULL(vmh_write_f(val, 2.0f));
+  pass_is_quiet(2, eno);
+}
+
+void test_send_on_change_sends_nothing_while_disabled_and_the_value_when_enabled_again(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t en = vmh_b(&p, false), val = vmh_f(&p, 1.0f), eno = vmh_b(&p, false);
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_pin(&p, val), en, eno, &k_each_change);
+  vmh_start_scan(&p);
+  pass_is_quiet(0, eno);
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  pass_sends(1, "1", eno);
+  TEST_ASSERT_NULL(vmh_write_b(en, false));
+  TEST_ASSERT_NULL(vmh_write_f(val, 2.0f));
+  pass_is_quiet(1, eno);
+  TEST_ASSERT_NULL(vmh_write_f(val, 1.0f));
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  pass_sends(2, "1", eno); /* the one sent last, but the enable turned on */
+}
+
+void test_send_on_change_sends_the_newest_value_once_its_gap_is_over(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_f(&p, 0.0f), eno = vmh_b(&p, false);
+  static const vm_message_send_data_t cfg = {.channel = 0x10u, .mode = VM_SEND_ON_CHANGE, .gap_ms = 50};
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_pin(&p, val), VM_ID_NONE, eno, &cfg);
+  vmh_start_scan(&p);
+  pass_sends(1, "0", eno);
+  for (uint32_t i = 1; i <= 4; i++) { /* a pass is 10 ms */
+    TEST_ASSERT_NULL(vmh_write_f(val, (float)i));
+    pass_is_quiet(1, eno);
+  }
+  pass_sends(2, "4", eno);
+  vmh_passes(10);
+  TEST_ASSERT_NULL(vmh_write_f(val, 7.0f)); /* the gap is long over: at once */
+  pass_sends(3, "7", eno);
+}
+
+void test_send_on_change_sees_a_value_inside_a_folder(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t root = vmh_obj(&p, VM_OBJ_PTR, 2, VM_OBJ_F_MUTABLE, "root");
+  const uint16_t motor = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, "motor");
+  const uint16_t speed = vmh_obj(&p, VM_OBJ_I32, 1, VM_OBJ_F_MUTABLE, "speed");
+  const uint16_t ok = vmh_obj(&p, VM_OBJ_B, 1, VM_OBJ_F_MUTABLE, "ok");
+  const uint16_t in_root[2] = {motor, ok}, in_motor[1] = {speed};
+  vmh_data(&p, root, 0, in_root, sizeof in_root);
+  vmh_data(&p, motor, 0, in_motor, sizeof in_motor);
+  const uint16_t eno = vmh_b(&p, false), eno_slot = vmh_b(&p, false);
+  static const vm_message_send_data_t slot_cfg = {.channel = 0x10u, .mode = VM_SEND_ON_CHANGE};
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_pin(&p, root), VM_ID_NONE, eno, &k_each_change);
+  send_block(&p, VM_BLK_BLE_SEND, vmh_at(&p, root, 0), VM_ID_NONE, eno_slot, &slot_cfg);
+  vmh_start_scan(&p);
+  pass_sends(1, "{\"motor\":{\"speed\":0},\"ok\":false}", eno);
+  TEST_ASSERT_EQUAL_UINT32(1, s_ble_sends);
+  pass_is_quiet(1, eno);
+
+  const int32_t v = 80;
+  TEST_ASSERT_NULL(vmh_write(speed, 0, &v, sizeof v));
+  pass_sends(2, "{\"motor\":{\"speed\":80},\"ok\":false}", eno);
+  TEST_ASSERT_TRUE(vmh_get_b(eno_slot));
+  TEST_ASSERT_EQUAL_STRING("{\"speed\":80}", s_ble_tx);
+
+  TEST_ASSERT_NULL(vmh_write_b(ok, true)); /* beside the folder the other block sends */
+  pass_sends(3, "{\"motor\":{\"speed\":80},\"ok\":true}", eno);
+  TEST_ASSERT_EQUAL_UINT32(2, s_ble_sends);
+}
+
+void test_send_on_change_follows_an_index_to_another_element(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t list = vmh_obj(&p, VM_OBJ_I32, 3, VM_OBJ_F_MUTABLE, NULL), at = vmh_u32(&p, 0), eno = vmh_b(&p, false);
+  const int32_t items[3] = {5, 6, 5};
+  vmh_data(&p, list, 0, items, sizeof items);
+  const vm_wire_idx_ref_t step = {.kind = VM_IDX_REF, .acc_id = vmh_pin(&p, at)};
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_acc(&p, list, 1, &step, sizeof step), VM_ID_NONE, eno, &k_each_change);
+  vmh_start_scan(&p);
+  pass_sends(1, "5", eno);
+  TEST_ASSERT_NULL(vmh_write_u32(at, 1));
+  pass_sends(2, "6", eno);
+  const int32_t other = 9;
+  TEST_ASSERT_NULL(vmh_write(list, 0, &other, sizeof other)); /* another element of the same array */
+  pass_is_quiet(2, eno);
+  TEST_ASSERT_NULL(vmh_write_u32(at, 2));
+  pass_sends(3, "5", eno);
+}
+
+void test_send_on_change_that_cannot_go_now_goes_later_with_the_newest_value(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_f(&p, 1.0f), eno = vmh_b(&p, false);
+  static const vm_message_send_data_t cfg = {.channel = 0x10u, .mode = VM_SEND_ON_CHANGE, .gap_ms = 30};
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_pin(&p, val), VM_ID_NONE, eno, &cfg);
+  vmh_start_scan(&p);
+  s_mqtt_offline = true;
+  pass_is_quiet(0, eno);
+  vmh_passes(5);
+  s_mqtt_offline = false;
+  vmh_passes(3);
+  TEST_ASSERT_EQUAL_UINT32(1, s_mqtt_tx_count); /* the first one, still due */
+  TEST_ASSERT_EQUAL_STRING("1", s_mqtt_tx_buf);
+
+  s_mqtt_offline = true;
+  TEST_ASSERT_NULL(vmh_write_f(val, 2.0f));
+  vmh_passes(5);
+  TEST_ASSERT_NULL(vmh_write_f(val, 3.0f));
+  vmh_passes(5);
+  s_mqtt_offline = false;
+  vmh_passes(3);
+  TEST_ASSERT_EQUAL_UINT32(2, s_mqtt_tx_count);
+  TEST_ASSERT_EQUAL_STRING("3", s_mqtt_tx_buf);
+  vmh_passes(5);
+  TEST_ASSERT_EQUAL_UINT32(2, s_mqtt_tx_count);
+}
+
+void test_send_on_change_starts_again_with_the_program(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_f(&p, 1.0f), eno = vmh_b(&p, false);
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_pin(&p, val), VM_ID_NONE, eno, &k_each_change);
+  vmh_start_scan(&p);
+  pass_sends(1, "1", eno);
+  pass_is_quiet(1, eno);
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RESET_TO_START));
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));
+  host_ms(VMH_NOTICE_MS);
+  pass_sends(2, "1", eno);
+}
+
+void test_send_with_an_unknown_mode_rejects_the_program(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_f(&p, 1.0f), eno = vmh_b(&p, false);
+  static const vm_message_send_data_t cfg = {.channel = 0x10u, .mode = VM_SEND_ON_CHANGE + 1};
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_pin(&p, val), VM_ID_NONE, eno, &cfg);
+  TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+}
+
 void test_mqtt_recv_pulses_and_parses_numbers_and_keywords(void) {
   vmh_prog_t p;
   vmh_init(&p);
@@ -2344,4 +2526,22 @@ void test_ble_send_over_the_mtu_fails_the_block_and_sends_nothing(void) {
   send_again(en);
   TEST_ASSERT_TRUE(vmh_get_b(eno));
   TEST_ASSERT_EQUAL_STRING("123456", s_ble_tx);
+}
+
+void test_send_on_change_over_the_mtu_fails_once_and_waits_for_the_next_change(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_f(&p, 123456.0f), eno = vmh_b(&p, false);
+  send_block(&p, VM_BLK_BLE_SEND, vmh_pin(&p, val), VM_ID_NONE, eno, &k_each_change);
+  vmh_start_scan(&p);
+  s_ble_mtu = 3;
+  vmh_pass();
+  s_ble_mtu = 100; /* it would fit now, but it is not tried again */
+  vmh_passes(3);
+  TEST_ASSERT_EQUAL_UINT32(0, s_ble_sends);
+  TEST_ASSERT_NULL(vmh_write_f(val, 7.0f));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_UINT32(1, s_ble_sends);
+  TEST_ASSERT_EQUAL_STRING("7", s_ble_tx);
 }
