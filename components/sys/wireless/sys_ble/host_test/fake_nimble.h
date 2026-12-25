@@ -60,6 +60,8 @@ void fake_peer_reset(uint16_t svc, uint16_t session, uint16_t telem);
 void fake_peer_connected(uint16_t conn);
 /** @brief The connect fails. */
 void fake_peer_connect_failed(void);
+/** @brief The peer took the connection and went before NimBLE told of it: a DISCONNECT with no CONNECT before it. */
+void fake_peer_lost_untold(void);
 /** @brief The cancel of the attempt is done. */
 void fake_peer_cancelled(void);
 /** @brief The link is gone. */

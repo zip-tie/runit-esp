@@ -39,8 +39,9 @@ typedef struct {
  * @brief The central link and the scan: the state of the one outgoing link and of the scan. The scan fields and the
  * link fields are guarded by g_ble_lock; the GATT handles are used by the host task.
  *
- * NimBLE makes one connect attempt at a time and ends each one with a CONNECT event, a cancelled one too: `connecting`
- * is set until then, and neither a scan nor another attempt can start before. A link that was closed still has events
+ * NimBLE makes one connect attempt at a time and ends each one with an event, a cancelled one too: CONNECT, or only
+ * DISCONNECT when the peer was gone before NimBLE told of the connection. `connecting` is set until then, and neither a
+ * scan nor another attempt can start before. A link that was closed still has events
  * to come: `link` numbers the links, and an event of another number is not this one's.
  */
 static struct {
@@ -58,6 +59,7 @@ static struct {
   uint8_t link;     // the number of the link, new with every close
   bool wanted;
   bool connecting;  // a connect attempt is on, maybe a closed link's
+  uint8_t attempt;  // the number of the link that attempt is made for
   bool connected;
   bool ready;  // GATT discovered and CCCD subscribed
   bool up;     // last state reported to hook
@@ -514,8 +516,8 @@ static void on_attempt_end(int status, uint16_t conn, uint8_t link) {
 }
 
 /**
- * @brief NimBLE's GAP callback of the central link: the end of a connect attempt, a disconnect (reconnect later), a
- * notification, the MTU, and the peer's wish for other connection parameters, which is refused.
+ * @brief NimBLE's GAP callback of the central link: the end of a connect attempt, a disconnect (reconnect later; of a
+ * connection it never told of: the end of the attempt), a notification, the MTU, and the peer's wish for other connection parameters, which is refused.
  * @param[in] event The GAP event
  * @param[in] arg   The number of the link it was connected for (s_cl.link)
  * @return 0, or the reason a wish is refused with
@@ -529,6 +531,13 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
 
     case BLE_GAP_EVENT_DISCONNECT: {
       ESP_LOGI(TAG, "central disconnected (reason 0x%x)", event->disconnect.reason);
+      lock();
+      const bool untold = s_cl.connecting && s_cl.attempt == link;
+      unlock();
+      if (untold) {
+        on_attempt_end(event->disconnect.reason, 0, link);
+        return 0;
+      }
       {
         U_MUTEX_GUARD(g_ble_calls);
         lock();
@@ -717,6 +726,7 @@ void sys_ble_central_step(void) {
   const uint8_t link = s_cl.link;
   if (start_conn) {
     s_cl.connecting = true;
+    s_cl.attempt = link;
   }
   unlock();
 
