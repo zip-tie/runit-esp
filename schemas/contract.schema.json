@@ -67,7 +67,7 @@
       "description": "Optional declarative UI placement and layout hints read by runit-app.",
       "additionalProperties": false,
       "properties": {
-        "tab": { "type": "string", "minLength": 1, "description": "Existing Project tab id this service merges into (e.g. 'connections', 'power')." },
+        "tab": { "type": "string", "minLength": 1, "description": "Existing Project tab id this service merges into (e.g. 'bluetooth', 'power')." },
         "hidden": { "type": "boolean", "description": "Exclude from generic settings tabs (e.g. rendered by a dedicated screen)." },
         "icon": { "type": "string", "minLength": 1, "description": "Icon name from the app's IconRegistry (e.g. 'scroll-text', 'zap', 'bluetooth')." },
         "order": { "type": "integer", "description": "Sort order in navigation lists." },

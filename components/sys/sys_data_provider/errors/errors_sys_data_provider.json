@@ -4,7 +4,7 @@
   "errors": {
     "ERR_PROV_NOT_FOUND": {
       "message": "Data provider {provider} was not found",
-      "hint": "Create the connection first (Project: Connections), or check which one is meant."
+      "hint": "Create the connection first (Project: Bluetooth, or Wi-Fi & MQTT), or check which one is meant."
     },
     "ERR_PROV_ID_TAKEN": {
       "message": "Data provider {provider} already exists",
@@ -16,7 +16,7 @@
     },
     "ERR_PROV_SYSTEM": {
       "message": "Cannot remove system data provider {provider}",
-      "hint": "The board's own connections stay; turn off what they carry instead (Project: Connections)."
+      "hint": "The board's own connections stay; turn off what they carry instead (Project: Bluetooth, or Wi-Fi & MQTT)."
     },
     "ERR_PROV_TYPE_UNKNOWN": {
       "message": "Unknown data provider type ({type})",

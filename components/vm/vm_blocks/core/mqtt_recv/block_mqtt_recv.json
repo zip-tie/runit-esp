@@ -4,7 +4,7 @@
   "kind": "vm-block",
   "id": "mqtt_recv",
   "alias": "MQTT receive",
-  "description": "Pulses its output for one pass when a new message arrives on one of the project's MQTT channels (created in Connections), and gives the message: a pin that reads it can name a field of its JSON.",
+  "description": "Pulses its output for one pass when a new message arrives on one of the project's MQTT channels (created in Project, Wi-Fi & MQTT), and gives the message: a pin that reads it can name a field of its JSON.",
   "category": "system",
   "order": 41,
   "tags": ["mqtt", "subscribe", "receive", "recv", "json", "folder", "object", "pointer", "wifi", "broker", "topic", "network", "channel"],
@@ -31,7 +31,7 @@
     {
       "id": "channel",
       "alias": "Channel",
-      "description": "The MQTT channel to receive from, created in Project -> Connections.",
+      "description": "The MQTT channel to receive from, created in Project -> Wi-Fi & MQTT.",
       "type": "mqtt_channel",
       "raw_type": "u8",
       "offset": 0,

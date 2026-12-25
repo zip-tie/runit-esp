@@ -3559,7 +3559,7 @@
             }
           ],
           "message": "Data provider {provider} was not found",
-          "hint": "Create the connection first (Project: Connections), or check which one is meant."
+          "hint": "Create the connection first (Project: Bluetooth, or Wi-Fi & MQTT), or check which one is meant."
         },
         {
           "code": 2,
@@ -3616,7 +3616,7 @@
           ],
           "description": "remove: the board's own",
           "message": "Cannot remove system data provider {provider}",
-          "hint": "The board's own connections stay; turn off what they carry instead (Project: Connections)."
+          "hint": "The board's own connections stay; turn off what they carry instead (Project: Bluetooth, or Wi-Fi & MQTT)."
         },
         {
           "code": 5,
@@ -3799,7 +3799,7 @@
             }
           ],
           "message": "Bluetooth failed (code {rc})",
-          "hint": "Restart the board; if it repeats, the Bluetooth settings may be wrong (Project: Connections)."
+          "hint": "Restart the board; if it repeats, the Bluetooth settings may be wrong (Project: Bluetooth)."
         },
         {
           "code": 2,
@@ -3816,7 +3816,7 @@
             }
           ],
           "message": "The board could not start advertising (code {rc})",
-          "hint": "Restart the board; check the Bluetooth settings (Project: Connections)."
+          "hint": "Restart the board; check the Bluetooth settings (Project: Bluetooth)."
         },
         {
           "code": 3,
@@ -3840,7 +3840,7 @@
             }
           ],
           "message": "Bluetooth service {uuid} could not be changed (code {rc})",
-          "hint": "Check the Bluetooth services in Project: Connections (no two with one UUID), then write them again."
+          "hint": "Check the Bluetooth channels in Project: Bluetooth (no two with one UUID), then write them again."
         },
         {
           "code": 4,

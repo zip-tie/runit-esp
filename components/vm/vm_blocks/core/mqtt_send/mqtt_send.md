@@ -1,6 +1,6 @@
 # MQTT send (`VM_BLK_MQTT_SEND`)
 
-Publishes a VM object or value on a custom MQTT channel created in **Project → Connections** (`provider_mqtt` / `sys_mqtt_link`).
+Publishes a VM object or value on a custom MQTT channel created in **Project → Wi-Fi & MQTT** (`provider_mqtt` / `sys_mqtt_link`).
 
 - **Activation:** rising edge of `Enable` (`enable-rising`).
 - **Input (`Value`):**

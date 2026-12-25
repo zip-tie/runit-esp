@@ -4,15 +4,15 @@
   "errors": {
     "ERR_BLE_STACK": {
       "message": "Bluetooth failed (code {rc})",
-      "hint": "Restart the board; if it repeats, the Bluetooth settings may be wrong (Project: Connections)."
+      "hint": "Restart the board; if it repeats, the Bluetooth settings may be wrong (Project: Bluetooth)."
     },
     "ERR_BLE_ADV": {
       "message": "The board could not start advertising (code {rc})",
-      "hint": "Restart the board; check the Bluetooth settings (Project: Connections)."
+      "hint": "Restart the board; check the Bluetooth settings (Project: Bluetooth)."
     },
     "ERR_BLE_GATT": {
       "message": "Bluetooth service {uuid} could not be changed (code {rc})",
-      "hint": "Check the Bluetooth services in Project: Connections (no two with one UUID), then write them again."
+      "hint": "Check the Bluetooth channels in Project: Bluetooth (no two with one UUID), then write them again."
     },
     "ERR_BLE_SVC_LOCKED": {
       "message": "Bluetooth service {uuid} cannot be changed",

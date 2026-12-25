@@ -16,7 +16,7 @@
  *           | MQTT_RECV | ->MESSAGE
  *           -------------
  *
- *  VM_BLK_MQTT_RECV -- Polls an MQTT channel (provider ID created in Connections) for incoming messages via
+ *  VM_BLK_MQTT_RECV -- Polls an MQTT channel (provider ID created in Project, Wi-Fi & MQTT) for incoming messages via
  *  sys_mqtt_link_poll_rx.
  *
  *  - Runs every enabled pass: when a newer message arrived on `channel` since this block's `last_seq`,
