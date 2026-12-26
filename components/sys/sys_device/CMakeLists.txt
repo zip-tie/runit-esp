@@ -16,6 +16,6 @@ idf_component_register(
     INCLUDE_DIRS "." "errors" "events"
     PRIV_INCLUDE_DIRS "slots" "registry" "remote"
     REQUIRES errors cmd sys_event utils
-    PRIV_REQUIRES freertos
+    PRIV_REQUIRES freertos mem
     LDFRAGMENTS "sys_device.lf"
 )

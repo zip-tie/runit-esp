@@ -28,7 +28,8 @@ extern "C" {
  * @param[in] peer The peer (SUBSCRIBE: the command's src).
  * @return NULL when subscribed; ERR_BAD_ARG (CMD_SRC_SELF, NONE or ALL), ERR_DEV_BAD_ID, ERR_REMOTE_RELAY (a remote device of this
  * board: its own board is the one to ask), ERR_SESSION_NO_ROUTE (the peer's session has
- * no sub-port REMOTE), ERR_REMOTE_SUBS_FULL, or the event subscription's error.
+ * no sub-port REMOTE), ERR_NO_MEM (the module's task, started by the first subscription), ERR_REMOTE_SUBS_FULL, or the
+ * event subscription's error.
  */
 MUST_USE err_h sys_device_remote_subscribe(uint8_t id, uint8_t peer);
 

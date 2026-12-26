@@ -22,10 +22,17 @@ ROUTER_WRITE(WATCH, OP_REMOVE) {
 }
 
 ROUTER_READ(WATCH, OP_LIST) {
-  sys_watch_info_t list[CONFIG_SYS_WATCH_MAX];
-  const uint8_t count = sys_watch_list(list);
-  ERR_TRY(cmd_append(out, &count, sizeof(count)));
-  return cmd_append(out, list, (uint32_t)count * sizeof(list[0]));
+  const uint8_t none = 0;
+  ERR_TRY(cmd_append(out, &none, sizeof(none)));
+  // Straight into the answer: a row is packed, so any place of it will do.
+  sys_watch_info_t* rows = (sys_watch_info_t*)(out->data + out->len);
+  const uint32_t max = (out->cap - out->len) / sizeof(rows[0]);
+  const uint32_t count = sys_watch_list(rows, max);
+  const uint32_t need = out->len + count * sizeof(rows[0]);
+  ERR_CHECK(count <= max, ERR_CMD_OUT_FULL, .need = (uint16_t)need, .cap = (uint16_t)out->cap);
+  out->data[0] = (uint8_t)count;
+  out->len = need;
+  return NULL;
 }
 
 /** @brief The ops of this module and their access sides (R: read, W: write), as the table declares them. */

@@ -5,7 +5,7 @@ The transmit queue of a link. Any task queues a frame; the link's one writer tas
 ## Logic
 - Two lanes, normal and urgent. The writer always takes an urgent frame first; within a lane the order is the order of queueing. A link may have no urgent lane: its urgent frames then go in turn.
 - A frame that may be lost (spare) takes at most half of its lane, so telemetry never uses up the room that answers need. Bytes are counted, not frames, with the frame the writer still holds and the padding at a wrap.
-- A frame is queued from two parts, so a sender adds a checksum or puts a topic before a payload without a buffer of its own.
+- A frame is queued from its parts, so a sender adds a checksum or puts a topic before a payload without a buffer of its own.
 - The queue knows no format. The writer turns the frame it took into what goes on the link.
 - A lane is a ring of whole frames: one frame is always one contiguous piece, and the writer reads it in place.
 - A queue is a handle. What it is built on is known to its source alone, so it can change without touching a link.

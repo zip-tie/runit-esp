@@ -23,7 +23,7 @@ menu "sys_device_policy"
 
     config SYS_DEVICE_POLICY_TASK_STACK
         int "Task stack (bytes)"
-        default 4096
+        default 3072
         range 3072 32768
         help
           Runs the actions: a device's SUSPEND or RESET, the action runner.

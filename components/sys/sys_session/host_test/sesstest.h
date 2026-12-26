@@ -12,6 +12,7 @@
 
 #include "board_id.h"
 #include "fake_nvs.h"
+#include "host_packet.h"
 #include "kconfig/sys_session.h"
 #include "nvs_store.h"
 #include "router_queue.h"
@@ -50,7 +51,7 @@ static inline uint32_t frame(uint8_t type, uint8_t src, uint8_t key, uint16_t se
 
 /** @brief The peer on provider `prov`'s line sends `len` bytes of s_f with `flags`. */
 static inline void peer_send_flags(uint8_t prov, uint8_t flags, uint32_t len) {
-  data_matrix_send(&tprov_seen[prov].self->base.port, flags, s_f, len);
+  data_matrix_send(&tprov_seen[prov].self->base.port, flags, (cmd_in_t){s_f, len}, (cmd_in_t){0});
 }
 
 static inline void peer_send(uint8_t prov, uint32_t len) {
@@ -157,8 +158,10 @@ typedef struct {
 
 static __attribute__((unused)) mod_t s_mods[MODS_MAX];
 
-static inline void mod_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                          uint32_t len) {
+static inline void mod_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                          cmd_in_t body) {
+  uint8_t data[HOST_PACKET_MAX];
+  const uint32_t len = host_packet_join(data, head, body);
   mod_t* m = DATA_MATRIX_OWNER(self, mod_t, port);
   m->calls++;
   m->from = from;
@@ -196,7 +199,8 @@ static inline bool linked(data_matrix_port_id_t from, data_matrix_port_id_t to) 
 /** @brief Whether a port of that name is registered: the probe's send to it is taken. */
 static inline bool registered(data_matrix_port_id_t port) {
   const uint8_t f[CMD_HEAD] = {0};
-  return data_matrix_send_to(&s_probe, port, 0, f, 1);  // 1 byte: every session port drops it
+  return data_matrix_send_to(&s_probe, port, 0, (cmd_in_t){f, 1},
+                             (cmd_in_t){0});  // 1 byte: every session port drops it
 }
 
 /* ---- sessions ---------------------------------------------------------------------------------------------------- */

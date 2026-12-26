@@ -132,9 +132,9 @@ static inline bool listed(uint8_t id) {
 
 /* ---- a probe port that sends ------------------------------------------------------------------------------------- */
 
-static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                     uint32_t len) {
-  (void)self, (void)from, (void)flags, (void)data, (void)len;
+static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                     cmd_in_t body) {
+  (void)self, (void)from, (void)flags, (void)head, (void)body;
 }
 
 /** @brief A module's port the tests send from, registered by prov_setup. */
@@ -148,7 +148,7 @@ static inline data_matrix_port_id_t port_of(uint8_t id) {
 
 /** @brief Sends `len` bytes of `data` from the probe to provider `id`'s port; whether it took them. */
 static inline bool send(uint8_t id, uint8_t flags, const uint8_t* data, uint32_t len) {
-  return data_matrix_send_to(&s_probe, port_of(id), flags, data, len);
+  return data_matrix_send_to(&s_probe, port_of(id), flags, (cmd_in_t){data, len}, (cmd_in_t){0});
 }
 
 /* ---- the registry's events --------------------------------------------------------------------------------------- */

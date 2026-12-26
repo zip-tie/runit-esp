@@ -40,7 +40,8 @@ void test_link_connects_under_the_id_it_was_given(void) {
 }
 
 void test_message_goes_out_on_the_channels_topic(void) {
-  TEST_ASSERT_NULL(sys_mqtt_link_send(CHANNEL, (const uint8_t*)"hello", 5, 0, 0));
+  const cmd_in_t rest = {(const uint8_t*)"llo", 3};
+  TEST_ASSERT_NULL(sys_mqtt_link_send(CHANNEL, (cmd_in_t){(const uint8_t*)"he", 2}, rest, 0, 0));
   host_idle();
 
   TEST_ASSERT_EQUAL_UINT32(1, g_broker.count);

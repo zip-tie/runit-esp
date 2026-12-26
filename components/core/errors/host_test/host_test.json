@@ -4,8 +4,7 @@
   "support": ["fake_board_time.c", "errtest.c"],
   "variants": {
     "default": {},
-    "sizes": {"config": {"CONFIG_ERRORS_POOL_BLOCKS": "200", "CONFIG_ERRORS_POOL_BLOCK_SIZE": "48",
-                         "CONFIG_ERRORS_LOG_LINE_LEN": "64"}},
+    "sizes": {"config": {"CONFIG_ERRORS_POOL_BLOCKS": "200", "CONFIG_ERRORS_POOL_BLOCK_SIZE": "48"}},
     "noinfo": {"config": {"CONFIG_ERRORS_INFO": "n"}}
   }
 }

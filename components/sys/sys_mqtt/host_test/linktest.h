@@ -55,7 +55,7 @@ static void linktest_teardown(void) {
 static uint32_t send_on(uint8_t channel, char fill, uint32_t len, uint8_t flags, uint32_t wait_ms) {
   uint8_t data[SYS_MQTT_MAX_MSG_SIZE + 1];
   memset(data, fill, sizeof data);
-  err_h e = sys_mqtt_link_send(channel, data, len, flags, wait_ms);
+  err_h e = sys_mqtt_link_send(channel, (cmd_in_t){data, len}, (cmd_in_t){0}, flags, wait_ms);
   const uint32_t tag = e != NULL ? err_tag(e) : 0;
   err_free(e);
   return tag;

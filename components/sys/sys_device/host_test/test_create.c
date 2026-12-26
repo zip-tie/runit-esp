@@ -382,6 +382,16 @@ void test_ops_lists_the_registrys_ops_then_the_types_with_their_sides_but_no_loc
   assert_row(rows, 17, OWN_TDEV_OP_PLAIN, 2);
 }
 
+void test_has_op_tells_a_side_of_an_op_of_a_device_that_exists(void) {
+  mk(15);
+
+  TEST_ASSERT_TRUE(sys_device_has_op(15, CMD_DIR_WRITE, CONTRACT_SYS_DEVICE_OP_RESET));
+  TEST_ASSERT_FALSE(sys_device_has_op(15, CMD_DIR_READ, CONTRACT_SYS_DEVICE_OP_RESET));
+  TEST_ASSERT_FALSE(sys_device_has_op(15, CMD_DIR_WRITE, 0x7F01));
+  TEST_ASSERT_FALSE(sys_device_has_op(16, CMD_DIR_WRITE, CONTRACT_SYS_DEVICE_OP_RESET));
+  TEST_ASSERT_FALSE(sys_device_has_op(SYS_DEVICE_COUNT, CMD_DIR_WRITE, CONTRACT_SYS_DEVICE_OP_RESET));
+}
+
 void test_ops_that_does_not_fit_its_answer_is_out_full(void) {
   mk(15);
   uint8_t rows[64 * 3];

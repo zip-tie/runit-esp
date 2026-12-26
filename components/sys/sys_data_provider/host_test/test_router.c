@@ -31,9 +31,9 @@ static void tprov_bare_remove(sys_data_provider_t* p) {
   (void)p;
 }
 
-static void tprov_bare_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                          uint32_t len) {
-  (void)self, (void)from, (void)flags, (void)data, (void)len;
+static void tprov_bare_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                          cmd_in_t body) {
+  (void)self, (void)from, (void)flags, (void)head, (void)body;
 }
 
 static uint8_t s_frame[64];

@@ -236,7 +236,7 @@ static uint32_t passes(uint8_t src, uint8_t module, const mod_t* probe) {
   peer_send(3, frame(CMD_TYPE(CMD_PUSH), src, module, 0, "x", 1));
   tprov_logged = 0;
   const uint32_t n = frame(CMD_TYPE(CMD_PUSH), CMD_SRC_NONE, module, 0, "y", 1);
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(3, module), 0, s_f, n));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(3, module), 0, (cmd_in_t){s_f, n}, (cmd_in_t){0}));
   return (probe->calls - before) + 2u * tprov_logged;
 }
 
@@ -279,7 +279,8 @@ void test_a_stream_linked_both_ways_goes_both_ways_between_boards(void) {
   TEST_ASSERT_EQUAL_HEX8_ARRAY(s_f, s_mods[2].data, in);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 
-  data_matrix_send(&s_mods[2].port, 0, s_f, frame(CMD_TYPE(CMD_PUSH), CMD_SRC_NONE, MOD3, 0, "out", 3));
+  data_matrix_send(&s_mods[2].port, 0,
+                   (cmd_in_t){s_f, frame(CMD_TYPE(CMD_PUSH), CMD_SRC_NONE, MOD3, 0, "out", 3)}, (cmd_in_t){0});
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   TEST_ASSERT_EQUAL_UINT8(3, out_at(0)->id);
   TEST_ASSERT_EQUAL_HEX8(ME, out_at(0)->data[1]);

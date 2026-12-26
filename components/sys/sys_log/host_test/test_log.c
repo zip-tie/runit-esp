@@ -23,6 +23,7 @@
 #include "host_freertos.h"
 #include "host_log.h"
 #include "host_err.h"
+#include "host_packet.h"
 #include "host_test.h"
 
 #define MOD_LOGS   DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_LOG)
@@ -43,11 +44,20 @@ static uint32_t s_console_calls;
 static int s_console_ret = 42;
 static bool s_inited;
 
-static int emit_vprintf(const char* fmt, ...) {
+/** @brief Writes a line as ESP_LOG does: it is queued, and goes out once the timers' task runs. */
+static int queue_line(const char* fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
   const int r = s_log_hook(fmt, ap);
   va_end(ap);
+  return r;
+}
+
+/** @brief A line written and sent. */
+#define emit_vprintf(...) emitted(queue_line(__VA_ARGS__))
+
+static int emitted(int r) {
+  host_idle();
   return r;
 }
 
@@ -57,8 +67,9 @@ static int fake_console(const char* fmt, va_list ap) {
   return s_console_ret;
 }
 
-static void sink_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                    uint32_t len) {
+static void sink_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+  uint8_t data[HOST_PACKET_MAX];
+  const uint32_t len = host_packet_join(data, head, body);
   (void)from;
   sink_t* s = DATA_MATRIX_OWNER(self, sink_t, port);
   s->calls++;
@@ -67,7 +78,7 @@ static void sink_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
   memcpy(s->data, data, len < sizeof s->data ? len : sizeof s->data);
   if (s->log_inside) {
     s->log_inside = false;
-    emit_vprintf("nested log line\n");
+    queue_line("nested log line\n");
   }
   if (s->report_inside) {
     s->report_inside = false;
@@ -238,8 +249,9 @@ void test_log_skipped_in_isr_and_during_reentrant_send(void) {
   TEST_ASSERT_NULL(data_matrix_connect(&(data_matrix_link_t){MOD_ERRORS, s_err_a.port.id}));
 
   host_isr_set(true);
-  emit_vprintf("from isr\n");
+  queue_line("from isr\n");
   host_isr_set(false);
+  host_idle();
   TEST_ASSERT_EQUAL_UINT32(0, s_log_sink.calls);
 
   /* Reentrant log and report inside sink_in are suppressed by s_sending. */
@@ -254,11 +266,53 @@ void test_log_skipped_in_isr_and_during_reentrant_send(void) {
   TEST_ASSERT_EQUAL_UINT32(2, s_log_sink.calls);
 }
 
+/* ---- the queue ---------------------------------------------------------------------------------------------------- */
+
+void test_log_line_goes_out_of_the_timers_task_and_not_of_its_own(void) {
+  TEST_ASSERT_NULL(data_matrix_connect(&(data_matrix_link_t){MOD_LOGS, s_log_sink.port.id}));
+
+  queue_line("first\n");
+  queue_line("second\n");
+  TEST_ASSERT_EQUAL_UINT32(0, s_log_sink.calls);
+
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(2, s_log_sink.calls);
+  TEST_ASSERT_EQUAL_UINT8_ARRAY("second", s_log_sink.data + CMD_HEAD, 6);
+}
+
+void test_log_lines_past_the_queues_room_are_lost_and_the_next_ones_go_out(void) {
+  TEST_ASSERT_NULL(data_matrix_connect(&(data_matrix_link_t){MOD_LOGS, s_log_sink.port.id}));
+  const uint32_t lines = CONFIG_SYS_LOG_QUEUE_BYTES / CMD_FRAME_MAX; /* more than fit: each has a header too */
+
+  for (uint32_t i = 0; i < lines; i++) {
+    queue_line("%u\n", (unsigned)(i % 10u));
+  }
+  host_idle();
+  TEST_ASSERT_GREATER_THAN_UINT32(1, s_log_sink.calls);
+  TEST_ASSERT_LESS_THAN_UINT32(lines, s_log_sink.calls);
+  /* The first ones, in order. */
+  TEST_ASSERT_EQUAL_UINT8('0' + (s_log_sink.calls - 1u) % 10u, s_log_sink.data[CMD_HEAD]);
+
+  s_log_sink.calls = 0;
+  emit_vprintf("again\n");
+  TEST_ASSERT_EQUAL_UINT32(1, s_log_sink.calls);
+}
+
+void test_log_line_queued_before_its_link_ends_is_dropped(void) {
+  const data_matrix_link_t link = {MOD_LOGS, s_log_sink.port.id};
+  TEST_ASSERT_NULL(data_matrix_connect(&link));
+  queue_line("late\n");
+  TEST_ASSERT_NULL(data_matrix_disconnect(&link));
+
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(0, s_log_sink.calls);
+}
+
 /* ---- two-part line joining --------------------------------------------------------------------------------------- */
 
 static void other_task_log(void* arg) {
   (void)arg;
-  emit_vprintf("from other\n");
+  queue_line("from other\n");
   vTaskDelete(NULL);
 }
 
@@ -368,7 +422,8 @@ void test_error_report_null_ignored_and_history_wraps_with_urgent_push(void) {
   s_err_a.calls = 0;
   s_err_b.calls = 0;
   const uint8_t fwd[] = {0xDE, 0xAD, 0xBE, 0xEF};
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_err_a.port, MOD_ERRORS, CMD_SEND_URGENT, fwd, sizeof fwd));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_err_a.port, MOD_ERRORS, CMD_SEND_URGENT,
+                                       (cmd_in_t){fwd, sizeof fwd}, (cmd_in_t){0}));
   TEST_ASSERT_EQUAL_UINT32(0, s_err_a.calls);
   TEST_ASSERT_EQUAL_UINT32(1, s_err_b.calls);
   TEST_ASSERT_EQUAL_HEX8(CMD_SEND_URGENT, s_err_b.flags);

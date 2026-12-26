@@ -24,9 +24,8 @@ static void t_remove(sys_data_provider_t* p) {
   (void)p;
 }
 
-static void t_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                 uint32_t len) {
-  (void)self, (void)from, (void)flags, (void)data, (void)len;
+static void t_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+  (void)self, (void)from, (void)flags, (void)head, (void)body;
 }
 
 static err_h t_op(CMD_F_PARAMS) {

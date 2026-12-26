@@ -67,7 +67,7 @@ static bool reaches_a_client(uint16_t uuid) {
   }
   sys_ble_on_subscribe(handle, true);
   const int before = g_fble.notify_calls;
-  TEST_ASSERT_NULL(sys_ble_send(uuid, (cmd_in_t){(const uint8_t*)"x", 1}, 0, 0));
+  TEST_ASSERT_NULL(sys_ble_send(uuid, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0}, 0, 0));
   host_idle();
   sys_ble_on_disconnect();
   return g_fble.notify_calls == before + 1;

@@ -12,8 +12,8 @@
 #include "sys_session_events.h"
 #include "utils.h"
 
-static void events_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                      uint32_t len);
+static void events_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                      cmd_in_t body);
 
 /** @brief The EVENTS port: its ID (DATA_MATRIX_PORT) and its input handler events_in. */
 static data_matrix_port_t s_events = {.id = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_SYS_EVENT),
@@ -124,20 +124,20 @@ static err_h on_gone(const sys_event_t* event, void* ctx) {
  * @param[in] self  The EVENTS port
  * @param[in] from  The port the packet came from
  * @param[in] flags The packet's flags
- * @param[in] data  The packet: the frame header, then the event
- * @param[in] len   Its length in bytes
+ * @param[in] head  The packet: the frame header, then the event
+ * @param[in] body  Empty: what comes in is in one part
  */
-static void events_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                      uint32_t len) {
+static void events_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                      cmd_in_t body) {
   sys_event_t event;
-  if (len < CMD_HEAD + sizeof(event)) {
+  if (head.len < CMD_HEAD + sizeof(event)) {
     return;
   }
-  memcpy(&event, data + CMD_HEAD, sizeof(event));
-  if (len != CMD_HEAD + sizeof(event) + event.len) {
+  memcpy(&event, head.data + CMD_HEAD, sizeof(event));
+  if (head.len != CMD_HEAD + sizeof(event) + event.len) {
     return;
   }
-  data_matrix_send_except(self, from, flags, data, len);
+  data_matrix_send_except(self, from, flags, head, body);
 }
 
 /**

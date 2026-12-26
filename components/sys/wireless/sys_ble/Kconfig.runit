@@ -9,7 +9,7 @@ menu "sys_ble"
 
     config SYS_BLE_TASK_STACK
         int "BLE task stack (bytes)"
-        default 4096
+        default 3072
         range 2048 32768
 
     config SYS_BLE_FIRST_WRITE_MS

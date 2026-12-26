@@ -39,7 +39,7 @@ menu "sys_event"
 
         config SYS_EVENT_SYS_TASK_STACK
             int "Task stack (bytes)"
-            default 4096
+            default 3072
             range 3072 32768
             help
               Runs the queued listeners of the system's events (the power
@@ -69,7 +69,7 @@ menu "sys_event"
 
         config SYS_EVENT_DEVICE_TASK_STACK
             int "Task stack (bytes)"
-            default 4096
+            default 3072
             range 3072 32768
             help
               Runs the queued listeners of the devices' events (the power

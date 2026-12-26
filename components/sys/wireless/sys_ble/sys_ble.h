@@ -93,12 +93,13 @@ MUST_USE err_h sys_ble_hook(uint16_t uuid, sys_ble_rx_f cb, void* ctx, bool* fra
  * of a framed characteristic, in turn on one that is not; CMD_SEND_SPARE is refused when it would take more than half
  * of the buffer.
  * @param[in] uuid    The characteristic
- * @param[in] data    The item, 1..min(its buffer's largest item, CMD_FRAME_MAX) bytes
+ * @param[in] head    The item, or its first part: 1..min(its buffer's largest item, CMD_FRAME_MAX) bytes in all
+ * @param[in] body    The rest of an item in two parts, {0}: none
  * @param[in] flags   CMD_SEND_*
  * @param[in] wait_ms How long to wait for room; not with CMD_SEND_NOWAIT or CMD_SEND_SPARE
  * @return ERR_BLE_NOT_FOUND, ERR_BLE_NO_TX, ERR_BLE_TOO_LONG, ERR_BLE_TX_FULL
  */
-MUST_USE err_h sys_ble_send(uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms);
+MUST_USE err_h sys_ble_send(uint16_t uuid, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms);
 
 /**
  * @brief Opens the board's outgoing BLE central link to another runIT board (one at a time). Connects automatically as
@@ -118,12 +119,12 @@ MUST_USE err_h sys_ble_central_open(uint8_t addr_type, const uint8_t addr[6], ui
 void sys_ble_central_close(void* ctx);
 
 /**
- * @brief Queues one framed packet for the connected BLE central peer (split into ATT Write-Without-Response packets on
- * the BLE task), its flags as on a framed characteristic of sys_ble_send. Not connected / not subscribed: dropped,
+ * @brief Queues one frame, `head` and then `body` ({0}: none), for the connected BLE central peer (split into ATT
+ * Write-Without-Response packets on the BLE task), its flags as on a framed characteristic of sys_ble_send. Not connected / not subscribed: dropped,
  * NULL.
  * @return ERR_BLE_TOO_LONG, ERR_BLE_TX_FULL
  */
-MUST_USE err_h sys_ble_central_send(cmd_in_t data, uint8_t flags, uint32_t wait_ms);
+MUST_USE err_h sys_ble_central_send(cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms);
 
 #ifdef __cplusplus
 }

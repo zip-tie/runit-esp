@@ -1,5 +1,14 @@
 menu "sys_log"
 
+    config SYS_LOG_QUEUE_BYTES
+        int "Queue of log lines (bytes, PSRAM)"
+        default 8192
+        range 2048 65536
+        help
+          The lines written and not sent yet. Each takes the room of a whole
+          frame (CMD_FRAME_MAX) and a small header, so 8192 holds 15; a line
+          that finds no room is lost.
+
     config SYS_LOG_ERRORS_KEPT
         int "Error history capacity"
         default 16

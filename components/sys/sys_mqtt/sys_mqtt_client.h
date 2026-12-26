@@ -101,7 +101,8 @@ struct sys_mqtt_client {
     SemaphoreHandle_t mutex; /**< FreeRTOS mutex guarding the transmit path. */
 
     uint8_t tx_buffer[SYS_MQTT_CLIENT_BUFFER_SIZE]; /**< Working transmit buffer. */
-    uint8_t rx_buffer[SYS_MQTT_CLIENT_BUFFER_SIZE]; /**< Working receive buffer. */
+    uint8_t rx_buffer[SYS_MQTT_CLIENT_BUFFER_SIZE]; /**< Working receive buffer: the frame being joined. */
+    uint8_t rx_chunk[SYS_MQTT_CLIENT_BUFFER_SIZE];  /**< What one read of the transport brought. */
 };
 
 /**

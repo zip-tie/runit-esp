@@ -22,6 +22,7 @@
 #include "host_freertos.h"
 #include "host_err.h"
 #include "host_reports.h"
+#include "host_packet.h"
 #include "host_test.h"
 
 #define APP_A  0xF0u
@@ -72,8 +73,9 @@ typedef struct {
   uint8_t data[CMD_FRAME_MAX];
 } peer_t;
 
-static void peer_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                    uint32_t len) {
+static void peer_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+  uint8_t data[HOST_PACKET_MAX];
+  const uint32_t len = host_packet_join(data, head, body);
   (void)from, (void)flags;
   peer_t* p = DATA_MATRIX_OWNER(self, peer_t, port);
   p->calls++;
@@ -97,7 +99,8 @@ static uint8_t queue_act(uint8_t src, uint8_t dir, uint8_t op, const void* paylo
     memcpy(f + CMD_HEAD + 2, payload, len);
   }
   s_peer.calls = 0;
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_peer.port, ROUTER_PORT, 0, f, CMD_HEAD + 2u + len));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_peer.port, ROUTER_PORT, 0,
+                                       (cmd_in_t){f, CMD_HEAD + 2u + len}, (cmd_in_t){0}));
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(1, s_peer.calls);
   return s_peer.status;

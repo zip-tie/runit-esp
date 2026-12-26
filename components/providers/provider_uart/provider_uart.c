@@ -43,7 +43,7 @@ static void on_rx(void* ctx, const uint8_t* data, uint32_t len) {
     sys_data_provider_set_up(&me->base, false);
     return;
   }
-  data_matrix_send(&me->base.port, me->flags, data, len);
+  data_matrix_send(&me->base.port, me->flags, (cmd_in_t){data, len}, (cmd_in_t){0});
 }
 
 /**
@@ -52,14 +52,14 @@ static void on_rx(void* ctx, const uint8_t* data, uint32_t len) {
  * @param self The port
  * @param from The sender's port ID (not used)
  * @param flags CMD_SEND_* of the packet
- * @param data  The packet
- * @param len   Its size
+ * @param head  The packet, or its first part
+ * @param body  The rest of a packet in two parts
  */
-static void uart_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                    uint32_t len) {
+static void uart_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                    cmd_in_t body) {
   (void)from;
   const provider_uart_t* me = SYS_DATA_PROVIDER_OF(self, provider_uart_t);
-  err_free(SYS_DEVICE_SET(me->device, CONTRACT_UART, OP_SEND_FRAME, .frame = {.data = data, .len = len},
+  err_free(SYS_DEVICE_SET(me->device, CONTRACT_UART, OP_SEND_FRAME, .frame = head, .body = body,
                           .wait_ms = CONFIG_PROVIDER_UART_SEND_WAIT_MS, .flags = flags));
 }
 

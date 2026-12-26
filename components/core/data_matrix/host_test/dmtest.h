@@ -13,6 +13,7 @@
 #include "errtest.h"
 #include "kconfig/data_matrix.h"
 
+#include "host_packet.h"
 #include "host_test.h"
 
 /** @brief A port and what its input got. */
@@ -23,6 +24,7 @@ typedef struct probe {
   uint8_t flags;                     /**< of the last packet */
   uint32_t len;                      /**< of the last packet */
   uint8_t data[CMD_FRAME_MAX + 8];   /**< the last packet, copied */
+  const uint8_t* body;               /**< where the second part of the last packet lay */
   void (*then)(struct probe* p);     /**< what the input does after it kept the packet, NULL: nothing */
 } probe_t;
 
@@ -32,13 +34,16 @@ static probe_t s_p[CONFIG_DATA_MATRIX_PORTS + 1];
 static uint8_t s_seen[64];
 static uint32_t s_seen_len;
 
-static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                     uint32_t len) {
+static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                     cmd_in_t body) {
+  uint8_t data[HOST_PACKET_MAX];
+  const uint32_t len = host_packet_join(data, head, body);
   probe_t* p = DATA_MATRIX_OWNER(self, probe_t, port);
   p->calls++;
   p->from = from;
   p->flags = flags;
   p->len = len;
+  p->body = body.data;
   memcpy(p->data, data, len < sizeof p->data ? len : sizeof p->data);
   if (s_seen_len < sizeof s_seen) {
     s_seen[s_seen_len++] = (uint8_t)(p - s_p);

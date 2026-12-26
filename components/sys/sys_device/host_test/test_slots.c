@@ -30,6 +30,7 @@ void test_the_first_step_of_every_change_refuses_an_id_past_the_table(void) {
   const uint8_t past = SYS_DEVICE_COUNT;
   sys_device_res_t res = {.release = never};
 
+  assert_slot_err(ERR_DEV_BAD_ID, past, sys_device_slot_open(past));
   assert_slot_err(ERR_DEV_BAD_ID, past, sys_device_slot_lock(past, TC_OP_LEVEL));
   TEST_ASSERT_FALSE(sys_device_slot_try_lock(past, TC_OP_LEVEL));
   assert_slot_err(ERR_DEV_BAD_ID, past, sys_device_slot_res_push(past, &res));
@@ -72,7 +73,58 @@ void test_a_slot_with_a_device_refuses_a_second_create(void) {
   TEST_ASSERT_EQUAL_UINT8(gen, sys_device_gen(3));
 }
 
+/** @brief The IDs these tests use only here: the locks of the others may be there from an earlier test. */
+#define FRESH_LOCK   40u
+#define FRESH_CREATE 41u
+#define FRESH_NO_MEM 42u
+
+void test_an_id_that_had_no_device_has_no_lock_and_a_call_to_it_makes_none(void) {
+  const size_t before = host_heap_in_use(0);
+
+  assert_slot_err(ERR_DEV_NOT_FOUND, FRESH_LOCK, sys_device_slot_lock(FRESH_LOCK, TC_OP_LEVEL));
+  TEST_ASSERT_FALSE(sys_device_slot_try_lock(FRESH_LOCK, TC_OP_LEVEL));
+  sys_device_res_t res = {.release = never};
+  assert_slot_err(ERR_DEV_NOT_LOCKED, FRESH_LOCK, sys_device_slot_res_push(FRESH_LOCK, &res));
+  TEST_ASSERT_FALSE(sys_device_has_op(FRESH_LOCK, CMD_DIR_WRITE, TC_OP_LEVEL));
+  assert_call_err(ERR_DEV_NOT_FOUND, op_write(FRESH_LOCK, CONTRACT_SYS_DEVICE_OP_REMOVE), FRESH_LOCK,
+                  CONTRACT_SYS_DEVICE_OP_REMOVE, CMD_DIR_WRITE);
+  TEST_ASSERT_NULL(sys_device_deliver(FRESH_LOCK, 1, TC_OP_ALWAYS, NULL, 0)); /* as to a device that is gone */
+
+  TEST_ASSERT_EQUAL_size_t(before, host_heap_in_use(0));
+}
+
+void test_the_first_create_makes_the_lock_and_it_stays_for_the_next_device(void) {
+  const size_t before = host_heap_in_use(0);
+  mk(FRESH_CREATE);
+  TEST_ASSERT_NULL(op_write(FRESH_CREATE, CONTRACT_SYS_DEVICE_OP_REMOVE));
+  host_idle();
+  const size_t with_lock = host_heap_in_use(0);
+  TEST_ASSERT_GREATER_THAN_size_t(before, with_lock);
+
+  TEST_ASSERT_TRUE(sys_device_slot_try_lock(FRESH_CREATE, TC_OP_LEVEL)); /* no device, and its lock is there */
+  sys_device_slot_unlock(FRESH_CREATE);
+  mk(FRESH_CREATE);
+  TEST_ASSERT_NULL(op_write(FRESH_CREATE, CONTRACT_SYS_DEVICE_OP_REMOVE));
+  host_idle();
+  TEST_ASSERT_EQUAL_size_t(with_lock, host_heap_in_use(0));
+}
+
+void test_a_slot_whose_lock_finds_no_memory_opens_the_next_time(void) {
+  host_heap_fail_after(0);
+  err_h e = sys_device_slot_open(FRESH_NO_MEM);
+  host_heap_fail_after(-1);
+  TEST_ASSERT_EQUAL_HEX32(ERR_NO_MEM, err_tag(e));
+  err_free(e);
+  assert_slot_err(ERR_DEV_NOT_FOUND, FRESH_NO_MEM, sys_device_slot_lock(FRESH_NO_MEM, TC_OP_LEVEL));
+
+  TEST_ASSERT_NULL(sys_device_slot_open(FRESH_NO_MEM));
+  TEST_ASSERT_NULL(sys_device_slot_open(FRESH_NO_MEM)); /* there already */
+  TEST_ASSERT_NULL(sys_device_slot_lock(FRESH_NO_MEM, TC_OP_LEVEL));
+  sys_device_slot_unlock(FRESH_NO_MEM);
+}
+
 void test_a_lock_taken_twice_by_its_holder_is_reentry_and_a_try_fails(void) {
+  TEST_ASSERT_NULL(sys_device_slot_open(5));
   TEST_ASSERT_NULL(sys_device_slot_lock(5, TC_OP_LEVEL));
 
   assert_slot_err(ERR_DEV_REENTRY, 5, sys_device_slot_lock(5, TC_OP_LEVEL));
@@ -105,6 +157,7 @@ void test_a_device_counts_up_to_255_calls_in_flight(void) {
 }
 
 void test_the_resources_come_back_last_added_first_unlinked(void) {
+  TEST_ASSERT_NULL(sys_device_slot_open(5));
   TEST_ASSERT_NULL(sys_device_slot_lock(5, TC_OP_LEVEL));
   sys_device_res_t a = {.release = never}, b = {.release = never};
   TEST_ASSERT_NULL(sys_device_slot_res_push(5, &a));

@@ -21,11 +21,13 @@ link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed) {
 
 // The queue goes with its characteristic or its link, so it is used under the lock alone: a sender that waits for room
 // does so here, not in the queue.
-err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms) {
+err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t head, cmd_in_t body, uint8_t flags,
+                      uint32_t wait_ms) {
+  const uint32_t len = head.len + body.len;
   board_deadline_t limit;
   board_deadline_arm(&limit, wait_ms);
   const bool may_wait = (flags & (CMD_SEND_NOWAIT | CMD_SEND_SPARE)) == 0;
-  while (data.len > 0) {
+  while (len > 0) {
     link_txq_h tx = NULL;
     uint32_t max = 0;
     bool queued = false;
@@ -34,7 +36,7 @@ err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t data, uint8_t fla
     if (tx != NULL) {
       max = link_txq_max_len(tx, flags);
       max = max < CMD_FRAME_MAX ? max : CMD_FRAME_MAX;
-      queued = data.len <= max && link_txq_push(tx, data, (cmd_in_t){0}, flags, 0);
+      queued = len <= max && link_txq_push(tx, (const cmd_in_t[]){head, body}, 2, flags, 0);
     }
     unlock();
     ERR_TRY(err);
@@ -45,8 +47,8 @@ err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t data, uint8_t fla
       sys_ble_wake();
       return NULL;
     }
-    ERR_CHECK(data.len <= max, ERR_BLE_TOO_LONG, .uuid = uuid, .len = (uint16_t)data.len, .max = (uint16_t)max);
-    ERR_CHECK(may_wait && !board_deadline_due(&limit), ERR_BLE_TX_FULL, .uuid = uuid, .len = (uint16_t)data.len);
+    ERR_CHECK(len <= max, ERR_BLE_TOO_LONG, .uuid = uuid, .len = (uint16_t)len, .max = (uint16_t)max);
+    ERR_CHECK(may_wait && !board_deadline_due(&limit), ERR_BLE_TX_FULL, .uuid = uuid, .len = (uint16_t)len);
     vTaskDelay(MSEC(SEND_POLL_MS));
   }
   return NULL;

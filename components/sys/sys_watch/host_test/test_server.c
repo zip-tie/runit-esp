@@ -183,7 +183,7 @@ void test_the_check_of_add_refuses_a_read_to_its_owner(void) {
 
   /* The watch the refused ADD would have replaced is as it was. */
   sys_watch_info_t rows[CONFIG_SYS_WATCH_MAX];
-  TEST_ASSERT_EQUAL_UINT8(1, sys_watch_list(rows));
+  TEST_ASSERT_EQUAL_UINT8(1, sys_watch_list(rows, CONFIG_SYS_WATCH_MAX));
   TEST_ASSERT_EQUAL_UINT16(2, rows[0].head.period);
 }
 
@@ -301,7 +301,7 @@ void test_oversized_answer_removes_watch_and_reports_out_full(void) {
   host_reports_clear();
 
   sys_watch_info_t list[CONFIG_SYS_WATCH_MAX];
-  TEST_ASSERT_EQUAL_UINT8(0, sys_watch_list(list));
+  TEST_ASSERT_EQUAL_UINT8(0, sys_watch_list(list, CONFIG_SYS_WATCH_MAX));
 }
 
 void test_remove_and_session_gone(void) {
@@ -318,12 +318,17 @@ void test_remove_and_session_gone(void) {
   TEST_ASSERT_NULL(sys_watch_remove(CLIENT, 1));
 
   sys_watch_info_t list[CONFIG_SYS_WATCH_MAX];
-  TEST_ASSERT_EQUAL_UINT8(2, sys_watch_list(list));
+  TEST_ASSERT_EQUAL_UINT8(2, sys_watch_list(list, CONFIG_SYS_WATCH_MAX));
+
+  memset(list, 0, sizeof list);
+  TEST_ASSERT_EQUAL_UINT8(2, sys_watch_list(list, 1)); /* told of both, one written */
+  TEST_ASSERT_NOT_EQUAL_UINT8(0, list[0].head.id);
+  TEST_ASSERT_EQUAL_UINT8(0, list[1].head.id);
 
   /* SESSION_EV_GONE removes only CLIENT's remaining watch. */
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_GONE, CLIENT, 0));
   host_idle();
-  TEST_ASSERT_EQUAL_UINT8(1, sys_watch_list(list));
+  TEST_ASSERT_EQUAL_UINT8(1, sys_watch_list(list, CONFIG_SYS_WATCH_MAX));
   TEST_ASSERT_EQUAL_HEX8(PEER, list[0].owner);
   TEST_ASSERT_EQUAL_UINT8(1, list[0].head.id);
 }
@@ -382,7 +387,8 @@ static uint8_t queue_watch(uint8_t src, uint8_t dir, uint8_t op, const void* pay
     memcpy(f + CMD_HEAD + 2, payload, len);
   }
   s_req_sink->calls = 0;
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_req_sink->port, ROUTER_PORT, 0, f, CMD_HEAD + 2u + len));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_req_sink->port, ROUTER_PORT, 0,
+                                       (cmd_in_t){f, CMD_HEAD + 2u + len}, (cmd_in_t){0}));
   host_idle();
   TEST_ASSERT_EQUAL_UINT32(1, s_req_sink->calls);
   return (s_req_sink->data[0] & CMD_TYPE_STATUS) != 0 ? ROUTER_STATUS_ERROR : ROUTER_STATUS_OK;

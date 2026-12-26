@@ -4,6 +4,7 @@ The switch of ports: what one port sends goes, unchanged, to the ports linked fr
 
 ## Logic
 - A port is anything a provider's bytes reach: a module (router, streams), a provider, a session. Its owner embeds the port and gives it a name and an input.
+- A packet goes on in one part or in two: a short head, then the data where its owner has it. So a stream's header goes in front of data, and a session changes a header, with no copy of the data on the sender's stack; the queue of the line joins the parts. What a line brings in is always in one part, so a module's input reads one.
 - A link sends the output of one port to the input of another. A port's output goes to all its links, to one named port (an answer, with no link needed), or to all but one (passing on, never back to the sender).
 - Every byte of a provider goes through the matrix, commands too. Nothing routes: links say where output goes, and a port that answers names its target.
 - A session is a port linked both ways with its provider, plus one sub-port per module it shows (commands, each stream).

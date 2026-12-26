@@ -73,7 +73,7 @@ static void subscribe(uint16_t uuid) {
 /** @brief Queues `len` bytes, the first of them `first`. */
 static err_h send(uint16_t uuid, uint8_t first, uint32_t len, uint8_t flags, uint32_t wait_ms) {
   uint8_t bytes[600] = {first};
-  return sys_ble_send(uuid, (cmd_in_t){bytes, len}, flags, wait_ms);
+  return sys_ble_send(uuid, (cmd_in_t){bytes, len}, (cmd_in_t){0}, flags, wait_ms);
 }
 
 static void fill(uint16_t uuid) {
@@ -228,7 +228,7 @@ void test_raw_item_goes_as_packets_of_the_mtu_without_a_header(void) {
     bytes[i] = (uint8_t)i;
   }
   sys_ble_on_mtu(23); /* 20 bytes in a packet */
-  TEST_ASSERT_NULL(sys_ble_send(RAW, (cmd_in_t){bytes, sizeof bytes}, 0, 0));
+  TEST_ASSERT_NULL(sys_ble_send(RAW, (cmd_in_t){bytes, sizeof bytes}, (cmd_in_t){0}, 0, 0));
 
   subscribe(RAW);
 
@@ -334,7 +334,7 @@ static void link_down(void) {
 
 static void send_to_peer(uint32_t len) {
   const uint8_t bytes[512] = {'P'};
-  TEST_ASSERT_NULL(sys_ble_central_send((cmd_in_t){bytes, len}, 0, 0));
+  TEST_ASSERT_NULL(sys_ble_central_send((cmd_in_t){bytes, len}, (cmd_in_t){0}, 0, 0));
 }
 
 void test_busy_client_does_not_hold_up_the_central_link(void) {
@@ -399,7 +399,7 @@ static void stop_after_a_packet(void) {
   sys_ble_on_mtu(23); /* a header and 19 bytes in a packet */
   subscribe(FRAMED);
   g_fble.on_notify = no_buffers_from_here;
-  TEST_ASSERT_NULL(sys_ble_send(FRAMED, (cmd_in_t){bytes, sizeof bytes}, 0, 0));
+  TEST_ASSERT_NULL(sys_ble_send(FRAMED, (cmd_in_t){bytes, sizeof bytes}, (cmd_in_t){0}, 0, 0));
   TEST_ASSERT_NULL(send(FRAMED, 'b', 4, CMD_SEND_URGENT, 0));
   host_ms(20);
 }

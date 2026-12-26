@@ -35,7 +35,7 @@ typedef struct sys_log_cfg sys_log_cfg_t;
 /**
  * @brief Registers the module's ports (LOGS, ERRORS) and takes over ESP_LOG: every line goes to the console (if
  * mirror_serial) and, without ANSI colours and the line end, cut to one frame (CMD_DATA_MAX), out of LOGS; then
- * applies the defaults (INFO, mirror off, trace on).
+ * applies the defaults (INFO, mirror off, trace on). The timers' task sends the lines (sys_log.md).
  * @return ERR_BAD_ARG / _FULL of a port's registration
  */
 MUST_USE err_h sys_log_init(void);

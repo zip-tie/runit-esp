@@ -102,6 +102,22 @@ void test_framed_port_sends_cobs_and_crc_between_zeros(void) {
   TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_uart[UART].line, sizeof want);
 }
 
+void test_frame_in_two_parts_goes_out_as_one_and_its_length_is_of_both(void) {
+  make_port(SYS_UART_MODE_RAW);
+  static const uint8_t k_long[CMD_FRAME_MAX];
+  sys_uart_send_frame_t args = {.frame = {.data = (const uint8_t*)"ab", .len = 2},
+                                .body = {.data = (const uint8_t*)"cde", .len = 3}};
+
+  TEST_ASSERT_NULL(sys_device_write(PORT, CONTRACT_UART_OP_SEND_FRAME, &args, sizeof args));
+  host_ms(5);
+
+  TEST_ASSERT_EQUAL_UINT32(5, g_uart[UART].line_len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY("abcde", g_uart[UART].line, 5);
+
+  args.body = (cmd_in_t){.data = k_long, .len = CMD_FRAME_MAX - 1};
+  TEST_ASSERT_ERR_ROOT(ERR_BAD_ARG, sys_device_write(PORT, CONTRACT_UART_OP_SEND_FRAME, &args, sizeof args));
+}
+
 void test_raw_port_sends_the_bytes_as_they_are(void) {
   make_port(SYS_UART_MODE_RAW);
   const uint8_t bytes[] = {0x00, 0xFF, 0x0A, 0x00};
@@ -314,5 +330,5 @@ void test_port_without_memory_gives_back_what_it_made(void) {
       TEST_ASSERT_FALSE(g_uart[UART].installed);
     }
   }
-  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(6, failed); /* the TX queue's three, the RX ring's two, the tasks */
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(5, failed); /* the TX queue's three, the buffers, the tasks */
 }

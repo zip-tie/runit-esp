@@ -2,7 +2,7 @@
   "sources":  ["slots/sys_device_slots.c", "registry/sys_device_registry.c", "call/sys_device_call.c",
                "remote/sys_device_remote_slot.c"],
   "includes": [".", "errors", "events", "slots", "registry", "remote"],
-  "deps":     ["errors", "cmd", "sys_event", "utils"],
+  "deps":     ["errors", "cmd", "sys_event", "utils", "mem"],
   "support":  ["tspy.c", "tdev.c", "tplain.c", "tbad.c", "tbad0.c"],
   "variants": {
     "default": {},

@@ -15,7 +15,7 @@
 _Static_assert(VM_MESSAGE_MAX == SYS_MQTT_MAX_MSG_SIZE, "a message is one MQTT payload");
 
 static err_h mqtt_send(uint8_t channel, const uint8_t* data, uint32_t len, bool* sent) {
-  err_h err = sys_mqtt_link_send(channel, data, len, CMD_SEND_NOWAIT, 0u);
+  err_h err = sys_mqtt_link_send(channel, (cmd_in_t){data, len}, (cmd_in_t){0}, CMD_SEND_NOWAIT, 0u);
   *sent = err == NULL;
   (void)(err_drop(&err, ERR_MQTT_NOT_CONNECTED) || err_drop(&err, ERR_BUSY));  // it can't go now: not sent, no error
   return err;

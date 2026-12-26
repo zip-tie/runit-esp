@@ -43,10 +43,11 @@ MUST_USE err_h sys_watch_remove(uint8_t owner, uint8_t id);
 
 /**
  * @brief Copies every watch out as LIST sends it.
- * @param[out] out Destination array of CONFIG_SYS_WATCH_MAX entries.
- * @return Number of watches written.
+ * @param[out] out Destination array of `max` entries.
+ * @param[in]  max Its room; the watches past it are not written.
+ * @return How many watches there are.
  */
-uint8_t sys_watch_list(sys_watch_info_t out[CONFIG_SYS_WATCH_MAX]);
+uint8_t sys_watch_list(sys_watch_info_t* out, uint32_t max);
 
 /** @brief WATCH, DATA_MATRIX_PORT(MODULE, MODULE_ID_WATCH): the entries out to its links (sys_watch.c), and in from
  * the boards (sys_watch_client.c). */

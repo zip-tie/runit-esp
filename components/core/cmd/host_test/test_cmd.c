@@ -62,15 +62,16 @@ void test_cmd_dir_is_the_wire_byte_after_the_root_key(void) {
   TEST_ASSERT_EQUAL_UINT8(1, CMD_DIR_WRITE);
 }
 
-void test_cmd_frame_request_is_the_header_and_the_request_after_its_key(void) {
+void test_cmd_request_head_is_the_header_and_what_follows_is_the_request_after_its_key(void) {
   static const uint8_t req[] = {0x28, 0x01, 0x07, 0xAB};
-  static const uint8_t want[] = {0x01, 0x22, 0x28, 0xEF, 0xBE, 0x01, 0x07, 0xAB};
-  uint8_t frame[sizeof want + 1] = {[sizeof want] = 0x5A};
+  static const uint8_t want[] = {0x01, 0x22, 0x28, 0xEF, 0xBE, 0x5A};
+  uint8_t head[CMD_HEAD + 1] = {[CMD_HEAD] = 0x5A};
 
-  cmd_frame_request(frame, (cmd_in_t){req, sizeof req}, CMD_SEND_URGENT, 0x22, 0xBEEF);
+  const cmd_in_t rest = cmd_request_head(head, (cmd_in_t){req, sizeof req}, CMD_SEND_URGENT, 0x22, 0xBEEF);
 
-  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, frame, sizeof want);
-  TEST_ASSERT_EQUAL_HEX8(0x5A, frame[sizeof want]);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, head, sizeof want);
+  TEST_ASSERT_EQUAL_PTR(req + 1, rest.data);
+  TEST_ASSERT_EQUAL_UINT32(sizeof req - 1, rest.len);
 }
 
 /* ---- answers ---------------------------------------------------------------------------------------------------- */

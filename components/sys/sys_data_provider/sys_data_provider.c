@@ -77,11 +77,11 @@ void sys_data_provider_type_register(const sys_data_provider_type_t* type) {
  * @param[in] self  Provider's data-matrix port.
  * @param[in] from  Source port ID.
  * @param[in] flags Frame flags.
- * @param[in] data  Packet bytes.
- * @param[in] len   Packet length in bytes.
+ * @param[in] head  Packet, or its first part.
+ * @param[in] body  The rest of a packet in two parts.
  */
-static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                    uint32_t len) {
+static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                    cmd_in_t body) {
   prov_slot_t* s = DATA_MATRIX_OWNER(self, prov_slot_t, p.port);
   const sys_data_provider_type_t* type = NULL;
   {
@@ -90,7 +90,7 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
     s->in_flight += type != NULL ? 1u : 0u;
   }
   if (type != NULL) {
-    type->in(self, from, flags, data, len);
+    type->in(self, from, flags, head, body);
     U_CRITICAL_GUARD(&s_lock);
     s->in_flight--;
   }

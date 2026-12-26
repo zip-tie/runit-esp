@@ -16,9 +16,8 @@
 #include "host_log.h"
 #include "host_test.h"
 
-#define POOL     CONFIG_ERRORS_POOL_BLOCKS
-#define LOG_TAG  "err_log.c"
-#define TEXT_MAX (CONFIG_ERRORS_LOG_LINE_LEN - 1) /* a line's characters, without its end */
+#define POOL    CONFIG_ERRORS_POOL_BLOCKS
+#define LOG_TAG "err_log.c"
 
 /** @brief What the test sink saw, one entry per call. */
 static struct {
@@ -51,11 +50,10 @@ void tearDown(void) {
 
 /**
  * @brief The line a node made at `line` of this file in `func` has: `head` (index, name, payload) and the call site
- * where nodes carry one, cut to the line buffer.
+ * where nodes carry one.
  */
 static const char* expected(const char* head, int line, const char* func) {
   static char full[512];
-  static char cut[512];
 #if CONFIG_ERRORS_INFO
   snprintf(full, sizeof full, "%s @ test_report.c:%d %s()", head, line, func);
 #else
@@ -63,8 +61,7 @@ static const char* expected(const char* head, int line, const char* func) {
   (void)func;
   snprintf(full, sizeof full, "%s", head);
 #endif
-  snprintf(cut, sizeof cut, "%.*s", TEXT_MAX, full);
-  return cut;
+  return full;
 }
 
 /** @brief The text of log line `i`; fails the test when there is none. */
@@ -167,7 +164,7 @@ void test_err_log_line_of_a_node_from_a_record_has_no_call_site(void) {
   err_free(chain);
 }
 
-void test_err_log_line_longer_than_the_buffer_is_cut_to_it(void) {
+void test_err_log_line_of_the_longest_payload_is_whole(void) {
   uint8_t data[ERR_DATA_MAX];
   char head[16 + 3 * ERR_DATA_MAX + 64] = "[0] ERR_T_FULL (ERRTEST.4) MEDIUM data:";
   for (uint32_t i = 0; i < ERR_DATA_MAX; i++) {
@@ -179,38 +176,8 @@ void test_err_log_line_longer_than_the_buffer_is_cut_to_it(void) {
 
   err_log(e);
 
-  const char* want = expected(head, line, __func__);
-  TEST_ASSERT_EQUAL_STRING(want, line_at(0));
-  TEST_ASSERT_LESS_OR_EQUAL_size_t(TEXT_MAX, strlen(line_at(0)));
+  TEST_ASSERT_EQUAL_STRING(expected(head, line, __func__), line_at(0));
   err_free(e);
-}
-
-void test_err_log_line_cut_at_any_place_fills_the_buffer_to_its_last_character(void) {
-  /* Tag names of lengths that make the line end at every place around the buffer's end; codes of one digit. */
-  enum { TAGS = 10 };
-  static char names[TAGS][TEXT_MAX + 1];
-  static err_tag_info_t tags[TAGS];
-  static const err_module_t module = {.id = 0x88, .name = "M88", .tags = tags, .count = TAGS};
-  for (uint32_t k = 0; k < TAGS; k++) {
-    const uint32_t len = TEXT_MAX - 4 - 13 - 6 + k; /* "[0] " and " (M88.k) NONE": from 6 short to 3 long */
-    memset(names[k], 'A' + (int)k, len);
-    names[k][len] = '\0';
-    tags[k] = (err_tag_info_t){.tag = ERR_TAG(0x88, k), .name = names[k], .size = 1, .sev = ERR_SEV_NONE};
-  }
-  err__register_module(&module);
-
-  for (uint32_t k = 0; k < TAGS; k++) {
-    char head[2 * TEXT_MAX];
-    snprintf(head, sizeof head, "[0] %s (M88.%u) NONE data: 00", names[k], (unsigned)k);
-    const int line = __LINE__ + 1;
-    err_h e = ERR__NEW(ERR_TAG(0x88, k), NULL, 0, NULL);
-    host_log_clear();
-
-    err_log(e);
-
-    TEST_ASSERT_EQUAL_STRING(expected(head, line, __func__), line_at(0));
-    err_free(e);
-  }
 }
 
 /* ---- the level of a chain --------------------------------------------------------------------------------------- */

@@ -62,9 +62,26 @@ static struct {
 static stats_counter_t s_lost;
 STATS_COUNTER_REGISTER(STATS_REMOTE_LOST, MODULE_ID_REMOTE, 1, s_lost)  //@alias Events and errors lost between boards @description Events and errors on their way to or from other boards that the full queue could not take
 
-U_MUTEX_DEFINE(sys_device_remote_lock);  // the table: short copies only, never held while calling out
+U_MUTEX_DEFINE(sys_device_remote_lock);  // the table and the task's start: short, never held while calling out
 U_RINGBUFFER_PSRAM_DEFINE(sys_device_remote_rb, CONFIG_SYS_DEVICE_REMOTE_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
 U_TASK_DEFINE(sys_device_remote_task_h, CONFIG_SYS_DEVICE_REMOTE_TASK_STACK);
+
+static void remote_task(void* arg);
+
+/**
+ * @brief Starts the module's task at the first subscription, a peer's here or this board's at another one: a board that
+ * shares no device spends no stack on it. It is kept from then on.
+ * @return NULL when it runs; ERR_NO_MEM, and the next subscription tries again.
+ */
+static err_h ensure_task(void) {
+  U_MUTEX_GUARD(sys_device_remote_lock);
+  if (sys_device_remote_task_h == NULL) {
+    U_TASK_TRY_START_ON_CORE(sys_device_remote_task_h, remote_task, NULL, CONFIG_SYS_DEVICE_REMOTE_TASK_PRIO,
+                             tskNO_AFFINITY);
+  }
+  ERR_CHECK(sys_device_remote_task_h != NULL, ERR_NO_MEM, .size = CONFIG_SYS_DEVICE_REMOTE_TASK_STACK);
+  return NULL;
+}
 
 /* ----------------------------------------------------------------------------
  * No relay: what another board asks for ends on this board
@@ -154,25 +171,6 @@ static err_h on_device_event(const sys_event_t* event, void* ctx) {
 }
 
 /**
- * @brief Whether device `id` has a RESET side, read from its OPS answer (rows of [op u16][sides u8]).
- * @param[in] id The device
- * @return false too when there is no such device
- */
-static bool has_reset(uint8_t id) {
-  uint8_t ops[CMD_DATA_MAX];
-  cmd_out_t out = {.data = ops, .cap = sizeof(ops)};
-  err_h err = sys_device_call(id, CMD_DIR_READ, CONTRACT_SYS_DEVICE_OP_OPS, (cmd_in_t){NULL, 0}, &out);
-  bool found = false;
-  for (uint32_t at = 0; err == NULL && !found && at + 3u <= out.len; at += 3u) {
-    uint16_t op;
-    memcpy(&op, ops + at, sizeof(op));
-    found = op == CONTRACT_SYS_DEVICE_OP_RESET;
-  }
-  err_free(err);  // no such device: nothing was reset
-  return found;
-}
-
-/**
  * @brief Whether a sweep changed device `id`. SUSPENDED: every device that is there (a look at the flag could be late,
  * after the RESUME, and lose it). RESUMED: not one whose resume failed, it is still suspended. RESET: not one without
  * a RESET, the sweep left it out.
@@ -182,7 +180,7 @@ static bool has_reset(uint8_t id) {
  */
 static bool sweep_changed(uint8_t id, uint32_t tag) {
   if (tag == SYS_DEVICE_EV_RESET) {
-    return has_reset(id);
+    return sys_device_has_op(id, CMD_DIR_WRITE, CONTRACT_SYS_DEVICE_OP_RESET);
   }
   sys_device_info_t info = {0};
   err_h err = SYS_DEVICE_GET(id, CONTRACT_SYS_DEVICE, OP_INFO, &info);
@@ -287,6 +285,7 @@ err_h sys_device_remote_subscribe(uint8_t id, uint8_t peer) {
   ERR_CHECK(!sys_device_remote_of(id, &where), ERR_REMOTE_RELAY, .id = id, .board = where.board);
   data_matrix_port_id_t port = 0;
   ERR_TRY(sys_session_port(peer, MODULE_ID_REMOTE, &port));  // no sub-port REMOTE: the device's frames can't reach it
+  ERR_TRY(ensure_task());
   int at = -1;
   bool known = false;
   bool heard = false;
@@ -346,8 +345,8 @@ void sys_device_remote_unsubscribe(uint8_t id, uint8_t peer) {
   drop_listener(handle);
 }
 
-static void frame_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* packet,
-                     uint32_t size);
+static void frame_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                     cmd_in_t body);
 
 /** @brief The module's port REMOTE (DATA_MATRIX_PORT(MODULE, MODULE_ID_REMOTE)): frames out to a subscriber's session by name, in from the boards. */
 static data_matrix_port_t s_port = {.id = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_REMOTE), .in = frame_in};
@@ -378,7 +377,8 @@ static void send_out(uint8_t* packet, uint32_t len) {
     data_matrix_port_id_t port = 0;
     err_h err = sys_session_port(to[i], MODULE_ID_REMOTE, &port);
     if (err == NULL) {
-      (void)data_matrix_send_to(&s_port, port, (uint8_t)(CMD_SEND_NOWAIT | urgent), packet, len);
+      (void)data_matrix_send_to(&s_port, port, (uint8_t)(CMD_SEND_NOWAIT | urgent), (cmd_in_t){packet, len},
+                                (cmd_in_t){0});
     }
     err_free(err);  // not reached now: it subscribes again when it is
   }
@@ -391,27 +391,29 @@ static void send_out(uint8_t* packet, uint32_t len) {
 /**
  * @brief Data matrix callback for a frame from a board, [hdr PUSH, MODULE_ID_REMOTE][id][kind][data], on the RX task:
  * queued, it is published and reported on the task. The board is its src: a frame from anyone else (a client) is
- * dropped. One the queue can't take is lost and counted (s_lost).
+ * dropped, and so is one that comes before this board subscribed to anything (no task yet): nothing asked for it. One
+ * the queue can't take is lost and counted (s_lost).
  * @param[in] self   The port (s_port); unused
  * @param[in] from   The sender's port; unused
  * @param[in] flags  The packet's flags; unused
- * @param[in] packet The packet, its command header first
- * @param[in] size   Its size in bytes
+ * @param[in] head   The packet, its command header first
+ * @param[in] body   Empty: what comes in is in one part; unused
  */
-static void frame_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* packet,
-                     uint32_t size) {
+static void frame_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                     cmd_in_t body) {
   (void)self;
   (void)from;
   (void)flags;
+  (void)body;
   cmd_hdr_t hdr;
-  if (size < CMD_HEAD + FRAME_HEAD) {
+  if (head.len < CMD_HEAD + FRAME_HEAD) {
     return;
   }
-  memcpy(&hdr, packet, CMD_HEAD);
+  memcpy(&hdr, head.data, CMD_HEAD);
   const uint8_t src = hdr.src;
-  const uint8_t* data = packet + CMD_HEAD;
-  const uint32_t len = size - CMD_HEAD;
-  if (!cmd_src_is_board(src)) {
+  const uint8_t* data = head.data + CMD_HEAD;
+  const uint32_t len = head.len - CMD_HEAD;
+  if (!cmd_src_is_board(src) || sys_device_remote_task_h == NULL) {
     return;
   }
   void* slot = NULL;
@@ -460,12 +462,19 @@ static err_h on_subscribed(void* ctx, const cmd_req_t* cmd, uint8_t status, cons
 
 /**
  * @brief Sends SUBSCRIBE or UNSUBSCRIBE of a device to its board. Never blocks: a board not reached gets it when it is.
+ * With no memory for the task that takes the device's frames, SUBSCRIBE is reported and not sent: it is tried again when
+ * the board is reached again.
  * @param[in] board     The device's board
  * @param[in] remote_id The device's ID there
  * @param[in] op        REMOTE_OP_SUBSCRIBE or REMOTE_OP_UNSUBSCRIBE
  */
 static void send_subscription(uint8_t board, uint8_t remote_id, uint8_t op) {
   const bool on = op == REMOTE_OP_SUBSCRIBE;
+  err_h err = on ? ensure_task() : NULL;
+  if (err != NULL) {
+    err_report(err);
+    return;
+  }
   const cmd_in_t req = on ? CMD_REQUEST_WRITE(REMOTE, OP_SUBSCRIBE, .id = remote_id)
                           : CMD_REQUEST_WRITE(REMOTE, OP_UNSUBSCRIBE, .id = remote_id);
   const router_done_f done = on ? on_subscribed : NULL;  // UNSUBSCRIBE: no answer kept
@@ -648,7 +657,7 @@ static err_h call(const sys_device_remote_t* where, uint8_t dir, uint16_t op, ui
     ERR_TRY(refuse_relay((cmd_in_t){origin->req, origin->req_len}, origin->src));
   }
   ERR_CHECK(in.len <= ARGS_MAX, ERR_CMD_BAD_LEN, .got = (uint16_t)in.len, .need = ARGS_MAX);
-  uint8_t buf[REQ_HEAD + ARGS_MAX];
+  uint8_t buf[REQ_HEAD + in.len];  // at most one request
   const sys_device_router_hdr_t hdr = {.dir = dir, .id = where->remote_id, .op = op};
   buf[0] = MODULE_ID_SYS_DEVICE;
   memcpy(buf + 1, &hdr, sizeof(hdr));
@@ -718,11 +727,10 @@ static void remote_task(void* arg) {
 }
 
 /**
- * @brief Starts the module before app_main: the task (static: stack and TCB in U_TASK_DEFINE), the port, the session
- * and device events it follows, the registry's remote hook and the watches' check.
+ * @brief Starts the module before app_main: the port, the session and device events it follows, the registry's remote
+ * hook and the watches' check. Its task starts with the first subscription (ensure_task).
  */
 __attribute__((constructor)) static void remote_start(void) {
-  U_TASK_START(sys_device_remote_task_h, remote_task, NULL, CONFIG_SYS_DEVICE_REMOTE_TASK_PRIO);
   sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_GONE), on_gone, SYS_EVENT_RUN_INLINE);
   sys_event_listen_boot(SYS_EVENT_FILTER(SESSION_EV_REACHED), on_reached, SYS_EVENT_RUN_INLINE);
   err_boot(data_matrix_register(&s_port));

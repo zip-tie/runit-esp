@@ -139,7 +139,10 @@ static uint8_t s_mqtt_rx_buf[SYS_MQTT_LINK_RX_MAX];
 static size_t s_mqtt_rx_len;
 static uint32_t s_mqtt_rx_seq;
 
-err_h sys_mqtt_link_send(uint8_t id, const uint8_t* data, uint32_t len, uint8_t flags, uint32_t wait_ms) {
+err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms) {
+  const uint8_t* data = head.data;
+  const uint32_t len = head.len;
+  (void)body;
   (void)flags;
   (void)wait_ms;
   if (s_mqtt_offline) {

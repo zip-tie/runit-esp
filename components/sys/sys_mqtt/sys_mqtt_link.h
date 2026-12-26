@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "cmd_types.h"
 #include "sys_mqtt_client.h"
 #include "sys_mqtt_errors.h"
 
@@ -144,14 +145,14 @@ void sys_mqtt_link_close(uint8_t id);
  * past half. Before the link is first online: ERR_MQTT_NOT_CONNECTED.
  * A channel with no publish topic, or a "/+" one with no peer yet, drops the message and returns NULL.
  * @param id      The channel's ID.
- * @param data    The payload.
- * @param len     Payload length in bytes, 1..SYS_MQTT_MAX_MSG_SIZE.
+ * @param head    The payload, or its first part: 1..SYS_MQTT_MAX_MSG_SIZE bytes in all.
+ * @param body    The rest of a payload in two parts, {0}: none.
  * @param flags   CMD_SEND_* (link_txq.h), or 0.
  * @param wait_ms How long to wait for room in the queue [ms].
  * @return NULL on success, ERR_MQTT_BAD_ARG for an empty payload, ERR_MQTT_BUFFER_FULL for a payload longer than
  * SYS_MQTT_MAX_MSG_SIZE, ERR_MQTT_NOT_CONNECTED, or ERR_BUSY.
  */
-err_h sys_mqtt_link_send(uint8_t id, const uint8_t *data, uint32_t len, uint8_t flags, uint32_t wait_ms);
+err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms);
 
 /**
  * @brief Queues a message on `topic`, no channel needed: as sys_mqtt_link_send. Nothing comes in this way: receiving

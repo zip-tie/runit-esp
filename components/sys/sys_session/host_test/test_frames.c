@@ -118,7 +118,8 @@ void test_a_pong_is_answered_by_nothing(void) {
 
 /** @brief A module sends s_f's `len` bytes with `flags` into session 3's sub-port of `module`. */
 static void to_sub(uint8_t module, uint8_t flags, uint32_t len) {
-  TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(3, module), flags, s_f, len));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(3, module), flags,
+                                       (cmd_in_t){s_f, len}, (cmd_in_t){0}));
 }
 
 void test_what_a_sub_port_takes_goes_onto_the_line_with_this_board_s_id(void) {
@@ -131,6 +132,35 @@ void test_what_a_sub_port_takes_goes_onto_the_line_with_this_board_s_id(void) {
   TEST_ASSERT_EQUAL_UINT16(n, k->len);
   s_f[1] = ME;
   TEST_ASSERT_EQUAL_HEX8_ARRAY(s_f, k->data, n);
+}
+
+void test_a_frame_in_two_parts_goes_onto_the_line_whole(void) {
+  static const uint8_t data[] = {0x51, 0x52, 0x53, 0x54};
+  const uint32_t n = frame(CMD_TYPE(CMD_PUSH), CMD_SRC_NONE, STREAM, 0, k_args, sizeof k_args);
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(3, STREAM), 0, (cmd_in_t){s_f, n},
+                                       (cmd_in_t){data, sizeof data}));
+
+  TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
+  const tprov_pkt_t* k = out_at(0);
+  TEST_ASSERT_EQUAL_UINT16(n + sizeof data, k->len);
+  TEST_ASSERT_EQUAL_HEX8(CMD_SRC_NONE, s_f[1]);  // the sender's bytes are not touched
+  s_f[1] = ME;
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(s_f, k->data, n);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(data, k->data + n, sizeof data);
+}
+
+void test_a_first_part_longer_than_a_head_or_a_frame_too_long_is_dropped(void) {
+  static const uint8_t data[CMD_FRAME_MAX];
+  (void)frame(CMD_TYPE(CMD_PUSH), CMD_SRC_NONE, STREAM, 0, data, DATA_MATRIX_HEAD_MAX);
+  const data_matrix_port_id_t to = SYS_SESSION_PORT(3, STREAM);
+
+  data_matrix_send_to(&s_probe, to, 0, (cmd_in_t){s_f, DATA_MATRIX_HEAD_MAX + 1}, (cmd_in_t){data, 1});
+  data_matrix_send_to(&s_probe, to, 0, (cmd_in_t){s_f, CMD_HEAD}, (cmd_in_t){data, CMD_DATA_MAX + 1});
+  TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
+
+  data_matrix_send_to(&s_probe, to, 0, (cmd_in_t){s_f, DATA_MATRIX_HEAD_MAX}, (cmd_in_t){data, 1});
+  data_matrix_send_to(&s_probe, to, 0, (cmd_in_t){s_f, CMD_HEAD}, (cmd_in_t){data, CMD_DATA_MAX});
+  TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
 }
 
 void test_a_frame_with_a_source_keeps_it(void) {
@@ -164,7 +194,8 @@ void test_another_board_s_push_goes_to_a_client_and_never_to_a_board(void) {
   open_session(5, CMD_SRC_NONE);  // a board with no id given
   const uint32_t n = frame(CMD_TYPE(CMD_PUSH), PEER2, STREAM, 7, k_args, sizeof k_args);
   for (uint8_t prov = 3; prov <= 5; prov++) {
-    TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(prov, STREAM), 0, s_f, n));
+    TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(prov, STREAM), 0,
+                                         (cmd_in_t){s_f, n}, (cmd_in_t){0}));
   }
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   TEST_ASSERT_EQUAL_UINT8(4, out_at(0)->id);

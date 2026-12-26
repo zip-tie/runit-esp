@@ -1,5 +1,5 @@
 {
   "sources":  ["sys_log.c", "router/sys_log_router.c"],
   "includes": [".", "router"],
-  "deps":     ["data_matrix", "router"]
+  "deps":     ["data_matrix", "router", "timer"]
 }

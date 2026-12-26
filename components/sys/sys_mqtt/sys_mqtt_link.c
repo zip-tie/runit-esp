@@ -415,6 +415,9 @@ static err_h publish_queued(void)
     return NULL;
 }
 
+/** @brief The filters subscribe_all_active is at: the worker's only, not on its stack. */
+static U_PSRAM_BSS char s_topics[CONFIG_SYS_MQTT_PROVIDERS_MAX][SYS_MQTT_LINK_TOPIC_MAX];
+
 /**
  * @brief Goes online and subscribes at the broker to each distinct subscribe filter of the open channels, once per
  * filter. Both under one lock: a channel opened from then on sees the link online and subscribes itself.
@@ -422,7 +425,6 @@ static err_h publish_queued(void)
  */
 static err_h subscribe_all_active(void)
 {
-    char topics[CONFIG_SYS_MQTT_PROVIDERS_MAX][SYS_MQTT_LINK_TOPIC_MAX];
     size_t count = 0u;
 
     {
@@ -431,10 +433,10 @@ static err_h subscribe_all_active(void)
             const sys_mqtt_link_channel_t *ch = &s_mgr.channels[i];
             bool seen = false; /* a filter shared by channels is subscribed once */
             for (size_t k = 0u; k < count && !seen; k++) {
-                seen = strcmp(topics[k], ch->sub_topic) == 0;
+                seen = strcmp(s_topics[k], ch->sub_topic) == 0;
             }
             if (ch->in_use && ch->sub_topic[0] != '\0' && !seen) {
-                memcpy(topics[count], ch->sub_topic, sizeof(topics[count]));
+                memcpy(s_topics[count], ch->sub_topic, sizeof(s_topics[count]));
                 count++;
             }
         }
@@ -442,7 +444,7 @@ static err_h subscribe_all_active(void)
     }
 
     for (size_t i = 0u; i < count; i++) {
-        err_h err = sys_mqtt_client_subscribe(&s_mgr.mqtt, topics[i], on_message, &s_mgr, NULL);
+        err_h err = sys_mqtt_client_subscribe(&s_mgr.mqtt, s_topics[i], on_message, &s_mgr, NULL);
         if (err != NULL) {
             return err;
         }
@@ -759,17 +761,18 @@ void sys_mqtt_link_close(uint8_t id)
 }
 
 /**
- * @brief Queues one message: an item of `topic`, its NUL and `data`; the worker publishes it (publish_queued).
+ * @brief Queues one message: an item of `topic`, its NUL and the payload; the worker publishes it (publish_queued).
  * @param topic   The topic, NUL-terminated.
- * @param data    The payload.
- * @param len     Payload length in bytes, 1..SYS_MQTT_MAX_MSG_SIZE.
+ * @param head    The payload, or its first part: 1..SYS_MQTT_MAX_MSG_SIZE bytes in all.
+ * @param body    The rest of a payload in two parts, else empty.
  * @param flags   CMD_SEND_*, as link_txq_push takes them.
  * @param wait_ms How long to wait for room [ms].
  * @return NULL on success, ERR_MQTT_BAD_ARG for an empty payload, ERR_MQTT_BUFFER_FULL for a payload too long,
  * ERR_MQTT_NOT_CONNECTED before the queue exists, or ERR_BUSY when the queue does not take it.
  */
-static err_h enqueue(const char *topic, const uint8_t *data, uint32_t len, uint8_t flags, uint32_t wait_ms)
+static err_h enqueue(const char *topic, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms)
 {
+    const uint32_t len = head.len + body.len;
     if (len == 0u) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
@@ -782,8 +785,8 @@ static err_h enqueue(const char *topic, const uint8_t *data, uint32_t len, uint8
         return ERR_NEW(ERR_MQTT_NOT_CONNECTED);
     }
 
-    cmd_in_t head = {.data = (const uint8_t *)topic, .len = (uint32_t)strlen(topic) + 1u};
-    if (!link_txq_push(txq, head, (cmd_in_t){.data = data, .len = len}, flags, wait_ms)) {
+    const cmd_in_t parts[] = {{.data = (const uint8_t *)topic, .len = (uint32_t)strlen(topic) + 1u}, head, body};
+    if (!link_txq_push(txq, parts, ARRAY_LEN(parts), flags, wait_ms)) {
         return ERR_NEW(ERR_BUSY);
     }
 
@@ -792,14 +795,14 @@ static err_h enqueue(const char *topic, const uint8_t *data, uint32_t len, uint8
     return NULL;
 }
 
-err_h sys_mqtt_link_send(uint8_t id, const uint8_t *data, uint32_t len, uint8_t flags, uint32_t wait_ms)
+err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms)
 {
     /* The topic as it is when sent: a "/+" reply goes to the peer of the last message in before it. */
     char topic[SYS_MQTT_LINK_TOPIC_MAX];
     if (!lookup_pub_topic(id, topic, sizeof(topic))) {
         return NULL; /* no publish topic, or no peer yet: dropped */
     }
-    return enqueue(topic, data, len, flags, wait_ms);
+    return enqueue(topic, head, body, flags, wait_ms);
 }
 
 err_h sys_mqtt_link_publish(const char *topic, const uint8_t *data, uint32_t len, uint8_t flags, uint32_t wait_ms)
@@ -808,7 +811,7 @@ err_h sys_mqtt_link_publish(const char *topic, const uint8_t *data, uint32_t len
     if (topic[0] == '\0' || sys_mqtt_topic_is_wild(topic)) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
-    return enqueue(topic, data, len, flags, wait_ms);
+    return enqueue(topic, (cmd_in_t){data, len}, (cmd_in_t){0}, flags, wait_ms);
 }
 
 err_h sys_mqtt_link_set_topic(uint8_t id, bool pub, const char *topic)

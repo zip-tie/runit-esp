@@ -72,7 +72,7 @@ typedef struct {
 } console_port_t;
 
 /** @brief The console's line, made by the first create. */
-static console_port_t s_console;
+static U_PSRAM_BSS console_port_t s_console;
 
 /* ----------------------------------------------------------------------------
  * TX: the provider's send only queues the frame; tx_task writes it as the line takes it, the urgent ones first
@@ -158,15 +158,14 @@ static void tx_task(void* arg) {
  * @param self The port (not used)
  * @param from The sender's port ID (not used)
  * @param flags CMD_SEND_* of the packet
- * @param data  The packet
- * @param len   Its size
+ * @param head  The packet, or its first part
+ * @param body  The rest of a packet in two parts
  */
-static void console_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                       uint32_t len) {
+static void console_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                       cmd_in_t body) {
   (void)self;
   (void)from;
-  (void)link_txq_push(s_console.txq, (cmd_in_t){.data = data, .len = len}, (cmd_in_t){0}, flags,
-                      CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS);
+  (void)link_txq_push(s_console.txq, (const cmd_in_t[]){head, body}, 2, flags, CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS);
 }
 
 /* ----------------------------------------------------------------------------
@@ -192,7 +191,7 @@ static void rx_bytes(console_port_t* p, line_rx_t* rx, const uint8_t* data, uint
     U_MUTEX_GUARD(s_rx_lock);
     provider_console_t* prov = p->provider;
     if (prov != NULL) {
-      data_matrix_send(&prov->base.port, prov->rx_flags, rx->buf, rx->frame.len);
+      data_matrix_send(&prov->base.port, prov->rx_flags, (cmd_in_t){rx->buf, rx->frame.len}, (cmd_in_t){0});
     }
   }
 }

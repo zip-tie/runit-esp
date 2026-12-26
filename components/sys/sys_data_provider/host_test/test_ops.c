@@ -54,7 +54,7 @@ void test_a_packet_after_remove_is_dropped(void) {
   data_matrix_port_t* port = &tprov_seen[5].self->base.port;
   TEST_ASSERT_NULL(sys_data_provider_remove(5));
   tprov_trace[0] = '\0';
-  port->in(port, s_probe.id, 0, (const uint8_t*)"x", 1);  // a send whose targets were copied before the REMOVE
+  port->in(port, s_probe.id, 0, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0});  // a send whose targets were copied before the REMOVE
   TEST_ASSERT_EQUAL_STRING("", tprov_trace);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_seen[5].ins);
 }

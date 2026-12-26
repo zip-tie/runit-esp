@@ -39,7 +39,7 @@ The device registry. A device is an instance of a type (a driver) under an ID, a
 
 ## Constraints
 
-- One non-recursive lock per device. A nested call takes locks in use order, which has no cycles, so tasks never deadlock. Re-entering the same device fails. A lock timeout fails the caller instead of blocking it forever.
+- One non-recursive lock per device. It is made by the first CREATE of the ID and stays when the device goes; a call to an ID that never had a device finds no lock, and so no device. A nested call takes locks in use order, which has no cycles, so tasks never deadlock. Re-entering the same device fails. A lock timeout fails the caller instead of blocking it forever.
 - Events published inside an op are held until the outermost call releases its last lock. Inline listeners may then lock any device.
 - While a suspend sweep runs, every write and CREATE that does not come from a device is refused, and steps are skipped.
 - The safe state is a latch in the registry, set and let go by the system module only. While it is set, the same calls are refused, and RESUME too, for one device or all. Ops marked always still run. A device that was being created or resumed when the latch came is suspended before its lock is released, so none slips past the sweep.

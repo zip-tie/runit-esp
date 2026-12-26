@@ -5,6 +5,7 @@
  */
 #include <stdio.h>
 
+#include "host_packet.h"
 #include "provtest.h"
 
 tprov_seen_t tprov_seen[256];
@@ -55,8 +56,9 @@ static void remove_fn(sys_data_provider_t* p) {
   trace('X', id_of(p));
 }
 
-static void in_fn(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                  uint32_t len) {
+static void in_fn(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+  uint8_t data[HOST_PACKET_MAX];
+  const uint32_t len = host_packet_join(data, head, body);
   tprov_t* c = SYS_DATA_PROVIDER_OF(self, tprov_t);
   tprov_seen_t* s = &tprov_seen[c->id];
   trace('I', c->id);

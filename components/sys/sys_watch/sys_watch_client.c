@@ -132,24 +132,24 @@ static void send_add(uint8_t slot, uint8_t gen, uint8_t board, cmd_in_t read) {
  * @param[in] self   Module watch port.
  * @param[in] from   Source port ID.
  * @param[in] flags  Frame flags.
- * @param[in] packet Raw watch PUSH packet (`[hdr][owner][id][status][data]`).
- * @param[in] size   Packet size in bytes.
+ * @param[in] head   Raw watch PUSH packet (`[hdr][owner][id][status][data]`).
+ * @param[in] body   Empty: what comes in is in one part.
  */
-static void on_entry(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* packet,
-                     uint32_t size) {
+static void on_entry(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                     cmd_in_t body) {
   cmd_hdr_t hdr;
-  if (size < CMD_HEAD + SYS_WATCH_ENTRY_HEAD) {
+  if (head.len < CMD_HEAD + SYS_WATCH_ENTRY_HEAD) {
     return;
   }
-  memcpy(&hdr, packet, CMD_HEAD);
+  memcpy(&hdr, head.data, CMD_HEAD);
   const uint8_t src = hdr.src;
-  const uint8_t* data = packet + CMD_HEAD;
-  const uint32_t len = size - CMD_HEAD;
+  const uint8_t* data = head.data + CMD_HEAD;
+  const uint32_t len = head.len - CMD_HEAD;
   if (data[0] != board_id() || data[1] == 0u) {
     return;  // another owner's entry, or no watch at all
   }
   if (data[1] > CONFIG_SYS_WATCH_CLIENT_MAX) {
-    data_matrix_send_except(self, from, flags, packet, size);
+    data_matrix_send_except(self, from, flags, head, body);
     return;
   }
   slot_t* s = &s_cl.slots[data[1] - 1u];

@@ -100,9 +100,10 @@ typedef struct __attribute__((packed)) {
   uint16_t wait_ms;  /**< For TX room and the reply, at most SYS_UART_WAIT_MAX_MS; 0: poll once after TX */
 } sys_uart_transact_t;
 
-/** @brief SEND_FRAME args (LOCAL): one flat frame, copied once into the port's queue */
+/** @brief SEND_FRAME args (LOCAL): one frame, copied once into the port's queue */
 typedef struct {
-  cmd_in_t frame;    /**< 1..CMD_FRAME_MAX bytes */
+  cmd_in_t frame;    /**< The frame, or its first part */
+  cmd_in_t body;     /**< The rest of a frame in two parts, else empty; 1..CMD_FRAME_MAX bytes in all */
   uint16_t wait_ms;  /**< For room in the port's queue, at most SYS_UART_WAIT_MAX_MS; 0: none (NOWAIT) */
   uint8_t flags;     /**< CMD_SEND_* (URGENT, SPARE, NOWAIT); 0: the normal queue */
 } sys_uart_send_frame_t;

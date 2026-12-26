@@ -46,7 +46,7 @@ static void on_mqtt_rx(void* ctx, const uint8_t* data, uint32_t len) {
       return;
     }
   }
-  data_matrix_send(&me->base.port, me->rx_flags, data, len);
+  data_matrix_send(&me->base.port, me->rx_flags, (cmd_in_t){data, len}, (cmd_in_t){0});
 }
 
 /**
@@ -55,14 +55,14 @@ static void on_mqtt_rx(void* ctx, const uint8_t* data, uint32_t len) {
  * @param self  The port
  * @param from  The sender's port ID (not used)
  * @param flags CMD_SEND_* of the packet
- * @param data  The packet
- * @param len   Its size
+ * @param head  The packet, or its first part
+ * @param body  The rest of a packet in two parts
  */
-static void mqtt_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                    uint32_t len) {
+static void mqtt_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                    cmd_in_t body) {
   (void)from;
   const provider_mqtt_t* me = SYS_DATA_PROVIDER_OF(self, provider_mqtt_t);
-  err_free(sys_mqtt_link_send((uint8_t)me->base.port.id, data, len, flags, CONFIG_PROVIDER_MQTT_SEND_WAIT_MS));
+  err_free(sys_mqtt_link_send((uint8_t)me->base.port.id, head, body, flags, CONFIG_PROVIDER_MQTT_SEND_WAIT_MS));
 }
 
 /**

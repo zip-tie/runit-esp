@@ -253,7 +253,7 @@ static void send_control(session_t* s, uint8_t op, const void* data, uint32_t le
   if (len > 0) {
     memcpy(frame + CMD_HEAD + 1u, data, len);
   }
-  data_matrix_send(&s->line, CMD_SEND_NOWAIT, frame, CMD_HEAD + 1u + len);
+  data_matrix_send(&s->line, CMD_SEND_NOWAIT, (cmd_in_t){frame, CMD_HEAD + 1u + len}, (cmd_in_t){0});
 }
 
 /**
@@ -275,8 +275,8 @@ static void send_hello(session_t* s) {
 
 err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except) {
   ERR_CHECK(req.data != NULL && req.len >= 2u && req.len <= CMD_DATA_MAX + 1u, ERR_BAD_ARG);
-  uint8_t frame[CMD_HEAD + req.len - 1u];
-  cmd_frame_request(frame, req, ROUTER_FLAG_NOREPLY | (flags & ROUTER_FLAG_URGENT), board_id(), 0);
+  uint8_t head[CMD_HEAD];
+  const cmd_in_t body = cmd_request_head(head, req, ROUTER_FLAG_NOREPLY | (flags & ROUTER_FLAG_URGENT), board_id(), 0);
   FOR_EACH_SESSION(s) {
     bool send = false;
     {
@@ -284,7 +284,7 @@ err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except) 
       send = s->used && s->open && cmd_src_is_board(s->peer) && s->peer != except;
     }
     if (send) {
-      data_matrix_send(&s->line, CMD_SEND_NOWAIT | (flags & CMD_SEND_URGENT), frame, sizeof(frame));
+      data_matrix_send(&s->line, CMD_SEND_NOWAIT | (flags & CMD_SEND_URGENT), (cmd_in_t){head, CMD_HEAD}, body);
     }
   }
   return NULL;
@@ -421,13 +421,15 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
  * @param[in] self The line port
  * @param[in] from The sender's port (unused)
  * @param[in] flags The send flags of the frame
- * @param[in] data The frame
- * @param[in] len Its bytes
+ * @param[in] head The frame, whole: a provider sends one part
+ * @param[in] body Empty (unused)
  */
-static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                    uint32_t len) {
+static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                    cmd_in_t body) {
   (void)from;
   session_t* s = DATA_MATRIX_OWNER(self, session_t, line);
+  const uint8_t* data = head.data;
+  const uint32_t len = head.len;
   if (len < CMD_HEAD) {
     return;
   }
@@ -470,29 +472,37 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
   }
   // A frame is the peer's own: one in another's name is dropped, a PUSH of a board behind the peer too (one hop).
   if (kind != CMD_CONTROL && hdr.src == peer && port != NULL) {
-    data_matrix_send(port, flags, data, len);
+    data_matrix_send(port, flags, head, body);
   }
 }
 
 /**
  * @brief The sub-port's receive callback: a frame from a module for the peer goes onto the line, unless the peer does
- * not have this sub-port. This board's id is its src when it has none; a PUSH gets the next seq of its class.
+ * not have this sub-port. This board's id is its src when it has none; a PUSH gets the next seq of its class. Only the
+ * header changes, so only the first part is copied: the frame leaves in two parts.
  * @param[in] self The sub-port
  * @param[in] from The sender's port (unused)
  * @param[in] flags The send flags of the frame
- * @param[in] data The frame
- * @param[in] len Its bytes
+ * @param[in] head The frame, or its first part
+ * @param[in] body The rest of a frame in two parts
  */
-static void sub_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
-                   uint32_t len) {
+static void sub_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+                   cmd_in_t body) {
   (void)from;
-  if (len < CMD_HEAD || len > CMD_FRAME_MAX) {
+  if (head.len < CMD_HEAD || head.len + body.len > CMD_FRAME_MAX) {
     return;
   }
-  uint8_t frame[len];
-  memcpy(frame, data, len);
+  if (body.len == 0) {
+    body = (cmd_in_t){.data = head.data + CMD_HEAD, .len = head.len - CMD_HEAD};
+    head.len = CMD_HEAD;
+  }
+  uint8_t own[DATA_MATRIX_HEAD_MAX];
+  if (head.len > sizeof(own)) {
+    return;
+  }
+  memcpy(own, head.data, head.len);
   cmd_hdr_t hdr;
-  memcpy(&hdr, frame, CMD_HEAD);
+  memcpy(&hdr, own, CMD_HEAD);
   const bool push = CMD_KIND_OF(hdr.type) == CMD_PUSH;
   session_t* s = NULL;
   bool open = false;
@@ -510,9 +520,10 @@ static void sub_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t
     return;
   }
   hdr.src = hdr.src != CMD_SRC_NONE ? hdr.src : board_id();
-  memcpy(frame, &hdr, CMD_HEAD);
+  memcpy(own, &hdr, CMD_HEAD);
   // A PUSH never waits and never takes the room an answer or a control frame needs.
-  data_matrix_send(&s->line, push ? (uint8_t)(flags | CMD_SEND_NOWAIT | CMD_SEND_SPARE) : flags, frame, len);
+  data_matrix_send(&s->line, push ? (uint8_t)(flags | CMD_SEND_NOWAIT | CMD_SEND_SPARE) : flags,
+                   (cmd_in_t){.data = own, .len = head.len}, body);
 }
 
 /* ----------------------------------------------------------------------------

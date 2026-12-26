@@ -1,5 +1,5 @@
 {
   "sources":  ["sys_system.c", "router/sys_system_router.c"],
   "includes": [".", "router"],
-  "deps":     ["sys_session", "sys_device"]
+  "deps":     ["sys_session", "sys_device", "mem"]
 }

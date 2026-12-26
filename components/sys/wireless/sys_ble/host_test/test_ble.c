@@ -206,7 +206,7 @@ void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
     payload[i] = (uint8_t)(i + 1);
   }
   g_fble.notify_nomem_once = 1;
-  TEST_ASSERT_NULL(sys_ble_send(0x2A00, (cmd_in_t){payload, sizeof payload}, 0, 100));
+  TEST_ASSERT_NULL(sys_ble_send(0x2A00, (cmd_in_t){payload, sizeof payload}, (cmd_in_t){0}, 0, 100));
   host_ms(20u);
   TEST_ASSERT_EQUAL_INT(2, g_fble.notify_calls);
   TEST_ASSERT_EQUAL_HEX8(LINK_PACKET_FIRST | 0u, g_fble.notify_pkts[0][0]);

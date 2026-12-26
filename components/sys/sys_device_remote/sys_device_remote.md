@@ -31,6 +31,7 @@ Devices of other boards. A remote device is a local ID that is an alias for a de
 
 ## Constraints
 
+- The task that forwards and takes in frames starts with the first subscription, of a peer here or of this board at another one, and stays. A board that shares no device has no such task, and drops a frame that comes unasked.
 - An error of a command stays with whoever sent that command. Subscribers get only internal errors.
 - Forwarding only queues work, because a reporter may be a timer task. A frame that the full queue cannot take is lost. The task counts and reports these, whichever way they were going. Frames lost on the link show up as gaps in the session's push counter.
 - A session that goes away ends its peer's subscriptions.
