@@ -92,7 +92,7 @@ static void vm_text_input(void* ctx, uint32_t slot, vm_text_value_t* out) {
 }
 
 /** @brief The TEXT run function. */
-static void vm_blk_text(vm_block_h b) {
+static VM_HOT void vm_blk_text(vm_block_h b) {
   if (!vm_block_is_enabled(b)) {
     vm_block_set_eno(b, false);
     return;

@@ -164,7 +164,7 @@ err_h vm_accessor_set_name(vm_accessor_t* acc, uint8_t pos, const char* name, ui
 
 err_h vm_accessor_bind(vm_accessor_t* acc) {
   ERR_CHECK(acc != NULL, ERR_NULL_PTR);
-  acc->flags &= (uint8_t)~VM_ACC_F_CACHED;
+  acc->flags &= (uint8_t)~(VM_ACC_F_CACHED | VM_ACC_F_SCALAR);
 
   // Objects load before accessors: a root that isn't there now never will be
   vm_obj_h obj = vm_obj_get_by_id(acc->id);
@@ -182,5 +182,6 @@ err_h vm_accessor_bind(vm_accessor_t* acc) {
     return NULL;
   }
   acc->flags |= VM_ACC_F_CACHED;
+  if (acc->c_payload.count != 0 && vm_type_is_scalar(acc->c_payload.type)) acc->flags |= VM_ACC_F_SCALAR;
   return NULL;
 }

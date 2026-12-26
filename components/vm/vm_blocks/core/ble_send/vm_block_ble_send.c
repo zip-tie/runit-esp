@@ -19,7 +19,7 @@ static err_h ble_send(uint8_t channel, const uint8_t* data, uint32_t len, bool* 
   return err;
 }
 
-static void vm_blk_ble_send(vm_block_h b) {
+static VM_HOT void vm_blk_ble_send(vm_block_h b) {
   vm_message_send(b, ble_send);
 }
 

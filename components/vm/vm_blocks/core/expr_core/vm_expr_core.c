@@ -151,7 +151,7 @@ static float vm_expr_root_f(float x, float n) {
   return (x < 0.0f) ? -powf(-x, 1.0f / n) : powf(x, 1.0f / n);
 }
 
-bool vm_expr_eval_f(vm_block_h b, vm_expr_code_t* c, float* out) {
+VM_HOT bool vm_expr_eval_f(vm_block_h b, vm_expr_code_t* c, float* out) {
   const uint8_t* code = vm_expr_bytecode(c);
   float st[VM_EXPR_STACK_MAX];
   float in[CONFIG_VM_BLOCK_MAX_IN];
@@ -163,27 +163,24 @@ bool vm_expr_eval_f(vm_block_h b, vm_expr_code_t* c, float* out) {
     const uint16_t at = pc;
     const uint8_t op = code[pc++];
 
+    // First: every formula has them, and the switch is a search through its compares (ESP-IDF builds without jump tables).
+    if (op == VM_EXPR_IN) {
+      const uint8_t pin = code[pc++];
+      const uint16_t mask = (uint16_t)(1u << pin);
+      if (!(loaded & mask)) {
+        _TRY(VM_OBJ_SCALAR_GET(in[pin], vm_block_get_inputs(b)[pin]));
+        loaded |= mask;
+      }
+      st[sp++] = in[pin];
+      continue;
+    }
+    if (op == VM_EXPR_K) {
+      st[sp++] = c->consts[code[pc++]].f;
+      continue;
+    }
+
     switch (op) {
       _CASE_STACK_OPS(VM_EXPR_END, VM_EXPR_DUP, VM_EXPR_DROP, VM_EXPR_SWAP)
-
-      case VM_EXPR_IN: {
-        const uint8_t pin = code[pc++];
-        const uint16_t mask = (uint16_t)(1u << pin);
-        if (!(loaded & mask)) {
-          const vm_accessor_t* acc = vm_block_get_inputs(b)[pin];
-          if (likely((acc->flags & VM_ACC_F_CACHED) && (acc->c_payload.type == VM_OBJ_F))) {
-            in[pin] = *(const float*)acc->c_payload.ptr;
-          } else {
-            _TRY(VM_OBJ_SCALAR_GET(in[pin], acc));
-          }
-          loaded |= mask;
-        }
-        st[sp++] = in[pin];
-        break;
-      }
-      case VM_EXPR_K:
-        st[sp++] = c->consts[code[pc++]].f;
-        break;
 
       case VM_EXPR_ADD: _BIN(x + y); break;
       case VM_EXPR_SUB: _BIN(x - y); break;
@@ -308,7 +305,7 @@ static uint32_t vm_expr_rotr32(uint32_t x, uint32_t n) {
   return n ? ((x >> n) | (x << (32u - n))) : x;
 }
 
-bool vm_expr_eval_bit(vm_block_h b, vm_expr_code_t* c, uint32_t* out) {
+VM_HOT bool vm_expr_eval_bit(vm_block_h b, vm_expr_code_t* c, uint32_t* out) {
   const uint8_t* code = vm_expr_bytecode(c);
   uint32_t st[VM_EXPR_STACK_MAX];
   uint32_t in[CONFIG_VM_BLOCK_MAX_IN];
@@ -319,27 +316,24 @@ bool vm_expr_eval_bit(vm_block_h b, vm_expr_code_t* c, uint32_t* out) {
   while (pc < c->code_len) {
     const uint8_t op = code[pc++];
 
+    // First: every formula has them, and the switch is a search through its compares (ESP-IDF builds without jump tables).
+    if (op == VM_BIT_IN) {
+      const uint8_t pin = code[pc++];
+      const uint16_t mask = (uint16_t)(1u << pin);
+      if (!(loaded & mask)) {
+        _TRY(VM_OBJ_SCALAR_GET(in[pin], vm_block_get_inputs(b)[pin]));
+        loaded |= mask;
+      }
+      st[sp++] = in[pin];
+      continue;
+    }
+    if (op == VM_BIT_K) {
+      st[sp++] = c->consts[code[pc++]].u;
+      continue;
+    }
+
     switch (op) {
       _CASE_STACK_OPS(VM_BIT_END, VM_BIT_DUP, VM_BIT_DROP, VM_BIT_SWAP)
-
-      case VM_BIT_IN: {
-        const uint8_t pin = code[pc++];
-        const uint16_t mask = (uint16_t)(1u << pin);
-        if (!(loaded & mask)) {
-          const vm_accessor_t* acc = vm_block_get_inputs(b)[pin];
-          if (likely((acc->flags & VM_ACC_F_CACHED) && (acc->c_payload.type == VM_OBJ_U32))) {
-            in[pin] = *(const uint32_t*)acc->c_payload.ptr;
-          } else {
-            _TRY(VM_OBJ_SCALAR_GET(in[pin], acc));
-          }
-          loaded |= mask;
-        }
-        st[sp++] = in[pin];
-        break;
-      }
-      case VM_BIT_K:
-        st[sp++] = c->consts[code[pc++]].u;
-        break;
 
       case VM_BIT_AND: _BIN(x & y); break;
       case VM_BIT_OR: _BIN(x | y); break;

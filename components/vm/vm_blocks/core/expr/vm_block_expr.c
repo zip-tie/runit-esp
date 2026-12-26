@@ -36,7 +36,7 @@ static bool vm_verify_expr(vm_block_h b) {
  * ENO is on when the result was written.
  * @param[in] b The block
  */
-static void vm_blk_expr(vm_block_h b) {
+static VM_HOT void vm_blk_expr(vm_block_h b) {
   vm_expr_code_t* c = (vm_expr_code_t*)vm_block_get_custom_data(b);
 
   // Computed on every pass the block is enabled; ENO: the result was written.

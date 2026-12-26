@@ -4,6 +4,15 @@
  */
 #pragma once
 
+/**
+ * @brief Puts a function every pass runs (the walk, the access to objects, the body of a block) into one piece of flash
+ * with the others (vm_core.lf). The cache of the ESP32 is 32 KB, with two places for the lines that are a multiple of
+ * 16 KB apart: three such functions of one pass push each other out in turns, by the chance of where the linker put them,
+ * and the pass takes up to twice as long. Within one piece of 32 KB no three lines share a place. So keep the piece
+ * below that: only what runs on most passes, not a check at load or an error.
+ */
+#define VM_HOT __attribute__((section(".vm_hot")))
+
 #include <stdbool.h>
 #include <stdint.h>
 

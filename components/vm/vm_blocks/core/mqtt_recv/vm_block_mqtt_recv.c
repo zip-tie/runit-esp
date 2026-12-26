@@ -10,7 +10,7 @@
 
 _Static_assert(VM_MESSAGE_MAX == SYS_MQTT_LINK_RX_MAX, "a message is one MQTT payload");
 
-static void vm_blk_mqtt_recv(vm_block_h b) {
+static VM_HOT void vm_blk_mqtt_recv(vm_block_h b) {
   vm_message_recv(b, sys_mqtt_link_poll_rx);
 }
 

@@ -14,3 +14,18 @@ archive: *
 entries:
     * (vm_block_types_default);
         vm_block_types -> flash_rodata KEEP() ALIGN(4) SURROUND(vm_block_types)
+
+# The functions every pass runs (VM_HOT), side by side in flash.
+
+[sections:vm_hot]
+entries:
+    .vm_hot+
+
+[scheme:vm_hot_default]
+entries:
+    vm_hot -> flash_text
+
+[mapping:vm_hot]
+archive: *
+entries:
+    * (vm_hot_default)

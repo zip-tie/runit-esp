@@ -6,7 +6,7 @@ The program runtime. It runs a program that the app compiles off the device and 
 
 - One arena per program, with three ID spaces:
   - Objects: typed values or arrays, optionally named. A tree is an array of pointers to child objects.
-  - Accessors: a root object plus index steps (fixed, read from another accessor, or child by name). Fixed paths are resolved once at load.
+  - Accessors: a root object plus index steps (fixed, read from another accessor, or child by name). Fixed paths are resolved once at load, with all that a read of their value would check.
   - Blocks: config, input accessors, output objects, enable accessors, state.
 - Heap objects are built at run time. Ownership is a tree: a heap object hangs in at most one pointer cell, and losing that cell frees it with everything below it.
 - Rules:
@@ -47,6 +47,7 @@ The program runtime. It runs a program that the app compiles off the device and 
 ## Constraints
 
 - Reporting pauses the block watchdog, so logging is not counted as block time.
+- What most passes run (the walk, the access to objects, the bodies of the blocks) lies side by side in flash, in less than the size of the instruction cache. Scattered, such functions push each other out of the cache in turns, and the time of a pass depends on where the linker put them.
 - The supervisor waits on a notification, so pause, step and load take effect at once.
 - The VM sits above `sys_actions` and the device layer. Nothing below it knows the VM.
 - There is no limit on the duration of a whole pass. Only individual blocks are watched.

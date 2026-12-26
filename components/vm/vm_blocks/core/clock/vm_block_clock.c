@@ -104,7 +104,7 @@ static void vm_clock_parts(int32_t time, int32_t v[VM_OUT_CLOCK_CNT]) {
  * board's clock is set. Not enabled: the outputs keep their values and ENO is off.
  * @param[in] b The block
  */
-static void vm_blk_clock(vm_block_h b) {
+static VM_HOT void vm_blk_clock(vm_block_h b) {
   IF_BLOCK_ENABLED(b) {
     vm_block_clock_data_t d;
     memcpy(&d, vm_block_get_custom_data(b), sizeof(d));

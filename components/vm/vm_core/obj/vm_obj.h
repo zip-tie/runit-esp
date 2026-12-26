@@ -174,14 +174,10 @@ static __always_inline bool vm_obj_changed_since(vm_obj_h o, vm_pass_t from) {
 #define VM_PTR_SHIFT (VM_PTR_32 ? 2u : 3u)
 _Static_assert(sizeof(void*) == (1u << VM_PTR_SHIFT), "a pointer is 4 or 8 bytes");
 
-/** @brief log2 of an element's width in memory, indexed by the whole 4-bit obj_t field
- * (NONE and unused encodings: 0). */
-static const uint8_t vm_obj_type_shifts[16] = {
-    [VM_OBJ_PTR] = VM_PTR_SHIFT,  // a pointer
-    [VM_OBJ_U32] = 2,
-    [VM_OBJ_I32] = 2,
-    [VM_OBJ_F]   = 2,
-};
+/** @brief log2 of an element's width in memory, two bits for each value of the 4-bit obj_t field (NONE and unused
+ * encodings: 0). A constant, not a table: a table is read from flash on every access of a value. */
+#define VM_OBJ_TYPE_SHIFTS \
+  ((VM_PTR_SHIFT << (2 * VM_OBJ_PTR)) | (2u << (2 * VM_OBJ_U32)) | (2u << (2 * VM_OBJ_I32)) | (2u << (2 * VM_OBJ_F)))
 
 /**
  * @brief Whether `t` is a real type: PTR to STR.
@@ -207,7 +203,7 @@ static inline bool vm_type_is_scalar(uint8_t t) {
  * @return The shift; 0 for an unused encoding.
  */
 static inline uint32_t vm_type_shift(uint8_t t) {
-  return vm_obj_type_shifts[t & 0x0Fu];
+  return (VM_OBJ_TYPE_SHIFTS >> (2u * (t & 0x0Fu))) & 3u;
 }
 
 /**

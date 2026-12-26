@@ -28,7 +28,7 @@ typedef enum vm_in_clone_e {
  * without a failure.
  * @param[in] b The block
  */
-static void vm_blk_clone(vm_block_h b) {
+static VM_HOT void vm_blk_clone(vm_block_h b) {
   const vm_accessor_t* src = vm_block_get_inputs(b)[VM_IN_CLONE_SOURCE];
   const vm_accessor_t* cell = vm_block_get_inputs(b)[VM_IN_CLONE_CELL];
 

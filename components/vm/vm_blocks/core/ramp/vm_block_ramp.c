@@ -83,7 +83,7 @@ static void ramp_move(vm_block_ramp_data_t* d, float target, float rate, uint32_
  * @brief The RAMP run function: moves VALUE while enabled. ENO is on when the write completed.
  * @param[in] b The block
  */
-static void vm_blk_ramp(vm_block_h b) {
+static VM_HOT void vm_blk_ramp(vm_block_h b) {
   vm_block_ramp_data_t* d = (vm_block_ramp_data_t*)vm_block_get_custom_data(b);
   vm_obj_h* q = vm_block_get_outputs(b);
   const uint32_t now = (uint32_t)vm_now_ms();

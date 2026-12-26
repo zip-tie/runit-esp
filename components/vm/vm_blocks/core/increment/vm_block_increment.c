@@ -99,7 +99,7 @@ static err_h vm_inc_apply(const vm_accessor_t* var, float step) {
  * on when the write completed. Not enabled: the variable is not changed and ENO is off.
  * @param[in] b The block
  */
-static void vm_blk_increment(vm_block_h b) {
+static VM_HOT void vm_blk_increment(vm_block_h b) {
   const vm_block_increment_data_t* d = (const vm_block_increment_data_t*)vm_block_get_custom_data(b);
 
   IF_BLOCK_ENABLED(b) {

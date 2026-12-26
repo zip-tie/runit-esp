@@ -68,7 +68,7 @@ static bool threshold_step(bool held, float x, float on_at, float off_at) {
  * @brief The THRESHOLD run function: ENO is the level.
  * @param[in] b The block
  */
-static void vm_blk_threshold(vm_block_h b) {
+static VM_HOT void vm_blk_threshold(vm_block_h b) {
   vm_block_threshold_data_t* d = (vm_block_threshold_data_t*)vm_block_get_custom_data(b);
   if (vm_block_first_run(b) || !vm_block_is_enabled(b)) d->held = 0u;
   if (!vm_block_is_enabled(b)) {

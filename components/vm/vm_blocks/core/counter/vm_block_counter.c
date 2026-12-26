@@ -100,7 +100,7 @@ static int32_t vm_ctr_step(const vm_block_counter_data_t* d, int32_t cv, int32_t
  * @brief The COUNTER run function: one pass of the counter, as described in the file header.
  * @param[in] b The block
  */
-static void vm_blk_counter(vm_block_h b) {
+static VM_HOT void vm_blk_counter(vm_block_h b) {
   vm_block_counter_data_t* d = (vm_block_counter_data_t*)vm_block_get_custom_data(b);
   vm_obj_h* q = vm_block_get_outputs(b);
 

@@ -111,7 +111,7 @@ static float vm_map_value(const vm_block_map_data_t* d, float x) {
  * @brief The MAP run function: on each enabled pass maps X to Y and writes Y. ENO is on when the write completed.
  * @param[in] b The block
  */
-static void vm_blk_map(vm_block_h b) {
+static VM_HOT void vm_blk_map(vm_block_h b) {
   IF_BLOCK_ENABLED(b) {
     vm_block_map_data_t d;
     memcpy(&d, vm_block_get_custom_data(b), sizeof(d));

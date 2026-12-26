@@ -230,7 +230,7 @@ static bool vm_verify_timer(vm_block_h b) {
  * TP complete while TON resets. Drives ENO = Q and writes ET if wired.
  * @param[in] b The block.
  */
-static void vm_blk_timer(vm_block_h b) {
+static VM_HOT void vm_blk_timer(vm_block_h b) {
   vm_block_timer_data_t state;
   memcpy(&state, vm_block_get_custom_data(b), sizeof(state));
   uint32_t pt = 0;
