@@ -1,0 +1,39 @@
+menu "device_esp_led_strip"
+
+    #@limit @alias LEDs on a strip
+    config ESP_LED_STRIP_LEDS_MAX
+        int "LEDs on one strip, at most"
+        default 300
+        range 1 1000
+        help
+          Each LED takes 8 bytes of RAM (4 of them internal) and 30 us of
+          every picture sent (40 us with a white LED).
+
+    config ESP_LED_STRIP_FRAME_MS
+        int "Time between the pictures of an effect (ms)"
+        default 20
+        range 10 100
+        help
+          A strip that takes longer to send gets its next picture as soon as
+          the last one is out.
+
+    config ESP_LED_STRIP_MEM_BLOCKS
+        int "RMT memory blocks of a strip without DMA"
+        default 2
+        range 1 4
+        help
+          What is sent while the interrupt that refills the memory waits: 30
+          to 40 us a block. The radio holds interrupts up, and a strip whose
+          memory runs dry shows wrong colours. Every block over the first
+          takes the RMT channel next to it.
+
+    config ESP_LED_STRIP_DMA_SYMBOLS
+        int "DMA buffer of a strip (bits of the LEDs)"
+        default 256
+        range 64 1024
+        help
+          On a chip whose RMT has DMA (ESP32-S3) one strip uses it, the first
+          one made. 4 bytes of internal RAM a bit; half of it is refilled at
+          a time.
+
+endmenu

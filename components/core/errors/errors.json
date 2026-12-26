@@ -1813,6 +1813,33 @@
           "description": "an ADC didn't return the channel asked for",
           "message": "{pin} of {id} returned a wrong reading",
           "hint": "Read it again; if it keeps failing, restart the board."
+        },
+        {
+          "code": 9,
+          "tag": 65545,
+          "name": "ERR_IO_PULSE_CHANNELS_EXHAUSTED",
+          "severity": 3,
+          "size": 2,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1,
+              "id_kind": "device"
+            },
+            {
+              "name": "pin",
+              "type": "u8",
+              "offset": 1,
+              "size": 1,
+              "id_kind": "pin",
+              "of": "id"
+            }
+          ],
+          "description": "a pin that needs a pulse (RMT) channel, and none is free",
+          "message": "{pin} of {id}: every pulse channel of the chip is in use",
+          "hint": "Remove a device that uses one, such as another LED strip: an ESP32-S3 runs 2 strips, an ESP32 runs 4."
         }
       ]
     },

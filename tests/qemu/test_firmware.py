@@ -64,7 +64,8 @@ def start_program(board):
         head = struct.pack("<HHBBBBBBHH", index, index, kind, len(inputs), len(outputs), 0, 0, 0, len(state), none)
         return head + struct.pack(f"<{len(inputs) + len(outputs)}H", *inputs, *outputs) + state
 
-    duty = struct.pack("<HHHBB4i4i4i", PWM, IO_PWM_DUTY, 0, 0, WRITE, 3, *[0] * 11)
+    fields = 6  # VM_DEV_FIELDS_MAX: the state of a device block has the constants, the idle ones and the last sent
+    duty = struct.pack(f"<HHHBB{3 * fields}i", PWM, IO_PWM_DUTY, 0, 0, WRITE, 3, *[0] * (3 * fields - 1))
     blocks = [block(0, 1, [0], [0], expression(1.0, [op_in, 0, op_k, 0, op_add])),
               block(1, 1, [0], [1], expression(4000.0, [op_in, 0, op_sin, op_abs, op_k, 0, op_mul])),
               block(2, 32, [none, 1], [], duty)]

@@ -375,7 +375,7 @@
         },
         "type": {
           "type": "string",
-          "description": "Form field type. 'pin' makes a selector of another device's pin, 'device' a selector of another device instance.",
+          "description": "Form field type. 'pin' makes a selector of another device's pin, 'device' a selector of another device instance, 'color' (raw_type 'bytes', to the end of the payload) a list of colours, each its red, green, blue and white byte.",
           "enum": [
             "pin",
             "device",
@@ -384,7 +384,8 @@
             "bitmask",
             "number",
             "boolean",
-            "string"
+            "string",
+            "color"
           ]
         },
         "raw_type": {
@@ -434,6 +435,11 @@
           "description": "Whether the field refers to a pin of another device (in C a sys_io_pin_t struct)."
         },
 
+        "soc_pin": {
+          "type": "boolean",
+          "default": false,
+          "description": "For type='pin': the pin must be one of the MCU itself, because a peripheral of the chip drives it (its index is the GPIO). The UI offers no pins of expanders."
+        },
         "requires": {
           "type": "string",
           "enum": ["input", "input_pullup", "input_pulldown", "output", "output_od", "pwm", "adc", "dac"],
@@ -448,6 +454,17 @@
           "type": "string",
           "description": "For type='device': the contract the chosen device must implement (e.g. 'POWER_VREG', 'IO'). Filters the device list in the UI.",
           "examples": ["POWER_VREG", "POWER_MONITOR", "IO"]
+        },
+        "color_part": {
+          "type": "string",
+          "enum": ["red", "green", "blue"],
+          "description": "The number is this part of a colour, 0 to 255. With all three parts among the fields of a command the UI offers a colour dial that sets them together."
+        },
+        "config_when": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": ["integer", "number", "string", "boolean"] },
+          "description": "The field is shown only for a device whose settings hold these values (a map config field_id -> value): the white of a strip that has a white LED."
         },
         "enabled_when": {
           "type": "object",

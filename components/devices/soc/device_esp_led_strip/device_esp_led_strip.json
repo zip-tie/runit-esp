@@ -1,0 +1,573 @@
+{
+  "$schema": "../../../../schemas/device.schema.json",
+  "schemaVersion": 3,
+  "kind": "device-definition",
+  "id": "led_strip",
+  "alias": "LED strip",
+  "description": "A strip or ring of addressable LEDs (WS2812, WS2811, SK6812, with or without a white LED) on a pin of the chip itself. It shows colours, a bar, or an effect that it runs by itself. An ESP32-S3 runs 2 strips, an ESP32 runs 4.",
+  "category": "display",
+  "type_id": 81,
+  "type": {
+    "symbol": "ESP_LED_STRIP_TYPE",
+    "id": 81
+  },
+  "protocols": [
+    "native"
+  ],
+  "tags": [
+    "light",
+    "led",
+    "ws2812",
+    "neopixel"
+  ],
+  "config": {
+    "struct": "led_strip_cfg_t",
+    "size": 6,
+    "fields": [
+      {
+        "id": "pin",
+        "label": "Data pin",
+        "description": "The strip's DIN, on a pin of the chip itself. A long strip needs its own 5 V supply with a common ground, and may need the 3.3 V signal raised to 5 V",
+        "offset": 0,
+        "size": 2,
+        "type": "pin",
+        "raw_type": "bytes",
+        "pin_ref": true,
+        "requires": "output",
+        "soc_pin": true,
+        "optional": false
+      },
+      {
+        "id": "count",
+        "label": "LEDs",
+        "description": "How many LEDs the strip has",
+        "type": "number",
+        "raw_type": "u16",
+        "size": 2,
+        "offset": 2,
+        "default": 8,
+        "min": 1,
+        "max": 300,
+        "step": 1
+      },
+      {
+        "id": "type",
+        "label": "LED type",
+        "description": "The order of the colours: when red and green are swapped, choose the other one",
+        "offset": 4,
+        "size": 1,
+        "type": "enum",
+        "enum": "led_strip_type_e",
+        "raw_type": "u8",
+        "default": 0
+      },
+      {
+        "id": "max_pct",
+        "label": "Highest brightness",
+        "description": "What a brightness of 100 % gives. A lower one draws less current: at full white an LED takes up to 60 mA",
+        "type": "number",
+        "raw_type": "u8",
+        "size": 1,
+        "offset": 5,
+        "unit": "%",
+        "default": 50,
+        "min": 1,
+        "max": 100,
+        "step": 1,
+        "control": "slider"
+      }
+    ]
+  },
+  "contracts": [
+    "DEVICE"
+  ],
+  "commands": [
+    {
+      "id": "color",
+      "op": 0,
+      "symbol": "OWN_LED_STRIP_OP_COLOR",
+      "label": "Colour",
+      "description": "The whole strip in one colour",
+      "write": {
+        "args": {
+          "struct": "led_strip_rgbw_t",
+          "fields": [
+            {
+              "id": "red",
+              "label": "Red",
+              "description": "The red of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "red"
+            },
+            {
+              "id": "green",
+              "label": "Green",
+              "description": "The green of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 1,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "green"
+            },
+            {
+              "id": "blue",
+              "label": "Blue",
+              "description": "The blue of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 2,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "blue"
+            },
+            {
+              "id": "white",
+              "label": "White",
+              "description": "The white LED, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 3,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 0,
+              "config_when": {
+                "type": 2
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fill",
+      "op": 1,
+      "symbol": "OWN_LED_STRIP_OP_FILL",
+      "label": "Fill",
+      "description": "Some of the LEDs in one colour; the others stay as they are",
+      "write": {
+        "args": {
+          "struct": "led_strip_fill_t",
+          "fields": [
+            {
+              "id": "first",
+              "label": "First LED",
+              "description": "The first LED, from 0",
+              "type": "number",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 0,
+              "min": 0,
+              "max": 299,
+              "step": 1,
+              "default": 0
+            },
+            {
+              "id": "count",
+              "label": "LEDs",
+              "description": "How many LEDs, from the first one on",
+              "type": "number",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 2,
+              "min": 0,
+              "max": 300,
+              "step": 1,
+              "default": 1
+            },
+            {
+              "id": "red",
+              "label": "Red",
+              "description": "The red of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 4,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "red"
+            },
+            {
+              "id": "green",
+              "label": "Green",
+              "description": "The green of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 5,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "green"
+            },
+            {
+              "id": "blue",
+              "label": "Blue",
+              "description": "The blue of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 6,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "blue"
+            },
+            {
+              "id": "white",
+              "label": "White",
+              "description": "The white LED, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 7,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 0,
+              "config_when": {
+                "type": 2
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "level",
+      "op": 2,
+      "symbol": "OWN_LED_STRIP_OP_LEVEL",
+      "label": "Level",
+      "description": "The strip as a bar: that much of it is lit, from its start",
+      "write": {
+        "args": {
+          "struct": "led_strip_level_t",
+          "fields": [
+            {
+              "id": "level_x10",
+              "label": "Level",
+              "description": "How much of the strip is lit",
+              "type": "number",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 0,
+              "unit": "%",
+              "scale": 10,
+              "min": 0,
+              "max": 100,
+              "step": 1,
+              "control": "slider",
+              "default": 50
+            },
+            {
+              "id": "red",
+              "label": "Red",
+              "description": "The red of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 2,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "red"
+            },
+            {
+              "id": "green",
+              "label": "Green",
+              "description": "The green of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 3,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "green"
+            },
+            {
+              "id": "blue",
+              "label": "Blue",
+              "description": "The blue of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 4,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "blue"
+            },
+            {
+              "id": "white",
+              "label": "White",
+              "description": "The white LED, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 5,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 0,
+              "config_when": {
+                "type": 2
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "effect",
+      "op": 3,
+      "symbol": "OWN_LED_STRIP_OP_EFFECT",
+      "label": "Effect",
+      "description": "An effect the strip runs by itself until something else is shown",
+      "write": {
+        "args": {
+          "struct": "led_strip_effect_t",
+          "fields": [
+            {
+              "id": "effect",
+              "label": "Effect",
+              "description": "What the strip does",
+              "type": "enum",
+              "enum": "led_effect_e",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "default": 0
+            },
+            {
+              "id": "speed_cpm",
+              "label": "Speed",
+              "description": "Cycles a minute (60 blinks once a second); negative runs it backwards",
+              "type": "number",
+              "raw_type": "i16",
+              "size": 2,
+              "offset": 1,
+              "unit": "/min",
+              "min": -600,
+              "max": 600,
+              "step": 1,
+              "default": 30
+            },
+            {
+              "id": "red",
+              "label": "Red",
+              "description": "The red of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 3,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "red"
+            },
+            {
+              "id": "green",
+              "label": "Green",
+              "description": "The green of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 4,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "green"
+            },
+            {
+              "id": "blue",
+              "label": "Blue",
+              "description": "The blue of the colour, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 5,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 255,
+              "color_part": "blue"
+            },
+            {
+              "id": "white",
+              "label": "White",
+              "description": "The white LED, 0 to 255",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 6,
+              "min": 0,
+              "max": 255,
+              "step": 1,
+              "control": "slider",
+              "default": 0,
+              "config_when": {
+                "type": 2
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "brightness",
+      "op": 4,
+      "symbol": "OWN_LED_STRIP_OP_BRIGHTNESS",
+      "label": "Brightness",
+      "description": "How bright everything on the strip is, the effects too",
+      "read": {
+        "returns": {
+          "struct": "uint8_t",
+          "label": "Brightness",
+          "fields": [
+            {
+              "id": "brightness",
+              "label": "Brightness",
+              "description": "Percent of the highest brightness set for the strip",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "unit": "%",
+              "min": 0,
+              "max": 100,
+              "step": 1,
+              "control": "slider",
+              "default": 100
+            }
+          ]
+        }
+      },
+      "write": {
+        "args": {
+          "struct": "uint8_t",
+          "fields": [
+            {
+              "id": "brightness",
+              "label": "Brightness",
+              "description": "Percent of the highest brightness set for the strip",
+              "type": "number",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "unit": "%",
+              "min": 0,
+              "max": 100,
+              "step": 1,
+              "control": "slider",
+              "default": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "off",
+      "op": 5,
+      "symbol": "OWN_LED_STRIP_OP_OFF",
+      "label": "Off",
+      "description": "Dark, and the effect ended; the brightness stays",
+      "write": {}
+    },
+    {
+      "id": "pixels",
+      "op": 6,
+      "symbol": "OWN_LED_STRIP_OP_PIXELS",
+      "label": "Pixels",
+      "description": "Some of the LEDs, each in its own colour; the others stay as they are",
+      "write": {
+        "args": {
+          "struct": "led_strip_pixels_t",
+          "fields": [
+            {
+              "id": "first",
+              "label": "First LED",
+              "description": "The LED of the first colour, from 0",
+              "type": "number",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 0,
+              "min": 0,
+              "max": 299,
+              "step": 1,
+              "default": 0
+            },
+            {
+              "id": "show",
+              "label": "Show",
+              "description": "Off: more of this picture comes, so nothing is shown yet",
+              "type": "choice",
+              "control": "switch",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 2,
+              "options": [
+                {
+                  "label": "Off",
+                  "value": 0
+                },
+                {
+                  "label": "On",
+                  "value": 1
+                }
+              ],
+              "default": 1
+            },
+            {
+              "id": "pixels",
+              "label": "Colours",
+              "description": "One LED after another, from the first LED",
+              "type": "color",
+              "raw_type": "bytes",
+              "offset": 3
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

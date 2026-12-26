@@ -42,7 +42,7 @@
  */
 
 /** @brief The most argument fields (inputs) one operation takes; the size of the per-field arrays. */
-#define VM_DEV_FIELDS_MAX  4u
+#define VM_DEV_FIELDS_MAX  6u
 /** @brief The most outputs a read operation fills (VM_DEV_R_U8X4). */
 #define VM_DEV_RESULTS_MAX 4u
 /** @brief The size of the packed argument buffer: the largest packed argument struct of the tables. */
@@ -56,6 +56,7 @@ typedef enum vm_dev_ftype_e {
   VM_DEV_F_U32 = 3,
   VM_DEV_F_I32 = 4,
   VM_DEV_F_B = 5,  /**< One wire byte (0 / 1): wired values round to u8 (< 0.5 -> 0, >= 0.5 -> 1) */
+  VM_DEV_F_U16 = 6,
 } vm_dev_ftype_e;
 
 /** @brief What a read operation answers: none, one value, or two or four values filling outputs 0, 1, ... */
@@ -107,7 +108,21 @@ typedef struct vm_dev_contract_t {
   uint8_t count;                      /**< Rows in `ops` */
   uint8_t naddr;                      /**< Leading argument fields that address a thing (a pin, a channel): 1 for
                                            IO / HBRIDGE / POWER_MONITOR, 0 for a device with one thing */
+  vm_pass_t* idled;                   /**< NULL, or for each device ID the pass its idle operation was last sent in: the
+                                           settings of its other blocks go out again (vm_dev_idled) */
 } vm_dev_contract_t;
+
+/**
+ * @brief Whether a block just sent the idle operation of a device: in this pass, or in the last one after this block ran.
+ * Several blocks may drive one thing (the LEDs of a strip); when one of them clears it as it is disabled, the enabled
+ * ones set it again.
+ * @param[in] idled  The contract's table, may be NULL
+ * @param[in] device The device ID, below SYS_DEVICE_ID_NONE
+ * @return true for such a device; false with no table
+ */
+static inline bool vm_dev_idled(const vm_pass_t* idled, uint8_t device) {
+  return idled != NULL && idled[device] != 0u && g_vm_pass - idled[device] <= 1u;
+}
 
 /** @brief Bit of the block's flags: the enable was true last pass. */
 #define VM_DEV_F_PREV_EN (1u << 0)
@@ -136,7 +151,7 @@ typedef struct __attribute__((aligned(4))) {
   int32_t last[VM_DEV_FIELDS_MAX];    /**< The values last sent, per field: the change check and the idle address */
 } vm_block_device_data_t;
 
-_Static_assert(sizeof(vm_block_device_data_t) == 56, "vm_block_device_data_t must be 56 bytes");
+_Static_assert(sizeof(vm_block_device_data_t) == 80, "vm_block_device_data_t must be 80 bytes");
 
 /**
  * @brief Runs one pass of a device block: sends its operation to the device when the operation's kind calls for it,
@@ -163,10 +178,11 @@ bool vm_device_check(vm_block_h b, const vm_dev_contract_t* contract);
  * @param number The block's fixed number in the palette
  * @param ops_   The contract's table (an array of vm_dev_op_t)
  * @param naddr_ Leading argument fields that address a thing (vm_dev_contract_t.naddr)
+ * @param ...    Further members of the vm_dev_contract_t (.idled = table)
  * @usage VM_DEVICE_BLOCK_DEFINE(VM_BLK_SERVO, 39, k_ops, 0);
  */
-#define VM_DEVICE_BLOCK_DEFINE(ID, number, ops_, naddr_)                                                                              \
-  static const vm_dev_contract_t s_vm_contract_##ID = {.ops = (ops_), .count = sizeof(ops_) / sizeof((ops_)[0]), .naddr = (naddr_)}; \
+#define VM_DEVICE_BLOCK_DEFINE(ID, number, ops_, naddr_, ...)                                                                              \
+  static const vm_dev_contract_t s_vm_contract_##ID = {.ops = (ops_), .count = sizeof(ops_) / sizeof((ops_)[0]), .naddr = (naddr_), __VA_ARGS__}; \
   static bool vm_verify_##ID(vm_block_h b) {                                                                        \
     return vm_device_check(b, &s_vm_contract_##ID);                                                                 \
   }                                                                                                                 \

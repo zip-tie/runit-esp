@@ -70,7 +70,7 @@ A panic fails the test and shows what the board printed, with its backtrace as f
 
 ## Simulated hardware
 
-`components/sim_hw` replaces at link time the ESP-IDF calls of I2C, GPIO, LEDC, ADC, SPI and UART. Everything a user
+`components/sim_hw` replaces at link time the ESP-IDF calls of I2C, GPIO, LEDC, ADC, SPI, RMT and UART. Everything a user
 sets or sees is a control: a voltage, a pin's level, a duty.
 
 | Hardware | What it does |
@@ -86,6 +86,7 @@ sets or sees is a control: a voltage, a pin's level, a duty.
 | Another chip on I2C | Registers that keep what is written; an address of no device does not answer |
 | The SPI display (ILI9341, ST7789) | The picture on its glass, upright as it is turned, and its brightness |
 | Another chip on SPI | Takes everything that is sent, answers zeros |
+| An LED strip | Its LEDs, a picture one pixel high; the pulses are not looked at |
 | UART 1 and 2 | What the board sends, what is typed for it, a loopback switch |
 
 An alert or fault line of a chip drives the pin it is wired to, on the ESP or on an expander, so the firmware gets it as

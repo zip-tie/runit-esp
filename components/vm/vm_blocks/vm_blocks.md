@@ -15,7 +15,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
   - values: MAP, RAMP (follows a target at a limited rate), RANDOM, CLOCK
   - messages: MQTT_SEND, MQTT_RECV, BLE_SEND and BLE_RECV, on one shared part (a value or folder to JSON and back; a send goes on each run, or on each change of the value); each names only its way
   - side effects: ACTION (queues a stored action), ON_EVENT, SHOW_SCREEN (shows a screen, or keeps an element of one shown or hidden while enabled)
-- Device blocks: one block per device contract (IO, HBRIDGE, power monitor, regulator, supply, USB-PD) and one per device type with its own ops (servo, motor driver, regulator, DC motor), all running on one shared engine.
+- Device blocks: one block per device contract (IO, HBRIDGE, power monitor, regulator, supply, USB-PD) and one per device type with its own ops (servo, motor driver, regulator, DC motor, LED strip), all running on one shared engine. LED_COLORS has a body of its own: it draws arrays of the program on an LED strip.
 - Each block registers itself with a fixed number. Logic blocks use the low numbers and device blocks the high ones. There is no central list, and numbers never change.
 - The pin shape and the state size are enforced at load, before the block's own check. Block bodies never check them again.
 - The body of a block is marked as hot (`VM_HOT`), so it lies in flash with the other code of a pass (`vm_core.md`). Its check at load is not.
@@ -32,7 +32,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
 - While disabled, a block may send one idle op of the same contract (for example force low, brake or coast), using the address fields it last sent.
 - ENO is on while the device accepts the calls (for edge ops, a pulse). A failed call is reported and clears ENO.
 - A wireless remote read with no value yet, or a stale one, keeps the outputs, clears ENO and is not reported.
-- Ops that do not map to one value (masks, arrays, setup structs) are not exposed as blocks.
+- Ops that do not map to one value (masks, setup structs) are not exposed as blocks. An op that takes an array has a block of its own.
 
 ## Constraints
 
@@ -44,6 +44,8 @@ The block palette: the block types the VM can run. The core knows no block. It l
 - A send on a change looks at the VM's change marks first and builds the message only when one is newer; it then compares the message with the one sent last by a checksum, so a value written there and back sends nothing.
 - ON_CHANGE compares with the value it last looked at, also across passes it was not enabled in, so it may be enabled by the pulse of the block that makes the value.
 - TOGGLE's level is its ENO, as LATCH's is.
+- Several blocks may draw on one LED strip; what changed last is seen. One that is disabled turns the whole strip off, and in the next pass the enabled ones draw theirs again. The strip shows the dark only a frame later, so a block takes over from another in any order with no flash.
+- LED_COLORS sends its arrays when their checksum is another one, after the change marks say that one was written: a mark still stands at the next look. A long strip goes in parts, shown as one picture.
 - TEXT renders its template with the code that renders the labels of a screen, so both show a value alike. Its values are inputs, not object IDs, so each can be anything a wire can read.
 - TIMER's inputs are its preset, then Reset. A reset timer does not run, so a pulse waits for the next rise.
 - INCREMENT works in place in the variable's own type and holds at the ends of that type. A counter that wraps is COUNTER.

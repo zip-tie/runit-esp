@@ -1,0 +1,307 @@
+{
+  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "led_strip",
+  "alias": "LED strip",
+  "description": "Shows something on a strip of addressable LEDs: one colour, some LEDs, a bar, or an effect that the strip then runs by itself. A colour is Red, Green and Blue, 0 to 255 each, and White on a strip with a white LED.",
+  "category": "device",
+  "order": 40,
+  "tags": [
+    "led",
+    "strip",
+    "ws2812",
+    "neopixel",
+    "light",
+    "colour",
+    "effect",
+    "rainbow"
+  ],
+  "integration": "custom",
+  "device": {
+    "device_type": "led_strip"
+  },
+  "activation": {
+    "kind": "enabled",
+    "text": "Runs every pass while enabled: what it shows is sent when it changes, so the block that changed last is the one seen."
+  },
+  "header": {
+    "subtitle": "{variant} {device}"
+  },
+  "body": [
+    "{device}",
+    "Disabled: {idle}"
+  ],
+  "fields": [
+    {
+      "id": "idle",
+      "alias": "When disabled",
+      "description": "What the block does once when it stops being enabled. The strip's other blocks that are enabled then show theirs again.",
+      "type": "enum",
+      "options": [
+        {
+          "value": 0,
+          "alias": "Hold",
+          "description": "Leave the strip as it is."
+        },
+        {
+          "value": 65285,
+          "alias": "Off",
+          "description": "Turn every LED off."
+        }
+      ],
+      "default": 65285,
+      "raw_type": "u16",
+      "offset": 4,
+      "size": 2
+    }
+  ],
+  "variants": [
+    {
+      "id": "color",
+      "alias": "Colour",
+      "description": "The whole strip in one colour.",
+      "op": "color",
+      "header": {
+        "subtitle": "Colour {red}, {green}, {blue}"
+      },
+      "args": {
+        "red": {
+          "alias": "Red",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "green": {
+          "alias": "Green",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "blue": {
+          "alias": "Blue",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "white": {
+          "alias": "White",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        }
+      }
+    },
+    {
+      "id": "effect",
+      "alias": "Effect",
+      "description": "Starts an effect that the strip runs by itself. A new speed or colour changes the one that runs.",
+      "op": "effect",
+      "header": {
+        "subtitle": "Effect {effect}"
+      },
+      "args": {
+        "effect": {
+          "alias": "Effect",
+          "input": "optional",
+          "accepts": [
+            "enum",
+            "accessor"
+          ]
+        },
+        "speed_cpm": {
+          "alias": "Speed",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "red": {
+          "alias": "Red",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "green": {
+          "alias": "Green",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "blue": {
+          "alias": "Blue",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "white": {
+          "alias": "White",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        }
+      }
+    },
+    {
+      "id": "level",
+      "alias": "Level",
+      "description": "The strip as a bar, lit from its start: a battery, a volume, a speed.",
+      "op": "level",
+      "header": {
+        "subtitle": "Level {level_x10}"
+      },
+      "args": {
+        "level_x10": {
+          "alias": "Level",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ],
+          "scale": 10
+        },
+        "red": {
+          "alias": "Red",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "green": {
+          "alias": "Green",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "blue": {
+          "alias": "Blue",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "white": {
+          "alias": "White",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        }
+      }
+    },
+    {
+      "id": "fill",
+      "alias": "Fill",
+      "description": "Some of the LEDs in one colour; the others stay as they are.",
+      "op": "fill",
+      "header": {
+        "subtitle": "{count} LEDs from {first}"
+      },
+      "args": {
+        "first": {
+          "alias": "First LED",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "count": {
+          "alias": "LEDs",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "red": {
+          "alias": "Red",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "green": {
+          "alias": "Green",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "blue": {
+          "alias": "Blue",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        },
+        "white": {
+          "alias": "White",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        }
+      }
+    },
+    {
+      "id": "brightness",
+      "alias": "Brightness",
+      "description": "How bright everything on the strip is, whatever it shows.",
+      "op": "brightness",
+      "dir": "write",
+      "header": {
+        "subtitle": "Brightness {brightness}"
+      },
+      "args": {
+        "brightness": {
+          "alias": "Brightness",
+          "input": "optional",
+          "accepts": [
+            "number",
+            "accessor"
+          ]
+        }
+      }
+    },
+    {
+      "id": "off",
+      "alias": "Off",
+      "description": "Turns every LED off and ends the effect, once on each rising enable.",
+      "op": "off",
+      "activation": {
+        "kind": "enable-rising",
+        "text": "Turns the strip off once each time the block is enabled."
+      },
+      "header": {
+        "subtitle": "Off {device}"
+      }
+    }
+  ]
+}

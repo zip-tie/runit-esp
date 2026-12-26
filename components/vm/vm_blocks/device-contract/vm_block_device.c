@@ -62,7 +62,7 @@ static bool result_is_u8(const vm_dev_op_t* op) {
 /**
  * @brief The wire size of an argument field.
  * @param[in] t The field type, vm_dev_ftype_e
- * @return 1 for a u8 or bool field, 2 for an i16 field, else 4 (u32, i32)
+ * @return 1 for a u8 or bool field, 2 for an i16 or u16 field, else 4 (u32, i32)
  */
 static uint8_t ftype_size(uint8_t t) {
   switch (t) {
@@ -70,6 +70,7 @@ static uint8_t ftype_size(uint8_t t) {
     case VM_DEV_F_B:
       return 1;
     case VM_DEV_F_I16:
+    case VM_DEV_F_U16:
       return 2;
     default:
       return 4;
@@ -99,6 +100,9 @@ static int32_t scaled(const vm_dev_op_t* op, uint8_t i, float f) {
     case VM_DEV_F_I16:
       lo = INT16_MIN, hi = INT16_MAX;
       break;
+    case VM_DEV_F_U16:
+      lo = 0, hi = UINT16_MAX;
+      break;
     case VM_DEV_F_U32:
       lo = 0;  // a u32 field stays within i32 here: no scaled field of the tables is that large
       break;
@@ -121,7 +125,8 @@ static int32_t limited(const vm_dev_op_t* op, uint8_t i, int32_t v) {
   if (lim <= 0) {
     return v;
   }
-  const int32_t lo = op->ftype[i] == VM_DEV_F_U8 || op->ftype[i] == VM_DEV_F_B || op->ftype[i] == VM_DEV_F_U32 ? 0 : -lim;
+  const bool is_signed = op->ftype[i] == VM_DEV_F_I16 || op->ftype[i] == VM_DEV_F_I32;
+  const int32_t lo = is_signed ? -lim : 0;
   return v < lo ? lo : v > lim ? lim : v;
 }
 
@@ -192,6 +197,12 @@ static err_h field_read(vm_block_h b, const vm_dev_op_t* op, const vm_block_devi
       int32_t v = 0;
       ERR_TRY(VM_OBJ_SCALAR_GET(v, in));
       *out = v > INT16_MAX ? INT16_MAX : v < INT16_MIN ? INT16_MIN : v;
+      return NULL;
+    }
+    case VM_DEV_F_U16: {
+      uint32_t v = 0;
+      ERR_TRY(VM_OBJ_SCALAR_GET(v, in));
+      *out = v > UINT16_MAX ? UINT16_MAX : (int32_t)v;
       return NULL;
     }
     default:
@@ -290,6 +301,9 @@ static void idle_send(vm_block_h b, vm_block_device_data_t* d, const vm_dev_cont
   if (!vm_block_failed(b)) {
     d->flags |= VM_DEV_F_IDLE;
     d->flags &= (uint8_t)~VM_DEV_F_SENT;  // the next enabled pass sends again
+    if (c->idled != NULL) {
+      c->idled[d->device_id] = g_vm_pass;
+    }
   }
 }
 
@@ -330,7 +344,7 @@ VM_HOT void vm_device_run(vm_block_h b, const vm_dev_contract_t* c) {
     fired = rising;
   } else if (op->act == VM_DEV_ACT_CHANGE) {
     fired = (d->flags & (VM_DEV_F_SENT | VM_DEV_F_RESEND)) != VM_DEV_F_SENT ||
-            memcmp(v, d->last, sizeof(int32_t) * op->nfield) != 0;
+            vm_dev_idled(c->idled, (uint8_t)d->device_id) || memcmp(v, d->last, sizeof(int32_t) * op->nfield) != 0;
   }
   if (!fired) {
     vm_block_set_eno(b, op->act != VM_DEV_ACT_EDGE);
