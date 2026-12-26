@@ -51,8 +51,9 @@ typedef struct {
 #define SYS_DEVICE_CTX gpio_t
 
 /**
- * @brief The pins' real state, shared with the ISR and the ADC task, so it is not in the device's struct. Under
- * gpio_mutex (the lock of the pins).
+ * @brief The pins' real state, shared with the ISR and the ADC task, so it is not in the device's struct. Only the
+ * device's ops, serialized by the registry, configure a pin or release it, and they write with gpio_mutex (the lock of the
+ * pins) held. So an op reads which pins are configured, and their modes, without it; the rest of a pin's state is under it.
  */
 static struct {
   esp_gpio_pin_t pin[GPIO_NUM_MAX];
@@ -61,7 +62,7 @@ static struct {
   uint8_t device_id;    // its ID: the source of the pin events
 } s_gpio = {.device_id = SYS_DEVICE_ID_NONE};
 
-/** @brief Guards s_gpio against the ADC task. The device's ops are serialized by the registry already. */
+/** @brief Guards s_gpio between the device's ops and the ADC task. An op that uses only a pin's mode does not take it. */
 U_MUTEX_DEFINE(gpio_mutex);
 
 esp_gpio_pin_t* esp_gpio_pin(uint8_t pin) {
@@ -149,7 +150,8 @@ static bool is_adc(sys_io_mode_e mode) {
 }
 
 /**
- * @brief Gets the state of a configured pin. Needs the lock of the pins held.
+ * @brief Gets the state of a configured pin. Called in an op of the device; to use more of the state than the mode, with
+ * the lock of the pins held.
  * @param c The device.
  * @param pin The GPIO number.
  * @param[out] p The pin's state.
@@ -162,7 +164,7 @@ static err_h pin_configured(const gpio_t* c, uint8_t pin, esp_gpio_pin_t** p) {
 }
 
 /**
- * @brief Gets the state of a configured pin whose mode passes `mode_ok`. Needs the lock of the pins held.
+ * @brief Gets the state of a configured pin whose mode passes `mode_ok`. The lock of the pins: as pin_configured.
  * @param c The device.
  * @param pin The GPIO number.
  * @param mode_ok The mode check, e.g. is_pwm.
@@ -409,7 +411,6 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_RESET) {
  */
 static err_h drive(const gpio_t* c, uint8_t pin, int level) {
   esp_gpio_pin_t* p;
-  U_MUTEX_GUARD(gpio_mutex);
   ERR_TRY(pin_in_mode(c, pin, is_digital_output, &p));
   const int to = level == LEVEL_TOGGLE ? gpio_get_level((gpio_num_t)pin) == 0 : level;
   return ERR_ESP(gpio_set_level((gpio_num_t)pin, (uint32_t)to));
@@ -436,7 +437,6 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_LEVEL) {
 OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
-  U_MUTEX_GUARD(gpio_mutex);
   ERR_TRY(pin_in_mode(c, args->pin, is_digital, &p));
   return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = gpio_get_level((gpio_num_t)args->pin) != 0);
 }
@@ -478,7 +478,6 @@ static void IRAM_ATTR fast_high_isr(void* ctx) {
 OP_DECLARE_READ(CONTRACT_IO, OP_FAST_DRIVE) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
-  U_MUTEX_GUARD(gpio_mutex);
   ERR_TRY(pin_in_mode(c, args->pin, is_digital_output, &p));
   return CMD_REPLY(CONTRACT_IO, OP_FAST_DRIVE, .set_low = fast_low_isr, .set_high = fast_high_isr,
                    .ctx = (void*)(uintptr_t)args->pin);
