@@ -25,7 +25,16 @@ ERR_MODULE_DEFINE(MODULE_ID_SESSION, ERR_SYS_SESSION_MAP)
 #define PROVIDER_MAX   0x7Fu  // a provider's id in a session's port name (DATA_MATRIX_PORT_SESSION | provider)
 
 _Static_assert(SYS_SESSION_DEADMAN_MAX_MS <= UINT16_MAX, "a session's dead-man in 16 bits");
+_Static_assert(CONFIG_SYS_SESSION_MAX <= UINT8_MAX, "a session's place in 8 bits");
 _Static_assert(CONFIG_SYS_SESSION_PORTS <= SYS_SESSION_INFO_MODULES, "a session's modules in a row of PEERS");
+
+/** @brief A sub-port of a session: its place in the table leads straight to its session. */
+typedef struct {
+  data_matrix_port_t port;  // named by its module
+  uint8_t session;          // its session's place in s_state.sessions
+  bool client;              // a client has it: the attach names it
+  bool board;               // a board has it: the boards' rows name it
+} sub_port_t;
 
 /** @brief One session: its provider, its peer once the hello came, its dead-man and its ports. */
 typedef struct {
@@ -36,7 +45,7 @@ typedef struct {
   uint8_t provider;
   uint8_t peer;              // its id, the src of its hello (known)
   uint8_t port_count;        // its sub-ports: the attach's, then the boards' that the attach does not have
-  uint8_t client_count;      // the attach's, the first of `ports`: what a client has
+  uint8_t client_count;      // the attach's, the first of `ports`
   uint16_t deadman_ms;       // the silence that ends it, 0: never; a third of it the keepalive
   uint16_t attach_ms;        // the attach's dead-man and safety: each new session starts with them
   bool attach_safety;
@@ -46,7 +55,7 @@ typedef struct {
   uint16_t open_seq;         // the number of its last opening (s_state.openings)
   sys_session_hello_t hello; // the peer's (known)
   data_matrix_port_t line;   // linked both ways with its provider
-  data_matrix_port_t ports[CONFIG_SYS_SESSION_PORTS];  // its sub-ports, named by their module
+  sub_port_t ports[CONFIG_SYS_SESSION_PORTS];
 } session_t;
 
 /** @brief Guards the fields that the sessions share between tasks; held for short sections only */
@@ -108,9 +117,9 @@ static session_t* on_provider(uint8_t provider) {
 }
 
 /**
- * @brief Whether a peer that is a board has a sub-port for a module.
+ * @brief Whether the boards' rows name a module: a peer that is a board has its sub-port.
  * @param[in] module MODULE_ID_*
- * @return true when the boards' rows name it
+ * @return true when they do
  */
 static bool board_has(uint8_t module) {
   for (uint32_t i = 0; i < s_state.sub_count; i++) {
@@ -125,11 +134,11 @@ static bool board_has(uint8_t module) {
  * @brief Whether a session's peer has one of its sub-ports: a board the ones of the boards' rows, a client the ones of
  * the attach. Under s_lock.
  * @param[in] s The session, its peer known
- * @param[in] port One of its sub-ports
+ * @param[in] sub One of its sub-ports
  * @return true when the peer has it
  */
-static bool peer_has(const session_t* s, const data_matrix_port_t* port) {
-  return s->peer <= CMD_SRC_BOARD_LAST ? board_has((uint8_t)port->id) : port < s->ports + s->client_count;
+static bool peer_has(const session_t* s, const sub_port_t* sub) {
+  return s->peer <= CMD_SRC_BOARD_LAST ? sub->board : sub->client;
 }
 
 /**
@@ -140,20 +149,11 @@ static bool peer_has(const session_t* s, const data_matrix_port_t* port) {
  */
 static data_matrix_port_t* sub_port(session_t* s, uint8_t module) {
   for (uint32_t i = 0; i < s->port_count; i++) {
-    if ((uint8_t)s->ports[i].id == module) {
-      return peer_has(s, &s->ports[i]) ? &s->ports[i] : NULL;
+    if ((uint8_t)s->ports[i].port.id == module) {
+      return peer_has(s, &s->ports[i]) ? &s->ports[i].port : NULL;
     }
   }
   return NULL;
-}
-
-/**
- * @brief The session a port belongs to, from the provider in the port's name. Under s_lock.
- * @param[in] port A session's port or sub-port
- * @return The session, or NULL when the port is not a session's
- */
-static session_t* of_port(data_matrix_port_id_t port) {
-  return (port >> 8) & DATA_MATRIX_PORT_SESSION ? on_provider((uint8_t)((port >> 8) & PROVIDER_MAX)) : NULL;
 }
 
 /* ----------------------------------------------------------------------------
@@ -189,16 +189,6 @@ err_h sys_session_request_wait(uint8_t peer, cmd_in_t req, uint8_t flags, uint32
   return router_request_wait(port, req, flags, timeout_ms, buf, cap, len);
 }
 
-bool sys_session_peer(data_matrix_port_id_t port, uint8_t* peer) {
-  U_CRITICAL_GUARD(&s_lock);
-  const session_t* s = of_port(port);
-  const bool open = s != NULL && s->open;
-  if (open) {
-    *peer = s->peer;
-  }
-  return open;
-}
-
 bool sys_session_wired(uint8_t board) {
   const session_t* s = NULL;
   uint8_t provider = 0u;
@@ -226,7 +216,7 @@ uint8_t sys_session_list(sys_session_info_t out[CONFIG_SYS_SESSION_MAX]) {
           .open_seq = s->open ? s->open_seq : 0,
       };
       for (uint32_t i = 0; i < s->client_count; i++) {
-        row->modules[i] = (uint8_t)s->ports[i].id;
+        row->modules[i] = (uint8_t)s->ports[i].port.id;
       }
     }
   }
@@ -504,14 +494,14 @@ static void sub_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t
   cmd_hdr_t hdr;
   memcpy(&hdr, own, CMD_HEAD);
   const bool push = CMD_KIND_OF(hdr.type) == CMD_PUSH;
-  session_t* s = NULL;
+  const sub_port_t* sub = DATA_MATRIX_OWNER(self, sub_port_t, port);
+  session_t* s = &s_state.sessions[sub->session];
   bool open = false;
   {
     U_CRITICAL_GUARD(&s_lock);
-    s = of_port(self->id);
     // Another board's PUSH goes to a client only: passed on to a board, it would go round a ring of boards for ever.
     const bool foreign = hdr.src != CMD_SRC_NONE && hdr.src != board_id();
-    open = s != NULL && s->open && peer_has(s, self) && !(push && foreign && s->peer <= CMD_SRC_BOARD_LAST);
+    open = s->open && peer_has(s, sub) && !(push && foreign && s->peer <= CMD_SRC_BOARD_LAST);
     if (open && push) {
       hdr.seq = s->push_seq[hdr.type & ROUTER_FLAG_URGENT]++;
     }
@@ -672,7 +662,7 @@ static bool deadman_ok(uint32_t ms) {
 static void unregister_ports(session_t* s) {
   err_free(data_matrix_unregister(&s->line));
   for (uint32_t i = 0; i < s->port_count; i++) {
-    err_free(data_matrix_unregister(&s->ports[i]));
+    err_free(data_matrix_unregister(&s->ports[i].port));
   }
 }
 
@@ -695,7 +685,7 @@ static err_h link_provider(const session_t* s) {
 static err_h register_ports(session_t* s) {
   ERR_TRY(data_matrix_register(&s->line));
   for (uint32_t i = 0; i < s->port_count; i++) {
-    ERR_TRY(data_matrix_register(&s->ports[i]));
+    ERR_TRY(data_matrix_register(&s->ports[i].port));
   }
   return link_provider(s);
 }
@@ -755,7 +745,7 @@ err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, uint8_t flags, c
       attached = true;
       same = was->attach_safety == safety && was->attach_ms == deadman_ms && was->client_count == n;
       for (uint32_t i = 0; same && i < n; i++) {
-        same = (uint8_t)was->ports[i].id == modules[i];
+        same = (uint8_t)was->ports[i].port.id == modules[i];
       }
     }
     FOR_EACH_SESSION(s) {
@@ -783,7 +773,10 @@ err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, uint8_t flags, c
     at->client_count = (uint8_t)n;
     at->line = (data_matrix_port_t){.id = SYS_SESSION_PORT(provider, 0), .in = line_in};
     for (uint32_t i = 0; i < sub_n; i++) {
-      at->ports[i] = (data_matrix_port_t){.id = SYS_SESSION_PORT(provider, subs[i]), .in = sub_in};
+      at->ports[i] = (sub_port_t){.port = {.id = SYS_SESSION_PORT(provider, subs[i]), .in = sub_in},
+                                  .session = (uint8_t)(at - s_state.sessions),
+                                  .client = i < n,
+                                  .board = board_has(subs[i])};
     }
     err = register_ports(at);
     if (err == NULL) {

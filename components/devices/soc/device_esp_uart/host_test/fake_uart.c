@@ -21,6 +21,7 @@ void fake_uart_clear(uart_port_t port) {
   u->stuck = false;
   u->tx_free = 4096;
   u->in_len = 0;
+  u->reads = 0;
   u->behind = false;
 }
 
@@ -151,6 +152,7 @@ esp_err_t uart_get_tx_buffer_free_size(uart_port_t uart_num, size_t* size) {
 
 int uart_read_bytes(uart_port_t uart_num, void* buf, uint32_t length, uint32_t ticks_to_wait) {
   fake_uart_t* u = &g_uart[uart_num];
+  u->reads++;
   if (u->in_len == 0 && ticks_to_wait > 0) {
     vTaskDelay(ticks_to_wait);  // first-ok: the driver blocks its caller, in the simulated time
   }
@@ -160,11 +162,6 @@ int uart_read_bytes(uart_port_t uart_num, void* buf, uint32_t length, uint32_t t
   u->in_len -= n;
   memmove(u->in, u->in + n, u->in_len);
   return (int)n;
-}
-
-esp_err_t uart_get_buffered_data_len(uart_port_t uart_num, size_t* size) {
-  *size = g_uart[uart_num].behind ? 0 : g_uart[uart_num].in_len;
-  return ESP_OK;
 }
 
 bool uart_fifo_repair(uart_port_t uart) {

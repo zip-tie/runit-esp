@@ -20,6 +20,7 @@ typedef struct {
   uint32_t tx_free;    /**< Free bytes of the driver's TX buffer (uart_write_bytes) */
   uint8_t in[2048];    /**< What it heard and nobody read */
   uint32_t in_len;
+  uint32_t reads;      /**< Calls that read what it heard */
   bool behind;         /**< The FIFO keeps back what it hears, until uart_fifo_repair drops that and puts it right */
   int baud;
 } fake_uart_t;

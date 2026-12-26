@@ -1,6 +1,6 @@
 /**
  * @file test_api.c
- * @brief The calls on an open session (sys_session.c): its port and peer, whether it is wired, its dead-man set and
+ * @brief The calls on an open session (sys_session.c): its port, whether it is wired, its dead-man set and
  *        read, the peer leaving, a broadcast to every open board session but one, and this board's calls to a peer
  *        (sys_session_request / _wait) with their end when the session ends.
  */
@@ -15,7 +15,7 @@ void tearDown(void) {
   sess_teardown();
 }
 
-void test_port_and_peer_need_an_open_session(void) {
+void test_port_needs_an_open_session(void) {
   data_matrix_port_id_t port = 0x5555;
   err_h e = sys_session_port(PEER, MODULE_ID_ROUTER, &port);
   TEST_ASSERT_NOT_NULL(e);
@@ -31,13 +31,7 @@ void test_port_and_peer_need_an_open_session(void) {
   TEST_ASSERT_EQUAL_HEX16(0x5555, port);
   TEST_ASSERT_TRUE(sys_session_find(PEER, STREAM, &port));
   TEST_ASSERT_EQUAL_HEX16(SYS_SESSION_PORT(3, STREAM), port);
-  uint8_t peer = 0x55;
-  TEST_ASSERT_FALSE(sys_session_peer(SYS_SESSION_PORT(4, MODULE_ID_ROUTER), &peer));  // no session on 4
-  TEST_ASSERT_FALSE(sys_session_peer(port_of(3), &peer));                             // not a session's port
-  TEST_ASSERT_FALSE(sys_session_peer(DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, 3), &peer));
-  TEST_ASSERT_EQUAL_HEX8(0x55, peer);
   ctrl_from(3, PEER, SYS_SESSION_NO_SESSION);
-  TEST_ASSERT_FALSE(sys_session_peer(SYS_SESSION_PORT(3, MODULE_ID_ROUTER), &peer));  // not open
   TEST_ASSERT_FALSE(sys_session_find(PEER, STREAM, &port));
   TEST_ASSERT_ERR_ONLY(ERR_SESSION_NO_ROUTE, sys_session_port(PEER, MODULE_ID_ROUTER, &port));
 }

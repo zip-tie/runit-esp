@@ -58,5 +58,4 @@ int uart_tx_chars(uart_port_t uart_num, const char* buffer, uint32_t len);
 int uart_write_bytes(uart_port_t uart_num, const void* src, size_t size);
 esp_err_t uart_get_tx_buffer_free_size(uart_port_t uart_num, size_t* size);
 int uart_read_bytes(uart_port_t uart_num, void* buf, uint32_t length, uint32_t ticks_to_wait);
-esp_err_t uart_get_buffered_data_len(uart_port_t uart_num, size_t* size);
 esp_err_t uart_flush_input(uart_port_t uart_num);

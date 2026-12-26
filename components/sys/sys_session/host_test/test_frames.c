@@ -251,3 +251,20 @@ void test_a_frame_too_short_or_too_long_for_a_sub_port_is_dropped(void) {
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
   TEST_ASSERT_EQUAL_UINT16(CMD_FRAME_MAX, out_at(1)->len);
 }
+
+void test_a_sub_port_leads_to_its_own_session_also_in_a_place_used_before(void) {
+  open_session(4, PEER2);
+  TEST_ASSERT_NULL(sys_session_detach(3));
+  open_session(5, PEER);  // takes the place of the one on 3
+  tprov_logged = 0;
+
+  const uint32_t n = frame(CMD_TYPE(CMD_REQUEST), CMD_SRC_NONE, 0x20, 1, "x", 1);
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(5, MODULE_ID_ROUTER), 0, (cmd_in_t){s_f, n},
+                                       (cmd_in_t){0}));
+  TEST_ASSERT_TRUE(data_matrix_send_to(&s_probe, SYS_SESSION_PORT(4, MODULE_ID_ROUTER), 0, (cmd_in_t){s_f, n},
+                                       (cmd_in_t){0}));
+
+  TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
+  TEST_ASSERT_EQUAL_UINT8(5, out_at(0)->id);
+  TEST_ASSERT_EQUAL_UINT8(4, out_at(1)->id);
+}

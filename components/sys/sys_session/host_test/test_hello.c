@@ -55,12 +55,6 @@ void test_a_board_s_hello_opens_the_session_and_is_answered(void) {
   TEST_ASSERT_EQUAL_HEX16(SYS_SESSION_PORT(3, MODULE_ID_ROUTER), port);
   TEST_ASSERT_NULL(sys_session_port(PEER, STREAM, &port));
   TEST_ASSERT_EQUAL_HEX16(SYS_SESSION_PORT(3, STREAM), port);
-  uint8_t peer = 0;
-  TEST_ASSERT_TRUE(sys_session_peer(SYS_SESSION_PORT(3, STREAM), &peer));
-  TEST_ASSERT_EQUAL_HEX8(PEER, peer);
-  peer = 0;
-  TEST_ASSERT_TRUE(sys_session_peer(SYS_SESSION_PORT(3, 0), &peer));
-  TEST_ASSERT_EQUAL_HEX8(PEER, peer);
 }
 
 /** @brief A listener of REACHED that sends to the peer at once, as the ones that share the clock and the watches do. */

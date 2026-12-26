@@ -2,5 +2,6 @@
   "sources":  ["provider_console.c"],
   "includes": [".", "host_test", "../../core/uart_fifo", "../../devices/soc/device_esp_uart/host_test"],
   "deps":     ["sys_data_provider", "link_txq", "link_frame"],
-  "support":  ["fake_usb.c", "../../../devices/soc/device_esp_uart/host_test/fake_uart.c"]
+  "support":  ["fake_usb.c", "../../../devices/soc/device_esp_uart/host_test/fake_uart.c"],
+  "variants": {"esp32s3": {"target": "esp32s3"}, "esp32": {"target": "esp32"}}
 }
