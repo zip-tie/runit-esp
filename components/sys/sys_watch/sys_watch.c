@@ -58,7 +58,7 @@ static struct {
 static sys_watch_check_f s_check;
 
 /* ----------------------------------------------------------------------------
- * A read's answer (the router's task): the entry, [hdr PUSH, MODULE_ID_WATCH][owner][id][status][data], out of WATCH
+ * A read's answer (the task that ran it: the router's, or a lane's): the entry, [hdr PUSH, MODULE_ID_WATCH][owner][id][status][data], out of WATCH
  * to its owner's session and to the raw outputs linked (the raw telemetry, where whoever listens keeps its own by
  * `owner`), NOWAIT. A line that does not take it loses it; max_silence sends the value again.
  * ------------------------------------------------------------------------- */

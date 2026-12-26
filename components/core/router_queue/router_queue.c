@@ -2,7 +2,7 @@
  * @file router_queue.c
  * @brief The router's queue and port (router_queue.h): the rings that router_inject fills, the port's frames in, the
  * tasks that route the queued commands (the work task, the peer task and the urgent one), the turn of the normal
- * commands and router_run_urgent.
+ * commands, the lanes of the modules whose commands another task runs, and router_run_urgent.
  */
 
 #include "router_queue.h"
@@ -44,10 +44,11 @@ typedef struct {
   data_matrix_port_id_t port;  /**< The port it came from (done NULL); 0: none */
 } item_t;
 
-/** @brief The dispatch state: the fn waiting for the urgent task, the seq of the board's own commands. */
+/** @brief The dispatch state: the fn waiting for the urgent task, the seq of the board's own commands, the lanes. */
 static struct {
   void (*urgent_fn)(void);     /**< router_run_urgent: the fn waiting to run, NULL when none */
   uint16_t inject_seq;         /**< The seq of the board's own commands */
+  router_lane_key_t* lanes;    /**< The modules with a lane: set before app_main, only read after it */
 } s_dispatch;
 
 /**
@@ -296,51 +297,127 @@ err_h router_run_urgent(void (*fn)(void)) {
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief Routes one queued command, hands its answer to its done (in the turn) or its port (without it), and reports
- * what failed.
+ * @brief Reads a queued item: its header, and the command in it.
+ * @param slot The item: the item_t header, then its request.
+ * @param size Bytes in `slot`.
+ * @param[out] item The header.
+ * @return The command; its request stays in `slot`.
+ */
+static cmd_req_t read_item(const uint8_t* slot, size_t size, item_t* item) {
+  memcpy(item, slot, sizeof(*item));
+  return (cmd_req_t){
+      .req = slot + sizeof(*item),
+      .req_len = (uint32_t)(size - sizeof(*item)),
+      .seq = item->seq,
+      .src = item->src,
+      .flags = item->flags,
+  };
+}
+
+/**
+ * @brief Ends a command: hands its answer to its done (in the turn) or its port (without it), and reports what failed.
+ * @param item The command's header.
+ * @param cmd  The command.
+ * @param err  Its error, owned: reported and freed; NULL: it succeeded.
+ * @param[in,out] buf CMD_FRAME_MAX bytes: room for the answer's header, then its data.
+ * @param len  Bytes of the answer's data in `buf` (no error).
+ */
+static void end_command(const item_t* item, const cmd_req_t* cmd, err_h err, uint8_t* buf, uint32_t len) {
+  uint8_t* data = buf + CMD_HEAD;
+  if ((item->done != NULL || item->port != 0) && !(item->flags & ROUTER_FLAG_NOREPLY)) {
+    const uint8_t status = err != NULL ? ROUTER_STATUS_ERROR : ROUTER_STATUS_OK;
+    if (err != NULL) {
+      len = err_record_cmd(cmd, err, data, ERR_RECORD_MAX);
+    }
+    if (item->done != NULL) {
+      router_turn_resume();
+      err_h lost = item->done(item->ctx, cmd, status, data, len);
+      if (lost != NULL) {
+        report_cmd(cmd, lost);
+      }
+    } else {
+      // Waits for room on the way back, at most the provider's bound (what is not taken is lost), and without the turn:
+      // a slow client holds up only the commands behind its own.
+      router_turn_pass();
+      answer_head(buf, cmd->req[0], cmd->seq, status, item->flags);
+      (void)data_matrix_send_to(&router_port, item->port, item->flags & CMD_SEND_URGENT,
+                                (cmd_in_t){buf, CMD_HEAD + len}, (cmd_in_t){0});
+    }
+  }
+  if (err != NULL) {
+    report_cmd(cmd, err);
+  }
+}
+
+/**
+ * @brief Routes one queued command on the calling task and ends it (end_command).
  * @param slot The queued item: the item_t header, then its request.
  * @param size Bytes in `slot`.
  * @param[out] buf CMD_FRAME_MAX bytes: the answer's header, then its data.
  */
 static void process(const uint8_t* slot, size_t size, uint8_t* buf) {
   item_t item;
-  memcpy(&item, slot, sizeof(item));
-  const cmd_req_t cmd = {
-      .req = slot + sizeof(item),
-      .req_len = (uint32_t)(size - sizeof(item)),
-      .seq = item.seq,
-      .src = item.src,
-      .flags = item.flags,
-  };
+  const cmd_req_t cmd = read_item(slot, size, &item);
   cmd_out_t out = {.data = buf + CMD_HEAD, .cap = CMD_DATA_MAX};
   s_route = &cmd;
   err_h err = router_route((cmd_in_t){cmd.req, cmd.req_len}, &out);
   s_route = NULL;
-  if ((item.done != NULL || item.port != 0) && !(item.flags & ROUTER_FLAG_NOREPLY)) {
-    uint32_t len = err != NULL ? err_record_cmd(&cmd, err, out.data, ERR_RECORD_MAX) : out.len;
-    uint8_t status = err != NULL ? ROUTER_STATUS_ERROR : ROUTER_STATUS_OK;
-    if (item.done != NULL) {
-      router_turn_resume();
-      err_h lost = item.done(item.ctx, &cmd, status, out.data, len);
-      if (lost != NULL) {
-        report_cmd(&cmd, lost);
-      }
-    } else {
-      // Waits for room on the way back, at most the provider's bound (what is not taken is lost), and without the turn:
-      // a slow client holds up only the commands behind its own.
-      router_turn_pass();
-      answer_head(buf, cmd.req[0], cmd.seq, status, item.flags);
-      (void)data_matrix_send_to(&router_port, item.port, item.flags & CMD_SEND_URGENT,
-                                (cmd_in_t){buf, CMD_HEAD + len}, (cmd_in_t){0});
-    }
+  end_command(&item, &cmd, err, buf, out.len);
+}
+
+/* ----------------------------------------------------------------------------
+ * Lanes: the commands of some modules run on another task
+ * ------------------------------------------------------------------------- */
+
+void router_lane_add(router_lane_key_t* entry) {
+  entry->next = s_dispatch.lanes;
+  s_dispatch.lanes = entry;
+}
+
+/**
+ * @brief The lane of a queued command's module.
+ * @param slot The queued item.
+ * @return The lane; NULL when its module has none.
+ */
+static const router_lane_t* lane_of(const uint8_t* slot) {
+  const uint8_t key = slot[sizeof(item_t)];
+  const router_lane_key_t* e = s_dispatch.lanes;
+  while (e != NULL && e->key != key) {
+    e = e->next;
   }
-  if (err != NULL) {
-    report_cmd(&cmd, err);
+  return e != NULL ? e->lane : NULL;
+}
+
+/**
+ * @brief Hands a queued command on to its lane, in its turn: what was queued before it has run, and the lane keeps its
+ * order. A full lane refuses it. A lane whose task has not started is run here.
+ * @param lane The lane.
+ * @param slot The queued item.
+ * @param size Bytes in `slot`.
+ * @param buf  The calling task's answer buffer (process).
+ */
+static void hand_over(const router_lane_t* lane, const uint8_t* slot, size_t size, uint8_t* buf) {
+  if (xRingbufferSend(*lane->rb, slot, size, NO_WAIT) != pdTRUE) {
+    item_t item;
+    const cmd_req_t cmd = read_item(slot, size, &item);
+    end_command(&item, &cmd, ERR_NEW(ERR_ROUTER_QUEUE_FULL, .src = item.src, .urgent = false), buf, 0);
+  } else if (!lane->wake()) {
+    router_lane_run(lane, buf);
+  }
+}
+
+void router_lane_run(const router_lane_t* lane, uint8_t buf[CMD_FRAME_MAX]) {
+  size_t size = 0;
+  uint8_t* slot = NULL;
+  while ((slot = xRingbufferReceive(*lane->rb, &size, NO_WAIT)) != NULL) {
+    process(slot, size, buf);
+    vRingbufferReturnItem(*lane->rb, slot);
   }
 }
 
 /**
- * @brief Routes the normal commands of a ring for ever, one at a time, in the order they were queued, each in the turn.
+ * @brief Routes the normal commands of a ring for ever, one at a time, in the order they were queued, each in the turn;
+ * the ones of a module with a lane go to it.
  * @param rb  The ring.
  * @param buf The task's answer buffer (process).
  */
@@ -351,7 +428,12 @@ static void route_ring(RingbufHandle_t rb, uint8_t* buf) {
     if (slot != NULL) {
       (void)xSemaphoreTake(router_turn, portMAX_DELAY);
       s_turn = TURN_HELD;
-      process(slot, size, buf);
+      const router_lane_t* lane = lane_of(slot);
+      if (lane != NULL) {
+        hand_over(lane, slot, size, buf);
+      } else {
+        process(slot, size, buf);
+      }
       router_turn_pass();
       s_turn = TURN_NONE;
       vRingbufferReturnItem(rb, slot);

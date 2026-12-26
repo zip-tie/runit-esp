@@ -281,7 +281,7 @@ static void assert_record_chain(const uint8_t* record, uint32_t len, uint32_t n,
  *        LE][flags][req_len, bit 7 cut] and the request, cut to CONFIG_ERRORS_RECORD_REQ_MAX.
  * @return The bytes of the head, where the chain starts.
  */
-static uint32_t assert_record_cmd(const uint8_t* record, uint32_t len, uint8_t from, uint16_t seq, uint8_t flags,
+static inline uint32_t assert_record_cmd(const uint8_t* record, uint32_t len, uint8_t from, uint16_t seq, uint8_t flags,
                                   const uint8_t* req, uint32_t req_len) {
   const uint32_t kept = req_len < CONFIG_ERRORS_RECORD_REQ_MAX ? req_len : CONFIG_ERRORS_RECORD_REQ_MAX;
   const uint32_t at = 1u + ERR_RECORD_STAMP_BYTES;

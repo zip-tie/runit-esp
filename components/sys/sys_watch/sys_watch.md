@@ -17,7 +17,7 @@ Watches: read commands that run periodically on this board, with their answers p
 ## Flow
 
 1. A board timer starts the reads that are due by injecting them into the router. A read the router queue refuses is tried again on the next tick.
-2. The entry is sent from the read's answer callback on the router task, so commands and entries keep their order on the link. An entry the line does not take is lost and counted as sent.
+2. The entry is sent from the read's answer callback on the task that ran the read, so a module's commands and entries keep their order on the link. An entry the line does not take is lost and counted as sent.
 
 ## Cached reads
 

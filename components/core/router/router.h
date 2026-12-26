@@ -86,9 +86,9 @@ MUST_USE err_h router_call(const router_entry_t* table, uint32_t count, void* ct
   LINKER_SET_ITEM(router_modules) const router_entry_t router__module_##id = {.key = (uint8_t)(id), .fn = (router)};
 
 /**
- * @brief Routes one command (`in` starts at the root key) on the calling task: the router tasks, and the replay of
- * stored frames (actions, project). Urgent and normal commands run at the same time, so module routers must be
- * thread-safe.
+ * @brief Routes one command (`in` starts at the root key) on the calling task: the router tasks, a lane's, and the
+ * replay of stored frames (actions, project). Urgent and normal commands run at the same time, so module routers must
+ * be thread-safe.
  * @param[in]  in  The command, starting at the root key
  * @param[out] out The answer
  * @return ERR_ROUTER_NO_KEY, ERR_ROUTER_UNKNOWN_KEY, or the module's error

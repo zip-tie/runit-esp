@@ -7,6 +7,7 @@ Runs this board's commands: queues them, routes them on one of three tasks and h
 - The router keeps nothing about senders: no registry of links, no state per peer. The port or the callback holds that.
 - Three rings, each with its task: urgent commands, normal ones of other boards (peer), all other normal ones (work). The client decides what is urgent; the firmware has no fixed list.
 - Normal commands run one at a time, whichever of the two tasks has them: the one that runs has the turn. A command that waits for another board gives the turn away, so that board's commands run here meanwhile and two boards never wait for each other. It takes the turn back for its callback, or before the next command of a stored record.
+- A module can have its normal commands run on another task, in a lane: a module whose commands wait for what that task holds would hold up everybody's in the turn. The work or peer task takes such a command out in its turn and only hands it on. So it still comes after everything queued before it, and the commands of a lane keep their order; what is queued after it may run before it. While the lane's task has not started, the router task runs the command itself.
 - An answer to a port is sent without the turn: it may wait for room on a slow link, and other boards' commands run meanwhile.
 - A command of another board ends on this board (`sys_session`, `sys_device_remote` refuse to pass it on), so the peer task does not wait for a third board. Only a stored record or a device here that uses another board's device can make it wait.
 - No-reply commands get no answer, but every failure is still reported with its command.
@@ -23,4 +24,5 @@ Runs this board's commands: queues them, routes them on one of three tasks and h
 - After a timeout only reads are retried; a write without an answer is reported, and the caller reads the state back.
 - Urgent work can be run once on the urgent task, for things that must not wait behind commands (the safe state).
 - A command that waits for another board holds up the ones behind it in its ring.
+- A lane's task sends the answers of its commands, so a slow client holds up that task too.
 - Order is kept within a ring only: a command of another board may run before an earlier one of a client.

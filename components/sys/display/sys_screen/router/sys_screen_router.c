@@ -1,9 +1,11 @@
 /**
  * @file sys_screen_router.c
  * @brief Remote interface of sys_screen (router/sys_screen_router.h): maps SCREEN_OPERATIONS onto sys_screen_* and
- *        self-registers under MODULE_ID_SCREEN.
+ *        self-registers under MODULE_ID_SCREEN, on the render lane.
  */
 #include "sys_screen_router.h"
+
+#include "sys_render_lane.h"
 
 ROUTER_WRITE(SCREEN, OP_ADD)
 {
@@ -38,3 +40,4 @@ static const router_op_t k_ops[] = {
 
 ROUTER_MODULE(sys_screen_router, k_ops)
 ROUTER_MODULE_REGISTER(MODULE_ID_SCREEN, sys_screen_router)
+ROUTER_LANE_REGISTER(MODULE_ID_SCREEN, &sys_render_lane)

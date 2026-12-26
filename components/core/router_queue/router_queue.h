@@ -59,8 +59,9 @@ _Static_assert(ROUTER_STATUS_ERROR << 2 == CMD_TYPE_STATUS, "the type byte's sta
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief Where a command's answer goes when it came from C (a module that wants the answer, a call). On the router
- * task that ran the command; never for a NOREPLY one. It may wait for room on the way back, at most its own bound.
+ * @brief Where a command's answer goes when it came from C (a module that wants the answer, a call). On the task that
+ * ran the command (a router task, a lane's); never for a NOREPLY one. It may wait for room on the way back, at most its
+ * own bound.
  * @param ctx     The submitter's.
  * @param cmd     The command answered (its src, seq, flags, request).
  * @param status  router_status_e.
@@ -148,13 +149,13 @@ void router_request_fail_to(data_matrix_port_id_t to);
 
 /**
  * @brief The command the calling task is routing, valid until its handler returns. Inside a replay: the outer one.
- * @return The origin; NULL outside the router tasks.
+ * @return The origin; NULL on a task that routes no command.
  */
 const cmd_req_t* router_origin(void);
 
 /**
  * @brief Who sent the command the calling task is routing (cmd_req_t.src).
- * @param[in] fallback The answer outside the router tasks, where no command is routed
+ * @param[in] fallback The answer on a task that routes no command
  * @return Its CMD_SRC_*, CMD_SRC_SELF for the board's own, or `fallback`.
  */
 uint8_t router_origin_or(uint8_t fallback);
@@ -183,6 +184,51 @@ bool router_is_task(void);
  * for the command that has the turn, and that one may want the lock.
  */
 void router_turn_resume(void);
+
+/* ----------------------------------------------------------------------------
+ * Lanes: the normal commands of some modules run on another task
+ * ------------------------------------------------------------------------- */
+
+/**
+ * @brief A lane: a queue of the normal commands of the modules registered on it (ROUTER_LANE_REGISTER), run by the task
+ * of its owner. For modules whose commands wait for what that task holds for long: there they wait for nothing, and
+ * hold up nobody else's. A router task takes them out of its ring in their turn and hands them on, so they come after
+ * all that was queued before them and keep their order; what was queued after them may run before them.
+ */
+typedef struct {
+  const RingbufHandle_t* rb;  /**< Its queue, RINGBUF_TYPE_NOSPLIT; a full one refuses (ERR_ROUTER_QUEUE_FULL) */
+  bool (*wake)(void);         /**< Wakes the task, which calls router_lane_run; false: it has not started yet, and the
+                                   router task runs the command itself */
+} router_lane_t;
+
+/** @brief A module on a lane (ROUTER_LANE_REGISTER). */
+typedef struct router_lane_key {
+  uint8_t key;                   /**< The module's number: its root key */
+  const router_lane_t* lane;     /**< Its lane */
+  struct router_lane_key* next;  /**< The router's */
+} router_lane_key_t;
+
+/** @brief Puts a module on a lane. Before app_main only (ROUTER_LANE_REGISTER); `entry` is kept. */
+void router_lane_add(router_lane_key_t* entry);
+
+/**
+ * @brief The normal commands of module `id` run on `lane` (a const router_lane_t*). At file scope, next to its
+ * ROUTER_MODULE_REGISTER. Its urgent commands and a stored record's still run on the task that routes them.
+ * @usage ROUTER_LANE_REGISTER(MODULE_ID_SCREEN, &sys_render_lane)
+ */
+#define ROUTER_LANE_REGISTER(id, lane_)                                        \
+  __attribute__((constructor)) static void router__lane_##id(void) {           \
+    static router_lane_key_t s_entry = {.key = (uint8_t)(id), .lane = (lane_)}; \
+    router_lane_add(&s_entry);                                                 \
+  }
+
+/**
+ * @brief Runs what waits in a lane, in order, and answers it as a router task does: the answer to a port may wait for
+ * room on the way back. On the lane's task, with no lock held.
+ * @param[in]  lane The lane.
+ * @param[out] buf  The task's buffer for an answer.
+ */
+void router_lane_run(const router_lane_t* lane, uint8_t buf[CMD_FRAME_MAX]);
 
 /* ----------------------------------------------------------------------------
  * Urgent work: what must not wait behind a command (the safe state of sys_system)

@@ -21,7 +21,7 @@
  *  VM_SHOW_SCREEN:
  *  - Fires once per rising edge of its enable: a pulse from EDGE, PERIODIC or an event fires it once per pulse; a
  *    block with no enable sources fires once, when the program starts.
- *  - The SHOW is queued (vm_screen_adapter_show) and runs on the router's task, never inside the pass. A screen the
+ *  - The SHOW is queued (vm_screen_adapter_show) and runs on the render task, never inside the pass. A screen the
  *    board has not is refused there and reported by the router.
  *  - ENO pulses on the pass the SHOW was queued.
  *

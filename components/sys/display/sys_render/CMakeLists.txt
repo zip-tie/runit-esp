@@ -7,7 +7,7 @@ idf_component_register(
          "lvgl_impl/sys_render_test_screen.c"
     INCLUDE_DIRS "." "errors" "router" ".."
     PRIV_INCLUDE_DIRS "internal" "lvgl_impl"
-    REQUIRES errors cmd router sys_device sys_event sys_display_contract utils
+    REQUIRES errors cmd router router_queue sys_device sys_event sys_display_contract utils
     PRIV_REQUIRES lvgl mem time freertos
     WHOLE_ARCHIVE
 )
