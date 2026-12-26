@@ -8,7 +8,7 @@ idf_component_register(
                   provider_console provider_uart sys_ble provider_ble sys_wifi sys_mqtt provider_mqtt sys_session sys_system sys_event sys_event_stream
                   data_matrix sys_log sys_watch sys_device_remote sys_device sys_device_event_contract sys_device_timer sys_device_router
                   sys_device_policy sys_io_contract sys_power_contract sys_hbridge_contract sys_power_manager sys_i2c_contract sys_spi_contract sys_display_contract sys_render sys_screen
-                  device_esp_gpio device_esp_i2c device_esp_uart device_esp_spi device_dc_motor device_testdev
+                  device_esp_gpio device_esp_i2c device_esp_uart device_esp_spi device_esp_led_strip device_dc_motor device_testdev
                   device_pca9685 device_tca6424a device_tps55289
                   vm_core vm_blocks vm_screen_adapter log
 )

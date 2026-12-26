@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "led_strip",
+  "groups": [
+    {
+      "title": "LEDs",
+      "help": "What the strip shows, from its first LED on the left: the colours the board sent, already dimmed.",
+      "controls": [
+        { "key": "picture" }
+      ]
+    }
+  ]
+}

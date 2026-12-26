@@ -1,0 +1,127 @@
+{
+  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "led_colors",
+  "alias": "LED colours",
+  "description": "A colour of its own for each LED of an addressable strip, from arrays of the program: element 0 of Red, Green, Blue and White is the first LED.",
+  "category": "device",
+  "order": 41,
+  "tags": [
+    "led",
+    "strip",
+    "ws2812",
+    "neopixel",
+    "light",
+    "colour",
+    "array",
+    "pixels",
+    "animation"
+  ],
+  "integration": "custom",
+  "device": {
+    "device_type": "led_strip"
+  },
+  "activation": {
+    "kind": "enabled",
+    "text": "Runs every pass while enabled: the colours are sent when one of the arrays changes, and once each time the block is enabled."
+  },
+  "header": {
+    "subtitle": "Colours on {device}"
+  },
+  "body": [
+    "{device}",
+    "Disabled: {idle}"
+  ],
+  "inputs": [
+    {
+      "id": "red",
+      "alias": "Red",
+      "description": "An array of numbers, 0 to 255, one for each LED. Past the end of an array, or with none, there is no light of its colour.",
+      "value": "array"
+    },
+    {
+      "id": "green",
+      "alias": "Green",
+      "description": "The same for green.",
+      "value": "array"
+    },
+    {
+      "id": "blue",
+      "alias": "Blue",
+      "description": "The same for blue.",
+      "value": "array"
+    },
+    {
+      "id": "white",
+      "alias": "White",
+      "description": "The same for the white LED.",
+      "value": "array",
+      "config_when": {
+        "type": 2
+      }
+    }
+  ],
+  "fields": [
+    {
+      "id": "idle",
+      "alias": "When disabled",
+      "description": "What the block does once when it stops being enabled. The strip's other blocks that are enabled then show theirs again.",
+      "type": "enum",
+      "options": [
+        {
+          "value": 0,
+          "alias": "Hold",
+          "description": "Leave the strip as it is."
+        },
+        {
+          "value": 65285,
+          "alias": "Off",
+          "description": "Turn every LED off."
+        }
+      ],
+      "default": 65285,
+      "raw_type": "u16",
+      "offset": 6,
+      "size": 2
+    },
+    {
+      "id": "first",
+      "alias": "First LED",
+      "description": "The LED that gets element 0, from 0. The LEDs that the block does not set stay as they are.",
+      "type": "number",
+      "raw_type": "u16",
+      "offset": 2,
+      "size": 2,
+      "min": 0,
+      "max": 299,
+      "step": 1,
+      "default": 0,
+      "input": "optional",
+      "accepts": [
+        "number",
+        "accessor"
+      ]
+    },
+    {
+      "id": "count",
+      "alias": "Count",
+      "description": "How many LEDs to set, from the first one. All: as many as the longest array has.",
+      "type": "number",
+      "raw_type": "u16",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 300,
+      "step": 1,
+      "any": 0,
+      "any_label": "All",
+      "default": 0,
+      "input": "optional",
+      "accepts": [
+        "number",
+        "accessor"
+      ]
+    }
+  ]
+}

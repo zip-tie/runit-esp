@@ -160,6 +160,12 @@ uint8_t sim_lcd_power_mode(const sim_lcd_t* l);
 /** @brief A display's control is being described: the size of its picture now. Every row is due after it. */
 void sim_lcd_told(const sim_ctl_t* ctl, uint16_t* width, uint16_t* height);
 
+/** @brief sim_lcd_told for the LEDs of a strip; false when the control is not a strip's. */
+bool sim_leds_told(const sim_ctl_t* ctl, uint16_t* width, uint16_t* height);
+
+/** @brief The LED strips that changed, a row each. The simulation's task, without its lock. */
+void sim_leds_step(void);
+
 /** @brief The rows of the displays that changed, as many as fit in a step. The simulation's task, without its lock. */
 void sim_lcd_step(void);
 

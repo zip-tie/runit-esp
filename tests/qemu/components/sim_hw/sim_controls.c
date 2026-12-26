@@ -249,7 +249,9 @@ static void tell(sim_ctl_t* ctl) {
     char size[40] = "";
     if (d->kind == SIM_DISPLAY) {
       uint16_t width, height;
-      sim_lcd_told(ctl, &width, &height);
+      if (!sim_leds_told(ctl, &width, &height)) {
+        sim_lcd_told(ctl, &width, &height);
+      }
       snprintf(size, sizeof(size), "\"width\":%u,\"height\":%u,", (unsigned)width, (unsigned)height);
     }
     n = snprintf(line, sizeof(line),
@@ -391,6 +393,7 @@ static void line_task(void* arg) {
       sim_uart_step();
     }
     sim_lcd_step();
+    sim_leds_step();
     vTaskDelay(pdMS_TO_TICKS(10) > 0 ? pdMS_TO_TICKS(10) : 1);
   }
 }

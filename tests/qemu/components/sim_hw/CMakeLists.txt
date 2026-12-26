@@ -3,9 +3,9 @@
 # WHOLE_ARCHIVE: the simulation starts itself (ESP_SYSTEM_INIT_FN) and nothing references it.
 idf_component_register(
     SRCS "sim_controls.c" "sim_devices.c" "sim_gpio.c" "sim_i2c.c" "sim_chips.c" "sim_spi.c" "sim_lcd.c"
-         "sim_uart.c"
+         "sim_uart.c" "sim_leds.c"
     PRIV_REQUIRES errors cmd utils sys_device sys_event sys_io_contract sys_display_contract esp_driver_gpio esp_driver_ledc
-                  esp_driver_i2c esp_driver_spi esp_driver_uart esp_adc esp_system
+                  esp_driver_i2c esp_driver_rmt esp_driver_spi esp_driver_uart esp_adc esp_system
     WHOLE_ARCHIVE
 )
 foreach(f
@@ -22,6 +22,8 @@ foreach(f
         adc_cali_raw_to_voltage
         spi_bus_initialize spi_bus_free spi_bus_add_device spi_bus_remove_device spi_device_polling_transmit
         spi_device_queue_trans spi_device_get_trans_result
+        rmt_new_tx_channel rmt_del_channel rmt_enable rmt_disable rmt_tx_register_event_callbacks rmt_transmit
+        rmt_tx_wait_all_done rmt_new_simple_encoder rmt_del_encoder
         uart_driver_install uart_driver_delete uart_is_driver_installed uart_param_config _uart_set_pin6
         uart_set_rx_timeout uart_set_always_rx_timeout uart_tx_chars uart_wait_tx_done uart_read_bytes uart_flush_input
         uart_set_baudrate uart_set_hw_flow_ctrl uart_disable_rx_intr)

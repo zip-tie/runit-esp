@@ -48,6 +48,10 @@
     "ERR_IO_BAD_READING": {
       "message": "{pin} of {id} returned a wrong reading",
       "hint": "Read it again; if it keeps failing, restart the board."
+    },
+    "ERR_IO_PULSE_CHANNELS_EXHAUSTED": {
+      "message": "{pin} of {id}: every pulse channel of the chip is in use",
+      "hint": "Remove a device that uses one, such as another LED strip: an ESP32-S3 runs 2 strips, an ESP32 runs 4."
     }
   }
 }

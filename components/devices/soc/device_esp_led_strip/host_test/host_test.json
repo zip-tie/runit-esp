@@ -1,0 +1,6 @@
+{
+  "sources":  ["device_esp_led_strip.c", "effects/led_effects.c", "output/led_out.c"],
+  "includes": [".", "host_test", "output"],
+  "deps":     ["sys_io_contract", "sys_device_timer"],
+  "support":  ["fake_rmt.c"]
+}

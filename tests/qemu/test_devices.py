@@ -14,7 +14,7 @@ GPIO = 0  # the board's own GPIO device
 BUS, CHIP = 20, 21  # the IDs the tests give
 SDA, SCL, INT, INT_2 = 8, 9, 14, 15
 
-ESP_I2C, ESP_UART, ESP_SPI, SPI_LCD = 0x4C, 0x4D, 0x4F, 0x50
+ESP_I2C, ESP_UART, ESP_SPI, SPI_LCD, LED_STRIP = 0x4C, 0x4D, 0x4F, 0x50, 0x51
 TCA6424A, TPS55289, INA3221, AP33772S, DAC53202, ADS7128, DRV8962 = 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x49
 
 IO_FREQUENCY, IO_INTR, IO_VOLTAGE, IO_LOCKED = 0x0103, 0x0106, 0x0107, 0x0109
@@ -27,6 +27,9 @@ VREG_ENABLE, VREG_VOLTAGE, VREG_CURRENT = 0x0700, 0x0701, 0x0702
 PD_SETTINGS, PD_OPTIONS = 0x0800, 0x0801
 DISPLAY_GEOMETRY, DISPLAY_BACKLIGHT, DISPLAY_HEALTH = 0x0A00, 0x0A01, 0x0A04
 READABLE, HEALTH_OK = 0x20, 1
+
+STRIP_COLOR, STRIP_FILL, STRIP_EFFECT, STRIP_PIXELS = 0xFF00, 0xFF01, 0xFF03, 0xFF06
+EFFECT_CHASE = 3
 
 RENDER, SCREEN = 0x35, 0x36  # the modules that draw, and their commands
 RENDER_INSTALL, RENDER_RESET, RENDER_ROTATION, RENDER_START, RENDER_TEST_SCREEN = 1, 2, 3, 4, 6
@@ -329,12 +332,13 @@ class Descriptors(DeviceTest):
         self.board.create(31, ESP_SPI, bytes([2]) + pin(38) + pin(39) + NO_PIN + struct.pack("<I", 32768))
         self.board.create(32, SPI_LCD, struct.pack("<BBI", 31, 0, 20000000) + pin(40) + pin(41) + NO_PIN * 2
                           + struct.pack("<HHHHHBBB", 0, 240, 320, 0, 0, 0, 0, 0))
+        self.board.create(33, LED_STRIP, pin(16) + struct.pack("<HBB", 8, 0, 100))
         self.board.device(22, IO_MODE, bytes([17, IO_MODE_OUTPUT]))
         self.board.device(GPIO, IO_MODE, bytes([6, MODE_INPUT]))
         self.board.device(GPIO, IO_MODE, bytes([7, IO_MODE_OUTPUT]))
         self.board.run(0.5)
         devices = {name: device for name, (device, _, _) in on_bus.items()}
-        devices |= {"drv8962": 29, "esp32s3_uart": 30, "spi_lcd": 32, "esp32s3_gpio": GPIO}
+        devices |= {"drv8962": 29, "esp32s3_uart": 30, "spi_lcd": 32, "led_strip": 33, "esp32s3_gpio": GPIO}
 
         described = {path.stem.removeprefix("sim_"): json.loads(path.read_text(encoding="utf-8"))
                      for path in DESCRIPTORS.glob("sim_*.json")}
@@ -369,6 +373,24 @@ class Lines(DeviceTest):
         self.board.device(CHIP, UART_SEND, struct.pack("<HB", 0, 0) + b"echo\n")
 
         self.assertIn(b"echo", self.receive())
+
+    def leds(self):
+        """The LEDs of the strip as the user sees them, RGB565."""
+        return self.board.pictures.get(f"{CHIP}.picture", {}).get(0)
+
+    def test_an_led_strip_shows_its_colours_and_runs_an_effect(self):
+        self.board.create(CHIP, LED_STRIP, pin(4) + struct.pack("<HBB", 4, 0, 100))
+        self.board.device(CHIP, STRIP_COLOR, bytes([255, 0, 0, 0]))
+        self.board.device(CHIP, STRIP_FILL, struct.pack("<HH", 1, 1) + bytes([0, 0, 255, 0]))
+        self.board.wait("a blue LED in the red ones", lambda: self.leds() == [RED, BLUE, RED, RED], 3)
+        self.board.device(CHIP, STRIP_PIXELS, struct.pack("<HB", 2, 1) + bytes([0, 0, 255, 0] * 2))
+        self.board.wait("two more", lambda: self.leds() == [RED, BLUE, BLUE, BLUE], 3)
+
+        self.board.device(CHIP, STRIP_EFFECT, struct.pack("<Bh", EFFECT_CHASE, 60) + bytes([255, 0, 0, 0]))
+
+        for at in (1, 2, 3, 0):
+            want = [RED if i == at else 0 for i in range(4)]
+            self.board.wait(f"the light at LED {at}", lambda want=want: self.leds() == want, 3)
 
     def make_display(self, width=240, height=320, x=0, y=0, panel=0):
         self.board.create(BUS, ESP_SPI, bytes([2]) + pin(12) + pin(11) + NO_PIN + struct.pack("<I", 32768))

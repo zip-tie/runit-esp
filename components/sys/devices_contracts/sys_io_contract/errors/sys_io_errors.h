@@ -20,6 +20,7 @@
   X(M, ERR_IO_FEATURE_UNSUPPORTED,    5, ERR_SEV_HIGH, { uint8_t id; uint8_t pin; }) /* e.g. ADC on a pin without ADC */                                                         \
   X(M, ERR_IO_PWM_CHANNELS_EXHAUSTED, 6, ERR_SEV_HIGH, { uint8_t id; uint8_t pin; uint8_t channels; })                                                                           \
   X(M, ERR_IO_PWM_TIMERS_EXHAUSTED,   7, ERR_SEV_HIGH, { uint8_t id; uint8_t pin; uint8_t timers; uint32_t frequency_Hz; }) /* a new frequency needs a timer and none is free */ \
-  X(M, ERR_IO_BAD_READING,            8, ERR_SEV_HIGH, { uint8_t id; uint8_t pin; }) /* an ADC didn't return the channel asked for */
+  X(M, ERR_IO_BAD_READING,            8, ERR_SEV_HIGH, { uint8_t id; uint8_t pin; }) /* an ADC didn't return the channel asked for */                                             \
+  X(M, ERR_IO_PULSE_CHANNELS_EXHAUSTED, 9, ERR_SEV_HIGH, { uint8_t id; uint8_t pin; }) /* a pin that needs a pulse (RMT) channel, and none is free */
 
 ERR_TAGS_DECLARE(MODULE_ID_IO, ERR_SYS_IO_MAP)

@@ -165,8 +165,8 @@
     },
     "valueKind": {
       "type": "string",
-      "enum": ["bool", "int", "float", "any", "text", "object", "cell", "flow"],
-      "description": "What a wire carries. 'flow' is an execution wire (enable / gate), not a value. 'text' is a text: an output writes a text variable, or one of its own. 'object' is a reference to an object of the program (a whole tree, not one number); the app owns the model. 'cell' is an element of a pointer object, a place a block hangs a tree it builds on (clone: Copy to)."
+      "enum": ["bool", "int", "float", "any", "text", "object", "array", "cell", "flow"],
+      "description": "What a wire carries. 'flow' is an execution wire (enable / gate), not a value. 'text' is a text: an output writes a text variable, or one of its own. 'object' is a reference to an object of the program (a whole tree, not one number); the app owns the model. 'array' is an array of numbers of the program as a whole (the app refuses a folder, a text and one number out of an array). 'cell' is an element of a pointer object, a place a block hangs a tree it builds on (clone: Copy to)."
     },
     "constantKind": {
       "type": "string",
@@ -291,6 +291,7 @@
         "offset": { "type": "integer", "minimum": 0 },
         "scale": { "type": "number", "description": "The wire value is the shown value times scale (a position in tenths of a degree has scale 10)." },
         "any": { "type": "integer", "description": "The wire value that means 'every one' (a filter). The app offers an 'Any' choice that sends it." },
+        "any_label": { "type": "string", "minLength": 1, "description": "What the app calls that value instead of 'Any' (a count: All)." },
         "device_field": { "$ref": "#/$defs/identifier", "description": "For type 'event' or 'pin': the id of a field of type 'device' of this block. The choices are those of the device picked there; picking another device puts this field back to 'Any'." },
         "required": { "$ref": "#/$defs/valueSettings/properties/required" },
         "fixed": { "$ref": "#/$defs/valueSettings/properties/fixed" },
@@ -344,6 +345,7 @@
         "overrides_text": { "$ref": "#/$defs/identifier", "description": "Beside overrides: the id of the field (type 'string', raw_type 'bytes') that stands in while the object of the 'writes' pin is a text (set: Text for a text destination, Value for any other). Its bytes go, with a NUL, after the block's state; the state has none when another field stands in." },
         "hidden": { "type": "boolean", "default": false, "description": "The canvas leaves the pin off its block until something is wired to it (the block's details and the link window list it always): for a pin most programs leave unwired." },
         "text": { "type": "boolean", "default": false, "description": "An input pin only: it takes a text besides a number (switch: Selector), so the app offers text variables too." },
+        "config_when": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/scalar" }, "description": "An input pin only: shown only while it is wired, or for a device whose settings hold these values (config field_id -> value). As for a command's argument in device.schema.json." },
         "writes": { "type": "boolean", "default": false, "description": "An input pin only: the block writes the object this pin names, so the app offers only objects the program may write." },
         "element_of": { "$ref": "#/$defs/identifier", "description": "An output pin of value 'object' only: a pointer the block links, each turn, to an element of the object the input with this id reads (iterate: Item, an element of Array). A pin that reads it may go on into the element (Item.x): the app takes the element's shape from what that input reads." },
         "position": { "$ref": "#/$defs/identifier", "description": "With element_of only: the output (of value 'int') the block sets, each turn, to the element's position. Over an array of numbers there is no object to link, so the app reads the pointer as that array at this position (Array[Index]): the element itself, read and written in place." },
