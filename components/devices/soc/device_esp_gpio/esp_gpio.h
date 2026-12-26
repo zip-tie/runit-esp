@@ -51,7 +51,8 @@ typedef struct {
 } esp_gpio_pin_t;
 
 /**
- * @brief The pin's state if it is configured, else NULL. Needs the lock of the pins held (esp_gpio_lock).
+ * @brief The pin's state if it is configured, else NULL. Needs the lock of the pins held (esp_gpio_lock); an op of the
+ * device needs it only to use more than the pin's mode.
  * @param[in] pin GPIO number
  * @return The pin's state, or NULL
  */

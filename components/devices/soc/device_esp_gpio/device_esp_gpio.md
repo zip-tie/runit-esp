@@ -4,6 +4,7 @@ The MCU's own pins as one device on the IO contract: digital inputs and outputs,
 
 ## Logic
 - One device per board; a second create is refused.
+- Reading or driving a digital pin takes no lock shared with the ADC task.
 - Pins held by native peripherals (flash, PSRAM, USB) are locked for no device, so nobody can write them. A mode change checks this again for peripherals started later.
 - PWM: pins share hardware timers by frequency, one channel per PWM pin. A duty written before any frequency uses the default frequency. Changing the frequency of a pin that shares its timer moves the pin to another timer; a pin alone on its timer is retuned in place. Which timers and channels PWM may use is configurable, so other users can keep theirs.
 - ADC: one continuous conversion over the pins in ADC mode. Every 10 ms its own task gives each pin a new reading: the average of the samples of these 10 ms and of nothing older, so a program sees a fresh value on every pass. When the task is late, the oldest samples are dropped. A threshold event fires once its condition holds for a set number of readings in a row, then not again until the reading is back past the hysteresis. Events are published deferred, after the pin lock is released. A failed conversion keeps the last good reading.
