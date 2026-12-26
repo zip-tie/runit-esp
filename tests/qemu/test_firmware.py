@@ -8,7 +8,7 @@ from pathlib import Path
 
 from board import ACTIONS, LOG, READ, SYS, VM, WIFI, WRITE, Board, BoardError
 
-# Every task keeps this much of its stack unused under the load below. An interrupt of the real board that QEMU does not
+# Every task keeps this much of its stack unused in every test. An interrupt of the real board that QEMU does not
 # raise (the radio's, a bus's) saves its context on the task's stack too.
 STACK_MARGIN = 512
 # ESP-IDF's own small tasks, which run only its code: 1280 bytes for ipc0 and ipc1.
@@ -96,7 +96,8 @@ def remove_devices(board):
 
 
 class BoardTest(unittest.TestCase):
-    """Every test: a board that has just started, and no panic or start of the chip that the test did not ask for."""
+    """Every test: a board that has just started, no panic or start of the chip that the test did not ask for, and at its
+    end every task with a margin of its stack."""
 
     boots = 1
 
@@ -109,6 +110,10 @@ class BoardTest(unittest.TestCase):
         self.board.run(0.2)
         self.assertEqual([], self.board.panics(), self.board.printed())
         self.assertEqual(self.boots, self.board.boots(), f"the chip started again:\n{self.board.printed()}")
+        tasks = self.board.tasks()
+        self.assertGreater(len(tasks), 10)
+        low = {name: free for name, free in tasks.items() if free < IDF_STACK_MARGIN.get(name, STACK_MARGIN)}
+        self.assertEqual({}, low)
 
 
 class Firmware(BoardTest):
@@ -154,7 +159,7 @@ class Firmware(BoardTest):
         self.assertEqual(0, errors_reported(self.board), self.board.printed())
         self.assertTrue([p for p in self.board.pushes if p.key == VM], "no telemetry")
 
-    def test_every_task_keeps_its_stack_margin_under_load(self):
+    def test_the_stacks_are_enough_under_load(self):
         self.board.service(LOG, 1, bytes([3, 1, 1]))  # every log line, on the console too, and the errors' traces
         make_devices(self.board)
         self.board.device(TEST, IO_MODE, bytes([0, IO_MODE_OUTPUT]))
@@ -173,9 +178,6 @@ class Firmware(BoardTest):
 
         tasks = self.board.tasks()
         print("\n" + "\n".join(f"    {free:6} {name}" for name, free in sorted(tasks.items(), key=lambda t: t[1])))
-        self.assertGreater(len(tasks), 10)
-        low = {name: free for name, free in tasks.items() if free < IDF_STACK_MARGIN.get(name, STACK_MARGIN)}
-        self.assertEqual({}, low)
 
     def test_devices_and_programs_give_their_memory_back(self):
         def round_trip():

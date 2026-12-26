@@ -69,12 +69,14 @@ menu "sys_event"
 
         config SYS_EVENT_DEVICE_TASK_STACK
             int "Task stack (bytes)"
-            default 3072
+            default 4096
             range 3072 32768
             help
               Runs the queued listeners of the devices' events (the power
               manager, sys_device_remote) and every listener of an ISR
-              or deferred device event: device ON_EVENT ops (I2C).
+              or deferred device event: device ON_EVENT ops (I2C). A chip's
+              alert takes about 3.3 KB: its ON_EVENT reads the chip over the bus
+              and publishes, and that event's listeners run on top of it.
 
     endmenu
 

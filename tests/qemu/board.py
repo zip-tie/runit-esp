@@ -282,9 +282,14 @@ class Board:
         self.open()
 
     def tasks(self):
-        """The least stack each task has had free since it started, in bytes, by the task's name."""
+        """The least stack each task has had free since it started, in bytes, by the task's name. FreeRTOS cuts a name to
+        15 characters, so two tasks may have one: the least of both."""
         rows = self.service(SYS, 9, dir=READ)
-        return {name.split(b"\0")[0].decode(): free for name, free, _ in struct.iter_unpack("<16sHB", rows[1:])}
+        least = {}
+        for row, free, _ in struct.iter_unpack("<16sHB", rows[1:]):
+            name = row.split(b"\0")[0].decode()
+            least[name] = min(free, least.get(name, free))
+        return least
 
     def counters(self):
         """What the board's modules have counted since the start, by the counter's code."""
