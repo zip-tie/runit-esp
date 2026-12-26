@@ -615,8 +615,8 @@ static err_h ensure_worker(void)
         return NULL;
     }
     uint32_t before = board_mem_free_size(BOARD_MEM_INTERNAL);
-    if (xTaskCreate(mqtt_worker_task, "mqtt_worker", CONFIG_SYS_MQTT_WORKER_STACK_SIZE, NULL,
-                    CONFIG_SYS_MQTT_WORKER_TASK_PRIO, &s_mgr.worker_task) != pdPASS) {
+    if (xTaskCreatePinnedToCore(mqtt_worker_task, "mqtt_worker", CONFIG_SYS_MQTT_WORKER_STACK_SIZE, NULL,
+                                CONFIG_SYS_MQTT_WORKER_TASK_PRIO, &s_mgr.worker_task, U_CORE_IO) != pdPASS) {
         s_mgr.worker_task = NULL;
         return ERR_NEW(ERR_MQTT_NO_MEM);
     }

@@ -658,13 +658,6 @@ static void render_task(void *arg)
 static void start_task(void)
 {
     if (s_task == NULL) {
-#if defined(ESP_PLATFORM) && defined(CONFIG_FREERTOS_NUMBER_OF_CORES) && (CONFIG_FREERTOS_NUMBER_OF_CORES > 1)
-        /* Pinned to CONFIG_SYS_RENDER_TASK_CORE (core 1 by default) so BLE, esp_timer and SPI interrupts
-           on core 0 never preempt the rendering. */
-        U_TASK_TRY_START_ON_CORE(s_task, render_task, NULL, CONFIG_SYS_RENDER_TASK_PRIORITY,
-                                 CONFIG_SYS_RENDER_TASK_CORE);
-#else
-        U_TASK_START(s_task, render_task, NULL, CONFIG_SYS_RENDER_TASK_PRIORITY);
-#endif
+        U_TASK_TRY_START(s_task, render_task, NULL, CONFIG_SYS_RENDER_TASK_PRIORITY, U_CORE_APP);
     }
 }

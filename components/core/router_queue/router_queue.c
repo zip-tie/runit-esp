@@ -488,9 +488,9 @@ static void urgent_task(void* arg) {
  * U_TASK_DEFINE), registers the router's port and starts the calls' timer.
  */
 __attribute__((constructor)) static void router_start(void) {
-  U_TASK_START(router_urgent_task_h, urgent_task, NULL, CONFIG_ROUTER_URGENT_TASK_PRIO);
-  U_TASK_START(router_work_task_h, work_task, NULL, CONFIG_ROUTER_WORK_TASK_PRIO);
-  U_TASK_START(router_peer_task_h, peer_task, NULL, CONFIG_ROUTER_WORK_TASK_PRIO);
+  U_TASK_START(router_urgent_task_h, urgent_task, NULL, CONFIG_ROUTER_URGENT_TASK_PRIO, U_CORE_APP);
+  U_TASK_START(router_work_task_h, work_task, NULL, CONFIG_ROUTER_WORK_TASK_PRIO, U_CORE_IO);
+  U_TASK_START(router_peer_task_h, peer_task, NULL, CONFIG_ROUTER_WORK_TASK_PRIO, U_CORE_IO);
   err_boot(data_matrix_register(&router_port));
   router_request_init();
 }

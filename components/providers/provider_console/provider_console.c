@@ -268,7 +268,7 @@ static err_h console_create(sys_data_provider_t* p, const void* cfg_in) {
   if (console_tx_task_h == NULL) {
     s_console.txq = link_txq_create(CONFIG_PROVIDER_CONSOLE_TX_QUEUE, LINK_TXQ_BYTES(2, CMD_FRAME_MAX));
     ERR_CHECK(s_console.txq != NULL, ERR_NO_MEM, .size = CONFIG_PROVIDER_CONSOLE_TX_QUEUE);
-    U_TASK_START(console_tx_task_h, tx_task, &s_console, CONFIG_PROVIDER_CONSOLE_TX_TASK_PRIO);
+    U_TASK_START(console_tx_task_h, tx_task, &s_console, CONFIG_PROVIDER_CONSOLE_TX_TASK_PRIO, U_CORE_IO);
   }
   provider_console_t* me = (provider_console_t*)p;
   me->rx_flags = cfg->rx_flags;
@@ -282,7 +282,7 @@ static err_h console_create(sys_data_provider_t* p, const void* cfg_in) {
 #if USB_JTAG
     rx_init(&s_console.usb_rx);
 #endif
-    U_TASK_START(console_rx_task_h, rx_task, &s_console, CONFIG_PROVIDER_CONSOLE_RX_TASK_PRIO);
+    U_TASK_START(console_rx_task_h, rx_task, &s_console, CONFIG_PROVIDER_CONSOLE_RX_TASK_PRIO, U_CORE_IO);
   }
   return NULL;
 }

@@ -311,5 +311,5 @@ static void policy_task(void* arg) {
 __attribute__((constructor)) static void policy_start(void) {
   sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_CREATED), on_device, SYS_EVENT_RUN_INLINE);
   sys_event_listen_boot(SYS_EVENT_FILTER(SYS_DEVICE_EV_REMOVED), on_device, SYS_EVENT_RUN_INLINE);
-  U_TASK_START(sys_device_policy_task_h, policy_task, NULL, CONFIG_SYS_DEVICE_POLICY_TASK_PRIO);
+  U_TASK_START(sys_device_policy_task_h, policy_task, NULL, CONFIG_SYS_DEVICE_POLICY_TASK_PRIO, U_CORE_APP);
 }

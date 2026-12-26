@@ -76,8 +76,7 @@ static void remote_task(void* arg);
 static err_h ensure_task(void) {
   U_MUTEX_GUARD(sys_device_remote_lock);
   if (sys_device_remote_task_h == NULL) {
-    U_TASK_TRY_START_ON_CORE(sys_device_remote_task_h, remote_task, NULL, CONFIG_SYS_DEVICE_REMOTE_TASK_PRIO,
-                             tskNO_AFFINITY);
+    U_TASK_TRY_START(sys_device_remote_task_h, remote_task, NULL, CONFIG_SYS_DEVICE_REMOTE_TASK_PRIO, U_CORE_IO);
   }
   ERR_CHECK(sys_device_remote_task_h != NULL, ERR_NO_MEM, .size = CONFIG_SYS_DEVICE_REMOTE_TASK_STACK);
   return NULL;

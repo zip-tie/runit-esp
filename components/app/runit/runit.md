@@ -29,6 +29,28 @@ The composition: the last layer. It knows every module and starts them in order.
 - App BLE link: a PC keeps a BLE link up long after the app is gone, which stops the board advertising. The board therefore disconnects as soon as the app says goodbye or goes silent. A dead-man on the BLE session, without the safety flag, detects the silence.
 - Error sink: every reported chain goes to the device policy, to the log (history and errors port) and to the remote subscribers of the device it names.
 
+## Tasks
+
+Every task has a core and a priority of its own kind. A task that is made without a core would be pinned by ESP-IDF to whichever it is on when it first uses a float.
+
+| Core | Priority | Tasks |
+|---|---|---|
+| 0: the radio, links, commands, devices | 18-23 | ESP-IDF's: Bluetooth, Wi-Fi, esp_timer, NimBLE, lwIP |
+| | 10 | the links' receivers: console, UART |
+| | 8 | board timers |
+| | 7, 6 | events of the system, of the devices |
+| | 5 | the router: work, peer |
+| | 4 | the links' senders (console, UART, BLE), MQTT, remote devices, the ADC |
+| | 2 | the VM's retained values |
+| 1: the program and the screen | 15 | the router's urgent commands |
+| | 14 | safety timers, the devices' error policy |
+| | 6 | the program (VM) |
+| | 5 | the render task |
+
+- A receiver only takes bytes and hands frames on, so it is above everything that works on them. A sender is below the router: what a command sends goes out once it has run.
+- The safety tasks are on the core without the radio, so no radio work delays a stop.
+- The program is above the screen: a pass has its time, a picture can wait.
+
 ## Constraints
 
 - Every BLE characteristic of the board is framed, also the logs and the telemetry, because a client may take only short packets: a long log line or watch entry is cut and joined like a session's frame.

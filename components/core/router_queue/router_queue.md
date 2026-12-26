@@ -25,4 +25,5 @@ Runs this board's commands: queues them, routes them on one of three tasks and h
 - Urgent work can be run once on the urgent task, for things that must not wait behind commands (the safe state).
 - A command that waits for another board holds up the ones behind it in its ring.
 - A lane's task sends the answers of its commands, so a slow client holds up that task too.
+- The work and peer tasks are not on the core of the render task and the program: there a command would wait for their time slices. The urgent task is, because the radio is not.
 - Order is kept within a ring only: a command of another board may run before an earlier one of a client.

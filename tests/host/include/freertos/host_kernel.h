@@ -37,9 +37,10 @@
 /* ---- the host scheduler's side of the calls (src/host_freertos.c) ----------------------------------------------- */
 
 BaseType_t host_task_create(TaskFunction_t fn, const char* name, configSTACK_DEPTH_TYPE depth, void* arg,
-                            UBaseType_t prio, TaskHandle_t* out);
+                            UBaseType_t prio, TaskHandle_t* out, BaseType_t core);
 TaskHandle_t host_task_create_static(TaskFunction_t fn, const char* name, configSTACK_DEPTH_TYPE depth, void* arg,
-                                     UBaseType_t prio, StackType_t* stack, StaticTask_t* tcb);
+                                     UBaseType_t prio, StackType_t* stack, StaticTask_t* tcb, BaseType_t core);
+BaseType_t xTaskGetCoreID(TaskHandle_t task);
 void host_task_delete(TaskHandle_t task);
 void host_task_delay(TickType_t ticks);
 BaseType_t host_task_delay_until(TickType_t* previous, TickType_t increment);
@@ -58,13 +59,14 @@ size_t host_stream_receive(StreamBufferHandle_t stream, void* data, size_t lengt
 
 #ifndef HOST_KERNEL_IMPLEMENTATION
 
-#define xTaskCreate(fn, name, depth, arg, prio, out) host_task_create((fn), (name), (depth), (arg), (prio), (out))
+#define xTaskCreate(fn, name, depth, arg, prio, out) \
+  host_task_create((fn), (name), (depth), (arg), (prio), (out), tskNO_AFFINITY)
 #define xTaskCreatePinnedToCore(fn, name, depth, arg, prio, out, core) \
-  ((void)(core), host_task_create((fn), (name), (depth), (arg), (prio), (out)))
+  host_task_create((fn), (name), (depth), (arg), (prio), (out), (core))
 #define xTaskCreateStatic(fn, name, depth, arg, prio, stack, tcb) \
-  host_task_create_static((fn), (name), (depth), (arg), (prio), (stack), (tcb))
+  host_task_create_static((fn), (name), (depth), (arg), (prio), (stack), (tcb), tskNO_AFFINITY)
 #define xTaskCreateStaticPinnedToCore(fn, name, depth, arg, prio, stack, tcb, core) \
-  ((void)(core), host_task_create_static((fn), (name), (depth), (arg), (prio), (stack), (tcb)))
+  host_task_create_static((fn), (name), (depth), (arg), (prio), (stack), (tcb), (core))
 #define vTaskDelete(task)                         host_task_delete(task)
 #define vTaskDelay(ticks)                         host_task_delay(ticks)
 #define xTaskDelayUntil(previous, increment)      host_task_delay_until((previous), (increment))

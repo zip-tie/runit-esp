@@ -51,7 +51,7 @@ menu "device_esp_gpio"
     config ESP_GPIO_ADC_TASK_PRIO
         int "Priority of the ADC task"
         range 1 24
-        default 5
+        default 4
         help
           Below the tasks that run commands and events: the readings are
           filtered, so a late frame costs nothing but its delay.

@@ -56,17 +56,27 @@ static uint16_t ina_code(int64_t steps) {
   return (uint16_t)((uint16_t)(int16_t)code << 3);
 }
 
-/** @brief One round of conversions, and the limits: a latched flag stays until MASK is read, the others follow. */
-static void ina_step(sim_chip_t* c) {
+/** @brief The readings of what the user set; powered down, they stay as they were. */
+static void ina_convert(sim_chip_t* c) {
   const uint16_t mode = c->w[INA_CONFIG] & 7u;
-  if (mode == 0) {
-    return;  // powered down: the readings stay as they were
-  }
-  uint16_t over = 0;
   for (size_t ch = 0; ch < INA_CHANNELS; ch++) {
     const int64_t uV = (int64_t)c->in[INA_CHANNELS + ch]->value * c->state[0] * (c->state[1] >> ch & 1u ? -1 : 1);
     c->w[INA_SHUNT_1 + 2 * ch] = mode & 1u ? ina_code(uV / 40) : c->w[INA_SHUNT_1 + 2 * ch];
     c->w[INA_BUS_1 + 2 * ch] = mode & 2u ? ina_code(c->in[ch]->value / 8) : c->w[INA_BUS_1 + 2 * ch];
+  }
+}
+
+/**
+ * @brief One round of conversions, and the limits: a latched flag stays until MASK is read, the others follow. Only a
+ * round sets a flag, as in the chip: one set by a read of the driver's would answer each alert with the next, for ever.
+ */
+static void ina_step(sim_chip_t* c) {
+  if ((c->w[INA_CONFIG] & 7u) == 0) {
+    return;
+  }
+  ina_convert(c);
+  uint16_t over = 0;
+  for (size_t ch = 0; ch < INA_CHANNELS; ch++) {
     const int16_t shunt = (int16_t)c->w[INA_SHUNT_1 + 2 * ch];
     over |= shunt > (int16_t)c->w[INA_CRITICAL_1 + 2 * ch] ? 1u << (9u - ch) : 0u;
     over |= shunt > (int16_t)c->w[INA_WARNING_1 + 2 * ch] ? 1u << (5u - ch) : 0u;
@@ -114,7 +124,7 @@ static void ina_write(sim_chip_t* c, const uint8_t* w, size_t n) {
 
 static void ina_read(sim_chip_t* c, uint8_t* r, size_t n) {
   if (c->reg >= INA_SHUNT_1 && c->reg < INA_CRITICAL_1) {
-    ina_step(c);  // what the user set a moment ago
+    ina_convert(c);  // what the user set a moment ago
   }
   read_be16(c->w[c->reg], r, n);
   if (c->reg == INA_MASK) {

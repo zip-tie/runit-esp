@@ -76,14 +76,8 @@ menu "sys_render (LVGL)"
         default 5
         range 1 24
         help
-          Equal to router work and console RX, so console polling does not preempt a frame in progress.
-
-    config SYS_RENDER_TASK_CORE
-        int "Core of the render task (dual-core chips)"
-        default 1
-        range 0 1
-        help
-          Core 1 keeps BLE, esp_timer and SPI interrupts on core 0 from preempting the rendering.
+          Below the VM (6), which runs on the same core: a pass has its time,
+          a picture can wait. Nothing else there runs for long.
 
     config SYS_RENDER_TASK_SLEEP_MAX_MS
         int "Longest sleep of the render task while running (ms)"

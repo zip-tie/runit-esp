@@ -136,9 +136,9 @@ static void arm(board_timer_t* t, uint32_t period, uint32_t after) {
     }
   }
   if (start_task && t->safety) {
-    U_TASK_START(board_timer_safety_task_h, timer_task, lane, CONFIG_BOARD_TIMER_SAFETY_TASK_PRIO);
+    U_TASK_START(board_timer_safety_task_h, timer_task, lane, CONFIG_BOARD_TIMER_SAFETY_TASK_PRIO, U_CORE_APP);
   } else if (start_task) {
-    U_TASK_START(board_timer_task_h, timer_task, lane, CONFIG_BOARD_TIMER_TASK_PRIO);
+    U_TASK_START(board_timer_task_h, timer_task, lane, CONFIG_BOARD_TIMER_TASK_PRIO, U_CORE_IO);
   }
   const TaskHandle_t task = t->safety ? board_timer_safety_task_h : board_timer_task_h;
   if (task != NULL) {

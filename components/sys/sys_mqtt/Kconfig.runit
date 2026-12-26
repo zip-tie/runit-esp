@@ -47,10 +47,10 @@ menu "MQTT (sys_mqtt)"
 
     config SYS_MQTT_WORKER_TASK_PRIO
         int "MQTT worker task priority"
-        default 5
+        default 4
         range 1 20
         help
-            FreeRTOS priority of the mqtt_worker task.
+            FreeRTOS priority of the mqtt_worker task: below the router work task (5).
 
     config SYS_MQTT_RECONNECT_BACKOFF_MS
         int "MQTT reconnect backoff delay (ms)"

@@ -2,12 +2,12 @@ menu "board_timer"
 
     config BOARD_TIMER_TASK_PRIO
         int "Task priority"
-        default 7
+        default 8
         range 1 24
         help
           Runs every board timer's callback (a motor's ramp, a poll, a
-          timeout). Above the event task (6), so a step is not held up by
-          event listeners; below the urgent task (15).
+          timeout). Above the event tasks (7, 6), so a step is not held up by
+          event listeners; below the links' receivers (10).
 
     config BOARD_TIMER_TASK_STACK
         int "Task stack (bytes)"

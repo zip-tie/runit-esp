@@ -664,10 +664,10 @@ static err_h create(uint8_t id, port_t* c, const esp_uart_cfg_t* cfg) {
   ERR_CHECK(rc == ESP_OK, ERR_UART_INIT, .port = id);
   (void)uart_set_always_rx_timeout(c->uart, true);
 
-  (void)xTaskCreate(rx_task, "uart_rx", CONFIG_ESP_UART_RX_TASK_STACK, c, CONFIG_ESP_UART_RX_TASK_PRIO,
-                    &c->rx_task);
-  (void)xTaskCreate(tx_task, "uart_tx", CONFIG_ESP_UART_TX_TASK_STACK, c, CONFIG_ESP_UART_TX_TASK_PRIO,
-                    &c->tx_task);
+  (void)xTaskCreatePinnedToCore(rx_task, "uart_rx", CONFIG_ESP_UART_RX_TASK_STACK, c, CONFIG_ESP_UART_RX_TASK_PRIO,
+                                &c->rx_task, U_CORE_IO);
+  (void)xTaskCreatePinnedToCore(tx_task, "uart_tx", CONFIG_ESP_UART_TX_TASK_STACK, c, CONFIG_ESP_UART_TX_TASK_PRIO,
+                                &c->tx_task, U_CORE_IO);
   ERR_CHECK(c->rx_task != NULL && c->tx_task != NULL, ERR_NO_MEM,
             .size = CONFIG_ESP_UART_RX_TASK_STACK + CONFIG_ESP_UART_TX_TASK_STACK);
   return NULL;
