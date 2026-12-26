@@ -97,7 +97,7 @@ static bool vm_periodic_step(vm_block_periodic_data_t* d, uint64_t period_ms, ui
  * @brief The PERIODIC run function: enable-driven; sets ENO for one pass on each tick and reports overruns.
  * @param[in] b The block.
  */
-static void vm_blk_periodic(vm_block_h b) {
+static VM_HOT void vm_blk_periodic(vm_block_h b) {
   vm_block_periodic_data_t state;
   memcpy(&state, vm_block_get_custom_data(b), sizeof(state));
 

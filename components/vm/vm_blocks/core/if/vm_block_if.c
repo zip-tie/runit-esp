@@ -44,7 +44,7 @@ static bool vm_verify_if(vm_block_h b) {
  * while disabled or when the formula fails. ENO is on when one is taken.
  * @param[in] b The block
  */
-static void vm_blk_if(vm_block_h b) {
+static VM_HOT void vm_blk_if(vm_block_h b) {
   vm_expr_code_t* c = (vm_expr_code_t*)vm_block_get_custom_data(b);
   uint8_t taken = VM_BRANCH_NONE;
 

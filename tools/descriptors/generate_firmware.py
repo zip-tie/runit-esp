@@ -114,14 +114,17 @@ def extract_expr_op_table(path_str: str, table_name: str, prefix: str) -> dict[s
 def extract_vm_obj_widths(ptr_wire_size: int) -> dict[str, dict[str, int]]:
     path_str = "components/vm/vm_core/obj/vm_obj.h"
     _, text = read_rel(path_str)
-    m = re.search(r"vm_obj_type_shifts\s*\[\s*16\s*\]\s*=\s*\{(.*?)\};", text, re.DOTALL)
+    # The macro's terms: (<shift> << (2 * VM_OBJ_<TYPE>)), one for each type wider than a byte.
+    m = re.search(r"#define\s+VM_OBJ_TYPE_SHIFTS\s*\\\n([^\n]*)", text)
     if not m:
-        fail(f"{path_str}: vm_obj_type_shifts table not found")
+        fail(f"{path_str}: VM_OBJ_TYPE_SHIFTS not found")
     body = strip_comments(m.group(1))
     shifts = {}
     env = {"VM_PTR_SHIFT": 2}  # 32-bit target: 1 << 2 == 4 bytes
-    for em in re.finditer(r"\[\s*(VM_OBJ_\w+)\s*\]\s*=\s*([^,\n}]+)", body):
-        shifts[em.group(1)] = evaluate(em.group(2).strip(), env, f"{path_str}: {em.group(1)}")
+    for em in re.finditer(r"\((\w+)\s*<<\s*\(2\s*\*\s*(VM_OBJ_\w+)\)\)", body):
+        shifts[em.group(2)] = evaluate(em.group(1), env, f"{path_str}: {em.group(2)}")
+    if len(shifts) != body.count("<<"):
+        fail(f"{path_str}: VM_OBJ_TYPE_SHIFTS has a term that is not (<shift> << (2 * VM_OBJ_<TYPE>))")
 
     mapping = (
         ("ptr", "VM_OBJ_PTR"),

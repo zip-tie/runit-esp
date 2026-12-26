@@ -10,7 +10,7 @@
 
 _Static_assert(VM_MESSAGE_MAX == SYS_BLE_CHANNEL_MAX, "a message is one write");
 
-static void vm_blk_ble_recv(vm_block_h b) {
+static VM_HOT void vm_blk_ble_recv(vm_block_h b) {
   vm_message_recv(b, sys_ble_channel_poll);
 }
 

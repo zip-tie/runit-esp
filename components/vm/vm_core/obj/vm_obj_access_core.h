@@ -28,6 +28,8 @@
 
 /** @brief vm_accessor_t.flags bit: a resolved payload is cached in c_payload. */
 #define VM_ACC_F_CACHED 0x01u
+/** @brief vm_accessor_t.flags bit: the cached payload is a scalar, so a read of its value has nothing left to check. */
+#define VM_ACC_F_SCALAR 0x02u
 
 /** @brief `reason` codes in ERR_VM_OBJ_COPY_SHAPE. */
 #define VM_COPY_SHAPE_DEPTH     0u  /**< Ran out of depth, or the tree loops */

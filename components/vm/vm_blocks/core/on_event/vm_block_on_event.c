@@ -47,7 +47,7 @@ typedef enum vm_out_on_event_e {
  * @brief The ON_EVENT run function: enable-driven; acts only on a pass holding at least one matching event.
  * @param[in] b The block.
  */
-static void vm_blk_on_event(vm_block_h b) {
+static VM_HOT void vm_blk_on_event(vm_block_h b) {
   if (!vm_block_is_enabled(b)) {
     vm_block_set_eno(b, false);
     return;

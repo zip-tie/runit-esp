@@ -107,21 +107,29 @@ bool     vm_get_as_bool(vm_obj_t_e type, const void* src);
 MUST_USE err_h vm_internal_scalar_payload_check(vm_obj_payload_t p, vm_obj_h owner, uint16_t id);
 
 /**
+ * @brief The accessors vm_acc_scalar() cannot take from their cache: resolves `acc`, follows a PTR element it ends in and
+ * checks the payload. Out of line: a read of a value is inlined in every block.
+ * @param[in]  acc Accessor to resolve.
+ * @param[out] out Resolved scalar payload.
+ * @return NULL on success, or resolution/scalar check error.
+ */
+MUST_USE err_h vm_acc_scalar_walk(const vm_accessor_t* acc, vm_obj_payload_t* out);
+
+/**
  * @brief Resolves `acc` and verifies it points to a non-empty scalar payload (its first element).
  * @param[in]  acc Accessor to resolve.
  * @param[out] out Resolved scalar payload.
  * @return NULL on success, or resolution/scalar check error.
  */
 static __always_inline err_h vm_acc_scalar(const vm_accessor_t* acc, vm_obj_payload_t* out) {
-  err_h e = vm_acc_resolve(acc, out);
-  if (unlikely(e)) return e;
-  if (unlikely(acc->count > 0u && out->type == VM_OBJ_PTR && out->ptr != NULL && out->count == 1u)) {
-    vm_obj_h linked = *(vm_obj_h*)out->ptr;
-    if (unlikely(!linked)) return vm_err_null_obj(acc->id, acc->count, vm_obj_get_id(out->owner));
-    *out = vm_make_payload(linked);
+  if (likely(acc != NULL && (acc->flags & VM_ACC_F_SCALAR))) {
+    *out = acc->c_payload;
+    return NULL;
   }
-  if (unlikely(!out->count || !vm_type_is_scalar(out->type))) return vm_internal_scalar_payload_check(*out, out->owner, acc->id);
-  return NULL;
+  vm_obj_payload_t walked;  // `out` itself stays in registers: only this one has its address given away
+  err_h e = vm_acc_scalar_walk(acc, &walked);
+  if (likely(!e)) *out = walked;
+  return e;
 }
 
 /**
@@ -159,19 +167,38 @@ static __always_inline err_h vm_acc_scalar(const vm_accessor_t* acc, vm_obj_payl
 
 // --- Scalar store ---
 
+/** @brief Four payload bytes as bits, whatever 4-byte type the element has (an element is aligned to its width). */
+typedef uint32_t __attribute__((may_alias)) vm_word_t;
+
 /**
- * @brief Converts `v` into type `T` and writes it to `ptr` if bytes differ (including `-0`/NaN) or `every_write` is
- * set, touching `owner`.
+ * @brief Writes the bits of a 4-byte element if they differ (`-0` and NaN too) or `every_write` is set, touching `owner`.
+ * One load and one store: ESP-IDF builds without the built-in memcmp and memcpy, so those would be calls.
+ * @param[in,out] owner Owning object handle.
+ * @param[out]    ptr   Element address.
+ * @param[in]     bits  The new bits.
  */
-#define VM_INTERNAL_STORE_AS(T, owner, ptr, src_type, v)                        \
-  do {                                                                          \
-    T __st_n;                                                                   \
-    VM_INTERNAL_LOAD_SCALAR(&__st_n, (src_type), &(v));                         \
-    if (vm_obj_write_counts((owner), memcmp((ptr), &__st_n, sizeof(T)) != 0)) { \
-      memcpy((ptr), &__st_n, sizeof(T));                                        \
-      vm_obj_touch(owner);                                                      \
-    }                                                                           \
-  } while (0)
+static __always_inline void vm_internal_store_word(vm_obj_h owner, void* ptr, uint32_t bits) {
+  vm_word_t* at = (vm_word_t*)ptr;
+  if (vm_obj_write_counts(owner, *at != bits)) {
+    *at = bits;
+    vm_obj_touch(owner);
+  }
+}
+
+/** @brief As vm_internal_store_word, for a 1-byte element. */
+static __always_inline void vm_internal_store_byte(vm_obj_h owner, void* ptr, uint8_t bits) {
+  uint8_t* at = (uint8_t*)ptr;
+  if (vm_obj_write_counts(owner, *at != bits)) {
+    *at = bits;
+    vm_obj_touch(owner);
+  }
+}
+
+/**
+ * @brief The stores of vm_internal_store() that convert: `v` to the type of the element. Out of line, one for all blocks.
+ * @return NULL on success, or not-scalar error.
+ */
+MUST_USE err_h vm_internal_store_as(vm_obj_h owner, void* ptr, uint8_t type, vm_val_t v, vm_obj_t_e src_type);
 
 /**
  * @brief Stores `v` (of type `src_type`) into the scalar of type `type` at `ptr` in `owner`, converted; unchanged
@@ -180,18 +207,15 @@ static __always_inline err_h vm_acc_scalar(const vm_accessor_t* acc, vm_obj_payl
  * @param[out]    ptr      Destination element address.
  * @param[in]     type     Destination vm_obj_t_e.
  * @param[in]     v        Boxed source value.
- * @param[in]     src_type Source vm_obj_t_e.
+ * @param[in]     src_type Source vm_obj_t_e, a constant where this is inlined.
  * @return NULL on success, or not-scalar error.
  */
 static __always_inline err_h vm_internal_store(vm_obj_h owner, void* ptr, uint8_t type, vm_val_t v, vm_obj_t_e src_type) {
-  switch (type) {
-    case VM_OBJ_F:   VM_INTERNAL_STORE_AS(float, owner, ptr, src_type, v);    break;
-    case VM_OBJ_U32: VM_INTERNAL_STORE_AS(uint32_t, owner, ptr, src_type, v); break;
-    case VM_OBJ_I32: VM_INTERNAL_STORE_AS(int32_t, owner, ptr, src_type, v);  break;
-    case VM_OBJ_U8:
-    case VM_OBJ_STR: VM_INTERNAL_STORE_AS(uint8_t, owner, ptr, src_type, v);  break;
-    case VM_OBJ_B:   VM_INTERNAL_STORE_AS(bool, owner, ptr, src_type, v);     break;
-    default:         return vm_obj_not_scalar_err(vm_obj_get_id(owner), (vm_obj_t_e)type, VM_ID_NONE);
+  if (unlikely(type != src_type)) return vm_internal_store_as(owner, ptr, type, v, src_type);
+  if (vm_type_shift(src_type) != 0u) {
+    vm_internal_store_word(owner, ptr, v.u32);
+  } else {
+    vm_internal_store_byte(owner, ptr, v.u8);
   }
   return NULL;
 }
@@ -204,8 +228,7 @@ static __always_inline err_h vm_internal_store(vm_obj_h owner, void* ptr, uint8_
  * @return NULL on success, or permission/type error.
  */
 static __always_inline err_h vm_internal_set_scalar(vm_obj_h obj, vm_val_t v, vm_obj_t_e src_type) {
-  if (unlikely(obj == NULL)) return vm_obj_null_obj_err();
-  if (unlikely(!obj->head.f.mutable)) return vm_obj_not_mutable_err(vm_obj_get_id(obj));
+  if (unlikely(obj == NULL || !obj->head.f.mutable)) return vm_internal_obj_writable(obj);  // the error of either
   return vm_internal_store(obj, obj->payload, obj->head.d.obj_t, v, src_type);  // never empty (vm_obj_shape)
 }
 

@@ -2,7 +2,6 @@
  * @file vm_block_toggle.c
  * @brief The TOGGLE block (VM_BLK_TOGGLE): each rise of its enable turns the held output the other way.
  */
-#include <string.h>
 
 #include "vm_blocks.h"
 
@@ -41,19 +40,17 @@ static uint8_t vm_toggle_step(uint8_t flags, bool en, bool reset) {
 }
 
 /** @brief The TOGGLE run function: samples EN and RESET on every pass, ENO is the held level. */
-static void vm_blk_toggle(vm_block_h b) {
-  vm_block_toggle_data_t state;
-  memcpy(&state, vm_block_get_custom_data(b), sizeof(state));
+static VM_HOT void vm_blk_toggle(vm_block_h b) {
+  vm_block_toggle_data_t* state = (vm_block_toggle_data_t*)vm_block_get_custom_data(b);
   if (vm_block_first_run(b)) {
-    state.flags = 0u;
+    state->flags = 0u;
   }
   const bool en = vm_block_is_enabled(b);
   bool reset = false;
   if (vm_block_check(b, VM_BLOCK_GET_PARAM(reset, b, VM_IN_TOGGLE_RESET, false)) && !vm_block_failed(b)) {
-    state.flags = vm_toggle_step(state.flags, en, reset);
+    state->flags = vm_toggle_step(state->flags, en, reset);
   }
-  memcpy(vm_block_get_custom_data(b), &state, sizeof(state));
-  vm_block_set_eno(b, !vm_block_failed(b) && (state.flags & VM_TOGGLE_F_ON));
+  vm_block_set_eno(b, !vm_block_failed(b) && (state->flags & VM_TOGGLE_F_ON));
 }
 
 // Toggle

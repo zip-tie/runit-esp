@@ -149,7 +149,7 @@ static MUST_USE err_h vm_iter_publish(vm_block_h b, uint32_t i, const vm_iter_tu
  * while the loop runs; not enabled, or with no elements, it is off.
  * @param[in] b The block
  */
-static void vm_blk_iterate(vm_block_h b) {
+static VM_HOT void vm_blk_iterate(vm_block_h b) {
   const vm_span_t* sp = vm_block_get_span(b);
   const vm_span_t range = sp ? *sp : (vm_span_t){0, 0};
   vm_block_claim_span(b, range.start, range.end);

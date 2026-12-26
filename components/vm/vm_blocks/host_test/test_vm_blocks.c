@@ -536,6 +536,53 @@ void test_set_copies_its_source_while_enabled(void) {
   TEST_ASSERT_EQUAL_FLOAT(2.5f, vmh_get_f(dst, 0));
 }
 
+/** A SET that copies the object `src` into `dst`. */
+static void set_block(vmh_prog_t* p, uint16_t src, uint16_t dst) {
+  const vm_block_set_data_t d = {0};
+  const vmh_blk_t b = {
+      .type = VM_BLK_SET, .nin = 2, .in = {vmh_pin(p, src), vmh_pin(p, dst)}, .state = &d, .state_len = sizeof d};
+  vmh_block(p, &b);
+}
+
+void test_set_copies_values_of_any_width_and_many_at_once(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t b1 = vmh_b(&p, true), b2 = vmh_b(&p, false);
+  const uint16_t a1 = vmh_obj(&p, VM_OBJ_F, 3, VM_OBJ_F_MUTABLE, NULL), a2 = vmh_obj(&p, VM_OBJ_F, 3, VM_OBJ_F_MUTABLE, NULL);
+  const float v[3] = {1.0f, 2.0f, 3.0f};
+  vmh_data(&p, a1, 0, v, sizeof v);
+  set_block(&p, b1, b2);
+  set_block(&p, a1, a2);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(b2));
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(a2, 0));
+  TEST_ASSERT_EQUAL_FLOAT(3.0f, vmh_get_f(a2, 2));
+}
+
+void test_a_refused_set_writes_nothing(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t number = vmh_i32(&p, 7), real = vmh_f(&p, 2.5f);
+  const uint16_t guarded = vmh_obj(&p, VM_OBJ_F, 1, VM_OBJ_F_MUTABLE | VM_OBJ_F_USR_PROTECTED, NULL);
+  // two folders of two: the second child of the target is protected, so its first one stays as it is
+  const uint16_t from = vmh_obj(&p, VM_OBJ_PTR, 2, VM_OBJ_F_MUTABLE, NULL), to = vmh_obj(&p, VM_OBJ_PTR, 2, VM_OBJ_F_MUTABLE, NULL);
+  const uint16_t first = vmh_f(&p, 1.0f);
+  const uint16_t sources[2] = {real, real}, targets[2] = {first, guarded};
+  vmh_data(&p, from, 0, sources, sizeof sources);
+  vmh_data(&p, to, 0, targets, sizeof targets);
+  set_block(&p, real, number);
+  set_block(&p, real, guarded);
+  set_block(&p, from, to);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(7, vmh_get_i32(number, 0));
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, vmh_get_f(guarded, 0));
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(first, 0));
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_OBJ_COPY_MISMATCH));
+  TEST_ASSERT_EQUAL_UINT32(2, host_reports_with(ERR_VM_OBJ_USR_PROTECTED));
+}
+
 void test_set_without_a_source_writes_its_constant_converted(void) {
   vmh_prog_t p;
   vmh_init(&p);

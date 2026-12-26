@@ -170,7 +170,7 @@ bool vm_device_check(vm_block_h b, const vm_dev_contract_t* contract);
   static bool vm_verify_##ID(vm_block_h b) {                                                                        \
     return vm_device_check(b, &s_vm_contract_##ID);                                                                 \
   }                                                                                                                 \
-  static void vm_blk_##ID(vm_block_h b) {                                                                           \
+  static VM_HOT void vm_blk_##ID(vm_block_h b) {                                                                    \
     vm_device_run(b, &s_vm_contract_##ID);                                                                          \
   }                                                                                                                 \
   VM_BLOCK_TYPE_DEFINE(ID, number, .run = vm_blk_##ID, .check = vm_verify_##ID, .max_in = VM_DEV_FIELDS_MAX,        \

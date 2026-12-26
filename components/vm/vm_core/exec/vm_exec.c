@@ -306,7 +306,7 @@ static void report_event_overflow(void) {
   if (unlikely(e != NULL)) err_report(e);
 }
 
-bool vm_exec_cancelled(void) {
+VM_HOT bool vm_exec_cancelled(void) {
   return s_exec.cancel;
 }
 
@@ -316,9 +316,10 @@ bool vm_exec_cancelled(void) {
  * @param[in] id Block index about to execute.
  * @return true to execute block `id`, false if cancelled.
  */
-static bool block_gate(uint16_t id) {
+static VM_HOT bool block_gate(uint16_t id) {
   // Fast path: in normal continuous run or single-pass step, do not acquire spinlock
-  if (likely((s_exec.mode == VM_RUN_RUNNING || s_exec.mode == VM_RUN_STEP) && !s_exec.cancel)) {
+  const vm_run_mode_e mode = s_exec.mode;
+  if (likely((mode == VM_RUN_RUNNING || mode == VM_RUN_STEP) && !s_exec.cancel)) {
     return true;
   }
 
@@ -353,7 +354,7 @@ static bool block_gate(uint16_t id) {
  * @param[in,out] b  Block handle.
  * @param[in]     fn Block run function.
  */
-static void run_block(vm_block_h b, vm_block_fn fn) {
+static VM_HOT void run_block(vm_block_h b, vm_block_fn fn) {
   // per-call bits only; VM_BLK_RT_SPAN_BAD and anything sticky survives
   b->cfg.rt &= (uint8_t)~VM_BLK_RT_PER_CALL;
 
@@ -382,7 +383,7 @@ static void run_block(vm_block_h b, vm_block_fn fn) {
   b->cfg.rt |= VM_BLK_RT_RAN;
 }
 
-void vm_exec_run_range(uint16_t start, uint16_t end) {
+VM_HOT void vm_exec_run_range(uint16_t start, uint16_t end) {
   // Reject self-recursion and range escapes before any nested block can act
   if (s_exec.current_block &&
       (start != s_exec.child_bounds.start || end <= start || end > s_exec.child_bounds.end)) {
@@ -401,14 +402,13 @@ void vm_exec_run_range(uint16_t start, uint16_t end) {
   const uint32_t outer_wd = s_wd.word;
 
   for (uint16_t i = start; i < end;) {
-    if (vm_exec_cancelled()) break;
     vm_block_h b = vm_block_get_by_id(i);
     if (unlikely(!b)) {
       i++;
       continue;
     }
 
-    if (!block_gate(i)) break;
+    if (!block_gate(i)) break;  // cancelled
     s_exec.current_block = b;
     s_exec.child_bounds = (vm_span_t){(uint16_t)(i + 1), end};
     const bool quiet = unlikely(s_exec_preset.wd_quiet == i);  // only a block reported hung is timed here
@@ -444,7 +444,7 @@ void vm_exec_run_range(uint16_t start, uint16_t end) {
   if (outer_wd && !vm_exec_cancelled()) wd_enter((uint16_t)outer_wd);
 }
 
-void vm_exec_pass(void) {
+VM_HOT void vm_exec_pass(void) {
   TaskHandle_t pass_task = xTaskGetCurrentTaskHandle();
   {
     U_CRITICAL_GUARD(&s_program_mux);

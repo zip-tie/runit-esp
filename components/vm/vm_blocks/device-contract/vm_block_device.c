@@ -293,7 +293,7 @@ static void idle_send(vm_block_h b, vm_block_device_data_t* d, const vm_dev_cont
   }
 }
 
-void vm_device_run(vm_block_h b, const vm_dev_contract_t* c) {
+VM_HOT void vm_device_run(vm_block_h b, const vm_dev_contract_t* c) {
   vm_block_device_data_t* d = (vm_block_device_data_t*)vm_block_get_custom_data(b);
   const vm_dev_op_t* op = op_find(c, d->op, d->dir);  // checked at load
   const bool en = vm_block_is_enabled(b);

@@ -76,7 +76,7 @@ static float vm_random_value(const vm_block_random_data_t* d, uint32_t r) {
  * @brief The RANDOM run function: draws from board_random_u32() and writes Y on the passes its `once` says; Y stays on others.
  * @param[in] b The block.
  */
-static void vm_blk_random(vm_block_h b) {
+static VM_HOT void vm_blk_random(vm_block_h b) {
   vm_block_random_data_t d;
   memcpy(&d, vm_block_get_custom_data(b), sizeof(d));
   const bool en = vm_block_is_enabled(b);

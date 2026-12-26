@@ -61,22 +61,20 @@ static bool vm_verify_action(vm_block_h b) {
  * from the state). ENO is on for the pass the request is queued.
  * @param[in] b The block
  */
-static void vm_blk_action(vm_block_h b) {
-  vm_block_action_data_t state;
-  memcpy(&state, vm_block_get_custom_data(b), sizeof(state));
+static VM_HOT void vm_blk_action(vm_block_h b) {
+  vm_block_action_data_t* state = (vm_block_action_data_t*)vm_block_get_custom_data(b);
 
   const bool en = vm_block_is_enabled(b);
-  const bool rising = en && (vm_block_first_run(b) || !(state.flags & VM_ACTION_F_PREV_EN));
-  state.flags = (uint8_t)(en ? (state.flags | VM_ACTION_F_PREV_EN) : (state.flags & ~VM_ACTION_F_PREV_EN));
-  memcpy(vm_block_get_custom_data(b), &state, sizeof(state));
+  const bool rising = en && (vm_block_first_run(b) || !(state->flags & VM_ACTION_F_PREV_EN));
+  state->flags = (uint8_t)(en ? (state->flags | VM_ACTION_F_PREV_EN) : (state->flags & ~VM_ACTION_F_PREV_EN));
 
   if (!rising) {
     vm_block_set_eno(b, false);
     return;
   }
 
-  uint32_t id = state.action_id;
-  if (!vm_block_check(b, VM_BLOCK_GET_PARAM(id, b, VM_IN_ACTION_ID, state.action_id))) {
+  uint32_t id = state->action_id;
+  if (!vm_block_check(b, VM_BLOCK_GET_PARAM(id, b, VM_IN_ACTION_ID, state->action_id))) {
     vm_block_set_eno(b, false);
     return;
   }

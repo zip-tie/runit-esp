@@ -53,7 +53,7 @@ static bool vm_on_change_look(vm_block_h b, vm_block_on_change_data_t* d) {
 }
 
 /** @brief The ON_CHANGE run function. */
-static void vm_blk_on_change(vm_block_h b) {
+static VM_HOT void vm_blk_on_change(vm_block_h b) {
   vm_block_on_change_data_t d;
   memcpy(&d, vm_block_get_custom_data(b), sizeof(d));
   if (vm_block_first_run(b)) {

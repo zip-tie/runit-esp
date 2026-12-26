@@ -88,25 +88,22 @@ static void show_element(vm_block_h b, vm_block_show_screen_data_t* state, bool 
  * ENO pulses.
  * @param[in] b The block.
  */
-static void vm_blk_show_screen(vm_block_h b) {
-  vm_block_show_screen_data_t state;
-  memcpy(&state, vm_block_get_custom_data(b), sizeof(state));
+static VM_HOT void vm_blk_show_screen(vm_block_h b) {
+  vm_block_show_screen_data_t* state = (vm_block_show_screen_data_t*)vm_block_get_custom_data(b);
 
   const bool en = vm_block_is_enabled(b);
-  if (state.mode != VM_SHOW_SCREEN) {
-    show_element(b, &state, en);
-    memcpy(vm_block_get_custom_data(b), &state, sizeof(state));
+  if (state->mode != VM_SHOW_SCREEN) {
+    show_element(b, state, en);
     return;
   }
-  const bool rising = en && (vm_block_first_run(b) || !(state.flags & VM_SHOW_SCREEN_F_PREV_EN));
-  state.flags = (uint8_t)(en ? (state.flags | VM_SHOW_SCREEN_F_PREV_EN) : (state.flags & ~VM_SHOW_SCREEN_F_PREV_EN));
-  memcpy(vm_block_get_custom_data(b), &state, sizeof(state));
+  const bool rising = en && (vm_block_first_run(b) || !(state->flags & VM_SHOW_SCREEN_F_PREV_EN));
+  state->flags = (uint8_t)(en ? (state->flags | VM_SHOW_SCREEN_F_PREV_EN) : (state->flags & ~VM_SHOW_SCREEN_F_PREV_EN));
 
   if (!rising) {
     vm_block_set_eno(b, false);
     return;
   }
-  BLOCK_CALL(vm_screen_adapter_show(state.id), b);
+  BLOCK_CALL(vm_screen_adapter_show(state->id), b);
   vm_block_set_eno(b, !vm_block_failed(b));
 }
 

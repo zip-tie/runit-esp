@@ -65,7 +65,7 @@ static bool vm_verify_set(vm_block_h b) {
  * completion.
  * @param[in] b The block.
  */
-static void vm_blk_set(vm_block_h b) {
+static VM_HOT void vm_blk_set(vm_block_h b) {
   const vm_block_set_data_t* d = (const vm_block_set_data_t*)vm_block_get_custom_data(b);
   const vm_accessor_t* src = vm_block_get_inputs(b)[VM_IN_SET_SOURCE];
   const vm_accessor_t* dst = vm_block_get_inputs(b)[VM_IN_SET_DESTINATION];

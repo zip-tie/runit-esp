@@ -437,6 +437,71 @@ void test_a_name_step_finds_a_child_through_a_ptr_cell(void) {
   TEST_ASSERT_EQUAL_FLOAT(22.0f, vmh_get_f(out, 0));
 }
 
+void test_an_index_variable_picks_the_element_and_one_out_of_range_is_reported(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t arr = vmh_obj(&p, VM_OBJ_F, 3, VM_OBJ_F_MUTABLE, NULL);
+  const float init[3] = {1.0f, 2.0f, 3.0f};
+  vmh_data(&p, arr, 0, init, sizeof init);
+  const uint16_t at = vmh_i32(&p, 1), out = vmh_f(&p, 0.0f);
+  const vm_wire_idx_ref_t step = {.kind = VM_IDX_REF, .acc_id = vmh_pin(&p, at)};
+  copy(&p, vmh_acc(&p, arr, 1, &step, sizeof step), out);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(2.0f, vmh_get_f(out, 0));
+
+  const int32_t past_the_ends[] = {3, -1};
+  for (size_t i = 0; i < 2; i++) {
+    host_reports_clear();
+    TEST_ASSERT_NULL(vmh_write(at, 0, &past_the_ends[i], sizeof(int32_t)));
+    vmh_pass();
+    TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_ACC_OOB));
+    TEST_ASSERT_EQUAL_FLOAT(2.0f, vmh_get_f(out, 0));
+    const int32_t good = 1;
+    TEST_ASSERT_NULL(vmh_write(at, 0, &good, sizeof good));
+    vmh_pass();
+  }
+}
+
+void test_a_folder_is_no_value_to_read(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t folder = vmh_obj(&p, VM_OBJ_PTR, 2, VM_OBJ_F_MUTABLE, NULL), out = vmh_f(&p, 4.0f);
+  copy(&p, vmh_pin(&p, folder), out);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_VM_ACC_TYPE_MISMATCH));
+  TEST_ASSERT_EQUAL_FLOAT(4.0f, vmh_get_f(out, 0));
+}
+
+void test_a_written_value_is_converted_to_the_type_of_its_object(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t a = vmh_f(&p, 300.6f);
+  const uint16_t f = vmh_f(&p, 0.0f), i = vmh_i32(&p, 0), u = vmh_u32(&p, 0), b = vmh_b(&p, false);
+  const uint16_t u8 = vmh_obj(&p, VM_OBJ_U8, 1, VM_OBJ_F_MUTABLE, NULL);
+  const uint16_t outs[] = {f, i, u, b, u8};
+  for (size_t k = 0; k < sizeof outs / sizeof outs[0]; k++) {
+    copy(&p, vmh_pin(&p, a), outs[k]);
+  }
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(300.6f, vmh_get_f(f, 0));
+  TEST_ASSERT_EQUAL_INT32(301, vmh_get_i32(i, 0));
+  TEST_ASSERT_EQUAL_UINT32(301, vmh_get_u32(u, 0));
+  TEST_ASSERT_EQUAL_UINT8(1, vmh_get_u8(b, 0));
+  TEST_ASSERT_EQUAL_UINT8(255, vmh_get_u8(u8, 0));
+
+  TEST_ASSERT_NULL(vmh_write_f(a, -5.4f));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(-5, vmh_get_i32(i, 0));
+  TEST_ASSERT_EQUAL_UINT32(0, vmh_get_u32(u, 0));
+  TEST_ASSERT_EQUAL_UINT8(1, vmh_get_u8(b, 0));
+  TEST_ASSERT_EQUAL_UINT8(0, vmh_get_u8(u8, 0));
+}
+
 void test_a_protected_object_refuses_a_runtime_write(void) {
   vmh_prog_t p;
   uint16_t a, b;
@@ -474,6 +539,28 @@ void test_a_value_is_changed_in_the_window_it_differs_in_and_not_by_the_same_val
   from = g_vm_pass;
   vmh_pass();
   TEST_ASSERT_FALSE(vm_obj_changed_since(oa, from));
+  TEST_ASSERT_FALSE(vm_obj_changed_since(ob, from));
+}
+
+void test_a_change_is_told_by_the_bits_so_minus_zero_is_one_and_the_same_nan_is_none(void) {
+  vmh_prog_t p;
+  uint16_t a, b;
+  prog_copy(&p, &a, &b);
+  vmh_start_scan(&p);
+  const vm_obj_h ob = vm_obj_get_by_id(b);
+  TEST_ASSERT_NULL(vmh_write_f(a, 0.0f));
+  vmh_pass();
+
+  vm_pass_t from = g_vm_pass;
+  TEST_ASSERT_NULL(vmh_write_f(a, -0.0f));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vm_obj_changed_since(ob, from));
+  TEST_ASSERT_EQUAL_HEX32(0x80000000u, vmh_get_u32(b, 0));
+
+  TEST_ASSERT_NULL(vmh_write_f(a, __builtin_nanf("")));
+  vmh_pass();
+  from = g_vm_pass;
+  vmh_pass();
   TEST_ASSERT_FALSE(vm_obj_changed_since(ob, from));
 }
 

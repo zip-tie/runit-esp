@@ -108,7 +108,7 @@ static MUST_USE err_h switch_select(vm_block_h b, uint8_t* taken) {
  * @brief The SWITCH run function: activates the output of the case the selector has the value of when enabled, else none.
  * @param[in] b The block.
  */
-static void vm_blk_switch(vm_block_h b) {
+static VM_HOT void vm_blk_switch(vm_block_h b) {
   uint8_t taken = VM_BRANCH_NONE;
 
   IF_BLOCK_ENABLED(b) {
