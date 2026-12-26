@@ -188,6 +188,7 @@ static bool makes_device(uint16_t op) {
  * resumed when it latched is suspended before its lock is let go. A NOLOCK op is checked here, counted in flight and not run: `*later` gets it, the caller
  * runs it without the lock.
  * @param[in]  id     Device ID
+ * @param[in]  device The device in the slot now
  * @param[in]  dir    cmd_dir_e: the read or the write side
  * @param[in]  op     Op number, SYS_DEVICE_OP(contract, n)
  * @param[in]  in     The op's payload
@@ -197,8 +198,8 @@ static bool makes_device(uint16_t op) {
  * @param[out] later  Set for a NOLOCK op: the handler to run after the lock is let go
  * @return NULL, or the error of the checks or of the op
  */
-static err_h run_locked(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out, bool routed,
-                        remote_call_t* remote, unlocked_t* later) {
+static err_h run_locked(uint8_t id, const sys_device_slot_view_t* device, uint8_t dir, uint16_t op, cmd_in_t in,
+                        cmd_out_t* out, bool routed, remote_call_t* remote, unlocked_t* later) {
   if (makes_device(op)) {
     ERR_CHECK(dir == CMD_DIR_WRITE, ERR_DEV_UNKNOWN_OP, .op = op);
     if (gated()) {
@@ -207,9 +208,9 @@ static err_h run_locked(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_o
     ERR_TRY(op == CONTRACT_SYS_DEVICE_OP_CREATE ? sys_device_registry_create(id, in) : sys_device_remote_create(id, in));
     return suspend_if_safe(id, out);
   }
-  ERR_CHECK(sys_device_slot_is_installed(id), ERR_DEV_NOT_FOUND, .id = id);
+  ERR_CHECK(device->type != NULL, ERR_DEV_NOT_FOUND, .id = id);
   const sys_device_op_t* own = sys_device_registry_op(op);
-  const sys_device_op_t* row = own != NULL ? own : sys_device_type_op(id, op);
+  const sys_device_op_t* row = own != NULL ? own : sys_device_type_op(device, op);
   const cmd_f fn = sys_device_op_side(row, dir);
   ERR_CHECK(fn != NULL, ERR_DEV_UNKNOWN_OP, .op = op);
   if (own != NULL) {
@@ -222,43 +223,45 @@ static err_h run_locked(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_o
     ERR_CHECK(!sys_device_slot_is_suspended(id), ERR_DEV_SAFE_STATE, .id = id);  // latched while it resumed
     return NULL;
   }
-  if (dir != CMD_DIR_READ && (row->flags & SYS_DEVICE_OP_ALWAYS) == 0u && (sys_device_slot_is_suspended(id) || gated())) {
+  if (dir != CMD_DIR_READ && (row->flags & SYS_DEVICE_OP_ALWAYS) == 0u && (device->suspended || gated())) {
     return refusal(id);
   }
-  const bool is_remote = sys_device_slot_is_remote(id);
-  ERR_CHECK(!((routed || is_remote) && (row->flags & SYS_DEVICE_OP_LOCAL)), ERR_DEV_LOCAL_OP, .op = op);
-  if (is_remote) {
-    *remote = (remote_call_t){.where = *(const sys_device_remote_t*)sys_device_slot_instance(id), .op_flags = row->flags};
+  ERR_CHECK(!((routed || device->remote) && (row->flags & SYS_DEVICE_OP_LOCAL)), ERR_DEV_LOCAL_OP, .op = op);
+  if (device->remote) {
+    *remote = (remote_call_t){.where = *(const sys_device_remote_t*)device->instance, .op_flags = row->flags};
     return NULL;
   }
   if (row->flags & SYS_DEVICE_OP_NOLOCK) {
     ERR_TRY(sys_device_slot_enter(id));
-    *later = (unlocked_t){.fn = fn, .instance = sys_device_slot_instance(id)};
+    *later = (unlocked_t){.fn = fn, .instance = device->instance};
     return NULL;
   }
-  return fn(sys_device_slot_instance(id), in, out);
+  return fn(device->instance, in, out);
 }
 
 /**
  * @brief What happened to a device: the change of its slot across one op (taken under its lock), or a RESET of its
- * type that worked. A remote device's RESET is its board's to tell (its events come over).
- * @param[in] id            Device ID
- * @param[in] op            The op that ran
- * @param[in] was_installed Whether the device existed before the op
- * @param[in] was_suspended Whether the device was suspended before the op
- * @param[in] err           The op's error, NULL when it worked
+ * type that worked. Only the ops of the SYS_DEVICE contract make one. A remote device's RESET is its board's to tell
+ * (its events come over).
+ * @param[in] id     Device ID
+ * @param[in] op     The op that ran
+ * @param[in] before The device in the slot before the op
+ * @param[in] err    The op's error, NULL when it worked
  * @return The SYS_DEVICE_EV_* of the change, 0 when nothing happened
  */
-static uint32_t change_of(uint8_t id, uint16_t op, bool was_installed, bool was_suspended, err_h err) {
-  const bool installed = sys_device_slot_is_installed(id);
-  if (installed != was_installed) {
+static uint32_t change_of(uint8_t id, uint16_t op, const sys_device_slot_view_t* before, err_h err) {
+  if ((op >> 8) != MODULE_ID_SYS_DEVICE) {
+    return 0;
+  }
+  const sys_device_slot_view_t now = sys_device_slot_view(id);
+  const bool installed = now.type != NULL;
+  if (installed != (before->type != NULL)) {
     return installed ? SYS_DEVICE_EV_CREATED : SYS_DEVICE_EV_REMOVED;
   }
-  const bool suspended = sys_device_slot_is_suspended(id);
-  if (installed && suspended != was_suspended) {
-    return suspended ? SYS_DEVICE_EV_SUSPENDED : SYS_DEVICE_EV_RESUMED;
+  if (now.suspended != before->suspended) {
+    return now.suspended ? SYS_DEVICE_EV_SUSPENDED : SYS_DEVICE_EV_RESUMED;
   }
-  if (installed && op == CONTRACT_SYS_DEVICE_OP_RESET && err == NULL && !sys_device_slot_is_remote(id)) {
+  if (installed && op == CONTRACT_SYS_DEVICE_OP_RESET && err == NULL && !now.remote) {
     return SYS_DEVICE_EV_RESET;
   }
   return 0;
@@ -301,21 +304,22 @@ bool sys_device_has_op(uint8_t id, uint8_t dir, uint16_t op) {
     err_free(err);
     return false;
   }
-  const bool has = sys_device_op_side(sys_device_type_op(id, op), dir) != NULL;
+  const sys_device_slot_view_t device = sys_device_slot_view(id);
+  const bool has = sys_device_op_side(sys_device_type_op(&device, op), dir) != NULL;
   sys_device_slot_unlock(id);
   return has;
 }
 
 /**
- * @brief Whether a sweep of `op` passes device `id` by: removed since the sweep took its snapshot, or a RESET its type
+ * @brief Whether a sweep of `op` passes a device by: removed since the sweep took its snapshot, or a RESET its type
  * has no side for. The slot's lock is held: the driver is asked about its op.
- * @param[in] id Device ID
- * @param[in] op The sweep's op
+ * @param[in] device The device in the slot now
+ * @param[in] op     The sweep's op
  * @return true when the sweep has nothing to do here
  */
-static bool sweep_passes(uint8_t id, uint16_t op) {
-  return !sys_device_slot_is_installed(id) ||
-         (op == CONTRACT_SYS_DEVICE_OP_RESET && sys_device_op_side(sys_device_type_op(id, op), CMD_DIR_WRITE) == NULL);
+static bool sweep_passes(const sys_device_slot_view_t* device, uint16_t op) {
+  return device->type == NULL ||
+         (op == CONTRACT_SYS_DEVICE_OP_RESET && sys_device_op_side(sys_device_type_op(device, op), CMD_DIR_WRITE) == NULL);
 }
 
 /**
@@ -347,15 +351,14 @@ static err_h call_device(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_
     }
     ERR_TRY(sys_device_slot_lock(id, op));
   }
-  const bool stale = how->gen != 0 && (!sys_device_slot_is_installed(id) || sys_device_slot_gen(id) != how->gen);
-  if (stale || (how->sweep && sweep_passes(id, op)) || (how->step && (sys_device_slot_is_suspended(id) || gated()))) {
+  const sys_device_slot_view_t device = sys_device_slot_view(id);  // exact until this call's own op changes it
+  const bool stale = how->gen != 0 && (device.type == NULL || sys_device_slot_gen(id) != how->gen);
+  if (stale || (how->sweep && sweep_passes(&device, op)) || (how->step && (device.suspended || gated()))) {
     sys_device_slot_unlock(id);
     return NULL;  // gone, another device under this ID, not the sweep's, or a step on a suspended/gated slot
   }
-  const bool was_installed = sys_device_slot_is_installed(id);
-  const bool was_suspended = sys_device_slot_is_suspended(id);
-  const err_h err = run_locked(id, dir, op, in, out, how->routed, &remote, &later);
-  const uint32_t change = change_of(id, op, was_installed, was_suspended, err);
+  const err_h err = run_locked(id, &device, dir, op, in, out, how->routed, &remote, &later);
+  const uint32_t change = change_of(id, op, &device, err);
   const uint8_t gen = sys_device_slot_gen(id);
   sys_device_slot_unlock(id);
   // A sweep tells of SUSPENDED / RESUMED / RESET once, for all its devices; CREATED and REMOVED are always a device's.

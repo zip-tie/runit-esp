@@ -81,15 +81,16 @@ bool sys_device_slot_remote(uint8_t id, sys_device_remote_t* where);
 /** @brief Whether the REMOVE sweep leaves the device: a system one, or one made with SYS_DEVICE_CREATE_KEEP. */
 bool sys_device_slot_is_kept(uint8_t id);
 
-/** @brief Whether the device is on another board: its instance is a sys_device_remote_t, its calls go through the
- * remote hook. */
-bool sys_device_slot_is_remote(uint8_t id);
+/** @brief The device in a slot: what a call needs of it, read once. All zero when the slot holds none. */
+typedef struct {
+  const sys_device_type_t* type;  /**< Its type; NULL: no device */
+  void* instance;                 /**< The driver's struct, NULL when it has none; a remote device's sys_device_remote_t */
+  bool suspended;                 /**< It is in the safe state */
+  bool remote;                    /**< It is on another board: its calls go through the remote hook */
+} sys_device_slot_view_t;
 
-/** @brief The device's type; NULL when it is not installed. */
-const sys_device_type_t* sys_device_slot_type(uint8_t id);
-
-/** @brief The driver's struct (a remote device's sys_device_remote_t); NULL when it is not installed or has none. */
-void* sys_device_slot_instance(uint8_t id);
+/** @brief The device in slot `id` now. */
+sys_device_slot_view_t sys_device_slot_view(uint8_t id);
 
 /** @brief The slot's generation: counts the devices the slot has had (1..255, then 1 again; 0 before the first) and
  * stays when the slot is freed, so the device in a slot and the one before it differ by it. A CREATE takes a new one

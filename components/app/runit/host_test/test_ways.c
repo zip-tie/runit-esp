@@ -62,8 +62,9 @@ static err_h add_port(data_matrix_port_id_t id) {
 #define BIT(id) (1u << (id))
 #define FAIL_IF(what) return (what) ? ERR_NEW(ERR_BAD_ARG) : NULL
 
-err_h sys_data_provider_create_system(uint8_t id, uint8_t type, const void* cfg, uint32_t len) {
+err_h sys_data_provider_create(uint8_t id, uint8_t type, bool system, const void* cfg, uint32_t len) {
   (void)len;
+  ERR_CHECK(system, ERR_BAD_ARG);  // the boot makes the board's own only
   ERR_CHECK(!(s_no_create & BIT(id)), ERR_BAD_ARG);
   if (type == SYS_DATA_PROVIDER_TYPE_BLE && (((const provider_ble_cfg_t*)cfg)->flags & PROVIDER_BLE_FRAMED)) {
     s_ble_framed |= BIT(id);

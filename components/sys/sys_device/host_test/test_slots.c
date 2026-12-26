@@ -4,6 +4,7 @@
  *        lock, a second CREATE, the calls in flight and the resources' list.
  */
 #include "devtest.h"
+#include "sys_device_registry_internal.h"
 #include "sys_device_slots_internal.h"
 
 void setUp(void) {
@@ -43,12 +44,31 @@ void test_every_getter_answers_nothing_past_the_table(void) {
     TEST_ASSERT_FALSE(sys_device_slot_is_suspended((uint8_t)id));
     TEST_ASSERT_FALSE(sys_device_slot_is_system((uint8_t)id));
     TEST_ASSERT_FALSE(sys_device_slot_is_kept((uint8_t)id));
-    TEST_ASSERT_FALSE(sys_device_slot_is_remote((uint8_t)id));
-    TEST_ASSERT_NULL(sys_device_slot_type((uint8_t)id));
-    TEST_ASSERT_NULL(sys_device_slot_instance((uint8_t)id));
+    const sys_device_slot_view_t none = sys_device_slot_view((uint8_t)id);
+    TEST_ASSERT_NULL(none.type);
+    TEST_ASSERT_NULL(none.instance);
+    TEST_ASSERT_FALSE(none.suspended);
+    TEST_ASSERT_FALSE(none.remote);
     TEST_ASSERT_EQUAL_UINT8(0, sys_device_slot_gen((uint8_t)id));
     TEST_ASSERT_EQUAL_HEX64(0, sys_device_slot_used_by((uint8_t)id));
   }
+}
+
+void test_the_view_of_a_slot_follows_its_device(void) {
+  TEST_ASSERT_NULL(sys_device_slot_view(3).type);
+  mk(3);
+  const sys_device_slot_view_t made = sys_device_slot_view(3);
+  TEST_ASSERT_EQUAL_PTR(sys_device_type_find(TDEV_TYPE_ID), made.type);
+  TEST_ASSERT_NOT_NULL(made.instance);
+  TEST_ASSERT_FALSE(made.suspended);
+  TEST_ASSERT_FALSE(made.remote);
+  TEST_ASSERT_NULL(sys_device_write(3, CONTRACT_SYS_DEVICE_OP_SUSPEND, NULL, 0));
+  TEST_ASSERT_TRUE(sys_device_slot_view(3).suspended);
+  TEST_ASSERT_NULL(sys_device_write(3, CONTRACT_SYS_DEVICE_OP_REMOVE, NULL, 0));
+  const sys_device_slot_view_t gone = sys_device_slot_view(3);
+  TEST_ASSERT_NULL(gone.type);
+  TEST_ASSERT_NULL(gone.instance);
+  TEST_ASSERT_FALSE(gone.suspended);
 }
 
 void test_a_driver_without_the_slots_lock_adds_no_resource_and_no_use(void) {

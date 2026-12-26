@@ -10,6 +10,7 @@
 
 #include "errors.h"
 #include "sys_device_driver.h"
+#include "sys_device_slots_internal.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,13 +27,13 @@ static inline cmd_f sys_device_op_side(const sys_device_op_t* row, uint8_t dir) 
 }
 
 /**
- * @brief The row of `op` in the type of device `id`: for a local device when it runs it as wired (has_op), for a
- * remote one any row of the table (its board knows its wiring).
- * @param[in] id Device ID, installed
- * @param[in] op Op number
+ * @brief The row of `op` in a device's type: for a local device when it runs it as wired (has_op), for a remote one any
+ * row of the table (its board knows its wiring).
+ * @param[in] device The device (sys_device_slot_view)
+ * @param[in] op     Op number
  * @return The row, NULL when the device has no such op or does not exist
  */
-const sys_device_op_t* sys_device_type_op(uint8_t id, uint16_t op);
+const sys_device_op_t* sys_device_type_op(const sys_device_slot_view_t* device, uint16_t op);
 
 /**
  * @brief The registry's row of `op` (SUSPEND, RESUME, REMOVE, INFO, OPS): the same on every device, never in a type's

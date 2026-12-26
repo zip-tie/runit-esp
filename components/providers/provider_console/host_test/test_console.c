@@ -65,7 +65,7 @@ void setUp(void) {
   prov_setup();
   if (s_kept == 0) {
     const provider_console_cfg_t cfg = {.rx_flags = CMD_SEND_NOWAIT};
-    TEST_ASSERT_NULL(sys_data_provider_create_system(CONSOLE, SYS_DATA_PROVIDER_TYPE_CONSOLE, &cfg, sizeof cfg));
+    TEST_ASSERT_NULL(sys_data_provider_create(CONSOLE, SYS_DATA_PROVIDER_TYPE_CONSOLE, true, &cfg, sizeof cfg));
     TEST_ASSERT_NULL(data_matrix_register(&s_taker));
     TEST_ASSERT_NULL(data_matrix_connect(&(data_matrix_link_t){.from = port_of(CONSOLE), .to = s_taker.id}));
     s_kept = 1;

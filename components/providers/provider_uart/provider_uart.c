@@ -118,7 +118,7 @@ static err_h on_device_created(const sys_event_t* event, void* ctx) {
   }
   if (s_auto_gen[device] != 0u) {
     s_auto_gen[device] = 0u;
-    err_report(sys_data_provider_remove_runtime((uint8_t)(AUTO_BASE + device)));
+    err_report(sys_data_provider_remove((uint8_t)(AUTO_BASE + device)));
   }
   sys_uart_info_t info;
   err_h not_uart = SYS_DEVICE_GET(device, CONTRACT_UART, OP_INFO, &info);
@@ -130,7 +130,7 @@ static err_h on_device_created(const sys_event_t* event, void* ctx) {
     return NULL;
   }
   const provider_uart_cfg_t cfg = {.device = device, .flags = CMD_SEND_NOWAIT};
-  ERR_TRY(sys_data_provider_create_runtime((uint8_t)(AUTO_BASE + device), SYS_DATA_PROVIDER_TYPE_UART, &cfg, sizeof(cfg)));
+  ERR_TRY(sys_data_provider_create((uint8_t)(AUTO_BASE + device), SYS_DATA_PROVIDER_TYPE_UART, false, &cfg, sizeof(cfg)));
   s_auto_gen[device] = ((const evt_data_SYS_DEVICE_EV_CREATED_t*)event->data)->gen;
   return NULL;
 }
@@ -150,7 +150,7 @@ static err_h on_device_removed(const sys_event_t* event, void* ctx) {
     return NULL;
   }
   s_auto_gen[device] = 0u;
-  return sys_data_provider_remove_runtime((uint8_t)(AUTO_BASE + device));
+  return sys_data_provider_remove((uint8_t)(AUTO_BASE + device));
 }
 
 /**

@@ -28,7 +28,7 @@ _Static_assert(CONFIG_VM_SCREEN_BINDS_MAX <= UINT8_MAX, "an error carries it in 
 
 /** @brief The bytes of a SET request before the value's (CMD_REQUEST_WRITE). */
 #define SET_HEAD (CMD_REQUEST_HEAD + sizeof(SCREEN_value_OP_SET_t))
-_Static_assert(SET_HEAD + CONFIG_SYS_SCREEN_TEXT_MAX <= CMD_DATA_MAX + 1u, "a SET is one request");
+_Static_assert(SET_HEAD + CONFIG_SYS_SCREEN_TEXT_MAX <= CMD_REQUEST_MAX, "a SET is one request");
 
 /** @brief A binding: a VM value (or a template) that sets one property of a widget on a board's screen. */
 typedef struct {

@@ -29,7 +29,7 @@
 ERR_MODULE_DEFINE(MODULE_ID_REMOTE, ERR_SYS_DEVICE_REMOTE_MAP)
 
 #define REQ_HEAD   (1u + sizeof(sys_device_router_hdr_t))   // a device command: [key][dir][id][op u16], then the args
-#define ARGS_MAX   (CMD_DATA_MAX + 1u - REQ_HEAD)           // the args of a call to a remote device: a whole request
+#define ARGS_MAX   (CMD_REQUEST_MAX - REQ_HEAD)             // the args of a call to a remote device: a whole request
 #define ANSWER_MAX 16u                                      // a write's answer has no data; a little room anyway
 #define DEV_TARGET 1u                                       // the bytes after the dir byte that name the device: its id
 #define FRAME_HEAD 2u                                       // a frame: [id][kind], then the data (after its header)

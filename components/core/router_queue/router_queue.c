@@ -14,9 +14,6 @@
 
 ERR_MODULE_DEFINE(MODULE_ID_ROUTER_QUEUE, ERR_ROUTER_QUEUE_MAP)
 
-#define REQ_MIN_BYTES 2u                   // a root key and the direction
-#define REQ_MAX_BYTES (CMD_DATA_MAX + 1u)  // a frame's body and the key of its header
-
 _Static_assert(CONFIG_ROUTER_WORK_QUEUE_SIZE % 4 == 0, "ROUTER_WORK_QUEUE_SIZE must be a multiple of 4");
 _Static_assert(CONFIG_ROUTER_PEER_QUEUE_SIZE % 4 == 0, "ROUTER_PEER_QUEUE_SIZE must be a multiple of 4");
 _Static_assert(CONFIG_ROUTER_URGENT_QUEUE_SIZE % 4 == 0, "ROUTER_URGENT_QUEUE_SIZE must be a multiple of 4");
@@ -145,8 +142,8 @@ static RingbufHandle_t ring_of(const item_t* item) {
  */
 static err_h enqueue(const item_t* item, const uint8_t* key, const uint8_t* req, uint32_t req_len) {
   const uint32_t head = key != NULL ? 1u : 0u;
-  ERR_CHECK_IN_RANGE(head + req_len, REQ_MIN_BYTES, REQ_MAX_BYTES, ERR_ROUTER_FRAME_LEN, .src = item->src,
-                     .len = (uint16_t)(head + req_len), .max = REQ_MAX_BYTES);
+  ERR_CHECK_IN_RANGE(head + req_len, CMD_REQUEST_MIN, CMD_REQUEST_MAX, ERR_ROUTER_FRAME_LEN, .src = item->src,
+                     .len = (uint16_t)(head + req_len), .max = CMD_REQUEST_MAX);
   const bool urgent = (item->flags & ROUTER_FLAG_URGENT) != 0;
   RingbufHandle_t rb = ring_of(item);
   void* slot = NULL;

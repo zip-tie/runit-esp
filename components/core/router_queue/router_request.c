@@ -159,7 +159,7 @@ static uint32_t timeout_or_default(uint32_t timeout_ms) {
  * @brief Makes a call out of the router's port: keeps it in a free slot under a new seq, then sends it as
  * [hdr REQUEST][req after its key]. A send that finds no port ends the call again.
  * @param to         The port the request goes to.
- * @param req        The request: [key][dir][...], 2..CMD_DATA_MAX + 1 bytes.
+ * @param req        The request: [key][dir][...] (cmd_is_request).
  * @param flags      ROUTER_FLAG_URGENT, or 0.
  * @param timeout_ms The timeout, already defaulted.
  * @param cb         The answer's callback, may be NULL.
@@ -170,7 +170,7 @@ static uint32_t timeout_or_default(uint32_t timeout_ms) {
  */
 static err_h call_out(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags, uint32_t timeout_ms, router_done_f cb,
                       void* ctx, uint16_t* seq) {
-  ERR_CHECK(req.data != NULL && req.len >= 2u && req.len <= CMD_DATA_MAX + 1u, ERR_BAD_ARG);
+  ERR_CHECK(cmd_is_request(req), ERR_BAD_ARG);
   call_t call = {.used = true, .to = to, .cb = cb, .ctx = ctx};
   board_deadline_arm(&call.deadline, timeout_ms);
   call.req_len = (uint8_t)(req.len < sizeof(call.req) ? req.len : sizeof(call.req));

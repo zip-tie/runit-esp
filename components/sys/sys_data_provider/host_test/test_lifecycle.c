@@ -172,20 +172,6 @@ void test_a_system_provider_is_never_removed(void) {
   TEST_ASSERT_TRUE(send(40, 0, (const uint8_t*)"x", 1));  // its port stays
 }
 
-void test_the_wrappers_make_system_and_runtime_providers(void) {
-  const tpa_cfg_t cfg = {0};
-  TEST_ASSERT_NULL(sys_data_provider_create_system(41, TPA, &cfg, sizeof cfg));
-  s_kept++;
-  TEST_ASSERT_EQUAL_HEX8(SYS_DATA_PROVIDER_STATE_SYSTEM, sys_data_provider_state(41));
-  assert_prov_err(ERR_PROV_SYSTEM, 41, sys_data_provider_remove_runtime(41));
-  TEST_ASSERT_NULL(sys_data_provider_create_runtime(5, TPA, &cfg, sizeof cfg));
-  TEST_ASSERT_EQUAL_HEX8(0, sys_data_provider_state(5));
-  TEST_ASSERT_TRUE(listed(5));
-  TEST_ASSERT_NULL(sys_data_provider_remove_runtime(5));
-  TEST_ASSERT_FALSE(listed(5));
-  assert_bad_len(1, sizeof cfg, sys_data_provider_create_runtime(5, TPA, &cfg, 1));
-}
-
 void test_list_is_in_slot_order(void) {
   TEST_ASSERT_NULL(mk_a(1, 0));
   TEST_ASSERT_NULL(mk_b(2));

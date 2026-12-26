@@ -2,12 +2,13 @@
  * @file sys_data_provider.h
  * @brief The board's providers (sys_data_provider.md): the ways bytes leave and enter (a UART, a BLE link, the
  * console), each one a stream port of the data matrix. Its control plane is the router only (root key
- * MODULE_ID_PROVIDER 0x2B, contract_provider.json); in C there is only the boot's CREATE of the board's own providers
- * and a provider's state.
+ * MODULE_ID_PROVIDER 0x2B, contract_provider.json); in C code makes and removes the providers of what the board has,
+ * and reads a provider's state.
  */
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "errors.h"
@@ -50,32 +51,24 @@ typedef enum {
 uint8_t sys_data_provider_state(uint8_t id);
 
 /**
- * @brief CREATE as a client's: a provider that code makes for something the board has (a UART device), not SYSTEM, so
- * REMOVE takes it away. Any task that may wait on the registry's lock, not the event task of the device it follows.
- * @param[in] id      The provider ID
- * @param[in] type_id sys_data_provider_type_e
- * @param[in] cfg     The driver's cfg
- * @param[in] cfg_len Its size, the type's cfg size
- * @return As CREATE
+ * @brief Makes provider `id`: its slot, the driver's create, its port in the data matrix. Any task that may wait on the
+ * registry's lock, not the event task of the device it follows.
+ * @param id       The provider ID.
+ * @param type_id  sys_data_provider_type_e.
+ * @param system   true: the board's own (SYS_DATA_PROVIDER_STATE_SYSTEM), not removed.
+ * @param cfg      The driver's cfg.
+ * @param cfg_len  Its size, the type's cfg size.
+ * @return NULL; ERR_PROV_TYPE_UNKNOWN, ERR_CMD_BAD_LEN, ERR_PROV_ID_TAKEN, ERR_FULL, the
+ *         driver's create error, the data matrix's
  */
-MUST_USE err_h sys_data_provider_create_runtime(uint8_t id, uint8_t type_id, const void* cfg, uint32_t cfg_len);
+MUST_USE err_h sys_data_provider_create(uint8_t id, uint8_t type_id, bool system, const void* cfg, uint32_t cfg_len);
 
 /**
- * @brief REMOVE of a provider made so; ERR_PROV_NOT_FOUND when there is none, ERR_PROV_SYSTEM for a SYSTEM one.
- * @param[in] id The provider ID
- * @return NULL, or the error
+ * @brief Removes provider `id`: its port out of the data matrix, then its driver, after the call into it in flight.
+ * @param id  The provider ID.
+ * @return NULL; ERR_PROV_NOT_FOUND, ERR_PROV_SYSTEM
  */
-MUST_USE err_h sys_data_provider_remove_runtime(uint8_t id);
-
-/**
- * @brief CREATE of the board's own provider (SYS_DATA_PROVIDER_STATE_SYSTEM: it can't be removed). Boot code.
- * @param[in] id      The provider ID
- * @param[in] type_id sys_data_provider_type_e
- * @param[in] cfg     The driver's cfg (NULL with `cfg_len` 0 when it has none)
- * @param[in] cfg_len Its size, the type's cfg size
- * @return As CREATE
- */
-MUST_USE err_h sys_data_provider_create_system(uint8_t id, uint8_t type_id, const void* cfg, uint32_t cfg_len);
+MUST_USE err_h sys_data_provider_remove(uint8_t id);
 
 #ifdef __cplusplus
 }
