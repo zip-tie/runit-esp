@@ -48,9 +48,15 @@ static bool suspended(uint8_t id) {
   return info_of(id).suspended != 0u;
 }
 
-/** @brief Asserts `e` is a refused call of `op` to SYS_DEVICE_ID_NONE (no device has that ID), and frees it. */
+/** @brief Asserts `e` is the refusal of `op` sent to SYS_DEVICE_ID_NONE, and frees it: a write is a sweep of an op that
+ * has none, a read a call of a device no one has. */
 static void assert_to_none_refused(err_h e, uint16_t op, uint8_t dir) {
-  TEST_ASSERT_EQUAL_HEX32(ERR_DEV_BAD_ID, err_tag(unwrap(under_key(e), NONE, op, dir)));
+  if (dir == CMD_DIR_WRITE) {
+    TEST_ASSERT_EQUAL_HEX32(ERR_DEV_UNKNOWN_OP, err_tag(under_key(e)));
+    TEST_ASSERT_EQUAL_HEX16(op, ERR_DATA(under_key(e), ERR_DEV_UNKNOWN_OP)->op);
+  } else {
+    TEST_ASSERT_EQUAL_HEX32(ERR_DEV_BAD_ID, err_tag(unwrap(under_key(e), NONE, op, dir)));
+  }
   err_free(e);
 }
 
@@ -177,6 +183,8 @@ void test_another_op_to_none_is_refused(void) {
   mk(5);
   const tc_level_t v = {.ch = 0, .v = 9};
   assert_to_none_refused(route(CMD_DIR_WRITE, NONE, TC_OP_LEVEL, &v, sizeof v), TC_OP_LEVEL, CMD_DIR_WRITE);
+  assert_to_none_refused(route(CMD_DIR_WRITE, NONE, CONTRACT_SYS_DEVICE_OP_CREATE, NULL, 0), CONTRACT_SYS_DEVICE_OP_CREATE,
+                         CMD_DIR_WRITE);
   assert_to_none_refused(route(CMD_DIR_READ, NONE, CONTRACT_SYS_DEVICE_OP_INFO, NULL, 0), CONTRACT_SYS_DEVICE_OP_INFO,
                          CMD_DIR_READ);
   TEST_ASSERT_EQUAL_UINT16(0, level_of(5, 0));

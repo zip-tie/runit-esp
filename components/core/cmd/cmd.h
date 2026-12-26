@@ -105,10 +105,20 @@ static inline void cmd_push_head(uint8_t* packet, uint8_t key, uint8_t urgent) {
   memcpy(packet, &hdr, CMD_HEAD);
 }
 
+/** @brief The bytes of a request [key][dir][...]: its key and its direction at least, at most what a frame carries (the
+ * key goes in its header). */
+#define CMD_REQUEST_MIN 2u
+#define CMD_REQUEST_MAX (CMD_DATA_MAX + 1u)
+
+/** @brief Whether `req` can be a request: it is there, and CMD_REQUEST_MIN..CMD_REQUEST_MAX bytes long. */
+static inline bool cmd_is_request(cmd_in_t req) {
+  return req.data != NULL && req.len >= CMD_REQUEST_MIN && req.len <= CMD_REQUEST_MAX;
+}
+
 /**
  * @brief Writes the header of request `req`'s frame: [hdr REQUEST, key, seq]. The request after its key follows it.
  * @param[out] head  CMD_HEAD bytes.
- * @param[in]  req   [key][dir][...], 2..CMD_DATA_MAX + 1 bytes.
+ * @param[in]  req   [key][dir][...] (cmd_is_request).
  * @param[in]  flags ROUTER_FLAG_* of its type byte.
  * @param[in]  src   Who makes it (CMD_SRC_*).
  * @param[in]  seq   Its number, 0 when nobody answers it.

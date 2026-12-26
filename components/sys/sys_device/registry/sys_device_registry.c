@@ -31,16 +31,16 @@ static const sys_device_op_t* find_row(const sys_device_op_t* ops, uint32_t coun
   return NULL;
 }
 
-const sys_device_op_t* sys_device_type_op(uint8_t id, uint16_t op) {
-  const sys_device_type_t* type = sys_device_slot_type(id);
+const sys_device_op_t* sys_device_type_op(const sys_device_slot_view_t* device, uint16_t op) {
+  const sys_device_type_t* type = device->type;
   if (type == NULL) {
     return NULL;
   }
   const sys_device_op_t* row = find_row(type->ops, type->op_count, op);
-  if (row == NULL || sys_device_slot_is_remote(id) || type->has_op == NULL) {
+  if (row == NULL || device->remote || type->has_op == NULL) {
     return row;  // a remote device's wiring is its board's
   }
-  return type->has_op(sys_device_slot_instance(id), op) ? row : NULL;
+  return type->has_op(device->instance, op) ? row : NULL;
 }
 
 /* ----------------------------------------------------------------------------
@@ -66,7 +66,8 @@ const sys_device_op_t* sys_device_type_op(uint8_t id, uint16_t op) {
  */
 OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_SUSPEND) {
   const uint8_t id = CTX_ID;
-  const err_h err = sys_device_slot_is_remote(id) ? NULL : sys_device_slot_type(id)->suspend(sys_device_slot_instance(id));
+  const sys_device_slot_view_t device = sys_device_slot_view(id);
+  const err_h err = device.remote ? NULL : device.type->suspend(device.instance);
   sys_device_slot_set_suspended(id, true);
   return err;
 }
@@ -80,11 +81,12 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_SUSPEND) {
  */
 OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESUME) {
   const uint8_t id = CTX_ID;
-  if (!sys_device_slot_is_suspended(id)) {
+  const sys_device_slot_view_t device = sys_device_slot_view(id);
+  if (!device.suspended) {
     return NULL;
   }
-  if (!sys_device_slot_is_remote(id)) {
-    ERR_TRY(sys_device_slot_type(id)->resume(sys_device_slot_instance(id)));
+  if (!device.remote) {
+    ERR_TRY(device.type->resume(device.instance));
   }
   sys_device_slot_set_suspended(id, false);
   return NULL;
@@ -134,41 +136,35 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_REMOVE) {
   uint64_t users = 0;  // checked and marked as being removed in one step: no device declares a use of it afterwards
   ERR_CHECK(sys_device_slot_begin_remove(id, &users), ERR_DEV_IN_USE, .id = id, .users = users);
   sys_device_slot_drain(id);
-  void* instance = sys_device_slot_instance(id);
+  const sys_device_slot_view_t device = sys_device_slot_view(id);
   err_h err = NULL;
-  if (!sys_device_slot_is_remote(id)) {
-    if (!sys_device_slot_is_suspended(id)) {
-      err = sys_device_slot_type(id)->suspend(instance);
+  if (!device.remote) {
+    if (!device.suspended) {
+      err = device.type->suspend(device.instance);
     }
     ERR_KEEP_FIRST(err, release_resources(id));
   }
   sys_device_slot_uninstall(id);
-  free(instance);
+  free(device.instance);
   return err;
 }
 
 OP_DECLARE_READ(CONTRACT_SYS_DEVICE, OP_INFO) {
   const uint8_t id = CTX_ID;
-  const sys_device_info_t info = {.type_id = sys_device_type_id(sys_device_slot_type(id)),
-                                  .suspended = sys_device_slot_is_suspended(id)};
+  const sys_device_slot_view_t device = sys_device_slot_view(id);
+  const sys_device_info_t info = {.type_id = sys_device_type_id(device.type), .suspended = device.suspended};
   return cmd_reply(out, &info, sizeof(info));
 }
 
-// LIST: a row per device that exists (the slots' snapshot).
+// LIST: a row per device that exists (a snapshot, slot by slot).
 err_h sys_device_list(cmd_out_t* out) {
-  const uint64_t installed = sys_device_slot_installed();
   for (uint32_t id = 0; id < SYS_DEVICE_COUNT; id++) {
-    if ((installed & (1ULL << id)) == 0u) {
-      continue;
+    const sys_device_slot_view_t device = sys_device_slot_view((uint8_t)id);
+    if (device.type != NULL) {
+      const sys_device_list_row_t row = {.id = (uint8_t)id, .type_id = sys_device_type_id(device.type),
+                                         .suspended = device.suspended, .remote = device.remote};
+      ERR_TRY(cmd_append(out, &row, sizeof(row)));
     }
-    const sys_device_type_t* type = sys_device_slot_type((uint8_t)id);
-    if (type == NULL) {
-      continue;  // removed since the snapshot
-    }
-    const sys_device_list_row_t row = {.id = (uint8_t)id, .type_id = sys_device_type_id(type),
-                                       .suspended = sys_device_slot_is_suspended((uint8_t)id),
-                                       .remote = sys_device_slot_is_remote((uint8_t)id)};
-    ERR_TRY(cmd_append(out, &row, sizeof(row)));
   }
   return NULL;
 }
@@ -205,13 +201,13 @@ static err_h append_op(const sys_device_op_t* row, cmd_out_t* out) {
  */
 OP_DECLARE_READ(CONTRACT_SYS_DEVICE, OP_OPS) {
   const uint8_t id = CTX_ID;
-  const sys_device_type_t* type = sys_device_slot_type(id);
+  const sys_device_slot_view_t device = sys_device_slot_view(id);
   for (uint32_t i = 0; i < ARRAY_LEN(k_registry_ops); i++) {
     ERR_TRY(append_op(&k_registry_ops[i], out));
   }
-  for (uint16_t i = 0; i < type->op_count; i++) {
-    if (sys_device_type_op(id, type->ops[i].op) != NULL) {
-      ERR_TRY(append_op(&type->ops[i], out));
+  for (uint16_t i = 0; i < device.type->op_count; i++) {
+    if (sys_device_type_op(&device, device.type->ops[i].op) != NULL) {
+      ERR_TRY(append_op(&device.type->ops[i], out));
     }
   }
   return NULL;
@@ -304,7 +300,7 @@ uint8_t sys_device_gen(uint8_t id) {
 
 err_h sys_device_use(uint8_t user, uint8_t dep) {
   ERR_TRY(sys_device_slot_use(user, dep));  // the caller is in create(): it holds the lock of `user`
-  if (sys_device_slot_is_remote(dep)) {  // allowed, and told once: its calls go over the way
+  if (sys_device_slot_view(dep).remote) {  // allowed, and told once: its calls go over the way
     err_report(ERR_NEW(ERR_DEV_REMOTE_DEP, .id = user, .dep = dep));
   }
   return NULL;
@@ -312,7 +308,8 @@ err_h sys_device_use(uint8_t user, uint8_t dep) {
 
 err_h sys_device_require_op(uint8_t user, uint8_t dep, uint16_t op, uint8_t dir) {
   ERR_TRY(sys_device_use(user, dep));
-  const sys_device_op_t* row = sys_device_type_op(dep, op);  // a snapshot: `dep` can't go while `user` uses it
+  const sys_device_slot_view_t device = sys_device_slot_view(dep);  // a snapshot: `dep` can't go while `user` uses it
+  const sys_device_op_t* row = sys_device_type_op(&device, op);
   ERR_CHECK(sys_device_op_side(row, dir) != NULL, ERR_DEV_UNKNOWN_OP, .op = op);
   return NULL;
 }

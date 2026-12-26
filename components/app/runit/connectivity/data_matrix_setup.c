@@ -259,7 +259,7 @@ static void keep(err_h* first, err_h err) {
 static err_h create_providers(uint8_t type, const provider_row_t* rows, uint32_t count) {
   err_h first = NULL;
   for (uint32_t i = 0; i < count; i++) {
-    err_h err = sys_data_provider_create_system(rows[i].id, type, rows[i].cfg, rows[i].cfg_len);
+    err_h err = sys_data_provider_create(rows[i].id, type, true, rows[i].cfg, rows[i].cfg_len);
     if (err == NULL && rows[i].raw != 0) {
       err = connect(MODULE_PORT(rows[i].raw), DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, rows[i].id));
     }
@@ -270,8 +270,8 @@ static err_h create_providers(uint8_t type, const provider_row_t* rows, uint32_t
 
 /** @brief The console and its session. */
 static err_h console_start(void) {
-  ERR_TRY(sys_data_provider_create_system(RUNIT_PROVIDER_CONSOLE, SYS_DATA_PROVIDER_TYPE_CONSOLE, &k_console,
-                                          sizeof(k_console)));
+  ERR_TRY(sys_data_provider_create(RUNIT_PROVIDER_CONSOLE, SYS_DATA_PROVIDER_TYPE_CONSOLE, true, &k_console,
+                                   sizeof(k_console)));
   return attach(&k_console_session);
 }
 

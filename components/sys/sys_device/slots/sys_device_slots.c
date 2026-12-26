@@ -165,25 +165,26 @@ bool sys_device_slot_is_kept(uint8_t id) {
   return (flags_of(id) & F_INSTALLED) != 0u && (flags_of(id) & (F_SYSTEM | F_KEPT)) != 0u;
 }
 
-bool sys_device_slot_is_remote(uint8_t id) {
-  return (flags_of(id) & (F_INSTALLED | F_REMOTE)) == (F_INSTALLED | F_REMOTE);
+sys_device_slot_view_t sys_device_slot_view(uint8_t id) {
+  const uint8_t flags = flags_of(id);
+  if ((flags & F_INSTALLED) == 0u) {
+    return (sys_device_slot_view_t){0};
+  }
+  return (sys_device_slot_view_t){
+      .type = s_slots[id].type,
+      .instance = s_slots[id].instance,
+      .suspended = (flags & F_SUSPENDED) != 0u,
+      .remote = (flags & F_REMOTE) != 0u,
+  };
 }
 
 bool sys_device_slot_remote(uint8_t id, sys_device_remote_t* where) {
   U_CRITICAL_GUARD(&s_table_lock);
-  const bool remote = sys_device_slot_is_remote(id);
-  if (remote) {
-    *where = *(const sys_device_remote_t*)s_slots[id].instance;
+  const sys_device_slot_view_t device = sys_device_slot_view(id);
+  if (device.remote) {
+    *where = *(const sys_device_remote_t*)device.instance;
   }
-  return remote;
-}
-
-const sys_device_type_t* sys_device_slot_type(uint8_t id) {
-  return (flags_of(id) & F_INSTALLED) != 0u ? s_slots[id].type : NULL;
-}
-
-void* sys_device_slot_instance(uint8_t id) {
-  return (flags_of(id) & F_INSTALLED) != 0u ? s_slots[id].instance : NULL;
+  return device.remote;
 }
 
 uint8_t sys_device_slot_gen(uint8_t id) {

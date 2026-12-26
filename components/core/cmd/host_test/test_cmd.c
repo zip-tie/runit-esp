@@ -62,6 +62,16 @@ void test_cmd_dir_is_the_wire_byte_after_the_root_key(void) {
   TEST_ASSERT_EQUAL_UINT8(1, CMD_DIR_WRITE);
 }
 
+void test_cmd_is_request_from_a_key_and_a_direction_to_what_a_frame_carries(void) {
+  const uint8_t bytes[CMD_REQUEST_MAX + 1u] = {0};
+
+  TEST_ASSERT_FALSE(cmd_is_request((cmd_in_t){bytes, 1}));
+  TEST_ASSERT_TRUE(cmd_is_request((cmd_in_t){bytes, 2}));
+  TEST_ASSERT_TRUE(cmd_is_request((cmd_in_t){bytes, CMD_FRAME_MAX - CMD_HEAD + 1u}));
+  TEST_ASSERT_FALSE(cmd_is_request((cmd_in_t){bytes, CMD_FRAME_MAX - CMD_HEAD + 2u}));
+  TEST_ASSERT_FALSE(cmd_is_request((cmd_in_t){NULL, 2}));
+}
+
 void test_cmd_request_head_is_the_header_and_what_follows_is_the_request_after_its_key(void) {
   static const uint8_t req[] = {0x28, 0x01, 0x07, 0xAB};
   static const uint8_t want[] = {0x01, 0x22, 0x28, 0xEF, 0xBE, 0x5A};

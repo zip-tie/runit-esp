@@ -25,25 +25,6 @@ typedef struct {
 } sys_data_provider_row_t;
 
 /**
- * @brief Makes provider `id`: its slot, the driver's create, its port in the data matrix.
- * @param id       The provider ID.
- * @param type_id  sys_data_provider_type_e.
- * @param system   true: the board's own (SYS_DATA_PROVIDER_STATE_SYSTEM), not removed.
- * @param cfg      The driver's cfg.
- * @param cfg_len  Its size, the type's cfg size.
- * @return NULL; ERR_PROV_TYPE_UNKNOWN, ERR_CMD_BAD_LEN, ERR_PROV_ID_TAKEN, ERR_FULL, the
- *         driver's create error, the data matrix's
- */
-MUST_USE err_h sys_data_provider_create(uint8_t id, uint8_t type_id, bool system, const void* cfg, uint32_t cfg_len);
-
-/**
- * @brief Removes provider `id`: its port out of the data matrix, then its driver, after the call into it in flight.
- * @param id  The provider ID.
- * @return NULL; ERR_PROV_NOT_FOUND, ERR_PROV_SYSTEM
- */
-MUST_USE err_h sys_data_provider_remove(uint8_t id);
-
-/**
  * @brief The providers now.
  * @param rows  Room for CONFIG_SYS_DATA_PROVIDER_MAX rows.
  * @return How many rows are written.

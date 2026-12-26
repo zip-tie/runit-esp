@@ -264,7 +264,7 @@ static void send_hello(session_t* s) {
 }
 
 err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except) {
-  ERR_CHECK(req.data != NULL && req.len >= 2u && req.len <= CMD_DATA_MAX + 1u, ERR_BAD_ARG);
+  ERR_CHECK(cmd_is_request(req), ERR_BAD_ARG);
   uint8_t head[CMD_HEAD];
   const cmd_in_t body = cmd_request_head(head, req, ROUTER_FLAG_NOREPLY | (flags & ROUTER_FLAG_URGENT), board_id(), 0);
   FOR_EACH_SESSION(s) {
@@ -490,9 +490,8 @@ static void sub_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t
   if (head.len > sizeof(own)) {
     return;
   }
-  memcpy(own, head.data, head.len);
   cmd_hdr_t hdr;
-  memcpy(&hdr, own, CMD_HEAD);
+  memcpy(&hdr, head.data, CMD_HEAD);
   const bool push = CMD_KIND_OF(hdr.type) == CMD_PUSH;
   const sub_port_t* sub = DATA_MATRIX_OWNER(self, sub_port_t, port);
   session_t* s = &s_state.sessions[sub->session];
@@ -511,6 +510,7 @@ static void sub_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t
   }
   hdr.src = hdr.src != CMD_SRC_NONE ? hdr.src : board_id();
   memcpy(own, &hdr, CMD_HEAD);
+  memcpy(own + CMD_HEAD, head.data + CMD_HEAD, head.len - CMD_HEAD);
   // A PUSH never waits and never takes the room an answer or a control frame needs.
   data_matrix_send(&s->line, push ? (uint8_t)(flags | CMD_SEND_NOWAIT | CMD_SEND_SPARE) : flags,
                    (cmd_in_t){.data = own, .len = head.len}, body);
