@@ -16,7 +16,7 @@ LVGL screens and widgets created at run time on the render adapter. Each object 
 ## Flow
 
 1. Add: check the ID and the type, then (under the render lock) the parent, a free ID and the pool reserve. Then the engine creates the object.
-2. Set: check that the property belongs to the type, the value size, the maximum value, and the pool room for text. Then the engine applies it. Both the app and the VM (through its screen adapter) set properties through the router.
+2. Set: check that the property belongs to the type, the value size, the maximum value, and the pool room for text. Then the engine applies it. Both the app and the VM (through its screen adapter) set properties through the router, which hands the commands to the render task (`sys_render`): they run between two rounds of drawing, in the order they came.
 3. Remove: deletes the object and everything inside it.
 4. Show: only a screen can be shown.
 5. A render reset removes every object.

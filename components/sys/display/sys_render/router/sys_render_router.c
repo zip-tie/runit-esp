@@ -1,9 +1,10 @@
 /**
  * @file sys_render_router.c
  * @brief Remote interface of sys_render (router/sys_render_router.h): maps RENDER_OPERATIONS onto
- *        sys_render_* and self-registers under MODULE_ID_RENDER.
+ *        sys_render_* and self-registers under MODULE_ID_RENDER, on the render lane.
  */
 #include "sys_render/router/sys_render_router.h"
+#include "sys_render/sys_render_lane.h"
 
 ROUTER_GETTER(RENDER, OP_INSTALL, sys_render_get_install)
 ROUTER_SETTER(RENDER, OP_INSTALL, sys_render_install)
@@ -49,3 +50,4 @@ static const router_op_t k_ops[] = {
 
 ROUTER_MODULE(sys_render_router, k_ops)
 ROUTER_MODULE_REGISTER(MODULE_ID_RENDER, sys_render_router)
+ROUTER_LANE_REGISTER(MODULE_ID_RENDER, &sys_render_lane)

@@ -54,12 +54,22 @@ menu "sys_render (LVGL)"
         default 2
         range 1 2
 
+    config SYS_RENDER_QUEUE_SIZE
+        int "Command queue (bytes)"
+        default 4096
+        range 1024 32768
+        help
+          Ring buffer, in PSRAM, of the commands that change the screen (RENDER,
+          SCREEN) while they wait for the render task: each takes its request,
+          a 16-byte header and the ring's own header. Multiple of 4.
+
     config SYS_RENDER_TASK_STACK
         int "Render task stack (B)"
         default 6656
         range 4096 32768
         help
-          LVGL's software renderer and the label layout need about 4.4 KB.
+          LVGL's software renderer and the label layout need about 4.4 KB. The
+          commands of the render lane run on it too, between the rounds.
 
     config SYS_RENDER_TASK_PRIORITY
         int "Render task priority"

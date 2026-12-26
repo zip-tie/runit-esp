@@ -14,6 +14,7 @@
 #include "kconfig/sys_render.h"
 #include "sys_render/internal/sys_render_internal.h"
 #include "sys_render/sys_render.h"
+#include "sys_render/sys_render_lane.h"
 #include "board_mem.h"
 #include "sys_render/sys_render_interface.h"
 #include "utils.h"
@@ -30,6 +31,8 @@
 #define RENDER_BUF_FALLBACK  (BOARD_MEM_SPIRAM | BOARD_MEM_DMA)
 
 ERR_MODULE_DEFINE(MODULE_ID_RENDER, ERR_SYS_RENDER_MAP)
+
+_Static_assert(CONFIG_SYS_RENDER_QUEUE_SIZE % 4 == 0, "SYS_RENDER_QUEUE_SIZE must be a multiple of 4");
 
 /** @brief Bytes of a pixel of the only format drawn (SYS_DISPLAY_FORMAT_RGB565_SWAPPED) */
 #define BYTES_PER_PIXEL 2u
@@ -77,6 +80,9 @@ static render_t s;
 /** @brief What the listener flagged, taken by the render task (BIT_*) */
 static uint8_t s_bits;
 
+/** @brief The last round drew something: set by the engine's flush, taken by the render task's loop, both on that task */
+static bool s_drew;
+
 /** @brief The display events the adapter listens to: SUSPENDED, RESUMED, RESET, REMOVED */
 static const uint32_t k_device_events[SUB_COUNT] = {SYS_DEVICE_EV_SUSPENDED, SYS_DEVICE_EV_RESUMED,
                                                     SYS_DEVICE_EV_RESET, SYS_DEVICE_EV_REMOVED};
@@ -88,19 +94,30 @@ static sys_render_state_e s_state_pub = SYS_RENDER_STATE_EMPTY;
 U_RECURSIVE_MUTEX_DEFINE(s_lock);
 /** @brief The end of the flush in flight: given by the display's done (ISR), taken by wait */
 U_BINARY_SEM_DEFINE(s_flush_done);
-/** @brief The render task (not in TDD): started by the first install, runs sys_render_task_step */
+/** @brief The render task: started by the first install, runs the lane's commands and sys_render_task_step */
 U_TASK_DEFINE(s_task, CONFIG_SYS_RENDER_TASK_STACK);
+/** @brief The commands of the render lane that wait for the render task */
+U_RINGBUFFER_PSRAM_DEFINE(sys_render_rb, CONFIG_SYS_RENDER_QUEUE_SIZE, RINGBUF_TYPE_NOSPLIT);
+/** @brief The render task's answer to a command of the lane */
+static U_PSRAM_BSS uint8_t s_answer[CMD_FRAME_MAX];
 
 static void finish_flush(bool reset_on_timeout);
 static void start_task(void);
 
-/** @brief Wakes the render task (from a task, not an ISR): bits to handle or drawing to start */
-static void wake_task(void)
+/**
+ * @brief Wakes the render task (from a task, not an ISR): commands or bits to handle, or drawing to start.
+ * @return false when it has not started: nothing was installed yet
+ */
+static bool wake_task(void)
 {
-    if (s_task != NULL) {
-        (void)xTaskNotifyGive(s_task);
+    if (s_task == NULL) {
+        return false;
     }
+    (void)xTaskNotifyGive(s_task);
+    return true;
 }
+
+const router_lane_t sys_render_lane = {.rb = &sys_render_rb, .wake = wake_task};
 
 static uint32_t tick_ms(void)
 {
@@ -142,7 +159,7 @@ static void set_state(sys_render_state_e state)
         err_report(SYS_EVENT_PUBLISH_DEFER(RENDER_EV_STATE_CHANGED, 0, 0, .state = (uint8_t)state));
     }
     if (state == SYS_RENDER_STATE_RUNNING) {
-        wake_task();
+        (void)wake_task();
     }
 }
 
@@ -251,6 +268,7 @@ static void on_flush_done(void *ctx)
 static void on_flush(void *ctx, const display_window_t *w, const void *px, uint32_t len)
 {
     (void)ctx;
+    s_drew = true;
     (void)xSemaphoreTake(s_flush_done, 0); /* an end that came after its timeout is not this flush's */
     err_h e = sys_display_flush(s.install.display, px, len, w, on_flush_done, NULL);
     s.flush_pending = (e == NULL);
@@ -364,7 +382,7 @@ static err_h on_device_event(const sys_event_t *event, void *ctx)
         bit = BIT_GONE;
     }
     __atomic_fetch_or(&s_bits, bit, __ATOMIC_RELAXED);
-    wake_task();
+    (void)wake_task();
     return NULL;
 }
 
@@ -439,7 +457,7 @@ void sys_render_unlock(void)
                       (xTaskGetCurrentTaskHandle() != s_task);
     (void)xSemaphoreGiveRecursive(s_lock);
     if (wake) {
-        wake_task();
+        (void)wake_task();
     }
 }
 
@@ -536,7 +554,7 @@ err_h sys_render_set_rotation(uint8_t rotation)
     sys_render_driver.display_set_rotation(s.display, rotation);
     s.rotation = rotation;
     err_report(SYS_EVENT_PUBLISH_DEFER(RENDER_EV_ROTATION_CHANGED, 0, 0, .rotation = rotation));
-    wake_task();
+    (void)wake_task();
     return NULL;
 }
 
@@ -576,7 +594,7 @@ err_h sys_render_test_screen(void)
         ERR_TRY(sys_render_pool_check(sys_render_driver.test_screen_bytes));
         sys_render_driver.draw_test_screen();
         sys_render_driver.invalidate_screen();
-        wake_task();
+        (void)wake_task();
     }
     return NULL;
 }
@@ -611,10 +629,12 @@ uint32_t sys_render_task_step(void)
     return next_ms < CONFIG_SYS_RENDER_TASK_SLEEP_MAX_MS ? next_ms : CONFIG_SYS_RENDER_TASK_SLEEP_MAX_MS;
 }
 
-/* ---- the render task (not in TDD) ---- */
+/* ---- the render task ---- */
 
 /**
- * @brief The loop: sleeps until woken or until the engine's next round, then one step.
+ * @brief The loop: sleeps until woken or until the engine's next round, then runs the commands that wait in the lane,
+ * with the render lock free, and one step. While it draws, a command comes or the next round falls due, so it might never
+ * sleep: after a round that drew it leaves its core for a tick, for the tasks below it (the idle one feeds the watchdog).
  * @param[in] arg Unused
  */
 static void render_task(void *arg)
@@ -622,9 +642,14 @@ static void render_task(void *arg)
     (void)arg;
     uint32_t sleep_ms = SYS_RENDER_TASK_SLEEP_FOREVER;
     for (;;) {
+        if (s_drew) {
+            s_drew = false;
+            board_time_delay_ms(1);
+        }
         const TickType_t ticks =
             (sleep_ms == SYS_RENDER_TASK_SLEEP_FOREVER) ? portMAX_DELAY : MSEC(sleep_ms);
         (void)ulTaskNotifyTake(pdTRUE, ticks);
+        router_lane_run(&sys_render_lane, s_answer);
         sleep_ms = sys_render_task_step();
     }
 }

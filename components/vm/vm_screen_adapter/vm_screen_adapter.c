@@ -43,8 +43,8 @@ typedef struct {
   uint8_t waiting     : 1;   /**< LATEST: its SET is on its way, no other is sent */
 } bind_t;
 
-/** @brief The bindings. All under vm_screen_mutex: bound on the router's task, sampled on the VM's, answered on a
- * router task, dropped under the program barrier. */
+/** @brief The bindings. All under vm_screen_mutex: bound on the router's task, sampled on the VM's, answered on
+ * the task that ran the SET, dropped under the program barrier. */
 static U_PSRAM_BSS bind_t s_binds[CONFIG_VM_SCREEN_BINDS_MAX];
 /** @brief Bindings in use: s_binds[0 .. s_binds_n - 1]. */
 static uint32_t s_binds_n;
@@ -184,7 +184,7 @@ static bool bind_encode(const bind_t *b, uint8_t *out, uint32_t *len) {
 }
 
 /**
- * @brief A SET's answer, on a router task. The binding may send again (what changed meanwhile goes in its next SET).
+ * @brief A SET's answer, on the task that ran it (this board's render task). The binding may send again (what changed meanwhile goes in its next SET).
  * One not OK (refused where it ran, which reports it; lost on the way) leaves the binding dirty: the next pass
  * sends its newest value. One of the program before a reset reaches the new binding at its place early: two SETs of one widget on
  * their way at most, in order.

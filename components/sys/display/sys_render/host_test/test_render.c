@@ -10,7 +10,7 @@
 #include "host_err.h"
 #include "../../../sys_device/host_test/devtest.h"
 #include "kconfig/sys_render.h"
-#include "router.h"
+#include "router_queue.h"
 #include "sys_display_contract/sys_display_contract.h"
 #include "sys_render/internal/sys_render_internal.h"
 #include "sys_render/router/sys_render_router.h"
@@ -30,6 +30,8 @@ extern void* tdisp_last_done_ctx;
 
 /* ---- fake sys_render_driver ------------------------------------------------------------------------------------ */
 
+extern TaskHandle_t s_task; /* the render task */
+
 static int s_drv_inits;
 static int s_drv_deinits;
 static int s_drv_disp_created;
@@ -38,6 +40,7 @@ static int s_drv_invalidates;
 static int s_drv_flush_ready;
 static int s_drv_test_screens;
 static int s_drv_timer_calls;
+static bool s_drv_busy; /**< Every round draws, a command comes meanwhile and the next one is due at once */
 static uint8_t s_drv_rotation;
 static sys_render_display_cfg_t s_drv_cfg;
 static bool s_drv_init_fail;
@@ -76,6 +79,11 @@ static uint32_t drv_timer_handler(void) {
       s_drv_trigger_wait = false;
       s_drv_cfg.wait(s_drv_cfg.ctx);
     }
+  }
+  if (s_drv_busy) {
+    s_drv_trigger_flush = true;
+    xTaskNotifyGive(s_task);
+    return 0u;
   }
   return 20u;
 }
@@ -166,6 +174,7 @@ void setUp(void) {
   s_drv_inits = s_drv_deinits = 0;
   s_drv_disp_created = s_drv_disp_deleted = 0;
   s_drv_invalidates = s_drv_flush_ready = s_drv_test_screens = s_drv_timer_calls = 0;
+  s_drv_busy = false;
   s_drv_rotation = 0xFF;
   s_drv_init_fail = s_drv_disp_fail = false;
   s_drv_pool_biggest = 65536u;
@@ -181,6 +190,119 @@ void tearDown(void) {
   host_reports_clear();
   dev_teardown();
 }
+
+/* ---- the lane --------------------------------------------------------------------------------------------------- */
+
+/** @brief The answers of the injected commands: how many, the last one's status, and the task that ran it. */
+static struct {
+  uint32_t calls;
+  uint8_t status;
+  TaskHandle_t task;
+} s_done;
+
+static err_h done(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+  (void)ctx, (void)cmd, (void)data, (void)len;
+  s_done.calls++;
+  s_done.status = status;
+  s_done.task = xTaskGetCurrentTaskHandle();
+  return NULL;
+}
+
+/** @brief Injects RENDER command `op` with `args`, answered to done(). */
+static void inject(uint8_t op, const void* args, uint32_t len) {
+  uint8_t req[3 + sizeof(sys_render_install_t)] = {MODULE_ID_RENDER, CMD_DIR_WRITE, op};
+  if (len > 0) {
+    memcpy(req + 3, args, len);
+  }
+  TEST_ASSERT_NULL(router_inject((cmd_in_t){req, 3 + len}, 0, done, NULL));
+}
+
+extern TaskHandle_t router_work_task_h;
+
+/* The first test of the file: the render task starts with the first install, and stays. */
+void test_a_command_runs_on_the_routers_task_until_the_first_install_and_then_on_the_render_task(void) {
+  TEST_ASSERT_NULL(create_raw(1, DISP_TYPE, 0, NULL, 0));
+  const sys_render_install_t inst = valid_install(1);
+  memset(&s_done, 0, sizeof s_done);
+  TEST_ASSERT_NULL(s_task);
+
+  inject(RENDER_OP_START, NULL, 0);
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(1, s_done.calls);
+  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, s_done.status); /* nothing is installed */
+  TEST_ASSERT_EQUAL_PTR(router_work_task_h, s_done.task);
+
+  inject(RENDER_OP_INSTALL, &inst, sizeof inst);
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(2, s_done.calls);
+  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_OK, s_done.status);
+  TEST_ASSERT_EQUAL_PTR(router_work_task_h, s_done.task);
+
+  inject(RENDER_OP_START, NULL, 0);
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(3, s_done.calls);
+  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_OK, s_done.status);
+  TEST_ASSERT_NOT_NULL(s_task);
+  TEST_ASSERT_EQUAL_PTR(s_task, s_done.task);
+}
+
+void test_commands_that_wait_for_the_render_lock_run_in_order_when_it_is_free(void) {
+  TEST_ASSERT_NULL(create_raw(1, DISP_TYPE, 0, NULL, 0));
+  const sys_render_install_t inst = valid_install(1);
+  TEST_ASSERT_NULL(sys_render_install(&inst));
+  host_idle();
+  memset(&s_done, 0, sizeof s_done);
+
+  sys_render_lock(); /* a round of drawing */
+  inject(RENDER_OP_START, NULL, 0);
+  inject(RENDER_OP_RESET, NULL, 0);
+  static const uint8_t k_other[] = {0xF0, CMD_DIR_READ, 1}; /* a key with no module: answered with an error */
+  TEST_ASSERT_NULL(router_inject((cmd_in_t){k_other, sizeof k_other}, 0, done, NULL));
+  host_idle();
+  const uint32_t meanwhile = s_done.calls;
+  const TaskHandle_t other_ran_on = s_done.task;
+
+  sys_render_unlock();
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(1, meanwhile); /* the other command did not wait for the round */
+  TEST_ASSERT_EQUAL_PTR(router_work_task_h, other_ran_on);
+  TEST_ASSERT_EQUAL_UINT32(3, s_done.calls);
+  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_OK, s_done.status);
+  uint8_t state = 0xFF;
+  TEST_ASSERT_NULL(sys_render_get_state(&state));
+  TEST_ASSERT_EQUAL_UINT8(SYS_RENDER_STATE_EMPTY, state);
+}
+
+void test_a_command_runs_with_nothing_installed_and_no_rounds(void) {
+  TEST_ASSERT_NOT_NULL(s_task);
+  const sys_render_install_t none = valid_install(9); /* no such display */
+  memset(&s_done, 0, sizeof s_done);
+
+  inject(RENDER_OP_INSTALL, &none, sizeof none);
+  host_idle();
+
+  TEST_ASSERT_EQUAL_UINT32(1, s_done.calls);
+  TEST_ASSERT_EQUAL_UINT8(ROUTER_STATUS_ERROR, s_done.status);
+  TEST_ASSERT_EQUAL_PTR(s_task, s_done.task);
+}
+
+void test_the_task_leaves_its_core_when_there_is_always_more_to_draw(void) {
+  TEST_ASSERT_NULL(create_raw(1, DISP_TYPE, 0, NULL, 0));
+  const sys_render_install_t inst = valid_install(1);
+  TEST_ASSERT_NULL(sys_render_install(&inst));
+  s_drv_busy = true;
+  s_drv_trigger_flush = true;
+  TEST_ASSERT_NULL(sys_render_start());
+  host_idle();
+  const int before = s_drv_timer_calls;
+
+  host_ms(10);
+
+  TEST_ASSERT_GREATER_THAN_INT(before, s_drv_timer_calls);
+  TEST_ASSERT_LESS_OR_EQUAL_INT(before + 11, s_drv_timer_calls); /* a round a tick at most */
+}
+
+/* ---- the adapter ------------------------------------------------------------------------------------------------ */
 
 void test_install_validation_and_rollback_on_alloc_or_engine_fail(void) {
   TEST_ASSERT_NULL(create_raw(1, DISP_TYPE, 0, NULL, 0));
