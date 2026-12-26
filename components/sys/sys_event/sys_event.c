@@ -320,7 +320,7 @@ static void event_task(void* arg) {
 }
 
 #define LANE_START(L) \
-  U_TASK_START(sys_event_task_##L, event_task, (void*)(uintptr_t)SYS_EVENT_LANE_##L, CONFIG_SYS_EVENT_##L##_TASK_PRIO);
+  U_TASK_START(sys_event_task_##L, event_task, (void*)(uintptr_t)SYS_EVENT_LANE_##L, CONFIG_SYS_EVENT_##L##_TASK_PRIO, U_CORE_IO);
 
 /**
  * @brief Starts the lanes' tasks before app_main: their stacks and TCBs are static (U_TASK_DEFINE).

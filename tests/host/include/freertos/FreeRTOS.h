@@ -37,7 +37,7 @@ void host_critical_exit(portMUX_TYPE* mux);
 #define portEXIT_CRITICAL_SAFE(mux)          host_critical_exit(mux)
 #define portTRY_ENTER_CRITICAL(mux, timeout) ((void)(timeout), host_critical_enter(mux), pdTRUE)
 
-#define portNUM_PROCESSORS 2 /* tskNO_AFFINITY is the kernel's (task.h): the host ignores a core */
+#define portNUM_PROCESSORS 2 /* tskNO_AFFINITY is the kernel's (task.h): the host runs a task the same on any core */
 
 /**
  * @brief Whether the caller runs as an interrupt handler.

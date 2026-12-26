@@ -62,6 +62,32 @@ void test_tasks_run_highest_priority_first_then_in_creation_order(void) {
   TEST_ASSERT_EQUAL_CHAR_ARRAY("hHl", s_order, 3);
 }
 
+static void idle_task(void* arg) {
+  (void)arg;
+  while (true) {
+    (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  }
+}
+
+void test_a_task_keeps_the_core_it_was_made_for(void) {
+  static StackType_t stack[STACK];
+  static StaticTask_t tcb;
+  TaskHandle_t any = NULL;
+  TaskHandle_t one = NULL;
+  TEST_ASSERT_EQUAL(pdPASS, xTaskCreate(idle_task, "any", STACK, NULL, 3, &any));
+  TEST_ASSERT_EQUAL(pdPASS, xTaskCreatePinnedToCore(idle_task, "one", STACK, NULL, 3, &one, 1));
+  TaskHandle_t zero = xTaskCreateStaticPinnedToCore(idle_task, "zero", STACK, NULL, 3, stack, &tcb, 0);
+
+  TEST_ASSERT_EQUAL((BaseType_t)tskNO_AFFINITY, xTaskGetCoreID(any));
+  TEST_ASSERT_EQUAL(1, xTaskGetCoreID(one));
+  TEST_ASSERT_EQUAL(0, xTaskGetCoreID(zero));
+
+  vTaskDelete(any);
+  vTaskDelete(one);
+  vTaskDelete(zero);
+  host_idle();
+}
+
 /* ---- delays ----------------------------------------------------------------------------------------------------- */
 
 static TickType_t s_woke_at;

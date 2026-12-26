@@ -438,7 +438,7 @@ bool sim_interrupts_done(void) {
 
 /** @brief Starts the simulation before app_main: the firmware does not know of it. */
 ESP_SYSTEM_INIT_FN(sim_start, SECONDARY, BIT(0), 900) {
-  U_TASK_START_ON_CORE(sim_irq, irq_task, NULL, IRQ_TASK_PRIO, 0);
-  U_TASK_START_ON_CORE(sim_line, line_task, NULL, LINE_TASK_PRIO, 0);
+  U_TASK_START(sim_irq, irq_task, NULL, IRQ_TASK_PRIO, U_CORE_IO);
+  U_TASK_START(sim_line, line_task, NULL, LINE_TASK_PRIO, U_CORE_IO);
   return ESP_OK;
 }

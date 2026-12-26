@@ -66,7 +66,7 @@ typedef struct vm_exec_fault_status_t {
 /* ========================================================================= */
 
 /**
- * @brief Starts the supervisor FreeRTOS task, pinned to CONFIG_VM_EXEC_TASK_CORE (core 1 by default). Idempotent.
+ * @brief Starts the supervisor FreeRTOS task, on U_CORE_APP. Idempotent.
  * @return NULL on success.
  */
 MUST_USE err_h vm_exec_start(void);

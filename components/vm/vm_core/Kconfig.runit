@@ -4,15 +4,10 @@ menu "VM Configuration"
 
         config VM_EXEC_TASK_PRIO
             int "Supervisor task priority"
-            default 5
+            default 6
             help
-                FreeRTOS task priority for the VM execution supervisor.
-
-        config VM_EXEC_TASK_CORE
-            int "Supervisor task pinned core"
-            default 1
-            help
-                Core affinity for VM supervisor task (default 1 to keep core 0 free for BLE).
+                FreeRTOS task priority for the VM execution supervisor: above the
+                render task (5) of its core, so a drawing never delays a pass.
 
         #@limit @alias Pass rate @unit Hz
         config VM_EXEC_PASS_HZ

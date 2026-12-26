@@ -1,8 +1,8 @@
 /**
  * @file test_static.c
  * @brief The static RTOS objects of utils.h (U_*_DEFINE): each is made before the tests start, with what its macro was
- *        given; the mutex guards release on every way out of their block; u_ringbuf_clear; U_TASK_START and
- *        U_TASK_START_ON_CORE, on both ways of keeping a stack (esp32: allocated, the others: static).
+ *        given; the mutex guards release on every way out of their block; u_ringbuf_clear; U_TASK_START, on both
+ *        ways of keeping a stack (esp32: allocated, the others: static).
  */
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -38,7 +38,6 @@ U_EVENT_GROUP_DEFINE(s_events);
 U_RINGBUFFER_DEFINE(s_ring, 128, RINGBUF_TYPE_NOSPLIT);
 U_RINGBUFFER_PSRAM_DEFINE(s_psram_ring, 64, RINGBUF_TYPE_NOSPLIT);
 U_TASK_DEFINE(s_task, 2048);
-U_TASK_DEFINE(s_pinned, 2048);
 
 void tearDown(void) {
   (void)xTimerStop(s_tick5, 0);
@@ -242,44 +241,21 @@ static void task_body(void* arg) {
   }
 }
 
-void test_static_task_starts_only_with_u_task_start_with_its_name_priority_and_arg(void) {
+void test_static_task_starts_only_with_u_task_start_with_its_name_priority_core_and_arg(void) {
   static int arg;
   TEST_ASSERT_NULL(s_task);
   const UBaseType_t tasks = uxTaskGetNumberOfTasks();
 
-  U_TASK_START(s_task, task_body, &arg, 7);
+  U_TASK_START(s_task, task_body, &arg, 7, 1);
   host_idle();
 
   TEST_ASSERT_EQUAL_UINT32(tasks + 1, uxTaskGetNumberOfTasks()); /* one task, started once */
   TEST_ASSERT_NOT_NULL(s_task);
   TEST_ASSERT_EQUAL_STRING("s_task", pcTaskGetName(s_task));
   TEST_ASSERT_EQUAL_UINT32(7, uxTaskPriorityGet(s_task));
+  TEST_ASSERT_EQUAL(1, xTaskGetCoreID(s_task));
   TEST_ASSERT_EQUAL_UINT32(1, s_task_runs);
   TEST_ASSERT_EQUAL_PTR(&arg, s_task_arg);
-}
-
-static void* s_pinned_arg;
-
-static void pinned_body(void* arg) {
-  s_pinned_arg = arg;
-  for (;;) {
-    (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-  }
-}
-
-void test_static_task_on_core_starts_once_with_its_name_priority_and_arg(void) {
-  static int arg;
-  TEST_ASSERT_NULL(s_pinned);
-  const UBaseType_t tasks = uxTaskGetNumberOfTasks();
-
-  U_TASK_START_ON_CORE(s_pinned, pinned_body, &arg, 4, 1);
-  host_idle();
-
-  TEST_ASSERT_EQUAL_UINT32(tasks + 1, uxTaskGetNumberOfTasks());
-  TEST_ASSERT_NOT_NULL(s_pinned);
-  TEST_ASSERT_EQUAL_STRING("s_pinned", pcTaskGetName(s_pinned));
-  TEST_ASSERT_EQUAL_UINT32(4, uxTaskPriorityGet(s_pinned));
-  TEST_ASSERT_EQUAL_PTR(&arg, s_pinned_arg);
 }
 
 /* ---- a task with no memory for its stack: only where it is allocated, when the task starts (esp32) ----------------- */
@@ -289,8 +265,7 @@ U_TASK_DEFINE(s_no_mem, 2048);
 void test_static_task_with_no_memory_ends_the_boot(void) {
 #if defined(CONFIG_IDF_TARGET_ESP32)
   host_heap_fail_after(0);
-  HOST_EXPECT_FAIL("abort", U_TASK_START(s_no_mem, task_body, NULL, 5));
-  HOST_EXPECT_FAIL("abort", U_TASK_START_ON_CORE(s_no_mem, task_body, NULL, 5, 0));
+  HOST_EXPECT_FAIL("abort", U_TASK_START(s_no_mem, task_body, NULL, 5, 0));
   host_heap_fail_after(-1);
   TEST_ASSERT_NULL(s_no_mem);
 #endif
@@ -298,7 +273,7 @@ void test_static_task_with_no_memory_ends_the_boot(void) {
 
 void test_static_tried_task_with_no_memory_leaves_its_handle_null(void) {
   host_heap_fail_after(0);
-  U_TASK_TRY_START_ON_CORE(s_no_mem, task_body, NULL, 5, 0);
+  U_TASK_TRY_START(s_no_mem, task_body, NULL, 5, 0);
   host_heap_fail_after(-1);
 #if defined(CONFIG_IDF_TARGET_ESP32)
   TEST_ASSERT_NULL(s_no_mem);

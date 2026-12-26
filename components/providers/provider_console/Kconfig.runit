@@ -2,11 +2,12 @@ menu "provider_console"
 
     config PROVIDER_CONSOLE_RX_TASK_PRIO
         int "RX task priority"
-        default 5
+        default 10
         range 1 24
         help
           Priority of the task that reads the console UART (and USB-Serial-JTAG)
           and sends each frame (COBS, CRC16 checked) out of the provider's port.
+          As the other links' receivers: above the tasks that run commands.
 
     config PROVIDER_CONSOLE_RX_TASK_STACK
         int "RX task stack (bytes)"
@@ -36,11 +37,11 @@ menu "provider_console"
 
     config PROVIDER_CONSOLE_TX_TASK_PRIO
         int "TX task priority"
-        default 2
+        default 4
         range 1 24
         help
-          The task that encodes the queued frames and writes them. Low: the
-          console is slow, and nothing waits for it but the queue.
+          The task that encodes the queued frames and writes them. As the other
+          links' senders: below the router work task (5).
 
     config PROVIDER_CONSOLE_TX_TASK_STACK
         int "TX task stack (bytes)"

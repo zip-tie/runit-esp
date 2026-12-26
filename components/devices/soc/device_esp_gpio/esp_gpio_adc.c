@@ -304,7 +304,7 @@ static void adc_task(void* arg) {
 
 err_h esp_gpio_adc_start(void) {
   if (adc_processing_task == NULL) {
-    U_TASK_TRY_START_ON_CORE(adc_processing_task, adc_task, NULL, CONFIG_ESP_GPIO_ADC_TASK_PRIO, 0);
+    U_TASK_TRY_START(adc_processing_task, adc_task, NULL, CONFIG_ESP_GPIO_ADC_TASK_PRIO, U_CORE_IO);
     ERR_CHECK(adc_processing_task != NULL, ERR_NO_MEM, .size = CONFIG_ESP_GPIO_ADC_TASK_STACK);
   }
   return NULL;

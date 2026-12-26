@@ -404,6 +404,12 @@ void test_queue_done_that_fails_is_reported_with_its_command(void) {
   TEST_ASSERT_EQUAL_HEX8(CMD_SRC_SELF, host_report_cmd(0)->src);
 }
 
+void test_queue_normal_commands_run_on_the_links_core_and_urgent_ones_beside_the_program(void) {
+  TEST_ASSERT_EQUAL(U_CORE_IO, xTaskGetCoreID(router_work_task_h));
+  TEST_ASSERT_EQUAL(U_CORE_IO, xTaskGetCoreID(router_peer_task_h));
+  TEST_ASSERT_EQUAL(U_CORE_APP, xTaskGetCoreID(router_urgent_task_h));
+}
+
 void test_queue_inject_of_no_data_is_bad_arg(void) {
   TEST_ASSERT_ERR_ONLY(ERR_BAD_ARG, router_inject((cmd_in_t){NULL, 3}, 0, done, NULL));
 

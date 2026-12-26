@@ -804,6 +804,6 @@ err_h sys_ble_start(uint16_t adv_service) {
   unlock();
   ERR_TRY(err);
   ERR_TRY(sys_ble_stack_run());
-  U_TASK_START_ON_CORE(ble_task_h, sys_ble_task, NULL, CONFIG_SYS_BLE_TASK_PRIO, 0);
+  U_TASK_START(ble_task_h, sys_ble_task, NULL, CONFIG_SYS_BLE_TASK_PRIO, U_CORE_IO);
   return NULL;
 }

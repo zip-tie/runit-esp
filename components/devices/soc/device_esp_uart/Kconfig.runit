@@ -51,10 +51,16 @@ menu "device_esp_uart"
         int "RX task priority"
         default 10
         range 1 24
+        help
+          Above every other task of its core: it only takes the bytes out of
+          the driver and hands them on, and what it leaves there is lost.
 
     config ESP_UART_TX_TASK_PRIO
         int "TX task priority"
-        default 5
+        default 4
         range 1 24
+        help
+          Below the router work task (5): what a command sends goes out once
+          the command has run.
 
 endmenu

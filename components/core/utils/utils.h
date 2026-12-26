@@ -302,6 +302,14 @@ static inline __attribute__((always_inline)) void u__critical_exit(portMUX_TYPE*
   }
 
 /**
+ * @brief The cores, by what runs on them; every task is given one of them. A task with none would run on any core only
+ * until it first uses a float: ESP-IDF then pins it for good to the core it happens to be on. The table of the tasks:
+ * runit.md.
+ */
+#define U_CORE_IO  0  // the radio, the links, the commands and the devices
+#define U_CORE_APP 1  // the program and the screen; the safety tasks, so no radio delays them
+
+/**
  * @brief Task storage. The task is not started - use U_TASK_START.
  * On classic ESP32, static .dram0.bss is limited (~115 KB with BLE) while runtime DRAM heap has much more room
  * (including reclaimed boot/BT-classic memory), so stacks are allocated dynamically via xTaskCreate on ESP32;
@@ -314,10 +322,10 @@ static inline __attribute__((always_inline)) void u__critical_exit(portMUX_TYPE*
   TaskHandle_t name = NULL
 
 /**
- * @brief U_TASK_START_ON_CORE for a task started while the board already works: `name` stays NULL when there is no
+ * @brief U_TASK_START for a task started while the board already works: `name` stays NULL when there is no
  * memory for the task, and the caller returns an error.
  */
-#define U_TASK_TRY_START_ON_CORE(name, task_func, param, priority, core_id)                                          \
+#define U_TASK_TRY_START(name, task_func, param, priority, core_id)                                                  \
   do {                                                                                                               \
     (void)xTaskCreatePinnedToCore((task_func), #name, _##name##_stack_len, (param), (priority), &(name), (core_id)); \
   } while (0)
@@ -332,15 +340,10 @@ static inline __attribute__((always_inline)) void u__critical_exit(portMUX_TYPE*
   } while (0)
 
 /**
- * @brief Starts a task defined with U_TASK_DEFINE. Aborts, with the task's name, when there is no memory for it.
+ * @brief Starts a task defined with U_TASK_DEFINE on core `core_id` (U_CORE_*). Aborts, with the task's name, when there
+ * is no memory for it.
  */
-#define U_TASK_START(name, task_func, param, priority) \
-  _U_TASK_CREATED(name, xTaskCreate((task_func), #name, _##name##_stack_len, (param), (priority), &(name)))
-
-/**
- * @brief Starts a task defined with U_TASK_DEFINE, pinned to `core_id`. Aborts as U_TASK_START.
- */
-#define U_TASK_START_ON_CORE(name, task_func, param, priority, core_id)                                        \
+#define U_TASK_START(name, task_func, param, priority, core_id)                                               \
   _U_TASK_CREATED(name, xTaskCreatePinnedToCore((task_func), #name, _##name##_stack_len, (param), (priority), \
                                                 &(name), (core_id)))
 #else
@@ -351,23 +354,15 @@ static inline __attribute__((always_inline)) void u__critical_exit(portMUX_TYPE*
   TaskHandle_t name = NULL
 
 /**
- * @brief Starts a task defined with U_TASK_DEFINE.
+ * @brief Starts a task defined with U_TASK_DEFINE on core `core_id` (U_CORE_*).
  */
-#define U_TASK_START(name, task_func, param, priority)                                                                                                   \
-  do {                                                                                                                                                   \
-    name = xTaskCreateStatic((task_func), #name, (sizeof(_##name##_stack) / sizeof(StackType_t)), (param), (priority), _##name##_stack, &_##name##_tcb); \
-  } while (0)
-
-/**
- * @brief Starts a task defined with U_TASK_DEFINE, pinned to `core_id`.
- */
-#define U_TASK_START_ON_CORE(name, task_func, param, priority, core_id)                                                                                                         \
+#define U_TASK_START(name, task_func, param, priority, core_id)                                                                                                                 \
   do {                                                                                                                                                                          \
     name = xTaskCreateStaticPinnedToCore((task_func), #name, (sizeof(_##name##_stack) / sizeof(StackType_t)), (param), (priority), _##name##_stack, &_##name##_tcb, (core_id)); \
   } while (0)
 
-/** @brief As U_TASK_START_ON_CORE: a static stack is always there. */
-#define U_TASK_TRY_START_ON_CORE U_TASK_START_ON_CORE
+/** @brief As U_TASK_START: a static stack is always there. */
+#define U_TASK_TRY_START U_TASK_START
 #endif
 
 /* ----------------------------------------------------------------------------

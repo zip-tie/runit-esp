@@ -2,10 +2,11 @@ menu "sys_ble"
 
     config SYS_BLE_TASK_PRIO
         int "BLE task priority"
-        default 5
+        default 4
         range 1 24
         help
           The task that sends the queued items and applies the staged GATT changes.
+          As the other links' senders: below the router work task (5).
 
     config SYS_BLE_TASK_STACK
         int "BLE task stack (bytes)"

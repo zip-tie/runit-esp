@@ -24,9 +24,8 @@
 /** @brief Log tag for VM supervisor diagnostics. */
 static const char* TAG = "vm_exec";
 
-/* The task runs on core CONFIG_VM_EXEC_TASK_CORE so a tight pass cannot starve BLE on core 0.
-   Priority sits above the idle task and below the drivers and the BLE host --
-   a late pass is a late pass, a late radio is a dropped connection. */
+/* The task runs on U_CORE_APP so a tight pass cannot starve the radio on the other core: a late pass is a late pass, a
+   late radio is a dropped connection. It is above the render task there: a pass has its time, a picture can wait. */
 
 /** @brief Supervisor task handle and static stack. */
 U_TASK_DEFINE(vm_exec_task_h, 6144);
@@ -577,9 +576,9 @@ err_h vm_exec_start(void) {
   board_timer_init(&s_wd.timer, wd_sample, NULL);
   board_timer_start(&s_wd.timer, CONFIG_VM_EXEC_BLOCK_WD_MS);
 
-  U_TASK_START_ON_CORE(vm_exec_task_h, vm_exec_task, NULL, CONFIG_VM_EXEC_TASK_PRIO, CONFIG_VM_EXEC_TASK_CORE);
+  U_TASK_START(vm_exec_task_h, vm_exec_task, NULL, CONFIG_VM_EXEC_TASK_PRIO, U_CORE_APP);
 
-  ESP_LOGD(TAG, "supervisor started on core %d", CONFIG_VM_EXEC_TASK_CORE);
+  ESP_LOGD(TAG, "supervisor started");
   return NULL;
 }
 

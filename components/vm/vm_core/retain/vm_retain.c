@@ -206,7 +206,7 @@ static void vm_retain_task(void* arg) {
 }
 
 err_h vm_retain_init(void) {
-  U_TASK_START(vm_retain_task_h, vm_retain_task, NULL, CONFIG_VM_RETAIN_TASK_PRIO);
+  U_TASK_START(vm_retain_task_h, vm_retain_task, NULL, CONFIG_VM_RETAIN_TASK_PRIO, U_CORE_IO);
   ERR_TRY(nvs_store_open(VM_RETAIN_PART, VM_RETAIN_NS, &s_retain.ns));
   uint32_t len = sizeof(s_retain.rec);
   err_h err = nvs_store_get(s_retain.ns, VM_RETAIN_KEY, s_retain.rec, &len);

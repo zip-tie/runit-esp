@@ -41,6 +41,7 @@ typedef struct {
   TaskFunction_t fn;      /**< its function */
   void* arg;              /**< its argument */
   UBaseType_t order;      /**< creation order, to keep passes stable */
+  BaseType_t core;        /**< the core it was made for, tskNO_AFFINITY for any (xTaskGetCoreID); it runs the same on each */
   pthread_t thread;       /**< its thread, once started */
   pthread_cond_t go;      /**< signalled when its turn begins */
   pthread_cond_t back;    /**< signalled when it gives the turn back */
@@ -141,7 +142,7 @@ static host_task_t* find(TaskHandle_t handle) {
 }
 
 /** @brief A free slot, or NULL. A slot of an ended task is reused once its thread is gone. */
-static host_task_t* new_slot(TaskFunction_t fn, void* arg) {
+static host_task_t* new_slot(TaskFunction_t fn, void* arg, BaseType_t core) {
   for (int i = 0; i < HOST_TASKS_MAX; i++) {
     host_task_t* t = &s_tasks[i];
     if (!t->used || (t->ended && !t->turn)) {
@@ -153,6 +154,7 @@ static host_task_t* new_slot(TaskFunction_t fn, void* arg) {
       t->fn = fn;
       t->arg = arg;
       t->order = ++s_created;
+      t->core = core;
       t->started = t->turn = t->killed = t->ended = false;
       t->handle = NULL;
       return t;
@@ -162,11 +164,11 @@ static host_task_t* new_slot(TaskFunction_t fn, void* arg) {
 }
 
 BaseType_t host_task_create(TaskFunction_t fn, const char* name, configSTACK_DEPTH_TYPE depth, void* arg,
-                            UBaseType_t prio, TaskHandle_t* out) {
+                            UBaseType_t prio, TaskHandle_t* out, BaseType_t core) {
   if (host_heap_fails()) {
     return errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY;
   }
-  host_task_t* t = new_slot(fn, arg);
+  host_task_t* t = new_slot(fn, arg, core);
   if (t == NULL) {
     host_fail("more than %d tasks alive", HOST_TASKS_MAX);
   }
@@ -184,8 +186,8 @@ BaseType_t host_task_create(TaskFunction_t fn, const char* name, configSTACK_DEP
 }
 
 TaskHandle_t host_task_create_static(TaskFunction_t fn, const char* name, configSTACK_DEPTH_TYPE depth, void* arg,
-                                     UBaseType_t prio, StackType_t* stack, StaticTask_t* tcb) {
-  host_task_t* t = new_slot(fn, arg);
+                                     UBaseType_t prio, StackType_t* stack, StaticTask_t* tcb, BaseType_t core) {
+  host_task_t* t = new_slot(fn, arg, core);
   if (t == NULL) {
     host_fail("more than %d tasks alive", HOST_TASKS_MAX);
   }
@@ -194,6 +196,11 @@ TaskHandle_t host_task_create_static(TaskFunction_t fn, const char* name, config
     t->used = false;
   }
   return t->handle;
+}
+
+BaseType_t xTaskGetCoreID(TaskHandle_t task) {
+  const host_task_t* t = find(task != NULL ? task : xTaskGetCurrentTaskHandle());
+  return t != NULL ? t->core : tskNO_AFFINITY;
 }
 
 void host_task_delete(TaskHandle_t task) {

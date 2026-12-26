@@ -73,3 +73,6 @@ CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
 # driver's ISR and the ring buffers' ISR functions run with the cache on and stay in flash, leaving internal RAM free.
 # CONFIG_SPI_MASTER_ISR_IN_IRAM is not set
 CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y
+# ESP-IDF's own tasks that take any core run with the radio, on core 0: core 1 is the program's and the screen's (runit.md).
+CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
+CONFIG_FREERTOS_TIMER_TASK_AFFINITY_CPU0=y
