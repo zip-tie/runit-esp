@@ -24,9 +24,10 @@ The first build takes minutes, a later one under a minute, and the tests about a
 
 ## What is checked
 
-- The board starts with no panic, no error and no second start. Every test ends with this check.
-- Every task keeps a margin of its stack under load: devices, a VM program, reported errors, stored records, full logs.
-  The test prints the least stack each task has had free (`SYS TASKS`).
+- The board starts with no panic, no error and no second start, and every task keeps a margin of its stack. Every test of
+  one board ends with this check.
+- The stacks are enough under load: devices, a VM program, reported errors, stored records, full logs. The test prints the
+  least stack each task has had free (`SYS TASKS`).
 - Devices and programs made and removed give all their memory back, and the heap is whole.
 - Wi-Fi's start is refused at once, and the board goes on.
 - A chip driver works on the test device's simulated I2C bus, and a program drives it.

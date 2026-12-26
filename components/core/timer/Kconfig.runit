@@ -11,7 +11,7 @@ menu "board_timer"
 
     config BOARD_TIMER_TASK_STACK
         int "Task stack (bytes)"
-        default 3072
+        default 4096
         range 3072 32768
         help
           The callbacks run on it: a driver's step with its bus calls (I2C)
