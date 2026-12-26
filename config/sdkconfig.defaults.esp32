@@ -14,3 +14,6 @@ CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 CONFIG_BTDM_CTRL_MODE_BLE_ONLY=y
 # Optimize for size on 4 MB flash + tighter IRAM/DRAM budget.
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+# The Bluetooth controller does not sleep between its events: each wake would set the radio up again in a critical section,
+# holding up every interrupt of core 0 for up to 0.8 ms, about 30 times a second.
+# CONFIG_BTDM_CTRL_MODEM_SLEEP is not set
