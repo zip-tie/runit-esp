@@ -11,6 +11,6 @@ The board's console (UART0 plus USB-Serial-JTAG) as a single wired, framed syste
 ## Flow
 
 1. Created once at boot as a system provider, before the GPIO device, so its UART pins, which it reserves, are locked for every device.
-2. RX: each valid frame goes out of the provider's port whole. A UART receiver that a restart left behind its line is put right (`uart_fifo`).
+2. RX: the task sleeps until the UART's driver says that bytes came, then reads all of them. USB-Serial-JTAG says nothing, so where it is built in, the task looks every millisecond. Each valid frame goes out of the provider's port whole. A UART receiver that a restart left behind its line is put right (`uart_fifo`).
 3. TX: the port input queues the frame (`link_txq`: urgent first, spare limited to half), waiting a bounded time unless no-wait. A frame that is not taken is dropped. The TX task frames it and writes it out.
 4. Remove: after it returns, the RX task never sends out of the port again.

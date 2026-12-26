@@ -30,7 +30,7 @@ typedef struct {
     _Alignas(max_align_t) uint8_t mem[CONFIG_SYS_DATA_PROVIDER_SIZE];  /**< Raw backing storage for driver state */
   };
   const sys_data_provider_type_t* type;  /**< NULL: a free slot */
-  uint32_t in_flight;                    /**< Calls of the driver's `in` running now, under s_lock: REMOVE waits for them */
+  uint32_t in_flight;                    /**< Calls of the driver's `in` running now (atomic): REMOVE waits for them */
 } prov_slot_t;
 
 /** @brief Registered provider driver types. */
@@ -40,7 +40,7 @@ static uint32_t s_type_count;
 
 /** @brief Serialises CREATE, REMOVE and own ops across callers. */
 U_MUTEX_DEFINE(s_ctrl);
-/** @brief Spinlock guarding the slots' `type` and `in_flight`; held for a few instructions. */
+/** @brief Spinlock guarding the slots' `type`; held for a few instructions. A sender reads it without (line_in). */
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 /** @brief Fixed pool of provider slots. */
 static prov_slot_t s_slots[CONFIG_SYS_DATA_PROVIDER_MAX];
@@ -73,7 +73,8 @@ void sys_data_provider_type_register(const sys_data_provider_type_t* type) {
 /**
  * @brief Data-matrix port input for every provider: forwards packets to the driver's `in`, counted in flight; drops
  * packets arriving for an already-removed provider. No lock is held over the call: a NOWAIT packet never waits behind a
- * sender that waits for room.
+ * sender that waits for room. The packet is counted before the type is read, and close_line takes the type away before
+ * it reads the count (both sequentially consistent): either this call sees no driver, or REMOVE waits for it.
  * @param[in] self  Provider's data-matrix port.
  * @param[in] from  Source port ID.
  * @param[in] flags Frame flags.
@@ -83,17 +84,12 @@ void sys_data_provider_type_register(const sys_data_provider_type_t* type) {
 static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
                     cmd_in_t body) {
   prov_slot_t* s = DATA_MATRIX_OWNER(self, prov_slot_t, p.port);
-  const sys_data_provider_type_t* type = NULL;
-  {
-    U_CRITICAL_GUARD(&s_lock);
-    type = s->type;
-    s->in_flight += type != NULL ? 1u : 0u;
-  }
+  (void)__atomic_fetch_add(&s->in_flight, 1u, __ATOMIC_SEQ_CST);
+  const sys_data_provider_type_t* type = __atomic_load_n(&s->type, __ATOMIC_SEQ_CST);
   if (type != NULL) {
     type->in(self, from, flags, head, body);
-    U_CRITICAL_GUARD(&s_lock);
-    s->in_flight--;
   }
+  (void)__atomic_fetch_sub(&s->in_flight, 1u, __ATOMIC_SEQ_CST);
 }
 
 /**
@@ -102,16 +98,12 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
  * @param[in] s The slot
  */
 static void close_line(prov_slot_t* s) {
-  uint32_t left = 0u;
   {
     U_CRITICAL_GUARD(&s_lock);
-    s->type = NULL;
-    left = s->in_flight;
+    __atomic_store_n(&s->type, NULL, __ATOMIC_SEQ_CST);
   }
-  while (left != 0u) {
+  while (__atomic_load_n(&s->in_flight, __ATOMIC_SEQ_CST) != 0u) {
     vTaskDelay(1);
-    U_CRITICAL_GUARD(&s_lock);
-    left = s->in_flight;
   }
 }
 
@@ -144,7 +136,7 @@ err_h sys_data_provider_create(uint8_t id, uint8_t type_id, bool system, const v
 
   {
     U_CRITICAL_GUARD(&s_lock);
-    slot->type = type;
+    __atomic_store_n(&slot->type, type, __ATOMIC_SEQ_CST);
   }
   err_h err = data_matrix_register(&p->port);  // no room in the data matrix: it can't be linked, it is not made
   if (err != NULL) {

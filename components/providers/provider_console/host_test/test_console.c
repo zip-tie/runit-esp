@@ -1,7 +1,8 @@
 /**
  * @file test_console.c
  * @brief The console provider (provider_console.md): a frame out on the UART and on USB, the order of urgent frames,
- *        what a slow or a missing host costs, and a frame in.
+ *        what a slow or a missing host costs, and a frame in. On a chip with a USB-Serial-JTAG and on one without
+ *        (the variant esp32), where the tests of the USB do nothing.
  *
  * The console is made once (a SYSTEM provider, as on the board) and stays: a test leaves its queue empty. The UART is
  * fake_uart.c's, the USB fake_usb.c's.
@@ -18,6 +19,18 @@
 
 #define CONSOLE 1
 #define UART    CONFIG_ESP_CONSOLE_UART_NUM
+#ifdef CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG
+#define HAS_USB true
+#else
+#define HAS_USB false
+#endif
+/** @brief At the start of a test of the USB: it ends here on a chip that has none. */
+#define NEEDS_USB()  \
+  do {               \
+    if (!HAS_USB) {  \
+      return;        \
+    }                \
+  } while (0)
 
 static struct {
   uint32_t packets;
@@ -70,15 +83,19 @@ void tearDown(void) {
   prov_teardown();
 }
 
-/** @brief The next frame from `*at` of the bytes USB got: its first byte, and `*at` after it. -1: none. */
-static int next_frame(uint32_t* at) {
+/** @brief What went out on USB and on the UART's line, for next_frame. */
+#define ON_USB  g_usb.got, g_usb.got_len
+#define ON_UART g_uart[UART].line, g_uart[UART].line_len
+
+/** @brief The next frame from `*at` of the `len` bytes of `got`: its first byte, and `*at` after it. -1: none. */
+static int next_frame(const uint8_t* got, uint32_t len, uint32_t* at) {
   uint8_t buf[LINK_FRAME_CODE_MAX];
   link_frame_rx_t rx;
   link_frame_rx_init(&rx, LINK_FRAME_STREAM, buf, sizeof buf);
-  cmd_in_t in = {.data = g_usb.got + *at, .len = g_usb.got_len - *at};
-  const link_frame_got_e got = link_frame_rx(&rx, &in);
-  *at = g_usb.got_len - in.len;
-  return got == LINK_FRAME_READY ? buf[0] : -1;
+  cmd_in_t in = {.data = got + *at, .len = len - *at};
+  const link_frame_got_e ready = link_frame_rx(&rx, &in);
+  *at = len - in.len;
+  return ready == LINK_FRAME_READY ? buf[0] : -1;
 }
 
 static void push(uint8_t first, uint32_t len, uint8_t flags) {
@@ -94,6 +111,7 @@ void test_console_reserves_its_uart_pins(void) {
 }
 
 void test_frame_goes_on_the_uart_and_on_usb(void) {
+  NEEDS_USB();
   TEST_ASSERT_TRUE(send(CONSOLE, 0, (const uint8_t*)"123456789", 9));
   host_ms(5);
 
@@ -113,18 +131,19 @@ void test_urgent_frame_goes_before_the_queued_ones(void) {
   host_ms(5);
 
   uint32_t at = 0;
-  TEST_ASSERT_EQUAL_INT('X', next_frame(&at));
-  TEST_ASSERT_EQUAL_INT('a', next_frame(&at));
-  TEST_ASSERT_EQUAL_INT('b', next_frame(&at));
-  TEST_ASSERT_EQUAL_UINT32(g_usb.got_len, at);
+  TEST_ASSERT_EQUAL_INT('X', next_frame(ON_UART, &at));
+  TEST_ASSERT_EQUAL_INT('a', next_frame(ON_UART, &at));
+  TEST_ASSERT_EQUAL_INT('b', next_frame(ON_UART, &at));
+  TEST_ASSERT_EQUAL_UINT32(g_uart[UART].line_len, at);
 }
 
 void test_longest_frame_goes_to_usb_whole(void) {
+  NEEDS_USB();
   push('a', CMD_FRAME_MAX, 0);
   host_ms(5);
 
   uint32_t at = 0;
-  TEST_ASSERT_EQUAL_INT('a', next_frame(&at));
+  TEST_ASSERT_EQUAL_INT('a', next_frame(ON_USB, &at));
 }
 
 void test_queue_takes_frames_for_as_long_as_they_go_out(void) {
@@ -135,11 +154,12 @@ void test_queue_takes_frames_for_as_long_as_they_go_out(void) {
     host_ms(1);
 
     uint32_t at = 0;
-    TEST_ASSERT_EQUAL_INT(i + 1, next_frame(&at));
+    TEST_ASSERT_EQUAL_INT(i + 1, next_frame(ON_UART, &at));
   }
 }
 
 void test_uart_without_room_misses_the_frame_and_usb_has_it(void) {
+  NEEDS_USB();
   g_uart[UART].tx_free = 5;
 
   push('a', 4, 0);
@@ -150,6 +170,7 @@ void test_uart_without_room_misses_the_frame_and_usb_has_it(void) {
 }
 
 void test_frames_without_a_usb_host_go_on_the_uart(void) {
+  NEEDS_USB();
   g_usb.connected = false;
 
   push('a', 4, 0);
@@ -160,6 +181,7 @@ void test_frames_without_a_usb_host_go_on_the_uart(void) {
 }
 
 void test_frame_waits_for_a_usb_host_that_seems_gone_for_a_tick(void) {
+  NEEDS_USB();
   g_usb.connected = false;
   push('a', 4, 0);
   host_ms(1);
@@ -168,10 +190,11 @@ void test_frame_waits_for_a_usb_host_that_seems_gone_for_a_tick(void) {
   host_ms(5);
 
   uint32_t at = 0;
-  TEST_ASSERT_EQUAL_INT('a', next_frame(&at));
+  TEST_ASSERT_EQUAL_INT('a', next_frame(ON_USB, &at));
 }
 
 void test_without_a_usb_host_only_the_first_frame_waits_for_one(void) {
+  NEEDS_USB();
   g_usb.connected = false;
   push('a', 4, 0);
   host_ms(20);
@@ -186,6 +209,7 @@ void test_without_a_usb_host_only_the_first_frame_waits_for_one(void) {
 }
 
 void test_usb_host_that_comes_back_gets_the_next_frame(void) {
+  NEEDS_USB();
   g_usb.connected = false;
   push('a', 4, 0);
   host_ms(20);
@@ -195,10 +219,11 @@ void test_usb_host_that_comes_back_gets_the_next_frame(void) {
   host_ms(5);
 
   uint32_t at = 0;
-  TEST_ASSERT_EQUAL_INT('b', next_frame(&at));
+  TEST_ASSERT_EQUAL_INT('b', next_frame(ON_USB, &at));
 }
 
 void test_usb_host_that_does_not_read_holds_up_only_the_first_frame(void) {
+  NEEDS_USB();
   g_usb.stuck = true;
   for (int i = 0; i < 4; i++) {
     push('a', 4, 0);
@@ -210,6 +235,7 @@ void test_usb_host_that_does_not_read_holds_up_only_the_first_frame(void) {
 }
 
 void test_usb_host_that_reads_again_gets_the_next_frame(void) {
+  NEEDS_USB();
   g_usb.stuck = true;
   push('a', 4, 0);
   host_ms(CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS + 5);
@@ -219,10 +245,11 @@ void test_usb_host_that_reads_again_gets_the_next_frame(void) {
   host_ms(5);
 
   uint32_t at = 0;
-  TEST_ASSERT_EQUAL_INT('b', next_frame(&at));
+  TEST_ASSERT_EQUAL_INT('b', next_frame(ON_USB, &at));
 }
 
 void test_nowait_frame_is_lost_at_once_when_the_queue_is_full(void) {
+  NEEDS_USB();
   g_usb.stuck = true;
   push('h', 4, 0);
   host_idle(); /* the TX task has it, and waits for USB */
@@ -238,7 +265,7 @@ void test_nowait_frame_is_lost_at_once_when_the_queue_is_full(void) {
   host_ms(2 * CONFIG_PROVIDER_CONSOLE_SEND_WAIT_MS);
   uint32_t at = 0;
   while (at < g_usb.got_len) {
-    TEST_ASSERT_NOT_EQUAL_INT('z', next_frame(&at));
+    TEST_ASSERT_NOT_EQUAL_INT('z', next_frame(ON_USB, &at));
   }
 }
 
@@ -273,4 +300,71 @@ void test_uart_behind_its_line_is_put_right(void) {
 
   TEST_ASSERT_EQUAL_UINT32(1, s_in.packets);
   TEST_ASSERT_EQUAL_MEMORY("hello", s_in.data, 5);
+}
+
+/** @brief The bytes on the line of a frame of `len` bytes, 'a' + i % 26, into `line`. */
+static uint32_t frame_of(uint8_t* line, uint32_t cap, uint32_t len) {
+  uint8_t bytes[CMD_FRAME_MAX];
+  for (uint32_t i = 0; i < len; i++) {
+    bytes[i] = (uint8_t)('a' + i % 26u);
+  }
+  link_frame_tx_t tx = {.frame = {.data = bytes, .len = len}, .kind = LINK_FRAME_STREAM};
+  return link_frame_next(&tx, line, cap);
+}
+
+void test_a_frame_goes_out_as_soon_as_the_uart_has_it(void) {
+  uint8_t line[LINK_FRAME_LINE_BYTES(5)];
+  fake_uart_hears(UART, line, frame_of(line, sizeof line, 5));
+
+  host_idle(); /* no time passes: the driver's event wakes the task */
+
+  TEST_ASSERT_EQUAL_UINT32(1, s_in.packets);
+}
+
+void test_the_longest_frame_that_came_in_many_pieces_goes_out_whole(void) {
+  static uint8_t line[LINK_FRAME_LINE_BYTES(CMD_FRAME_MAX)];
+  const uint32_t len = frame_of(line, sizeof line, CMD_FRAME_MAX);
+  for (uint32_t at = 0; at < len; at += 120) { /* more events than the driver's queue holds */
+    fake_uart_hears(UART, line + at, len - at < 120 ? len - at : 120);
+  }
+
+  host_idle();
+
+  TEST_ASSERT_EQUAL_UINT32(1, s_in.packets);
+  TEST_ASSERT_EQUAL_UINT32(CMD_FRAME_MAX, s_in.len);
+  TEST_ASSERT_EQUAL_MEMORY("abcdefghijklmnopqrstuvwxyzabc", s_in.data, 29);
+}
+
+void test_the_frame_after_an_overflow_goes_out(void) {
+  uint8_t line[LINK_FRAME_LINE_BYTES(5)];
+  const uint32_t len = frame_of(line, sizeof line, 5);
+  fake_uart_hears(UART, line, 4); /* the rest of it was lost */
+  host_idle();
+  fake_uart_overflows(UART);
+  host_idle();
+
+  fake_uart_hears(UART, line, len);
+  host_idle();
+
+  TEST_ASSERT_EQUAL_UINT32(1, s_in.packets);
+  TEST_ASSERT_EQUAL_UINT32(5, s_in.len);
+}
+
+void test_a_uart_that_says_nothing_is_still_put_right(void) {
+  g_uart[UART].behind = true;
+
+  host_ms(100);
+
+  TEST_ASSERT_FALSE(g_uart[UART].behind);
+}
+
+void test_an_idle_uart_is_hardly_read(void) {
+  if (HAS_USB) {
+    return; /* the USB has no event, so the task looks every ms */
+  }
+  g_uart[UART].reads = 0;
+
+  host_ms(1000);
+
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(10, g_uart[UART].reads);
 }

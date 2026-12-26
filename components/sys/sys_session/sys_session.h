@@ -174,14 +174,6 @@ MUST_USE err_h sys_session_request_wait(uint8_t peer, cmd_in_t req, uint8_t flag
                                         uint32_t cap, uint32_t* len);
 
 /**
- * @brief The peer of the open session a port belongs to (its port or a sub-port: a packet's `from`).
- * @param[in]  port The port
- * @param[out] peer Its id
- * @return false when the port is no open session's
- */
-bool sys_session_peer(data_matrix_port_id_t port, uint8_t* peer);
-
-/**
  * @brief Whether the open session with `board` runs on a wired provider (SYS_DATA_PROVIDER_STATE_WIRED). Any task.
  * @param[in] board A board
  * @return true when there is a session and it is wired
