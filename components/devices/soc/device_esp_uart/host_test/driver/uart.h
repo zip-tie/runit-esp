@@ -49,6 +49,7 @@ bool uart_is_driver_installed(uart_port_t uart_num);
 esp_err_t uart_param_config(uart_port_t uart_num, const uart_config_t* uart_config);
 esp_err_t uart_set_pin(uart_port_t uart_num, int tx, int rx, int rts, int cts);
 esp_err_t uart_set_baudrate(uart_port_t uart_num, uint32_t baudrate);
+esp_err_t uart_set_rx_full_threshold(uart_port_t uart_num, int threshold);
 esp_err_t uart_set_rx_timeout(uart_port_t uart_num, uint8_t tout_thresh);
 void uart_set_always_rx_timeout(uart_port_t uart_num, bool always_rx_timeout_en);
 esp_err_t uart_set_hw_flow_ctrl(uart_port_t uart_num, uart_hw_flowcontrol_t flow_ctrl, uint8_t rx_thresh);
