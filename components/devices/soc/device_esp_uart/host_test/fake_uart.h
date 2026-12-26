@@ -23,6 +23,7 @@ typedef struct {
   uint32_t reads;      /**< Calls that read what it heard */
   bool behind;         /**< The FIFO keeps back what it hears, until uart_fifo_repair drops that and puts it right */
   int baud;
+  int rx_full;         /**< Bytes in the receive FIFO that raise the interrupt; 0: the driver's own */
 } fake_uart_t;
 
 /** @brief The TX FIFO of the chip. */

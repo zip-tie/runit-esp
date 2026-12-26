@@ -98,6 +98,11 @@ esp_err_t uart_set_baudrate(uart_port_t uart_num, uint32_t baudrate) {
   return ESP_OK;
 }
 
+esp_err_t uart_set_rx_full_threshold(uart_port_t uart_num, int threshold) {
+  g_uart[uart_num].rx_full = threshold;
+  return ESP_OK;
+}
+
 esp_err_t uart_set_rx_timeout(uart_port_t uart_num, uint8_t tout_thresh) {
   (void)uart_num, (void)tout_thresh;
   return ESP_OK;

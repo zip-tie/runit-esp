@@ -350,6 +350,13 @@ void test_the_frame_after_an_overflow_goes_out(void) {
   TEST_ASSERT_EQUAL_UINT32(5, s_in.len);
 }
 
+void test_the_uarts_fifo_has_a_millisecond_of_room_when_it_raises_its_interrupt(void) {
+  const int bytes_a_ms = CONFIG_ESP_CONSOLE_UART_BAUDRATE / 10 / 1000;
+
+  TEST_ASSERT_GREATER_THAN_INT(0, g_uart[UART].rx_full);
+  TEST_ASSERT_LESS_OR_EQUAL_INT((int)FAKE_UART_FIFO - bytes_a_ms, g_uart[UART].rx_full);
+}
+
 void test_a_uart_that_says_nothing_is_still_put_right(void) {
   g_uart[UART].behind = true;
 
