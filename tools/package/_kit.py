@@ -84,7 +84,8 @@ def interfaces(components):
     found = []
     sources = [p for p in components.rglob("*.c") if "host_test" not in p.parts]
     for source in sources:
-        for name, module in re.findall(r"^PACKAGE_INTERFACE_DEFINE\((\w+), (\w+)\)", source.read_text(encoding="utf-8"), re.M):
+        for name, module in re.findall(r"^PACKAGE_INTERFACE_DEFINE\((\w+), (\w+), [^)]+\)", source.read_text(encoding="utf-8"),
+                                       re.M):
             header = source.with_suffix(".h")
             text = header.read_text(encoding="utf-8")
             entries = re.search(rf"#define {name}_SET (\w+)", text)
@@ -92,6 +93,8 @@ def interfaces(components):
             found.append({"name": name, "module": module_number(components, module), "version": macro(text, f"{name}_VERSION"),
                           "set": entries[1] if entries else None, "rows": rows_of(text, name), "header": header,
                           "helpers": sorted(c for h in helpers for c in h.rglob("*.c") if "host_test" not in c.parts)})
+    if not found:
+        raise ImageError(f"no PACKAGE_INTERFACE_DEFINE under {components}")
     return sorted(found, key=lambda face: face["module"])
 
 
@@ -231,8 +234,12 @@ def make(esp, builds, out, accept=False):
     if len(options) != 1:
         raise ImageError("the firmware builds have other options (CONFIG_ERRORS_INFO)")
 
-    for face in faces:
-        check_record(face["header"].parent / RECORD, face, accept)
+    try:
+        for face in faces:
+            check_record(face["header"].parent / RECORD, face, accept)
+    except ImageError:
+        shutil.rmtree(out)  # half a kit, which the next run would take for something else
+        raise
     for name in TOOL_FILES:
         shutil.copyfile(HERE / name, out / name)
     shutil.copytree(HERE / "template", out / "template")

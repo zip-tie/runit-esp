@@ -5,8 +5,8 @@ such entries outside the firmware: the same source that could be a component, co
 So a device or a block has one source, and whether it is built into the firmware or taken from the library is a choice
 of the build.
 
-This module is what the two sides share: the interfaces and the image. The tool that builds a package is
-`tools/package`. The firmware does not install packages yet.
+This module has what the two sides share, the interfaces and the image, and the packages on the board: writing them into the
+flash, loading and removing them. The tool that builds a package is `tools/package`.
 
 ## Interfaces
 
@@ -32,6 +32,29 @@ package can have several, for several modules: a device and its block.
 
 Code and constants are apart because the chips read them through different windows on the flash. There is no writable
 data: a device keeps its state in its struct, a block in its state in the program.
+
+## On the board
+
+Packages have a partition of their own, cut into equal slots. A slot has two halves: the image as it came, and its code
+and constants with the addresses of this board, which the CPU runs and reads in the flash. Nothing of a package is
+copied to RAM.
+
+1. An image is written into the first half, in order. One is written at a time.
+2. It is checked: whole, for this chip and these options, each interface there in its version with enough places, every
+   address inside what it points into. What does not fit is refused, and stays only as an image.
+3. The second half is compared with what it has to be, and written when it differs. Then both ways to the flash, the one
+   for code and the one for data, have to show it.
+4. Its entries go to their modules, all or none. A module refuses what it has already.
+
+A start does steps 2 to 4 for every image, before the first device is made. So a package needs no care when the firmware
+changes: its addresses are other ones then, and step 3 writes them. An installation that was cut off fails the check. With
+the same firmware nothing is written.
+
+A package goes only when its modules let its entries go: the devices refuse while a device is of one of its types. Its second
+half stays until the next package takes the slot, because an error on its way may still name a file of it.
+
+Two commands never work on the packages at once: the second one is refused, it does not wait. Erasing the flash stops the
+program for a moment, as every write of it does.
 
 ## What holds the two sides together
 

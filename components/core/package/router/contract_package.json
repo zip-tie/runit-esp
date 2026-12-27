@@ -1,0 +1,96 @@
+{
+  "$schema": "../../../../schemas/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "service-definition",
+  "scope": "system",
+  "id": "PACKAGE",
+  "router_key": 60,
+  "alias": "Packages",
+  "description": "Device types that are not in the firmware: installed into the board's flash and removed, with no new firmware.",
+  "category": "system",
+  "commands": [
+    {
+      "id": "LIST",
+      "op": 1,
+      "symbol": "PACKAGE_OP_LIST",
+      "label": "Packages",
+      "description": "Every place for a package and what is in it.",
+      "read": {
+        "returns": {
+          "struct": "package_slot_t",
+          "array": true,
+          "lead": { "id": "slots", "raw_type": "u8", "label": "Number of places" },
+          "description": "One row per place",
+          "fields": [
+            { "id": "slot", "label": "Place", "type": "integer", "raw_type": "u8", "size": 1, "offset": 0 },
+            { "id": "state", "label": "State", "type": "enum", "enum": "package_state_e", "raw_type": "u8", "size": 1, "offset": 1 },
+            { "id": "size", "label": "Size", "type": "integer", "raw_type": "u32", "size": 4, "offset": 2, "unit": "B", "description": "Bytes of the package's image; 0 when none is there" },
+            { "id": "crc", "label": "CRC-32", "type": "integer", "raw_type": "u32", "size": 4, "offset": 6, "description": "Of the image: tells which package it is" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "BEGIN",
+      "op": 2,
+      "symbol": "PACKAGE_OP_BEGIN",
+      "label": "Start installing",
+      "description": "Makes a place ready for the image of a package. What it held is gone; a place in use is refused.",
+      "write": {
+        "args": {
+          "struct": "package_slot_args_t",
+          "fields": [
+            { "id": "slot", "label": "Place", "type": "integer", "raw_type": "u8", "size": 1, "offset": 0 }
+          ]
+        }
+      }
+    },
+    {
+      "id": "WRITE",
+      "op": 3,
+      "symbol": "PACKAGE_OP_WRITE",
+      "label": "Write a part",
+      "description": "The next bytes of the image, in order, a multiple of 4.",
+      "write": {
+        "args": {
+          "struct": "package_write_args_t",
+          "fields": [
+            { "id": "slot", "label": "Place", "type": "integer", "raw_type": "u8", "size": 1, "offset": 0 },
+            { "id": "offset", "label": "Offset", "type": "integer", "raw_type": "u32", "size": 4, "offset": 1, "unit": "B" },
+            { "id": "data", "label": "Data", "type": "string", "raw_type": "bytes", "description": "Bytes of the image (runs to the end of the frame)" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "END",
+      "op": 4,
+      "symbol": "PACKAGE_OP_END",
+      "label": "Finish installing",
+      "description": "Checks the image and makes its device types ready to use.",
+      "write": {
+        "args": {
+          "struct": "package_slot_args_t",
+          "fields": [
+            { "id": "slot", "label": "Place", "type": "integer", "raw_type": "u8", "size": 1, "offset": 0 }
+          ]
+        }
+      }
+    },
+    {
+      "id": "REMOVE",
+      "op": 5,
+      "symbol": "PACKAGE_OP_REMOVE",
+      "label": "Remove",
+      "description": "Removes a package. Refused while a device of one of its types is on the board.",
+      "write": {
+        "args": {
+          "struct": "package_slot_args_t",
+          "fields": [
+            { "id": "slot", "label": "Place", "type": "integer", "raw_type": "u8", "size": 1, "offset": 0 }
+          ]
+        }
+      }
+    }
+  ]
+}

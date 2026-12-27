@@ -10,6 +10,7 @@ code, FreeRTOS on two cores with preemption, the tasks' stacks, the heap, the fl
 python tests/qemu/run.py             # build, then every test
 python tests/qemu/run.py -k stack    # only the tests whose name contains "stack"
 python tests/qemu/run.py --no-build  # what is built already
+python tests/qemu/run.py --packages  # only the drivers that come in packages, with firmwares of their own
 ```
 
 The first build takes minutes, a later one under a minute, and the tests about a minute.
@@ -34,6 +35,9 @@ The first build takes minutes, a later one under a minute, and the tests about a
 - Each device's driver on the simulated hardware: what is set is what it reads, what it drives is shown, and an alert, a
   fault or an edge reaches the firmware as its event.
 - A stored record is there after a restart.
+- `--packages`: a driver that is not in the firmware works from a package, on the same simulated hardware: installed while
+  the board runs, there after a restart and with another firmware, refused when it is damaged, for another chip or twice,
+  and gone with all its memory. They need the kit (`tools/package/README.md`).
 - Two boards linked over a UART use each other at the same time, by forwarded commands and by each other's devices, and
   every command is answered; a command for a third board is refused at once.
 
@@ -47,6 +51,9 @@ A panic fails the test and shows what the board printed, with its backtrace as f
   the interrupts of the radio, are not in the numbers. Wi-Fi's driver answers `ESP_ERR_NOT_SUPPORTED`.
 - **ESP-IDF's bus and pin drivers, and the wires**: the simulated hardware takes their place, so their interrupts, their
   DMA and an electrical fault are not here. A chip's model knows what its driver uses of the datasheet, no more.
+- **The caches**: QEMU has none. It copies a page of the flash when the page is mapped, and `qemu_cache.c` makes it do so again
+  where the firmware drops what a cache holds. That the firmware does so where it has to is seen on a board only. The tests of
+  packages run both cores in one thread of QEMU: it ends now and then when one core changes the map while the other runs.
 - **Time**: QEMU does not count cycles. How long something takes, and races that need the board's exact timing, are
   measured on a board. A busy computer can stop the emulator for a moment while the board's clock runs on: a watchdog,
   such as the program's block limit, may then report what is no fault.

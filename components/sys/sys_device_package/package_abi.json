@@ -18,7 +18,7 @@
     "board_timer_stop"
   ],
   "headers": {
-    "esp32s3": "ef8abba0424c3d830554871981a8eed1e0be020e8df81e2f1614547fca92e190",
-    "esp32": "ef8abba0424c3d830554871981a8eed1e0be020e8df81e2f1614547fca92e190"
+    "esp32s3": "c2f18a146dd94c6340a3256c199b329f3e367c183fd5ca618f8f48ea9df028b8",
+    "esp32": "c2f18a146dd94c6340a3256c199b329f3e367c183fd5ca618f8f48ea9df028b8"
   }
 }

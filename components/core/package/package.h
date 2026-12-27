@@ -98,19 +98,28 @@ typedef enum {
  *   #define DEVICE_PACKAGE_SET     sys_device_types      // the set packages add entries to; left out: none
  *   #define DEVICE_PACKAGE_ROWS(X) X(sys_device_write) X(sys_device_read)
  *
- *   PACKAGE_INTERFACE_DEFINE(DEVICE_PACKAGE, MODULE_ID_SYS_DEVICE)
+ *   PACKAGE_INTERFACE_DEFINE(DEVICE_PACKAGE, MODULE_ID_SYS_DEVICE, &k_set)  // package_set_t; NULL with no set
  *
  * tools/package reads these headers, so nothing is told twice. Rows are a contract with the packages that are out: a
  * new one goes at the end, none is moved, removed or given another meaning without a new version, and so are the types
  * in the headers it opens. The versions are apart, so a change of one module leaves the packages of the others alone.
  * ------------------------------------------------------------------------- */
 
-/** @brief An interface: an entry of the linker set `package_interfaces`. */
+/** @brief The module's side of its set: how the entries of an installed package get in beside the firmware's own, and out
+ *  again. `entries` are in flash and stay where they are in between. Never part of what a package is built with. */
 typedef struct {
+  err_h (*add)(const void* entries, uint32_t size); /**< Takes all of them or none; `size` in bytes, untrusted */
+  err_h (*remove)(const void* entries);             /**< Refuses while something uses one of them */
+} package_set_t;
+
+/** @brief An interface: an entry of the linker set `package_interfaces`. Its alignment is for the 8-byte pointers of the host's
+ *  builds, where a compiler puts a struct of this size on 32 bytes: the set is an array only when its size is one too. */
+typedef struct __attribute__((aligned(sizeof(void*) == 8 ? 32 : 4))) {
   uint8_t module;           /**< The module's number (MODULE_ID_*) */
   uint8_t version;          /**< Its <NAME>_VERSION */
   uint16_t count;           /**< Rows in `rows` */
   const void* const* rows;  /**< The addresses of the functions and variables a package may use */
+  const package_set_t* set; /**< Its set; NULL: packages add no entries to this module */
 } package_interface_t;
 
 /* A row is taken by its name in the object file, whatever its C declaration is: some are the compiler's own. */
@@ -119,8 +128,9 @@ typedef struct {
 /** @brief The entry of row `symbol`. */
 #define PACKAGE__ROW_ADDRESS(symbol) package__row_##symbol,
 
-/** @brief Defines the interface NAME (its NAME_VERSION, NAME_ROWS) of module `id`, in a source linked WHOLE_ARCHIVE. */
-#define PACKAGE_INTERFACE_DEFINE(NAME, id)                                                            \
+/** @brief Defines the interface NAME (its NAME_VERSION, NAME_ROWS) of module `id` with the set `set_ptr` (or NULL), in a
+ *  source linked WHOLE_ARCHIVE. */
+#define PACKAGE_INTERFACE_DEFINE(NAME, id, set_ptr)                                                   \
   NAME##_ROWS(PACKAGE__ROW_DECLARE)                                                                   \
   static const void* const package__rows_##NAME[] = {NAME##_ROWS(PACKAGE__ROW_ADDRESS)};              \
   _Static_assert(sizeof(package__rows_##NAME) / sizeof(package__rows_##NAME[0]) <= PACKAGE_ROWS_MAX,  \
@@ -130,6 +140,7 @@ typedef struct {
       .version = NAME##_VERSION,                                                                      \
       .count = sizeof(package__rows_##NAME) / sizeof(package__rows_##NAME[0]),                        \
       .rows = package__rows_##NAME,                                                                   \
+      .set = (set_ptr),                                                                               \
   };
 
 /**

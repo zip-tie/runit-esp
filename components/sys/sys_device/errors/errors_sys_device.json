@@ -18,6 +18,14 @@
       "message": "The board does not know {type}",
       "hint": "Update the board's firmware, or remove the device: this firmware has no driver for it."
     },
+    "ERR_DEV_TYPE_TAKEN": {
+      "message": "The board has {type} already",
+      "hint": "Remove the package that brings it, or use the one in the firmware."
+    },
+    "ERR_DEV_TYPE_IN_USE": {
+      "message": "{id} is a {type}, so its package cannot go",
+      "hint": "Remove the device first."
+    },
     "ERR_DEV_SUSPENDED": {
       "message": "{id} is suspended",
       "hint": "Resume it (Devices: the device, Resume) once the cause is fixed."

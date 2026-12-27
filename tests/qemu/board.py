@@ -77,7 +77,7 @@ def cobs_decode(code):
 class Board:
     """One emulated board, from its power on to close()."""
 
-    def __init__(self, build, qemu):
+    def __init__(self, build, qemu, more_args=()):
         self._text, self.pushes, self.answers, self.hello = "", [], {}, None
         self._rest, self._seq, self.boot_id, self._told = b"", 0, None, {}
         self.controls, self.sent, self.pictures, self._rows, self._sim_rest = {}, {}, {}, {}, b""
@@ -93,7 +93,7 @@ class Board:
             sim_server.settimeout(20)
             ports = {"console": server.getsockname()[1], "hardware": sim_server.getsockname()[1]}
             args = [arg.format(**files, **ports) for arg in twin["args"]]
-            self._qemu = subprocess.Popen([qemu, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            self._qemu = subprocess.Popen([qemu, *args, *more_args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                           stderr=subprocess.DEVNULL, bufsize=0)
             atexit.register(self._qemu.kill)  # a script that ends without close() leaves no emulator behind
             try:

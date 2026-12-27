@@ -6,6 +6,7 @@ The composition: the last layer. It knows every module and starts them in order.
 
 1. Boot:
    - Open both NVS partitions.
+   - Load the packages in the flash: before any command can come, and before the first device.
    - Initialise the board identity, the action store, the board profile store and the log, then the VM's retained values.
    - Set up the data matrix (providers, sessions, links, BLE).
    - Set the error sink and create the board's GPIO as a system device. Errors from before this point are reported now, after the GPIO: a critical one puts the board into the safe state, where nothing can be created.

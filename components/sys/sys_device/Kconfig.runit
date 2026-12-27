@@ -9,6 +9,15 @@ menu "sys_device"
           a module that sees every call of the contract's ops before the
           device does (the power manager on POWER_VREG).
 
+    config SYS_DEVICE_TYPE_SETS
+        int "Packages with device types"
+        default 8
+        range 1 32
+        help
+          The most packages (components/core/package) whose device types can
+          be on the board at once, beside the firmware's own. As many as
+          PACKAGE_SLOTS.
+
     config SYS_DEVICE_LOCK_TIMEOUT_MS
         int "Wait for a device's lock (ms)"
         default 500

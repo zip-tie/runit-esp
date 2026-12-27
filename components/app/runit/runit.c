@@ -15,6 +15,7 @@
 #include "kconfig/sys_actions.h"
 #include "errors.h"
 #include "nvs_store.h"
+#include "package_store.h"
 #include "router_queue.h"
 #include "runit_connectivity.h"
 #include "runit_ids.h"
@@ -58,6 +59,7 @@ void runit_start(void) {
   // one is reported once the error sink runs, so the log keeps it for the app.
   err_h nvs_err = nvs_store_init("nvs");
   err_h project_err = nvs_store_init(CONFIG_SYS_ACTIONS_PARTITION);
+  err_h package_err = package_store_start();  // before any command can come and any device is made
   err_report(board_id_init());
   err_report(sys_actions_init());
   err_report(sys_board_init());
@@ -71,6 +73,7 @@ void runit_start(void) {
   err_report(sys_device_create_system(RUNIT_DEV_GPIO, RUNIT_DEV_TYPE_GPIO, NULL, 0u));
   err_report(nvs_err);
   err_report(project_err);
+  err_report(package_err);
   for (uint32_t i = 0; i < RUNIT_WAY_COUNT; i++) {
     err_report(way_errs[i]);
   }

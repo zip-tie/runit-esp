@@ -4,7 +4,8 @@ A package is a device type outside the firmware: the same driver as under `compo
 built into one file, `author-name-1.0.0.runitpkg`, for every chip. Block types come next, on the same base.
 `components/core/package/package.md` says how it works.
 
-Boards cannot install packages yet. You can write, build and check them, and build the library.
+A board installs an image of a package by the commands of the module Packages (`contract_package.json`). The app has no screen
+for it yet.
 
 ## Commands
 

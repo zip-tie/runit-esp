@@ -101,9 +101,10 @@ class BoardTest(unittest.TestCase):
     end every task with a margin of its stack."""
 
     boots = 1
+    qemu_args = ()
 
     def setUp(self):
-        self.board = Board(Path(os.environ["RUNIT_QEMU_BUILD"]), os.environ["RUNIT_QEMU"])
+        self.board = Board(Path(os.environ["RUNIT_QEMU_BUILD"]), os.environ["RUNIT_QEMU"], self.qemu_args)
         self.addCleanup(self.board.close)
         self.board.open()
 
