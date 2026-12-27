@@ -419,14 +419,22 @@ class APackage(unittest.TestCase):
     def test_the_library_lists_every_driver_and_what_two_have_alike(self):
         folder = self.template()
         shutil.copytree(folder, self.folder / "again")
-        drivers = ESP / "components" / "devices" / "virtual"
+        drivers = [ESP / "packages" / name for name in ("dac53202", "power_mux")]
 
-        rows, problems = _build.library([drivers, folder, self.folder / "again"], self.kit, self.folder / "library")
+        rows, problems = _build.library([*drivers, folder, self.folder / "again"], self.kit, self.folder / "library")
 
-        self.assertEqual({row["name"] for row in rows}, {"runit/dc_motor", "runit/servo", "example/lm75"})
+        self.assertEqual({row["name"] for row in rows}, {"runit/dac53202", "runit/power_mux", "example/lm75"})
         self.assertEqual(len(problems), 2)  # its name and its number
         listed = json.loads((self.folder / "library" / "library.json").read_text(encoding="utf-8"))
         self.assertEqual(listed["packages"], rows)
+
+    def test_a_package_that_left_the_library_leaves_no_file(self):
+        folder, out = self.template(), self.folder / "library"
+        gone = _build.library([ESP / "packages" / "power_mux", folder], self.kit, out)[0]
+        rows = _build.library([folder], self.kit, out)[0]
+
+        self.assertEqual({path.name for path in out.glob("*.runitpkg")}, {rows[0]["file"]})
+        self.assertEqual(len(gone), 2)
 
     def test_what_a_package_cannot_have_is_explained(self):
         cases = {

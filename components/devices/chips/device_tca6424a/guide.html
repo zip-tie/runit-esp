@@ -1,0 +1,27 @@
+<h1>TCA6424A pins</h1>
+<p>Twenty-four more inputs and outputs over two wires: for buttons, switches, relays and the many lines of other chips.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Chip</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>VCCI, VCCP</td><td>3.3 V</td></tr>
+    <tr><td>GND</td><td>GND</td></tr>
+    <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr><td>ADDR</td><td>GND for 0x22, 3.3 V for 0x23</td></tr>
+    <tr><td>INT</td><td>An input: without it a button is not noticed by itself</td></tr>
+    <tr><td>RESET</td><td>3.3 V, or an output of the board</td></tr>
+  </tbody>
+</table>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>TCA6424A</strong> on an I2C bus.</li>
+  <li>Its 24 pins are now in every list of pins. Each starts as an input.</li>
+  <li>Set one as an output with <strong>IO pin: Set mode</strong>, then <strong>Set level</strong>.</li>
+</ol>
+<p class="note">The chip has no pull-ups inside. A button needs a resistor of 10 kΩ to 3.3 V. It has no PWM and no analog inputs either.</p>
+
+<h2>When it does not work</h2>
+<details><summary>An input jumps by itself</summary><p>It floats: add the resistor.</p></details>
+<details><summary>Edges are not noticed</summary><p>INT is not wired, or not chosen in the settings.</p></details>

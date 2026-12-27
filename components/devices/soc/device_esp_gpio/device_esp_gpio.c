@@ -14,12 +14,9 @@
 #include "errors_esp.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_continuous.h"
-#include "esp_attr.h"
 #include "esp_gpio.h"
 #include "esp_private/esp_gpio_reserve.h"
-#include "hal/gpio_ll.h"
 #include "sdkconfig.h"
-#include "soc/gpio_struct.h"
 #include "soc/soc_caps.h"
 #if defined(CONFIG_SPIRAM_MODE_OCT) && CONFIG_SPIRAM_MODE_OCT
 #include "esp_private/spi_flash_os.h"
@@ -453,22 +450,6 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_TOGGLE) {
 }
 
 /**
- * @brief ISR-safe setter: drives a pin low. IRAM-resident (IRAM_ATTR), so it can be called from an ISR.
- * @param ctx The GPIO number, cast to a pointer.
- */
-static void IRAM_ATTR fast_low_isr(void* ctx) {
-  gpio_ll_set_level(&GPIO, (gpio_num_t)(uintptr_t)ctx, 0u);
-}
-
-/**
- * @brief ISR-safe setter: drives a pin high. IRAM-resident (IRAM_ATTR), so it can be called from an ISR.
- * @param ctx The GPIO number, cast to a pointer.
- */
-static void IRAM_ATTR fast_high_isr(void* ctx) {
-  gpio_ll_set_level(&GPIO, (gpio_num_t)(uintptr_t)ctx, 1u);
-}
-
-/**
  * @brief CONTRACT_IO OP_FAST_DRIVE (read, LOCAL): returns the IRAM-resident, ISR-safe low and high setters of a
  * digital output pin the caller owns or that is free.
  * @param c The device.
@@ -479,7 +460,7 @@ OP_DECLARE_READ(CONTRACT_IO, OP_FAST_DRIVE) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
   ERR_TRY(pin_in_mode(c, args->pin, is_digital_output, &p));
-  return CMD_REPLY(CONTRACT_IO, OP_FAST_DRIVE, .set_low = fast_low_isr, .set_high = fast_high_isr,
+  return CMD_REPLY(CONTRACT_IO, OP_FAST_DRIVE, .set_low = esp_gpio_fast_low, .set_high = esp_gpio_fast_high,
                    .ctx = (void*)(uintptr_t)args->pin);
 }
 

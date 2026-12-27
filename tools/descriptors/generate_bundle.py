@@ -1,12 +1,13 @@
 """Collects the descriptors that live next to the code into one bundle folder, which the app takes by firmware version.
 
-  <bundle>/devices/     device_*.json                         (components/devices/**/)
+  <bundle>/devices/     device_*.json                         (components/devices/**/, packages/*/)
   <bundle>/contracts/   contract_*.json with scope "device"   (components/sys/** and others)
   <bundle>/services/    contract_*.json with scope "system"
   <bundle>/providers/   provider_*.json                       (components/providers/**/)
-  <bundle>/blocks/      block_*.json                          (components/vm/vm_blocks/**/)
-  <bundle>/simulation/  sim_*.json                            (tests/qemu/components/sim_hw/descriptors/)
-  <bundle>/common/      errors.json, enums.json, limits.json (the last two written by their generators), board*.json (--boards)
+  <bundle>/blocks/      block_*.json                          (components/vm/vm_blocks/**/, next to a driver)
+  <bundle>/parts/       part_*.json, how a device type looks  (next to a driver)
+  <bundle>/simulation/  sim_*.json                            (tests/qemu/components/sim_hw/descriptors/, packages/*/)
+  <bundle>/common/      packages.json (the packages and their device types), guides.json (each device type's guide.html), errors.json, enums.json, limits.json (the last two written by their generators), board*.json (--boards)
   <bundle>/schemas/     the schemas, so the bundle validates on its own
   <bundle>/bundle.json  what the bundle is: its format version and the firmware version (git describe) it was made from
 
@@ -22,7 +23,7 @@ import json
 import subprocess
 
 from _blocks import DEVICE_OP_BLOCK, block_numbers, state_lengths
-from _common import (BOARDS_DIR, BUNDLE, COMPONENTS_DIR, ROOT, SCHEMAS_DIR, fail, load_json, read, rel, render,
+from _common import (BOARDS_DIR, BUNDLE, COMPONENTS_DIR, PACKAGES_DIR, ROOT, SCHEMAS_DIR, fail, load_json, read, rel, render,
                      schema_ref, sim_sources, sources, write_text)
 
 BUNDLE_FORMAT = 1
@@ -36,7 +37,7 @@ def guard():
     """Refuses a bundle folder whose files this script could delete by mistake."""
     if BUNDLE == ROOT or BUNDLE in ROOT.parents or BUNDLE.parent == BUNDLE:
         fail(f"--out {BUNDLE}: the bundle needs a folder of its own")
-    for kept in (COMPONENTS_DIR, SCHEMAS_DIR, ROOT / "config", ROOT / "main", ROOT / "tools"):
+    for kept in (COMPONENTS_DIR, PACKAGES_DIR, SCHEMAS_DIR, ROOT / "config", ROOT / "main", ROOT / "tools"):
         if BUNDLE == kept or kept in BUNDLE.parents:
             fail(f"--out {BUNDLE}: inside {rel(kept)}, which is kept in git")
     foreign = [p for p in BUNDLE.rglob("*") if p.is_file() and p.relative_to(BUNDLE).as_posix() not in GENERATED_ELSEWHERE] \
@@ -56,6 +57,8 @@ def plan():
             target, schema = f"{'services' if scope == 'system' else 'contracts'}/{path.name}", "contract.schema.json"
         elif path.name.startswith("provider_"):
             target, schema = f"providers/{path.name}", "provider.schema.json"
+        elif path.name.startswith("part_"):
+            target, schema = f"parts/{path.name}", "device-part.schema.json"
         elif path.name.startswith("block_"):
             target, schema = f"blocks/{path.name}", "vm-block.schema.json"
         else:
@@ -103,6 +106,25 @@ def with_block_type(source, document):
     return {**head, "wire_id": numbers[macro], "state_len": lengths[macro], **document}
 
 
+def packages():
+    """The packages of packages/, each with the device types it brings."""
+    found = []
+    for manifest in sorted(PACKAGES_DIR.glob("*/runit-package.json")):
+        about = load_json(manifest)
+        about.pop("$schema", None)
+        found.append({**about, "devices": [load_json(p)["id"] for p in sorted(manifest.parent.glob("device_*.json"))]})
+    return found
+
+
+def guides():
+    """{id of a device type: its page, guide.html next to its descriptor}."""
+    found = {}
+    for path in sources(".html"):
+        for device in sorted(path.parent.glob("device_*.json")):
+            found[load_json(device)["id"]] = read(path)
+    return dict(sorted(found.items()))
+
+
 def firmware_version():
     """`git describe` of runit-esp, or None without git."""
     try:
@@ -120,6 +142,8 @@ def main():
     if not schemas:
         fail(f"no schema in {rel(SCHEMAS_DIR)}")
     texts.update({f"schemas/{path.name}": read(path) for path in schemas})
+    texts["common/packages.json"] = render({"packages": packages()})
+    texts["common/guides.json"] = render({"guides": guides()})
     texts[MANIFEST] = render({"kind": "bundle", "format": BUNDLE_FORMAT, "firmware": firmware_version()})
     changed = [target for target, text in texts.items() if write_text(BUNDLE / target, text)]
     # Single compact gzip-9 pack (~100 KB) of all descriptors (excluding schemas/ and simulation/: a real board has none) for board flash storage (<= 1.5-2 MB budget)

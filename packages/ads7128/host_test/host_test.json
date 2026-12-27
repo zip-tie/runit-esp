@@ -1,0 +1,4 @@
+{
+  "sources": ["device_ads7128.c"],
+  "deps":    ["sys_device_package"]
+}

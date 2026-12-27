@@ -1,0 +1,28 @@
+{
+  "$schema": "../../../../schemas/device-part.schema.json",
+  "schemaVersion": 1,
+  "kind": "device-part",
+  "id": "led_strip",
+  "device": "led_strip",
+  "label": "LED strip",
+  "size": {"w":2.4,"h":10},
+  "drawing": [
+    "<path class=\"part-pcb-black\" d=\"M0.6 0H3V10H0.6A0.6 0.6 0 0 1 0 9.4V0.6A0.6 0.6 0 0 1 0.6 0Z\"/>"
+  ],
+  "repeat": {
+    "field": "count",
+    "width": 16.6,
+    "row": 5,
+    "drawing": [
+      "<rect class=\"part-pcb-black part-flat\" x=\"-2.4\" y=\"0\" width=\"19\" height=\"10\"/><path class=\"part-rim\" d=\"M-2.3 0.1H16.6M-2.3 9.9H16.6\"/><path class=\"part-trace\" d=\"M4 2.46H16.6M4 7.54H16.6M11 5H16.6\"/><path class=\"part-seam\" d=\"M0 0V10\"/><path class=\"part-gold\" d=\"M-1.45 1.66H1.45A0.8 0.8 0 0 1 1.45 3.26H-1.45A0.8 0.8 0 0 1 -1.45 1.66ZM-1.45 4.2H1.45A0.8 0.8 0 0 1 1.45 5.8H-1.45A0.8 0.8 0 0 1 -1.45 4.2ZM-1.45 6.74H1.45A0.8 0.8 0 0 1 1.45 8.34H-1.45A0.8 0.8 0 0 1 -1.45 6.74Z\"/><path class=\"part-shade\" d=\"M-0.05 1.66h0.1v1.6h-0.1zM-0.05 4.2h0.1v1.6h-0.1zM-0.05 6.74h0.1v1.6h-0.1z\"/>",
+      {"is":"pixel","at":[[9.4,5]]},
+      {"is":"capacitor","w":1,"h":0.6,"at":[[13.7,5,90]]}
+    ]
+  },
+  "connectors": [
+    {"id":"in","shape":"tab","side":"left","x":2.4,"y":2.46,"dx":0,"dy":2.54,"pins":["power.5V","pin=DIN","power.GND"]}
+  ],
+  "models": [
+    {"id":"ws2812b","label":"WS2812B","mV":{"min":3500,"max":5300},"load":{"kind":"leds","per":"count","pct":"max_pct","dark_mA":1,"channel_mA":[17.5,17.5,17.5]},"source":["https://www.pjrc.com/how-much-current-do-ws2812-neopixel-leds-really-use","https://www.cl.cam.ac.uk/teaching/1516/ECAD+Arch/files/pcb/WS2812B.pdf"]}
+  ]
+}

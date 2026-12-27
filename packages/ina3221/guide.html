@@ -1,0 +1,48 @@
+<h1>INA3221 current monitor</h1>
+<p>Measures the voltage and the current of three supplies at once, up to 26 V. Use it to see what a motor or a strip really draws, and
+to switch something off before a wire gets hot.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Module</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>VCC</td><td>3.3 V</td></tr>
+    <tr><td>GND</td><td>GND, the same one as the load's</td></tr>
+    <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr><td>1+</td><td>The plus of the supply</td></tr>
+    <tr><td>1−</td><td>The plus of the load</td></tr>
+    <tr><td>CRI, WRN</td><td>Optional: two inputs, for alerts</td></tr>
+  </tbody>
+</table>
+<figure>
+  <svg viewBox="0 0 300 70">
+    <path class="part-core part-red" d="M62 24h58M180 24h58"/>
+    <path class="part-core part-black" d="M62 52h176"/>
+    <rect class="part-dark" x="6" y="14" width="56" height="46" rx="4"/>
+    <rect class="part-dark" x="120" y="10" width="60" height="28" rx="4"/>
+    <rect class="part-dark" x="238" y="14" width="56" height="46" rx="4"/>
+    <text class="label" x="34" y="41">Supply</text>
+    <text class="label" x="150" y="28">1+   1−</text>
+    <text class="label" x="266" y="41">Load</text>
+  </svg>
+  <figcaption>The current goes through the module. The minus goes straight from the load to the supply.</figcaption>
+</figure>
+<p class="warning">Never connect 1+ to the plus and 1− to the minus of a supply: that is a short circuit through the module.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add an <strong>I2C bus</strong>, then the <strong>INA3221</strong> on it. Its address is 0x40 when A0 is on GND.</li>
+  <li>Set <strong>Shunt resistance</strong> to the one on the module: R100 is 100 mΩ, R010 is 10 mΩ. All the currents follow from it.</li>
+  <li>Put the block <strong>Power monitor: Read current</strong> into a program and switch the load on.</li>
+</ol>
+
+<h2>Alerts</h2>
+<p>With CRI or WRN wired, the block <strong>Set current alert</strong> gives a channel a limit. The chip watches it by itself and an event
+comes when the current goes over it: once, and again only after it has fallen.</p>
+
+<h2>When it does not work</h2>
+<details><summary>The current is ten times too high or too low</summary><p>The shunt in the settings is not the one on the module.</p></details>
+<details><summary>The current has a minus</summary><p>The two wires of the channel are swapped. Swap them, or tick the channel in
+<strong>Reversed shunts</strong>.</p></details>
+<details><summary>The current stays at one value</summary><p>It is over the range: 163.8 mV on the shunt, so 1.6 A with 100 mΩ and 16 A
+with 10 mΩ.</p></details>

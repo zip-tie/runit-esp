@@ -63,7 +63,7 @@ Every run also writes `build_host/compile_commands.json`, which clangd reads for
 
 ## Suites
 
-A suite is a `host_test/` folder with a `host_test.json`. run.py finds every `components/**/host_test/host_test.json`,
+A suite is a `host_test/` folder with a `host_test.json`. run.py finds every `host_test/host_test.json` in `components/` and `packages/`,
 and `tests/host/host_test/` (the harness's own suite, named `host`). Every key is optional:
 
 ```json

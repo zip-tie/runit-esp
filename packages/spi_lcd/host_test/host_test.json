@@ -1,0 +1,4 @@
+{
+  "sources": ["device_spi_lcd.c"],
+  "deps":    ["sys_device_package", "timer"]
+}

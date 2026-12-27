@@ -102,9 +102,10 @@ class BoardTest(unittest.TestCase):
 
     boots = 1
     qemu_args = ()
+    packages = {}  # what is installed from the start: {slot: a package's image}
 
     def setUp(self):
-        self.board = Board(Path(os.environ["RUNIT_QEMU_BUILD"]), os.environ["RUNIT_QEMU"], self.qemu_args)
+        self.board = Board(Path(os.environ["RUNIT_QEMU_BUILD"]), os.environ["RUNIT_QEMU"], self.qemu_args, self.packages)
         self.addCleanup(self.board.close)
         self.board.open()
 

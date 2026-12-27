@@ -7,7 +7,7 @@
 
 #include "sys_spi_contract/sys_spi_contract.h"
 
-#define TSPI_BUS_TYPE_ID 0x7F31u
+#define TSPI_BUS_TYPE_ID 0x7F33u
 
 extern uint32_t tspi_attach_calls;
 extern uint32_t tspi_detach_calls;

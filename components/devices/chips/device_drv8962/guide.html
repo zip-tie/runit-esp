@@ -1,0 +1,28 @@
+<h1>DRV8962 motor driver</h1>
+<p>Feeds two motors both ways, or four things one way, from 4.5 to 65 V. It limits the current, measures it, and switches off by itself before it gets damaged.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Chip</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>VM, GND</td><td>The motors' supply, with a large capacitor beside it</td></tr>
+    <tr><td>IN1 to IN4</td><td>Four pins with PWM</td></tr>
+    <tr><td>EN1 to EN4, nSLEEP</td><td>Outputs of the board or an expander</td></tr>
+    <tr><td>IPROPI1 to IPROPI4</td><td>Optional: analog inputs, to measure the current</td></tr>
+    <tr><td>VREF</td><td>Optional: an output of a DAC, for the current limit</td></tr>
+    <tr><td>nFAULT</td><td>Optional: an input</td></tr>
+    <tr><td>OUT1 and OUT2, OUT3 and OUT4</td><td>One motor each</td></tr>
+  </tbody>
+</table>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>DRV8962</strong> and give it its pins.</li>
+  <li>Set <strong>Current limit</strong> a little over what the motor takes under load.</li>
+  <li>Add a <strong>DC motor</strong> on each channel: it brings ramps, direction and a stall watch.</li>
+</ol>
+
+<h2>When it does not work</h2>
+<details><summary>A channel stopped and takes no speed</summary><p>It had a fault. <strong>Read fault</strong> says which, <strong>Clear fault</strong> starts it again.</p></details>
+<details><summary>The motor whines</summary><p>Raise <strong>PWM frequency</strong> to 20 kHz. That needs pins of the ESP32, as a PCA9685 ends at 1.5 kHz.</p></details>
+<details><summary>The current is off</summary><p><strong>IPROPI resistor</strong> has to be the one on your board.</p></details>

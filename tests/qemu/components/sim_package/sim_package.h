@@ -10,6 +10,8 @@
  */
 #pragma once
 
+#include <string.h>
+
 #include "errors.h"
 #include "package.h"
 #include "sim_i2c.h"

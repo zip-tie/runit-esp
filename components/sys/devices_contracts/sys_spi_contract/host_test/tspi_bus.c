@@ -21,7 +21,7 @@ typedef struct {
   uint8_t dummy;
 } tspi_bus_t;
 
-SYS_DEVICE_TYPE_DECLARE(TSPI_BUS, 0x7F31)
+SYS_DEVICE_TYPE_DECLARE(TSPI_BUS, 0x7F33)
 _Static_assert(TSPI_BUS_TYPE == TSPI_BUS_TYPE_ID, "tspi_bus.h names the type");
 #define SYS_DEVICE_CTX tspi_bus_t
 

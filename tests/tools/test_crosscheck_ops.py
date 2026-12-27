@@ -85,7 +85,8 @@ class Tree(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
-        for name, value in (("ROOT", self.root), ("COMPONENTS_DIR", self.root / "components")):
+        for name, value in (("ROOT", self.root), ("COMPONENTS_DIR", self.root / "components"),
+                            ("PACKAGES_DIR", self.root / "packages")):
             patch = mock.patch.object(_common, name, value)
             patch.start()
             self.addCleanup(patch.stop)

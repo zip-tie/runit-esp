@@ -3,7 +3,8 @@
 
   python package.py new device AUTHOR/NAME [--dir DIR]   a folder to start from: a working temperature sensor
   python package.py build FOLDER [--out DIR]             builds FOLDER into AUTHOR-NAME-VERSION.runitpkg
-  python package.py library [FOLDER ...] [--out DIR]     builds every package in the folders and lists them in library.json
+  python package.py library [FOLDER ...] [--out DIR]     builds every package in the folders (runit-esp: packages/)
+                                                         and lists them in library.json
   python package.py show FILE                            what is in a package
   python package.py kit [--build DIR ...] [--accept] [--out DIR]
                                                          in runit-esp: the kit the others need, from the built firmware
@@ -63,7 +64,7 @@ def build(args):
 
 
 def library(args):
-    folders = args.folders or [ESP / "components"]
+    folders = args.folders or [ESP / "packages"]
     out = args.out or KIT.parent / "library"
     rows, problems = _build.library(folders, _kit.Kit(args.kit, args.toolchain), out)
     for row in rows:

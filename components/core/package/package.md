@@ -1,9 +1,8 @@
 # package: device types that are not in the firmware
 
 The firmware is put together from entries of linker sets: a device type, a block type, a command module. A package is
-such entries outside the firmware: the same source that could be a component, compiled on its own, with its descriptors.
-So a device has one source, and whether it is built into the firmware or taken from the library is a choice
-of the build.
+such entries outside the firmware: a source written as a component's would be, compiled on its own, with its descriptors.
+So a driver moves from the firmware into a package, or back, with no change in it. The ones of runIT are in `packages/`.
 
 This module has what the two sides share, the interfaces and the image, and the packages on the board: writing them into the
 flash, loading and removing them. The tool that builds a package is `tools/package`.

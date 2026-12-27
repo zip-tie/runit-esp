@@ -2,9 +2,6 @@
  * @file sim_gpio.c
  * @brief The ESP's own pins: levels with their edge interrupts, PWM (LEDC) and the ADC. An input is the user's, or a
  * chip's that drives the line; an output is shown.
- *
- * The GPIO device's fast drive (OP_FAST_DRIVE, the display's data/command line in an interrupt) writes the pin's register:
- * whoever claims it gets the simulation's own instead.
  */
 #include <stdio.h>
 #include <string.h>
@@ -163,22 +160,14 @@ esp_err_t __wrap_gpio_isr_handler_remove(gpio_num_t num) {
   return __wrap_gpio_isr_handler_add(num, NULL, NULL);
 }
 
-static void fast_low(void* ctx) {
-  (void)__wrap_gpio_set_level((gpio_num_t)(uintptr_t)ctx, 0);
+/* ---- The GPIO device's own way to the register (esp_gpio_fast.c) ---- */
+
+void __wrap_esp_gpio_fast_low(void* pin) {
+  (void)__wrap_gpio_set_level((gpio_num_t)(uintptr_t)pin, 0);
 }
 
-static void fast_high(void* ctx) {
-  (void)__wrap_gpio_set_level((gpio_num_t)(uintptr_t)ctx, 1);
-}
-
-bool __real_sys_io_claim_fast_drive(const sys_io_claim_t* p, io_fast_drive_t* out);
-
-bool __wrap_sys_io_claim_fast_drive(const sys_io_claim_t* p, io_fast_drive_t* out) {
-  const bool fast = __real_sys_io_claim_fast_drive(p, out);
-  if (fast && sim_device_type(p->pin.device) == ESP_GPIO_TYPE) {
-    *out = (io_fast_drive_t){.set_low = fast_low, .set_high = fast_high, .ctx = (void*)(uintptr_t)p->pin.pin};
-  }
-  return fast;
+void __wrap_esp_gpio_fast_high(void* pin) {
+  (void)__wrap_gpio_set_level((gpio_num_t)(uintptr_t)pin, 1);
 }
 
 /* ---- LEDC: the duty and the frequency of a pin ---- */

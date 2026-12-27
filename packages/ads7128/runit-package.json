@@ -1,0 +1,8 @@
+{
+  "$schema": "../../schemas/package.schema.json",
+  "name": "runit/ads7128",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "summary": "Eight analog inputs on I2C, with events.",
+  "tags": ["adc", "analog", "voltage", "inputs", "potentiometer"]
+}

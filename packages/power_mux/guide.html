@@ -1,0 +1,28 @@
+<h1>Power mux</h1>
+<p>Chooses which of two supplies feeds something: the battery or the charger, 12 V or 5 V. It makes sure that both are never on together, as one would
+then feed into the other.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Part</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>Source A, source B</td><td>One supply each</td></tr>
+    <tr><td>The outputs of both switches</td><td>Together, to what you feed</td></tr>
+    <tr><td>Enable A, enable B</td><td>Two outputs of the board or of an expander</td></tr>
+  </tbody>
+</table>
+<p>The switches are ideal diodes such as the LM73100, or anything that lets no current back when it is off.</p>
+<p class="warning">Two simple relays or transistors are not enough: when both supplies have another voltage, current flows back through a switch
+that only blocks one way.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>Power mux</strong> and choose the two enable pins.</li>
+  <li>Set <strong>Enable level</strong>: High for the LM73100.</li>
+  <li>Nothing is fed until a program chooses: use the block <strong>Power mux: Select source</strong>.</li>
+</ol>
+
+<h2>When it does not work</h2>
+<details><summary>The board restarts when the source changes</summary><p>The load has no supply during the <strong>Switch delay</strong>. Shorten it, or put a larger
+capacitor on the output.</p></details>
+<details><summary>A source stays on</summary><p>The enable level is the wrong one, or the pin is used by something else too.</p></details>

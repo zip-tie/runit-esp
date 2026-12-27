@@ -2,8 +2,10 @@
 the firmware reads, what the firmware drives is what is shown."""
 
 import json
+import os
 import re
 import struct
+import zipfile
 from collections import namedtuple
 from pathlib import Path
 
@@ -41,7 +43,9 @@ RED, BLUE = 0xF800, 0x001F  # as the panel takes them
 EVENTS = 0x2E  # the events' module: the key of its commands and of its packets
 ANY = struct.pack("<IHH", 0xFFFFFFFF, 0xFFFF, 0xFFFF)
 
-DESCRIPTORS = Path(__file__).parent / "components" / "sim_hw" / "descriptors"
+ESP = Path(__file__).resolve().parents[2]
+DESCRIBED = [*Path(__file__).parent.glob("components/sim_hw/descriptors/sim_*.json"), *ESP.glob("packages/*/sim_*.json")]
+LIBRARY = Path(os.environ.get("RUNIT_LIBRARY", ESP / "dist" / "library"))
 
 Event = namedtuple("Event", "module code source channel data")
 
@@ -50,8 +54,21 @@ def pin(number, device=GPIO):
     return bytes([device, number])
 
 
+def library():
+    """{slot: image} of every package of runit-esp, for a simulated board: the drivers and their chips."""
+    images = []
+    for path in sorted(LIBRARY.glob("runit-*.runitpkg")):
+        with zipfile.ZipFile(path) as pack:
+            images += [pack.read(f"bin/{name}.bin") for name in ("esp32s3", "simulated") if f"bin/{name}.bin" in pack.namelist()]
+    return dict(enumerate(images))
+
+
 class DeviceTest(BoardTest):
-    """A board with its I2C bus, whose every event comes here."""
+    """A board with its I2C bus and the packages of runit-esp, whose every event comes here."""
+
+    packages = library()
+    # A change of the MMU's table by one core ends QEMU now and then when the other one runs in a thread of its own.
+    qemu_args = ("-accel", "tcg,thread=single")
 
     def setUp(self):
         super().setUp()
@@ -289,13 +306,13 @@ class Chips(DeviceTest):
         ina = struct.pack("<B2s2sBH", 0x40, NO_PIN, NO_PIN, 0, 10)
         self.board.set("21.voltage_1", 10000)
         self.make_chip(INA3221, ina)
-        self.assertEqual(10000, self.read(MONITOR_VOLTAGE, b"\0"))
+        self.settles(10000, lambda: self.read(MONITOR_VOLTAGE, b"\0"), 0)
 
         self.board.remove(CHIP)
         self.board.wait("its controls to go", lambda: "21.voltage_1" not in self.board.controls, 3)
         self.board.create(CHIP, INA3221, bytes([BUS]) + ina)
 
-        self.assertEqual(10000, self.read(MONITOR_VOLTAGE, b"\0"))
+        self.settles(10000, lambda: self.read(MONITOR_VOLTAGE, b"\0"), 0)
 
     def test_an_address_with_no_chip_does_not_answer(self):
         self.make_chip(PCA9685, b"\x40" + NO_PIN)
@@ -341,7 +358,7 @@ class Descriptors(DeviceTest):
         devices |= {"drv8962": 29, "esp32s3_uart": 30, "spi_lcd": 32, "led_strip": 33, "esp32s3_gpio": GPIO}
 
         described = {path.stem.removeprefix("sim_"): json.loads(path.read_text(encoding="utf-8"))
-                     for path in DESCRIPTORS.glob("sim_*.json")}
+                     for path in DESCRIBED}
         self.assertEqual(set(devices), set(described))
         for name, device in devices.items():
             controls = [c for c in self.board.controls.values() if c["device"] == device]

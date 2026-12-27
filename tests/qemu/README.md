@@ -10,7 +10,6 @@ code, FreeRTOS on two cores with preemption, the tasks' stacks, the heap, the fl
 python tests/qemu/run.py             # build, then every test
 python tests/qemu/run.py -k stack    # only the tests whose name contains "stack"
 python tests/qemu/run.py --no-build  # what is built already
-python tests/qemu/run.py --packages  # only the drivers that come in packages, with firmwares of their own
 ```
 
 The first build takes minutes, a later one under a minute, and the tests about a minute.
@@ -37,9 +36,9 @@ The first build takes minutes, a later one under a minute, and the tests about a
 - A stored record is there after a restart.
 - A new firmware sent by commands starts after a restart and stays once it is confirmed; one that is not confirmed, or that
   crashes at its start, is taken back; a damaged one is refused.
-- `--packages`: a driver that is not in the firmware works from a package, on the same simulated hardware: installed while
+- A driver that is not in the firmware works from a package, on the same simulated hardware: installed while
   the board runs, there after a restart and with another firmware, refused when it is damaged, for another chip or twice,
-  and gone with all its memory. They need the kit (`tools/package/README.md`).
+  and gone with all its memory. The packages are built with the kit (`tools/package/README.md`).
 - Two boards linked over a UART use each other at the same time, by forwarded commands and by each other's devices, and
   every command is answered; a command for a third board is refused at once.
 
@@ -73,7 +72,8 @@ A panic fails the test and shows what the board printed, with its backtrace as f
 - `components/sim_hw` is the simulated hardware, below.
 - `twin.py` runs in the build and writes what a program needs to start the board, below.
 - `board.py` makes the flash image, starts QEMU, speaks the session on its console and sets the simulated hardware.
-- `test_firmware.py` holds the tests of the image, `test_devices.py` the ones of the devices on the simulated hardware.
+- `test_firmware.py` holds the tests of the image, `test_devices.py` the ones of the devices on the simulated hardware, with
+  the packages of `packages/` on the board from its start, `test_packages.py` the ones of installing and removing one.
   Each has a board of its own, just started, so they do not depend on each other.
 - `test_update.py` holds the tests of the firmware update: the image it sends is the build's own with other bytes in it.
 - `test_boards.py` holds the tests of two boards: it starts both and carries the bytes of their UARTs over.
@@ -150,6 +150,8 @@ the flash's layout:
 - `flashSize`, and `flash`: the parts of the firmware, each a `file` of the build and `at`, its place in the flash. The
   rest of the flash is 0xFF, or what the board stored in it before
 - `efuse`: a file of the build with the chip's fuses
+- `packages`: where the packages are in the flash: the first slot, `at`, and the bytes of each, `slot`. A package's image written
+  to a slot's start is installed when the board starts
 
 The console speaks the session's frames between the log's text (`components/core/link_frame/link_frame.md`).
 

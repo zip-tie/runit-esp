@@ -44,6 +44,13 @@ def efuses(target, idf):
     return binascii.unhexlify("".join(re.findall(r"'([0-9a-f]{40,})'", chip[:chip.index("strap_mode")])))
 
 
+def packages(target):
+    """Where the images of packages are in the flash (components/core/package/store): the first slot, and a slot's bytes."""
+    table = (Path(__file__).resolve().parents[2] / "config" / f"partitions_{target}.csv").read_text(encoding="utf-8")
+    row = re.search(r"^packages,.*", table, re.M)[0].split(",")  # its name, type, subtype, offset, size
+    return {"at": int(row[3], 16), "slot": 0x10000}
+
+
 def write(build):
     about = json.loads((build / "project_description.json").read_text(encoding="utf-8"))
     flash = json.loads((build / "flasher_args.json").read_text())
@@ -54,6 +61,7 @@ def write(build):
         "efuse": "efuse.bin",
         "flashSize": int(flash["flash_settings"]["flash_size"][:-2]) << 20,
         "flash": [{"at": int(at, 0), "file": name} for at, name in flash["flash_files"].items()],
+        "packages": packages(about["target"]),
     }, indent=2) + "\n", encoding="utf-8")
 
 

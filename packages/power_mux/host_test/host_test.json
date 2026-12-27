@@ -1,0 +1,4 @@
+{
+  "sources": ["device_power_mux.c"],
+  "deps":    ["sys_device_package"]
+}

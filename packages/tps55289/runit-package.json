@@ -1,0 +1,8 @@
+{
+  "$schema": "../../schemas/package.schema.json",
+  "name": "runit/tps55289",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "summary": "Any voltage from 3 to 20 V out of a higher or a lower one.",
+  "tags": ["regulator", "converter", "buck", "boost", "supply", "battery"]
+}

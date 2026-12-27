@@ -1,0 +1,8 @@
+{
+  "$schema": "../../schemas/package.schema.json",
+  "name": "runit/power_mux",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "summary": "Chooses which of two supplies feeds a load.",
+  "tags": ["supply", "switch", "ideal diode", "battery", "lm73100"]
+}

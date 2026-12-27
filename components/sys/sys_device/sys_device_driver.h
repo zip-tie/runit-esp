@@ -5,7 +5,7 @@
  * driver in it: the driver stores its own ID if it needs it. The calls other code makes are in sys_device.h.
  *
  * A driver is one source. Its own ops are a table in it (SYS_DEVICE_OWN_DECLARE, sys_device.h), or in its one public
- * header, device_<name>_ops.h, when a VM block runs them (device.cmake). It is written in this order:
+ * header, device_<name>_ops.h, when other C runs them (device.cmake). It is written in this order:
  *   SYS_DEVICE_TYPE_DECLARE(PCA9685, 0x0041)     // its type ID, once: PCA9685_TYPE
  *   typedef struct { ... } pca_t;                // its struct
  *   #define SYS_DEVICE_CTX pca_t                 // every handler's body sees it as `c`

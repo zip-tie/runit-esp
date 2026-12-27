@@ -20,7 +20,8 @@ class SimulationCheck(unittest.TestCase):
             (root / name).write_text(json.dumps({"id": "bulb", "groups": list(groups), **more}), encoding="utf-8")
             checker = crosscheck.Checker.__new__(crosscheck.Checker)
             checker.problems, checker.devices = [], {"bulb": None}
-            with mock.patch.object(_common, "ROOT", root), mock.patch.object(_common, "SIM_DIR", root):
+            with mock.patch.object(_common, "ROOT", root), mock.patch.object(_common, "SIM_DIR", root), \
+                    mock.patch.object(_common, "PACKAGES_DIR", root / "packages"):
                 checker.simulation_check()
             return checker.problems
 

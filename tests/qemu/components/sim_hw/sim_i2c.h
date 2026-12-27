@@ -38,6 +38,7 @@ struct sim_chip_s {
   sim_ctl_t* in[SIM_CHIP_CTLS];
   sim_ctl_t* out[SIM_CHIP_CTLS];
   uint32_t state[4];         /**< The model's own */
+  sim_desc_t desc;           /**< The same: of controls whose range the device's settings say */
 };
 
 /**

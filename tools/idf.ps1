@@ -6,8 +6,7 @@
 # installer). Each target has its build folder and its sdkconfig, in git: esp32s3 build\ and
 # config\sdkconfig.esp32s3 (as the ESP-IDF extension), esp32 build_esp32\ and config\sdkconfig.esp32.
 # -Qemu is the firmware for QEMU (tests\qemu\README.md), in build_qemu_<target>\.
-# -Without leaves components out ("device_ina3221 device_ads7128"), a driver that comes in a package: in a folder of its own,
-# build_without_ina3221_ads7128\.
+# -Without leaves components out ("device_servo"): in a folder of its own, build_without_servo\.
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [ValidateSet('esp32s3', 'esp32')][string]$Target = 'esp32s3',

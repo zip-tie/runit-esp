@@ -297,7 +297,8 @@ def read_package(path):
 
 
 def library(folders, kit, out_dir):
-    """Builds every package under `folders` and writes their list, library.json, for the app; (the list, problems)."""
+    """Builds every package under `folders` and writes their list, library.json, for the app; (the list, problems). The files
+    of the list before that are not in the new one are deleted."""
     found = sorted({manifest.parent for folder in folders for manifest in Path(folder).resolve().rglob(MANIFEST)})
     out_dir, rows, problems = Path(out_dir), [], []
 
@@ -326,5 +327,9 @@ def library(folders, kit, out_dir):
                 problems.append(f"{row['name']} and {taken[key]} both have {key}")
             taken[key] = row["name"]
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "library.json").write_text(json.dumps({"packages": rows}, indent=2) + "\n", encoding="utf-8")
+    listed = out_dir / "library.json"
+    before = json.loads(listed.read_text(encoding="utf-8"))["packages"] if listed.is_file() else []
+    for gone in {row["file"] for row in before} - {row["file"] for row in rows}:
+        (out_dir / gone).unlink(missing_ok=True)
+    listed.write_text(json.dumps({"packages": rows}, indent=2) + "\n", encoding="utf-8")
     return rows, problems

@@ -1,6 +1,6 @@
 /**
  * @file device_drv8962_ops.h
- * @brief The DRV8962's own ops (device_drv8962.md): the only thing the driver publishes, for the block that runs them.
+ * @brief The DRV8962's own ops (device_drv8962.md): the only thing the driver publishes, for C that runs them (tests).
  * The driver is reached by the device's ID, never called.
  */
 #pragma once

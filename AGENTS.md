@@ -23,6 +23,9 @@ The firmware of runIT on ESP-IDF v6.1 (ESP32-S3 and ESP32). These rules hold for
 - Drivers in `devices/chips/` and `devices/virtual/` (except `device_testdev`) depend only on contracts and `core/` wrappers
   (`board_time`, `board_mem`, `board_random`, `errors.h`), never on `freertos`, `utils`, `esp_*` or `Kconfig` (enforced by
   `device.cmake`).
+- A driver is built in when it is popular, light or needs exact time. Any other device is a package, `packages/<name>/` (driver,
+  descriptor, block, drawing, simulation, guide): it includes `runit_package.h` alone and holds to the same rules. How to write one is in
+  `tools/package/guide.md`. A block for a device type's own commands is JSON only, `block_<id>.json` next to the driver.
 - A component that self-registers keeps `WHOLE_ARCHIVE` in its `CMakeLists.txt`, because its error tags and table entries come
   from constructors and linker sets. A new `device_*` or `provider_*` goes into `PRIV_REQUIRES` of `app/runit`.
 

@@ -1,6 +1,6 @@
 """A device's driver that is not in the firmware but in a package (components/core/package): written into the flash of a
-running board, it works as the built-in one on the same simulated hardware. run.py --packages builds what these need: a
-firmware without the INA3221, a second one whose addresses are others, and the package."""
+running board, it works as a built-in one on the same simulated hardware. run.py builds what these need: the packages, and a second
+firmware whose addresses are others."""
 
 import json
 import os
@@ -12,7 +12,7 @@ from unittest import mock
 
 import board as emulator
 from board import READ, Board, BoardError
-from test_devices import (BUS, CHIP, INA3221, INT, INT_2, MONITOR_ALERT, MONITOR_CURRENT, MONITOR_VOLTAGE, DeviceTest,
+from test_devices import (BUS, CHIP, INA3221, INT, INT_2, LIBRARY, MONITOR_ALERT, MONITOR_CURRENT, MONITOR_VOLTAGE, DeviceTest,
                           pin)
 from test_firmware import record_image, store
 
@@ -22,21 +22,23 @@ EMPTY, WRITING, LOADED, REFUSED = range(4)
 SLOT, CHUNK = 2, 256
 INA_CONFIG = struct.pack("<B2s2sBH", 0x40, pin(INT), pin(INT_2), 0, 10)
 LM75, LM75_TEMPERATURE = 0x4445, 0xFF00
-FILE = os.environ.get("RUNIT_PACKAGE")
+SIMULATED_SLOT = 15  # of the image with its chip, out of the way of the driver's
 OTHER = os.environ.get("RUNIT_QEMU_OTHER")  # the build with other addresses
 
 
-@unittest.skipUnless(FILE, "run.py --packages")
+def image_of(package, chip="esp32s3"):
+    with zipfile.ZipFile(LIBRARY / f"{package}-1.0.0.runitpkg") as pack:
+        return pack.read(f"bin/{chip}.bin")
+
+
 class Packages(DeviceTest):
     """The INA3221 from a package."""
 
-    # A change of the MMU's table by one core ends QEMU now and then when the other one runs in a thread of its own.
-    qemu_args = ("-accel", "tcg,thread=single")
+    packages = {SIMULATED_SLOT: image_of("runit-ina3221", "simulated")}  # the chip; each test installs the driver
 
     def setUp(self):
         super().setUp()
-        with zipfile.ZipFile(FILE) as pack:
-            self.image = pack.read("bin/esp32s3.bin")
+        self.image = image_of("runit-ina3221")
 
     def install(self, image=None, slot=SLOT):
         image = image or self.image
@@ -100,8 +102,7 @@ class Packages(DeviceTest):
             self.make_ina()
 
     def test_damaged_and_foreign_images_are_refused(self):
-        with zipfile.ZipFile(FILE) as pack:
-            foreign = pack.read("bin/esp32.bin")
+        foreign = image_of("runit-ina3221", "esp32")
         damaged = bytearray(self.image)
         damaged[200] ^= 1
         for name, image in (("damaged", bytes(damaged)), ("for another chip", foreign), ("cut", self.image[:-256])):
@@ -179,11 +180,9 @@ class Packages(DeviceTest):
 
     def other_type(self, chip="esp32s3"):
         """The LM75 of the library: another type, beside the INA3221."""
-        with zipfile.ZipFile(Path(FILE).with_name("example-lm75-1.0.0.runitpkg")) as pack:
-            return pack.read(f"bin/{chip}.bin")
+        return image_of("example-lm75", chip)
 
 
-@unittest.skipUnless(FILE, "run.py --packages")
 class PackagesAfterAStart(Packages):
     """What is installed is there after a start."""
 
@@ -202,7 +201,7 @@ class PackagesAfterAStart(Packages):
         self.measures(7000)
 
 
-@unittest.skipUnless(FILE and OTHER, "run.py --packages")
+@unittest.skipUnless(OTHER, "run.py builds the second firmware")
 class PackagesAndANewFirmware(Packages):
     """The board gets another firmware, over USB, and keeps its packages."""
 

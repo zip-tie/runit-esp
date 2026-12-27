@@ -88,6 +88,22 @@ void esp_gpio_unlock(void);
 uint8_t esp_gpio_device_id(void);
 
 /* ----------------------------------------------------------------------------
+ * Fast (esp_gpio_fast.c)
+ * ------------------------------------------------------------------------- */
+
+/**
+ * @brief Drives an output pin low (FAST_DRIVE's answer). In IRAM: also from an ISR while the flash is written.
+ * @param[in] pin The GPIO number, cast to a pointer
+ */
+void esp_gpio_fast_low(void* pin);
+
+/**
+ * @brief Drives an output pin high (FAST_DRIVE's answer). In IRAM: also from an ISR while the flash is written.
+ * @param[in] pin The GPIO number, cast to a pointer
+ */
+void esp_gpio_fast_high(void* pin);
+
+/* ----------------------------------------------------------------------------
  * PWM (esp_gpio_pwm.c)
  *
  * PWM on the pins through LEDC (low-speed mode, APB clock). LEDC is shared only with other LEDC users (MCPWM, RMT,

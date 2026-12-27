@@ -1,0 +1,28 @@
+<h1>DAC53202 analog outputs</h1>
+<p>Two outputs that hold any voltage from 0 to 3.3 V. A PWM pin only switches fast between two levels: this is a steady voltage, for the
+reference of a motor driver, the speed input of a controller or an audio offset.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Chip</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>VDD</td><td>3.3 V</td></tr>
+    <tr><td>GND</td><td>GND</td></tr>
+    <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr><td>A0</td><td>GND, for the address 0x48</td></tr>
+    <tr><td>OUT0, OUT1</td><td>An input that takes a voltage</td></tr>
+  </tbody>
+</table>
+<p class="note">An output gives a signal, not power: put no motor, lamp or relay on it.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>DAC53202</strong> on an I2C bus.</li>
+  <li>Its outputs are now pins. Use the block <strong>IO pin: Set voltage</strong> with one of them.</li>
+  <li>Measure the output with a meter: 1.65 V has to be there when you set 1.65 V.</li>
+</ol>
+<p>Until a voltage is set, an output is not connected to anything. The same is so while the device is suspended.</p>
+
+<h2>When it does not work</h2>
+<details><summary>The voltage is a little off</summary><p>The outputs follow the 3.3 V supply: with 3.2 V there, every voltage is 3 % lower.</p></details>
+<details><summary>The voltage falls when something is connected</summary><p>It draws too much current. Put an amplifier between them.</p></details>
