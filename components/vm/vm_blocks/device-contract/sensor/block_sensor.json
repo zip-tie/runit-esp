@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "sensor",
+  "alias": "Sensor",
+  "description": "Reads what a sensor measures: a temperature, a humidity, a distance.",
+  "category": "device",
+  "order": 5,
+  "tags": ["measure", "temperature", "humidity", "pressure", "light", "distance", "thermometer"],
+  "integration": "contract",
+  "device": { "contract": "SENSOR" },
+  "activation": { "kind": "enabled", "text": "Reads on every pass while enabled; gate it with a periodic block to read less often." },
+  "header": { "subtitle": "{channel} of {device}" },
+  "body": ["{device}"],
+  "variants": [
+    {
+      "id": "value",
+      "alias": "Read",
+      "description": "The last reading of a channel, in its unit.",
+      "op": "VALUE",
+      "args": { "channel": { "required": true } },
+      "returns": { "result": { "alias": "Value", "scale": 1000 } }
+    }
+  ]
+}

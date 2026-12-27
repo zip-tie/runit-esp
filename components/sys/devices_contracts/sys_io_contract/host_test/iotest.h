@@ -49,6 +49,10 @@ extern bool tgpio_fail_level;
 extern bool tgpio_fail_voltage;
 /** @brief What FAST_DRIVE answers; set_low NULL when tgpio_fast_half. */
 extern bool tgpio_fast_half;
+/** @brief The part on a tgpio's pin: takes a PULSE, gives the level it answers. NULL: high, as with a pull-up and nobody there. */
+extern bool (*tgpio_pulse)(uint8_t pin, const io_pulse_args_t* pulse);
+/** @brief Where the edges of each pin go (EDGES); NULL: nowhere. The part writes them. */
+extern sys_io_edges_t* tgpio_edges[8];
 void tgpio_fast_low(void* ctx);
 void tgpio_fast_high(void* ctx);
 
@@ -65,7 +69,7 @@ static inline sys_io_pin_t pin_of(uint8_t device, uint8_t pin) {
 /* ---- tuser: a device that claims a pin ------------------------------------------------------------------------- */
 
 /** @brief Which claim tuser's create() makes. */
-enum { TU_CLAIM, TU_OUTPUT, TU_INPUT, TU_PERIPHERAL };
+enum { TU_CLAIM, TU_OUTPUT, TU_INPUT, TU_PERIPHERAL, TU_TIMED };
 
 /** @brief tuser's create struct: the claim, its pin, its mode / level / interrupt mode, its event and op, whether it
  *         keeps the pin, and whether create() then fails. */
@@ -79,11 +83,12 @@ typedef struct __attribute__((packed)) {
   uint8_t fail;
 } tuser_cfg_t;
 
-/** @brief tuser's own ops: the pin's event, a drive of the pin, and its fast drive. */
+/** @brief tuser's own ops: the pin's event, a drive of the pin, its fast drive, and its edges to `tuser_edges`. */
 #define OWN_TU_OPERATIONS(X, P)                                                              \
   X(P, OP_EDGE,  0x00, cmd_none_t, sys_event_t, SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_TAIL)  \
   X(P, OP_DRIVE, 0x01, cmd_none_t, tc_byte_t,   0)                                          \
-  X(P, OP_FAST,  0x02, cmd_none_t, cmd_none_t,  0)
+  X(P, OP_FAST,  0x02, cmd_none_t, cmd_none_t,  0)                                          \
+  X(P, OP_EDGES, 0x03, cmd_none_t, cmd_none_t,  0)
 SYS_DEVICE_OWN_DECLARE(OWN_TU)
 
 /** @brief What a tuser saw: its claim after create(), the events its EDGE got, its last fast drive. */
@@ -98,6 +103,8 @@ typedef struct {
 } tuser_seen_t;
 
 extern tuser_seen_t tuser_seen[SYS_DEVICE_COUNT];
+/** @brief Where tuser's EDGES has its pin's edges noted. */
+extern sys_io_edges_t* tuser_edges;
 
 /** @brief Creates tuser `id`. */
 static inline err_h create_user(uint8_t id, tuser_cfg_t cfg) {
@@ -126,6 +133,9 @@ static inline void io_reset(void) {
   memset(tuser_seen, 0, sizeof tuser_seen);
   tgpio_trace[0] = '\0';
   tgpio_fast_half = false;
+  tgpio_pulse = NULL;
+  memset(tgpio_edges, 0, sizeof tgpio_edges);
+  tuser_edges = NULL;
   tgpio_fail_level = false;
   tgpio_fail_voltage = false;
 }

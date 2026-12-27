@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "bme280",
+  "summary": [
+    "temperature",
+    "humidity",
+    "pressure"
+  ],
+  "groups": [
+    {
+      "title": "Air",
+      "help": "What the sensor feels.",
+      "controls": [
+        {
+          "key": "temperature",
+          "control": "slider"
+        },
+        {
+          "key": "humidity",
+          "control": "slider"
+        },
+        {
+          "key": "pressure",
+          "control": "slider"
+        }
+      ]
+    }
+  ]
+}

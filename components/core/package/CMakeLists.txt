@@ -12,8 +12,8 @@ idf_component_register(
          "router/package_router.c"
     INCLUDE_DIRS "." "store" "errors"
     PRIV_INCLUDE_DIRS "image" "router"
-    REQUIRES errors time mem random utils
-    PRIV_REQUIRES crc cmd router esp_partition esp_mm
+    REQUIRES errors time mem random board_log crc utils
+    PRIV_REQUIRES cmd router esp_partition esp_mm
     LDFRAGMENTS "package.lf"
     WHOLE_ARCHIVE
 )

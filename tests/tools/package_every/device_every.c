@@ -4,25 +4,7 @@
  * users need besides (each bus, pins of its own, text, floating point, 64-bit and double arithmetic). The test builds
  * it (tests/tools/test_package.py); it is not for a board.
  */
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-#include "board_mem.h"
-#include "board_random.h"
-#include "board_time.h"
-#include "sys_device_driver.h"
-#include "sys_device_event_contract.h"
-#include "sys_device_timer.h"
-#include "sys_event.h"
-#include "sys_hbridge_contract.h"
-#include "sys_i2c_contract.h"
-#include "sys_io_contract.h"
-#include "sys_io_driver.h"
-#include "sys_power_monitor_contract.h"
-#include "sys_spi_contract/sys_spi_contract.h"
-#include "sys_uart_contract.h"
+#include "runit_package.h"
 
 SYS_DEVICE_TYPE_DECLARE(EVERY, 0x55C2)
 
@@ -73,6 +55,7 @@ static err_h sub_release(void* arg) {
 
 /** @brief A thermistor, a compass, an altitude: the maths of sensors. */
 static float maths(float x) {
+  x = fmodf(x, 7.0f) + log10f(x) + tanf(x) + asinf(x) + acosf(x);
   return logf(x) + expf(x) + powf(x, 0.19f) + sqrtf(x) + sinf(x) * cosf(x) + atan2f(x, 2.0f) / x;
 }
 
@@ -107,6 +90,9 @@ OP_DECLARE_WRITE(OWN_EVERY, OP_TICK) {
   ERR_KEEP_FIRST(err, sys_io_claim_drive(&c->out, true));
   if (sys_device_gen(c->owner) == c->owner_gen) {
     err_free(sys_device_deliver(c->owner, c->owner_gen, SYS_DEVICE_OWN_OP(0), reg, sizeof(reg)));
+  }
+  if (err_root_tag(err) == ERR_RANGE || err_find(err, ERR_DEV_NOT_FOUND) != NULL || err_data(err) == NULL) {
+    board_log("%s: check sums %08lX %04X", k_names[1], (unsigned long)crc32_ieee(0, reg, sizeof(reg)), crc16_ccitt(reg, sizeof(reg)));
   }
   err_report(SYS_EVENT_PUBLISH_DEFER(IO_EV_RISING, c->id, 0, .level = 1));
   if (board_time_uptime_ms() > 1000u) {

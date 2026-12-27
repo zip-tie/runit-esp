@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../../../schemas/error-texts.schema.json",
+  "module": "MODULE_ID_SENSOR",
+  "errors": {
+    "ERR_SENSOR_BAD_CHANNEL": {
+      "message": "{id} has no channel {channel}: it has {count}",
+      "hint": "Channels are counted from 0."
+    },
+    "ERR_SENSOR_NO_VALUE": {
+      "message": "{id} has not measured channel {channel} yet",
+      "hint": "Ask again in a moment."
+    },
+    "ERR_SENSOR_NO_ANSWER": {
+      "message": "{id} does not answer",
+      "hint": "Check its supply, its ground and its signal wire."
+    },
+    "ERR_SENSOR_BAD_DATA": {
+      "message": "A reading of {id} came damaged",
+      "hint": "Shorten the wire, keep it away from motors, and check the pull-up resistor."
+    },
+    "ERR_SENSOR_WRONG_CHIP": {
+      "message": "Another chip answers {id}: it says {got}, not {want}",
+      "hint": "Check the chip's print and its address."
+    },
+    "ERR_SENSOR_OUT_OF_RANGE": {
+      "message": "{id} finds nothing within its range",
+      "hint": "Bring what it measures closer, or decide in the program what this means."
+    }
+  }
+}

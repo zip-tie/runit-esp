@@ -44,7 +44,7 @@ static const sim_model_t* find(const sim_model_t* models, uint32_t count, uint16
 }
 
 const sim_model_t* sim_model(uint16_t type) {
-  static const sim_model_t k_plain = {0, plain_attach, plain_write, plain_read, NULL};
+  static const sim_model_t k_plain = {.attach = plain_attach, .write = plain_write, .read = plain_read};
   const sim_model_t* found = find(LINKER_SET_BEGIN(sim_models), LINKER_SET_COUNT(sim_models), type);
   for (uint32_t i = 0; i < SIM_MODEL_SETS && found == NULL; i++) {
     found = find(s_sets[i].models, s_sets[i].count, type);

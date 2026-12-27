@@ -14,7 +14,7 @@ idf_component_register(
     INCLUDE_DIRS "core/expr_core" "core/branch_core" "core/time_core" "core/message_core" "core/value_core" "device-contract"
                  "device-custom-block/led_strip"
     REQUIRES vm_core errors crc utils time random sys_event sys_device sys_session sys_watch sys_mqtt sys_ble vm_screen_adapter
-             sys_io_contract sys_hbridge_contract sys_power_contract
+             sys_io_contract sys_hbridge_contract sys_power_contract sys_sensor_contract
     PRIV_REQUIRES device_esp_led_strip
     WHOLE_ARCHIVE
 )

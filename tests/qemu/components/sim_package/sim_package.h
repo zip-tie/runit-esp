@@ -1,11 +1,11 @@
 /**
  * @file sim_package.h
  * @brief What the simulation of a package may use (package.h, "An interface"): the models of its chips, sim_<device>.c, one
- * SIM_MODEL_DEFINE each. It is an image of its own beside the driver's, installed on a simulated board only.
+ * SIM_MODEL_DEFINE or SIM_PIN_MODEL_DEFINE each. It is an image of its own beside the driver's, installed on a simulated board only.
  *
  * A model is the chip as its driver sees it: the registers, and what a user sets on its inputs or sees on its outputs, which
- * are controls. attach() shows the controls when a device of the type is made; write() and read() are the bytes on the bus;
- * step(), when there is one, is what the chip does by itself every 10 ms. The state is in sim_chip_s: a model has no
+ * are controls. attach() shows the controls when a device of the type is made; write() and read() are the bytes on the bus,
+ * or pulse() what the board does on the part's wire (SIM_PIN_MODEL_DEFINE), which answers with sim_pin_edges(); step(), when there is one, is what the chip does by itself every 10 ms. The state is in sim_chip_s: a model has no
  * variables of its own.
  */
 #pragma once
@@ -42,4 +42,5 @@
   X(sim_pin_drive)          \
   X(sim_pin_release)        \
   X(sim_device_type)        \
-  X(sim_device_cfg)
+  X(sim_device_cfg)          \
+  X(sim_pin_edges)

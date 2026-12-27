@@ -380,7 +380,7 @@ class APackage(unittest.TestCase):
 
     def test_a_driver_has_nothing_of_the_simulation(self):
         folder = self.template(("static err_h set_config", "extern void sim_lock(void);\nstatic err_h set_config"),
-                               ("  c->hot = false;\n  return set_config(c, 0);", "  sim_lock();\n  return set_config(c, 0);"))
+                               ("  c->temperature.state = SYS_SENSOR_NOT_YET;\n", "  sim_lock();\n"))
 
         with self.assertRaisesRegex(ImageError, "not given to packages: sim_lock"):
             self.build(folder)
@@ -438,12 +438,9 @@ class APackage(unittest.TestCase):
 
     def test_what_a_package_cannot_have_is_explained(self):
         cases = {
-            "static variables: s_count": ("  int32_t mC = 0;\n  ERR_TRY(read_mC(c, &mC));\n  return CMD",
-                                          "  static int s_count;\n  s_count++;\n  int32_t mC = 0;\n"
-                                          "  ERR_TRY(read_mC(c, &mC));\n  return CMD"),
-            "not given to packages: vTaskDelay": ("  c->hot = false;\n  return set_config(c, 0);",
-                                                  "  extern void vTaskDelay(int);\n  vTaskDelay(1);\n"
-                                                  "  return set_config(c, 0);"),
+            "static variables: s_count": ("  c->alarm_mC = *args;\n", "  static int s_count;\n  s_count++;\n  c->alarm_mC = *args + s_count;\n"),
+            "not given to packages: vTaskDelay": ("  c->temperature.state = SYS_SENSOR_NOT_YET;\n",
+                                                  "  extern void vTaskDelay(int);\n  vTaskDelay(1);\n"),
             "keeps something between calls": ("  c->hot = false;\n", "  c->hot = rand() == 0;\n"),
             "before the board starts": ("#define I2C_SPEED_HZ ",
                                         "__attribute__((constructor)) static void early(void) { err_report(NULL); }\n"

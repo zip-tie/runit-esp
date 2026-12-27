@@ -84,12 +84,12 @@ class Device:
 
 
 class Model:
-    """The model of a simulated chip: SIM_MODEL_DEFINE in sim_<device>.c, for a device type of the package."""
+    """The model of a simulated chip: SIM_MODEL_DEFINE or SIM_PIN_MODEL_DEFINE in sim_<device>.c, for a device type of the package."""
 
     name = "model"
     set = "sim_models"
     define = "SIM_MODEL_DEFINE"
-    ENTRY = struct.Struct("<HHIIII")  # sim_model_t
+    ENTRY = struct.Struct("<HHIIIII")  # sim_model_t
 
     @classmethod
     def read(cls, image, entries):

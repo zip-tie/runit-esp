@@ -7,12 +7,13 @@ idf_component_register(
     INCLUDE_DIRS "."
     REQUIRES errors utils sys_io_contract
     LDFRAGMENTS "sim_hw.lf"
-    PRIV_REQUIRES cmd sys_device sys_event sys_display_contract esp_driver_gpio esp_driver_ledc
+    PRIV_REQUIRES time cmd sys_device sys_event sys_display_contract esp_driver_gpio esp_driver_ledc
                   esp_driver_i2c esp_driver_rmt esp_driver_spi esp_driver_uart esp_adc esp_system
     WHOLE_ARCHIVE
 )
 foreach(f
-        sys_device_registry_create sys_device_slot_uninstall esp_gpio_fast_low esp_gpio_fast_high lv_timer_handler
+        sys_device_registry_create sys_device_slot_uninstall esp_gpio_fast_low esp_gpio_fast_high esp_gpio_pulse
+        esp_gpio_edges lv_timer_handler
         i2c_new_master_bus i2c_del_master_bus i2c_master_bus_reset i2c_master_probe i2c_master_bus_add_device
         i2c_master_bus_rm_device i2c_master_transmit i2c_master_receive i2c_master_transmit_receive
         i2c_master_multi_buffer_transmit

@@ -2,7 +2,7 @@
  * @file tgpio_impl.h
  * @brief The ops and hooks of tgpio and tfixed (iotest.h), one copy for each: every write checks the pin with
  *        sys_io_pins_check_free and goes to the trace, the reads answer tgpio_pins. With TGPIO_FIXED (tfixed.c) there
- *        is no MODE, RESET, VOLTAGE, LEVELS, VOLTAGES or FAST_DRIVE (fixed-function pins).
+ *        is no MODE, RESET, VOLTAGE, LEVELS, VOLTAGES, FAST_DRIVE, PULSE or EDGES (fixed-function pins).
  */
 #pragma once
 
@@ -124,6 +124,20 @@ OP_DECLARE_READ(CONTRACT_IO, OP_FAST_DRIVE) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   return CMD_REPLY(CONTRACT_IO, OP_FAST_DRIVE, .set_low = tgpio_fast_half ? NULL : tgpio_fast_low,
                    .set_high = tgpio_fast_high, .ctx = c);
+}
+#endif
+
+#ifndef TGPIO_FIXED
+OP_DECLARE_READ(CONTRACT_IO, OP_PULSE) {
+  ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
+  const bool high = tgpio_pulse == NULL || tgpio_pulse(args->pin, args);
+  return CMD_REPLY(CONTRACT_IO, OP_PULSE, .pin = args->pin, .level = high);
+}
+
+OP_DECLARE_WRITE(CONTRACT_IO, OP_EDGES) {
+  ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
+  tgpio_edges[args->pin & 7u] = args->edges;
+  return NULL;
 }
 #endif
 

@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schemas/package.schema.json",
+  "name": "runit/hcsr04",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "summary": "How far away something is, by ultrasound.",
+  "tags": [
+    "distance",
+    "ultrasonic",
+    "range",
+    "obstacle",
+    "parking",
+    "robot",
+    "sensor"
+  ]
+}

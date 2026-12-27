@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schemas/package.schema.json",
+  "name": "runit/dht22",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "summary": "Temperature and humidity of a room on one wire.",
+  "tags": [
+    "temperature",
+    "humidity",
+    "am2302",
+    "dht",
+    "climate",
+    "weather",
+    "sensor"
+  ]
+}

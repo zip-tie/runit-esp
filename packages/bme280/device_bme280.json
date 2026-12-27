@@ -1,0 +1,124 @@
+{
+  "$schema": "../../schemas/device.schema.json",
+  "schemaVersion": 3,
+  "kind": "device-definition",
+  "id": "bme280",
+  "alias": "BME280 climate sensor",
+  "description": "Temperature, humidity and air pressure on I2C.",
+  "category": "sensor",
+  "type_id": 85,
+  "type": {
+    "symbol": "BME280_TYPE",
+    "id": 85
+  },
+  "protocols": [
+    "i2c"
+  ],
+  "tags": [
+    "i2c",
+    "sensor",
+    "temperature",
+    "humidity",
+    "pressure",
+    "altitude"
+  ],
+  "datasheet": "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf",
+  "bus": {
+    "type": "i2c",
+    "i2c": {
+      "default_addr": 118,
+      "address_range": {
+        "min": 118,
+        "max": 119
+      },
+      "address_pins": [
+        "SDO"
+      ],
+      "max_speed_khz": 400
+    }
+  },
+  "config": {
+    "struct": "bme280_cfg_t",
+    "size": 4,
+    "fields": [
+      {
+        "id": "i2c_bus",
+        "label": "I2C bus",
+        "description": "The I2C bus the sensor is on",
+        "type": "device",
+        "raw_type": "u8",
+        "offset": 0,
+        "size": 1,
+        "default": 0,
+        "requires_contract": "I2C"
+      },
+      {
+        "id": "i2c_addr",
+        "label": "I2C address",
+        "description": "By the pin SDO; most modules have it on GND",
+        "type": "choice",
+        "raw_type": "u8",
+        "offset": 1,
+        "size": 1,
+        "default": 118,
+        "options": [
+          {
+            "label": "0x76 (SDO to GND)",
+            "value": 118
+          },
+          {
+            "label": "0x77 (SDO to 3.3 V)",
+            "value": 119
+          }
+        ]
+      },
+      {
+        "id": "period_ms",
+        "label": "Measure every",
+        "description": "How often it measures",
+        "type": "number",
+        "raw_type": "u16",
+        "offset": 2,
+        "size": 2,
+        "unit": "ms",
+        "min": 100,
+        "max": 60000,
+        "default": 1000
+      }
+    ]
+  },
+  "provides": {
+    "channels": {
+      "count": 3,
+      "labels": [
+        "Temperature",
+        "Humidity",
+        "Air pressure"
+      ],
+      "units": [
+        "°C",
+        "%",
+        "hPa"
+      ]
+    }
+  },
+  "contracts": [
+    "DEVICE",
+    "SENSOR"
+  ],
+  "power_pins": [
+    {
+      "name": "VDD",
+      "kind": "vcc",
+      "voltage_mV": {
+        "min": 1710,
+        "max": 3600,
+        "nominal": 3300
+      }
+    },
+    {
+      "name": "GND",
+      "kind": "gnd"
+    }
+  ]
+}

@@ -21,7 +21,7 @@ LIST, BEGIN, PART, END, REMOVE = 1, 2, 3, 4, 5
 EMPTY, WRITING, LOADED, REFUSED = range(4)
 SLOT, CHUNK = 2, 256
 INA_CONFIG = struct.pack("<B2s2sBH", 0x40, pin(INT), pin(INT_2), 0, 10)
-LM75, LM75_TEMPERATURE = 0x4445, 0xFF00
+LM75, SENSOR_VALUE = 0x4445, 0x0D00
 SIMULATED_SLOT = 15  # of the image with its chip, out of the way of the driver's
 OTHER = os.environ.get("RUNIT_QEMU_OTHER")  # the build with other addresses
 
@@ -168,7 +168,7 @@ class Packages(DeviceTest):
         self.make_chip(LM75, struct.pack("<BhH", 0x48, 30, 100))
         for degrees in (21, -12, 29):
             self.board.set("21.temperature", degrees * 1000)
-            self.settles(degrees * 1000, lambda: self.read(LM75_TEMPERATURE), 500)
+            self.settles(degrees * 1000, lambda: self.read(SENSOR_VALUE, b"\0"), 500)
         self.board.set("21.temperature", 31000)
         self.assertEqual(31000, self.event(0x8000 | LM75, 1))
 

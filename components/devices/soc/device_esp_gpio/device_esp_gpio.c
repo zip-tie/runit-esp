@@ -328,6 +328,9 @@ static err_h release_pin(uint8_t pin) {
     if (p->pin_mode == SYS_IO_MODE_PWM) {
       ERR_KEEP_FIRST(err, esp_gpio_pwm_release(p));
     }
+    if (p->edges) {
+      ERR_KEEP_FIRST(err, esp_gpio_edges(pin, GPIO_INTR_DISABLE, NULL));
+    }
     if (is_digital(p->pin_mode) && p->intr.mode != SYS_IO_INTR_DISABLE) {
       ERR_KEEP_FIRST(err, ERR_ESP(gpio_isr_handler_remove((gpio_num_t)pin)));
     }
@@ -465,6 +468,24 @@ OP_DECLARE_READ(CONTRACT_IO, OP_FAST_DRIVE) {
 }
 
 /**
+ * @brief CONTRACT_IO OP_PULSE (read, LOCAL): one exact pulse on a digital output, and the pin's level at a set time.
+ * @param c The device.
+ * @param args The pin, the level and the times.
+ * @return CMD_REPLY with the level, or ERR_BAD_ARG, ERR_RANGE, the pin check error, or the pin is not a digital output.
+ */
+OP_DECLARE_READ(CONTRACT_IO, OP_PULSE) {
+  ERR_CHECK(args->level <= 1, ERR_BAD_ARG);
+  ERR_CHECK_RANGE(args->drive_us, 1, IO_PULSE_MAX_US);
+  if (args->sample_us != 0) {
+    ERR_CHECK_RANGE(args->sample_us, args->drive_us, args->drive_us + IO_SAMPLE_MAX_US);
+  }
+  ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
+  esp_gpio_pin_t* p;
+  ERR_TRY(pin_in_mode(c, args->pin, is_digital_output, &p));
+  return CMD_REPLY(CONTRACT_IO, OP_PULSE, .pin = args->pin, .level = esp_gpio_pulse(args->pin, args));
+}
+
+/**
  * @brief CONTRACT_IO OP_VOLTAGE (read): returns the ADC task's latest filtered voltage reading of an ADC pin, in mV.
  * @param c The device.
  * @param args The pin.
@@ -551,6 +572,10 @@ void esp_gpio_settle_edges(void) {
  */
 static err_h arm_digital(const gpio_t* c, esp_gpio_pin_t* p, const sys_io_intr_cfg_t* cfg) {
   const gpio_num_t pin = (gpio_num_t)p->io_num;
+  if (p->edges) {
+    ERR_TRY(esp_gpio_edges(p->io_num, GPIO_INTR_DISABLE, NULL));
+    p->edges = false;
+  }
   if (cfg->mode == SYS_IO_INTR_DISABLE) {
     p->intr = *cfg;
     err_h err = ERR_ESP(gpio_isr_handler_remove(pin));
@@ -611,6 +636,32 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
   }
   ERR_CHECK(is_digital(p->pin_mode), ERR_IO_WRONG_MODE, .id = c->id, .pin = args->pin, .mode = p->pin_mode);
   return arm_digital(c, p, &args->cfg);
+}
+
+/**
+ * @brief CONTRACT_IO OP_EDGES (write, LOCAL): the edges of a digital pin are noted in the caller's memory, or no more. It takes the
+ * pin's interrupt: its events (INTR) end.
+ * @param c The device.
+ * @param args The pin, and where to (NULL: no more).
+ * @return NULL, ERR_BAD_ARG, ERR_IO_FEATURE_UNSUPPORTED for a mode that is no edge, the pin check error, or the GPIO error.
+ */
+OP_DECLARE_WRITE(CONTRACT_IO, OP_EDGES) {
+  sys_io_edges_t* edges = args->edges;
+  gpio_int_type_t type = GPIO_INTR_DISABLE;
+  if (edges != NULL) {
+    ERR_CHECK(edges->us != NULL, ERR_BAD_ARG);
+    type = edges->mode < ARRAY_LEN(k_gpio_intr_map) ? k_gpio_intr_map[edges->mode] : GPIO_INTR_DISABLE;
+    ERR_CHECK(type != GPIO_INTR_DISABLE, ERR_IO_FEATURE_UNSUPPORTED, .id = c->id, .pin = args->pin);
+  }
+  ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
+  esp_gpio_pin_t* p;
+  U_MUTEX_GUARD(gpio_mutex);
+  ERR_TRY(pin_in_mode(c, args->pin, is_digital, &p));
+  p->intr.mode = SYS_IO_INTR_DISABLE;
+  p->edges = false;
+  ERR_TRY(esp_gpio_edges(args->pin, type, edges));
+  p->edges = edges != NULL;
+  return NULL;
 }
 
 /**
@@ -797,6 +848,7 @@ static const sys_device_op_t k_ops[] = {
     OP_ENTRY_W(CONTRACT_IO, OP_PWM_FREQ),  OP_ENTRY_W(CONTRACT_IO, OP_MODE),    OP_ENTRY_W(CONTRACT_IO, OP_RESET),
     OP_ENTRY_R(CONTRACT_IO, OP_VOLTAGE),   OP_ENTRY_W(CONTRACT_IO, OP_INTR),    OP_ENTRY_R(CONTRACT_IO, OP_LEVELS),
     OP_ENTRY_R(CONTRACT_IO, OP_VOLTAGES),  OP_ENTRY_R(CONTRACT_IO, OP_FAST_DRIVE),
+    OP_ENTRY_R(CONTRACT_IO, OP_PULSE),     OP_ENTRY_W(CONTRACT_IO, OP_EDGES),
     SYS_IO_PINS_ENTRIES,
 };
 

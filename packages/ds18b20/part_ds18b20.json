@@ -1,0 +1,17 @@
+{
+  "$schema": "../../schemas/device-part.schema.json",
+  "schemaVersion": 1,
+  "kind": "device-part",
+  "id": "ds18b20",
+  "device": "ds18b20",
+  "label": "Temperature probe",
+  "size": {"w":60,"h":9},
+  "drawing": [
+    "<path class=\"part-core part-red\" d=\"M8 1.96C12 1.96 12 3.6 16 3.6\"/><path class=\"part-core part-yellow\" d=\"M8 4.5C12 4.5 12 4.5 16 4.5\"/><path class=\"part-core part-black\" d=\"M8 7.04C12 7.04 12 5.4 16 5.4\"/>",
+    "<rect class=\"part-black\" x=\"14.5\" y=\"2.4\" width=\"13\" height=\"4.2\" rx=\"1.6\"/><rect class=\"part-shine\" x=\"15.4\" y=\"2.9\" width=\"11\" height=\"0.5\" rx=\"0.25\"/>",
+    "<path class=\"part-silver\" d=\"M26 1.5H56.6A3 3 0 0 1 56.6 7.5H26Z\"/><path class=\"part-shine\" d=\"M26 2.2H56.6V3.1H26Z\"/><path class=\"part-shade\" d=\"M26 6.4H57.2V7.5H26Z\"/><path class=\"part-seam\" d=\"M28 1.5V7.5\"/>"
+  ],
+  "connectors": [
+    {"id":"lead","shape":"lead","side":"left","x":1.6,"y":1.96,"dx":0,"dy":2.54,"pins":["power.VDD","pin=DQ","power.GND"]}
+  ]
+}

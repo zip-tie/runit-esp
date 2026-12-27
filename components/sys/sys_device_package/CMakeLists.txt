@@ -5,6 +5,6 @@ idf_component_register(
     INCLUDE_DIRS "."
     REQUIRES package sys_device sys_device_event_contract sys_device_timer sys_event timer
              sys_io_contract sys_i2c_contract sys_spi_contract sys_uart_contract sys_hbridge_contract
-             sys_power_contract sys_display_contract
+             sys_power_contract sys_display_contract sys_sensor_contract
     WHOLE_ARCHIVE
 )

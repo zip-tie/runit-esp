@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "ds18b20",
+  "summary": [
+    "temperature_{n}"
+  ],
+  "groups": [
+    {
+      "title": "The wire",
+      "controls": [
+        {
+          "key": "sensors",
+          "label": "Sensors on the wire"
+        }
+      ]
+    },
+    {
+      "title": "Sensor {n}",
+      "help": "What it feels.",
+      "controls": [
+        {
+          "key": "temperature_{n}",
+          "label": "Temperature",
+          "control": "slider"
+        }
+      ]
+    }
+  ]
+}

@@ -9,6 +9,7 @@ SYS_DEVICE_TYPE_DECLARE(TUSER, 0x7F43)
 _Static_assert(TUSER_TYPE == TUSER_TYPE_ID, "iotest.h names the type");
 
 tuser_seen_t tuser_seen[SYS_DEVICE_COUNT];
+sys_io_edges_t* tuser_edges;
 
 /** @brief The driver's struct. */
 typedef struct {
@@ -36,6 +37,10 @@ OP_DECLARE_WRITE(OWN_TU, OP_FAST) {
   return NULL;
 }
 
+OP_DECLARE_WRITE(OWN_TU, OP_EDGES) {
+  return sys_io_claim_edges(&c->claim, tuser_edges);
+}
+
 /** @brief The claim the cfg names. */
 static err_h claim(tuser_t* c, const tuser_cfg_t* cfg) {
   switch (cfg->kind) {
@@ -45,6 +50,8 @@ static err_h claim(tuser_t* c, const tuser_cfg_t* cfg) {
       return sys_io_claim_input(c->id, &c->claim, cfg->pin, cfg->event, cfg->op, cfg->arg);
     case TU_PERIPHERAL:
       return sys_io_claim_peripheral(c->id, &c->claim, cfg->pin);
+    case TU_TIMED:
+      return sys_io_claim_timed(c->id, &c->claim, cfg->pin, SYS_IO_MODE_OUTPUT_OPEN_DRAIN_PULLUP, cfg->arg != 0u);
     default:
       return sys_io_claim(c->id, &c->claim, cfg->pin, (sys_io_mode_e)cfg->arg, cfg->event, cfg->op);
   }
@@ -73,6 +80,7 @@ static const sys_device_op_t k_ops[] = {
     OP_ENTRY_W(OWN_TU, OP_EDGE),
     OP_ENTRY_W(OWN_TU, OP_DRIVE),
     OP_ENTRY_W(OWN_TU, OP_FAST),
+    OP_ENTRY_W(OWN_TU, OP_EDGES),
 };
 
 SYS_DEVICE_TYPE_DEFINE(TUSER, tuser_cfg_t, create, suspend, resume, k_ops)

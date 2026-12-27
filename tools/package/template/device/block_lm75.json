@@ -2,22 +2,22 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "lm75",
-  "alias": "LM75",
-  "description": "Reads the temperature of an LM75 sensor.",
+  "alias": "LM75 alarm",
+  "description": "Sets from which temperature an LM75 says that it is too hot. The temperature itself is the block Sensor.",
   "category": "device",
-  "tags": ["temperature", "thermometer", "i2c"],
+  "tags": ["temperature", "alarm", "i2c"],
   "integration": "device",
   "device": { "device_type": "lm75" },
-  "activation": { "kind": "enabled", "text": "Reads on every pass while enabled; gate it with a periodic block to read less often." },
+  "activation": { "kind": "enabled", "text": "Sent when it changes, while the block is enabled." },
   "header": { "subtitle": "{variant} {device}" },
   "body": ["{device}"],
   "variants": [
     {
-      "id": "temperature",
-      "alias": "Temperature",
-      "description": "The temperature now, in degrees.",
-      "op": "temperature",
-      "returns": { "result": { "alias": "Temperature", "unit": "°C", "scale": 1000 } }
+      "id": "set_alarm",
+      "alias": "Set alarm",
+      "description": "The device sends the event Too hot when the temperature reaches it.",
+      "op": "alarm", "dir": "write",
+      "args": { "alarm": { "alias": "Alarm", "unit": "°C", "scale": 1000, "required": true } }
     }
   ]
 }

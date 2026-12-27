@@ -20,10 +20,12 @@
 #include "sys_i2c_contract.h"
 #include "sys_io_contract.h"
 #include "sys_io_driver.h"
+#include "sys_io_onewire.h"
 #include "sys_power_monitor_contract.h"
 #include "sys_power_supply_contract.h"
 #include "sys_power_usb_pd_contract.h"
 #include "sys_power_vreg_contract.h"
+#include "sys_sensor_contract.h"
 #include "sys_spi_contract/sys_spi_contract.h"
 #include "sys_uart_contract.h"
 

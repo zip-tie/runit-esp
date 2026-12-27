@@ -1,14 +1,16 @@
 /**
  * @file package_core.h
- * @brief What every package may use of the core (package.h, "An interface"): errors, time, memory, and the functions of C
+ * @brief What every package may use of the core (package.h, "An interface"): errors, time, memory, the log, check sums, and the functions of C
  * that have to be the firmware's own.
  */
 
 #pragma once
 
+#include "board_log.h"
 #include "board_mem.h"
 #include "board_random.h"
 #include "board_time.h"
+#include "crc.h"
 #include "errors.h"
 #include "package.h"
 
@@ -57,4 +59,18 @@
   X(powf)                        \
   X(sinf)                        \
   X(cosf)                        \
-  X(atan2f)
+  X(atan2f)                      \
+  /* A look into an error, a line in the log */ \
+  X(err_find)                    \
+  X(err_data)                    \
+  X(err_root_tag)                \
+  X(board_log)                   \
+  /* Check sums */               \
+  X(crc32_ieee)                  \
+  X(crc16_ccitt)                 \
+  /* C: more maths */            \
+  X(fmodf)                       \
+  X(log10f)                      \
+  X(tanf)                        \
+  X(asinf)                       \
+  X(acosf)

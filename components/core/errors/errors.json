@@ -2833,6 +2833,171 @@
       ]
     },
     {
+      "id": 13,
+      "name": "SENSOR",
+      "symbol": "MODULE_ID_SENSOR",
+      "source_file": "components/sys/devices_contracts/sys_sensor_contract/errors/sys_sensor_errors.h",
+      "texts_file": "components/sys/devices_contracts/sys_sensor_contract/errors/errors_sys_sensor.json",
+      "tags": [
+        {
+          "code": 1,
+          "tag": 851969,
+          "name": "ERR_SENSOR_BAD_CHANNEL",
+          "severity": 2,
+          "size": 3,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            },
+            {
+              "name": "count",
+              "type": "u8",
+              "offset": 2,
+              "size": 1
+            }
+          ],
+          "description": "no such channel",
+          "message": "{id} has no channel {channel}: it has {count}",
+          "hint": "Channels are counted from 0."
+        },
+        {
+          "code": 2,
+          "tag": 851970,
+          "name": "ERR_SENSOR_NO_VALUE",
+          "severity": 1,
+          "size": 2,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "description": "no reading yet",
+          "message": "{id} has not measured channel {channel} yet",
+          "hint": "Ask again in a moment."
+        },
+        {
+          "code": 3,
+          "tag": 851971,
+          "name": "ERR_SENSOR_NO_ANSWER",
+          "severity": 2,
+          "size": 2,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "description": "the sensor is not there or stopped answering",
+          "message": "{id} does not answer",
+          "hint": "Check its supply, its ground and its signal wire."
+        },
+        {
+          "code": 4,
+          "tag": 851972,
+          "name": "ERR_SENSOR_BAD_DATA",
+          "severity": 2,
+          "size": 2,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "description": "a reading whose check sum is wrong",
+          "message": "A reading of {id} came damaged",
+          "hint": "Shorten the wire, keep it away from motors, and check the pull-up resistor."
+        },
+        {
+          "code": 5,
+          "tag": 851973,
+          "name": "ERR_SENSOR_WRONG_CHIP",
+          "severity": 3,
+          "size": 5,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "got",
+              "type": "u16",
+              "offset": 1,
+              "size": 2
+            },
+            {
+              "name": "want",
+              "type": "u16",
+              "offset": 3,
+              "size": 2
+            }
+          ],
+          "description": "another chip answers",
+          "message": "Another chip answers {id}: it says {got}, not {want}",
+          "hint": "Check the chip's print and its address."
+        },
+        {
+          "code": 6,
+          "tag": 851974,
+          "name": "ERR_SENSOR_OUT_OF_RANGE",
+          "severity": 1,
+          "size": 2,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "description": "nothing there that it can measure",
+          "message": "{id} finds nothing within its range",
+          "hint": "Bring what it measures closer, or decide in the program what this means."
+        }
+      ]
+    },
+    {
       "id": 32,
       "name": "CMD",
       "symbol": "MODULE_ID_CMD",

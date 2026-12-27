@@ -18,13 +18,13 @@ program when it gets too hot.</p>
 <ol>
   <li>Add an <strong>I2C bus</strong> with the two pins you use.</li>
   <li>Add the <strong>LM75</strong> and choose that bus.</li>
-  <li>Put the block <strong>LM75 Temperature</strong> into a program and look at its output: hold the sensor with your fingers
-  and it rises.</li>
+  <li>Put the block <strong>Sensor</strong> into a program, choose the LM75 and look at its output: hold the sensor with your
+  fingers and it rises.</li>
 </ol>
 
 <h2>The alarm</h2>
 <p>When the temperature reaches <strong>Alarm</strong>, the device sends the event <strong>Too hot</strong> once. The next one
-comes after it has cooled down by a degree.</p>
+comes after it has cooled down by a degree. The block <strong>LM75 alarm</strong> moves the alarm while the program runs.</p>
 
 <h2>When it does not work</h2>
 <details>

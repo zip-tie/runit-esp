@@ -186,6 +186,7 @@ typedef struct {
   uint8_t used : 1;        /**< Its mode is ours: release resets it */
   uint8_t locked : 1;      /**< Locked on its device: only its owner writes it (the IO ops, sys_io_claim_drive) */
   uint8_t subscribed : 1;  /**< Its events reach the owner's subscribed op */
+  uint8_t edges : 1;       /**< Its edges are noted in the owner's memory */
   uint8_t keep : 1;        /**< Release leaves it as it is (an output the chip needs at a level): set after the take */
 } sys_io_claim_t;
 
@@ -258,6 +259,44 @@ MUST_USE err_h sys_io_claim_drive(const sys_io_claim_t* p, bool level);
  * @return true when both callbacks are available
  */
 bool sys_io_claim_fast_drive(const sys_io_claim_t* p, io_fast_drive_t* out);
+
+/* ---- A pin on time ---- */
+
+/**
+ * @brief sys_io_claim of an output for exact pulses (sys_io_claim_pulse), at rest at `level`. Only the ESP's own pins have them.
+ * @param[in]  owner The owner's device ID
+ * @param[out] p     What was done to the pin
+ * @param[in]  pin   The pin; SYS_IO_PIN_NONE: nothing is done
+ * @param[in]  mode  SYS_IO_MODE_OUTPUT_PUSH_PULL, or an open drain for a wire both sides pull low
+ * @param[in]  level Its level between the pulses, true: high
+ * @return ERR_DEV_UNKNOWN_OP for a pin of an expander, or the error of the pin's device
+ */
+MUST_USE err_h sys_io_claim_timed(uint8_t owner, sys_io_claim_t* p, sys_io_pin_t pin, sys_io_mode_e mode, bool level);
+
+/**
+ * @brief One pulse on a pin taken with sys_io_claim_timed, right to about a microsecond: `level` for `drive_us`, then the other one.
+ * Of a pulse over 100 us only the end is as exact: another task may start it late, never cut it short. Returns when it is over.
+ * @param[in]  p         The taken pin; one that is not taken is left alone, and `high` false
+ * @param[in]  level     What the pulse drives, true: high
+ * @param[in]  drive_us  How long, 1 to IO_PULSE_MAX_US
+ * @param[in]  sample_us When to look at the pin, from the pulse's start: 0 at its end, else at most IO_SAMPLE_MAX_US after it
+ * @param[out] high      The pin's level then; NULL: not wanted
+ * @return ERR_RANGE, or the error of the pin's device
+ * @usage ERR_TRY(sys_io_claim_pulse(&c->trig, true, 10, 0, NULL));          // 10 us high
+ *        ERR_TRY(sys_io_claim_pulse(&c->bus, false, 3, 12, &bit));         // 3 us low, looked at 12 us after its start
+ */
+MUST_USE err_h sys_io_claim_pulse(const sys_io_claim_t* p, bool level, uint16_t drive_us, uint16_t sample_us, bool* high);
+
+/**
+ * @brief Notes when a taken pin's edges come, from now on: its interrupt does it, right to a few microseconds, and nobody waits.
+ * Ended with NULL, and by itself when the owner goes. The pin's events (INTR) end with it.
+ * @param[in,out] p     The taken pin
+ * @param[in,out] edges Where to, in the owner's struct: `us`, `max` and `mode` set, `count` is 0 from here on. NULL: no more
+ * @return ERR_DEV_UNKNOWN_OP for a pin of an expander, or the error of the pin's device
+ * @usage c->edges = (sys_io_edges_t){.us = c->edge_us, .max = 2, .mode = SYS_IO_INTR_MODE_BOTH_EDGES};
+ *        ERR_TRY(sys_io_claim_edges(&c->echo, &c->edges));   // a step later: c->edges.count, c->edge_us[1] - c->edge_us[0]
+ */
+MUST_USE err_h sys_io_claim_edges(sys_io_claim_t* p, sys_io_edges_t* edges);
 
 #ifdef __cplusplus
 }

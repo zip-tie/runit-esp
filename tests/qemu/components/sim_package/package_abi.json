@@ -17,9 +17,10 @@
     "sim_pin_drive",
     "sim_pin_release",
     "sim_device_type",
-    "sim_device_cfg"
+    "sim_device_cfg",
+    "sim_pin_edges"
   ],
   "headers": {
-    "simulated": "1a7d54f0419515514ffb995646b5f6baae64da8507ec8a03ff4bea200211c1a5"
+    "simulated": "db926597733e4aeda3a2bd4ac5a931121b61f4fbaa9431318a1831e5377250f3"
   }
 }

@@ -1,0 +1,31 @@
+<h1>DHT22 temperature and humidity</h1>
+<p>The white grid that measures the air of a room: temperature to half a degree, humidity to a few percent. Good for a fan, a
+greenhouse or a dryer. It is slow: a new value comes every two seconds at best.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Sensor, from the left</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>1, VCC</td><td>3.3 V</td></tr>
+    <tr><td>2, DATA</td><td>A pin of the ESP</td></tr>
+    <tr><td>3</td><td>Nothing</td></tr>
+    <tr><td>4, GND</td><td>GND</td></tr>
+  </tbody>
+</table>
+<p class="note">The bare sensor needs a resistor of 4.7 to 10 kΩ from DATA to 3.3 V. On a small board with three pins it is there already.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>DHT22</strong> and choose its pin.</li>
+  <li>Put the block <strong>Sensor: Read</strong> into a program, once with the channel <strong>Temperature</strong>, once with
+  <strong>Humidity</strong>.</li>
+  <li>Wait two seconds, then breathe on the grid: the humidity jumps at once.</li>
+</ol>
+
+<h2>When it does not work</h2>
+<details><summary>It does not answer</summary><p>VCC and GND are easily swapped: the grid towards you, the legs down, VCC is on the left. Then
+check DATA and its resistor.</p></details>
+<details><summary>Readings come damaged now and then</summary><p>The wire is too long or runs beside a motor's. One lost reading does no
+harm: the next one comes in a few seconds.</p></details>
+<details><summary>The temperature is too high</summary><p>The sensor sits over something warm, often the board itself. Move it a few centimetres away.</p></details>
+<details><summary>Is a DHT11 the same?</summary><p>No. The blue DHT11 sends other numbers and is not for this device.</p></details>

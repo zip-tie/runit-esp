@@ -1,0 +1,31 @@
+<h1>BME280 climate sensor</h1>
+<p>Temperature, humidity and air pressure from one tiny chip. The pressure tells the weather, and also the height: it falls by about
+1 hPa every 8 m up.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Module</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>VCC</td><td>3.3 V</td></tr>
+    <tr><td>GND</td><td>GND</td></tr>
+    <tr><td>SCL, SDA</td><td>The same pins of an I2C bus</td></tr>
+    <tr><td>CSB</td><td>Nothing, or 3.3 V</td></tr>
+    <tr><td>SDO</td><td>GND for the address 0x76, 3.3 V for 0x77</td></tr>
+  </tbody>
+</table>
+<p class="warning">The chip takes at most 3.6 V. Only a module that says 5 V has a regulator on it.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add an <strong>I2C bus</strong>, then the <strong>BME280</strong> on it. Try the address 0x76 first.</li>
+  <li>Put the block <strong>Sensor: Read</strong> into a program and choose the channel.</li>
+  <li>Breathe on the sensor: the humidity goes up at once, the temperature a little later.</li>
+</ol>
+<p>The pressure is that of your place. The weather report has it as if at the sea: add 12 hPa for every 100 m you are above it.</p>
+
+<h2>When it does not work</h2>
+<details><summary>Another chip answers</summary><p>It says 0x58 and not 0x60: that is a BMP280, which looks the same and has no humidity. Many
+modules sold as a BME280 are one.</p></details>
+<details><summary>Nothing answers at the address</summary><p>Try 0x77. Then look whether SDA and SCL are swapped.</p></details>
+<details><summary>The temperature is one or two degrees too high</summary><p>The board beside it warms it. Move the sensor away on a short cable, and
+measure less often.</p></details>

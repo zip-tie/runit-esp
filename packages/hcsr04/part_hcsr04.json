@@ -1,0 +1,21 @@
+{
+  "$schema": "../../schemas/device-part.schema.json",
+  "schemaVersion": 1,
+  "kind": "device-part",
+  "id": "hcsr04",
+  "device": "hcsr04",
+  "label": "Distance sensor",
+  "size": {"w":45,"h":20},
+  "pcb": "blue",
+  "drawing": [
+    {"is":"hole","w":1.6,"at":[[1.8,1.8],[43.2,1.8],[1.8,18.2],[43.2,18.2]]},
+    "<circle class=\"part-shade\" cx=\"9.8\" cy=\"10.3\" r=\"8.2\"/><circle class=\"part-silver\" cx=\"9.5\" cy=\"10\" r=\"8\"/><circle class=\"part-shine\" cx=\"9.5\" cy=\"10\" r=\"7.2\"/><circle class=\"part-dark\" cx=\"9.5\" cy=\"10\" r=\"6.3\"/><circle class=\"part-shade\" cx=\"9.5\" cy=\"10\" r=\"6.3\"/><circle class=\"part-silver\" cx=\"9.5\" cy=\"10\" r=\"2.2\"/><circle class=\"part-shade\" cx=\"35.8\" cy=\"10.3\" r=\"8.2\"/><circle class=\"part-silver\" cx=\"35.5\" cy=\"10\" r=\"8\"/><circle class=\"part-shine\" cx=\"35.5\" cy=\"10\" r=\"7.2\"/><circle class=\"part-dark\" cx=\"35.5\" cy=\"10\" r=\"6.3\"/><circle class=\"part-shade\" cx=\"35.5\" cy=\"10\" r=\"6.3\"/><circle class=\"part-silver\" cx=\"35.5\" cy=\"10\" r=\"2.2\"/>",
+    "<rect class=\"part-silver\" x=\"17.4\" y=\"1.4\" width=\"10.2\" height=\"3.8\" rx=\"1.8\"/><rect class=\"part-shine\" x=\"18.4\" y=\"1.8\" width=\"8.2\" height=\"0.6\" rx=\"0.3\"/>",
+    {"is":"print","h":1.4,"text":"HC-SR04","at":[[22.5,8]]},
+    {"is":"print","h":1.6,"text":"T","at":[[18.6,14.6]]},
+    {"is":"print","h":1.6,"text":"R","at":[[26.4,14.6]]}
+  ],
+  "connectors": [
+    {"id":"j","shape":"header","side":"bottom","x":18.69,"y":18.6,"dx":2.54,"dy":0,"pins":["power.VCC","trig_pin=TRIG","echo_pin=ECHO","power.GND"]}
+  ]
+}

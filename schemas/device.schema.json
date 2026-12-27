@@ -561,6 +561,7 @@
       "properties": {
         "count": { "type": "integer", "minimum": 1, "description": "Number of channels (numbered from 0)." },
         "labels": { "type": "array", "items": { "type": "string" }, "description": "Channel names, one per channel (e.g. ['Channel 1', 'Channel 2', 'Channel 3'])." },
+        "units": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "The unit of each channel's value (a sensor: ['°C', '%', 'hPa']), or a single one that all of them have." },
         "by_config": { "$ref": "#/$defs/providedPins/properties/by_config" }
       }
     },
@@ -808,7 +809,7 @@
                 },
                 "label": {
                   "type": "string",
-                  "description": "Etykieta zbiorcza odpowiedzi."
+                  "description": "Label of the whole answer."
                 },
                 "description": {
                   "type": "string",

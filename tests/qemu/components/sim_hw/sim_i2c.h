@@ -1,6 +1,7 @@
 /**
  * @file sim_i2c.h
- * @brief A chip on the simulated I2C bus: what the bus (sim_i2c.c) and the chips' models (sim_chips.c) share.
+ * @brief A part on the simulated board, a chip on an I2C bus or a sensor on pins: what the board (sim_i2c.c) and the models
+ * (sim_chips.c) share.
  */
 #pragma once
 
@@ -12,7 +13,7 @@
 
 typedef struct sim_chip_s sim_chip_t;
 
-/** @brief A chip's behaviour. Everything runs under the lock of the simulation. */
+/** @brief A part's behaviour. Everything runs under the lock of the simulation. */
 typedef struct {
   uint16_t type;                           /**< The type of the device whose driver talks to it */
   /** The driver attached: its lines and controls. `fresh`: the chip has just been put on the bus, its registers are 0 */
@@ -23,9 +24,12 @@ typedef struct {
   void (*read)(sim_chip_t* c, uint8_t* r, size_t n);
   /** What it does by itself every 10 ms (a conversion); NULL for nothing. */
   void (*step)(sim_chip_t* c);
+  /** The board gave a pulse (the IO contract's PULSE) on a pin of `line`, which is over now. The pin's level when the board looks
+   * at it: what an open drain is left at, or what the pulse went to. NULL: the part is on a bus, not on pins. */
+  bool (*pulse)(sim_chip_t* c, sys_io_pin_t pin, const io_pulse_args_t* p);
 } sim_model_t;
 
-/** @brief A chip on a bus. It stays there, registers and all, when its device is removed, as a soldered one does. */
+/** @brief A part on the board. It stays there, registers and all, when its device is removed, as a soldered one does. */
 struct sim_chip_s {
   const sim_model_t* model;  /**< NULL: a free row */
   uint8_t port;
@@ -34,7 +38,7 @@ struct sim_chip_s {
   uint8_t reg;               /**< The register pointer */
   uint8_t r[256];            /**< The registers, or their first byte's place: each model's own layout */
   uint16_t w[32];            /**< Registers of 16 bits */
-  sys_io_pin_t line[2];      /**< The pins its lines go to (an alert) */
+  sys_io_pin_t line[2];      /**< The pins its lines go to (an alert, a sensor's wire) */
   sim_ctl_t* in[SIM_CHIP_CTLS];
   sim_ctl_t* out[SIM_CHIP_CTLS];
   uint32_t state[4];         /**< The model's own */
@@ -48,6 +52,11 @@ struct sim_chip_s {
 #define SIM_MODEL_DEFINE(type_id, attach_, write_, read_, step_)          \
   LINKER_SET_ITEM(sim_models) static const sim_model_t sim__model = {     \
       .type = (type_id), .attach = (attach_), .write = (write_), .read = (read_), .step = (step_)};
+
+/** @brief SIM_MODEL_DEFINE for a part on pins: it is there as soon as its device is made, and its attach() sets `line`. */
+#define SIM_PIN_MODEL_DEFINE(type_id, attach_, pulse_, step_)             \
+  LINKER_SET_ITEM(sim_models) static const sim_model_t sim__model = {     \
+      .type = (type_id), .attach = (attach_), .step = (step_), .pulse = (pulse_)};
 
 /* ---- What several models need ---- */
 
@@ -85,6 +94,16 @@ static inline uint8_t sim_faults_on(const sim_chip_t* c, const sim_fault_t* faul
   }
   return bits;
 }
+
+/**
+ * @brief A part changes the level of a pin, on time: edges from now on, which the board notes if it asked for them (EDGES). They end
+ * where they began, or their number is odd and the pin's own level is out of date until the next ones.
+ * @param pin     A pin of the ESP
+ * @param first   The level that the first edge goes to; the others go there and back
+ * @param gaps_us The time before each edge
+ * @param n       How many
+ */
+void sim_pin_edges(sys_io_pin_t pin, bool first, const uint16_t* gaps_us, size_t n);
 
 /* ---- The table of the models (sim_chips.c) ---- */
 

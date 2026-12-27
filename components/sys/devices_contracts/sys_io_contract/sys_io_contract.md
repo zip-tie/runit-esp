@@ -10,7 +10,7 @@ The IO contract: device ops that mean the same thing on every device with pins (
   - multi-pin reads of levels and voltages
   - available and locked masks
   - lock and unlock, local only
-  - fast drive (ISR-safe), MCU only and optional
+  - fast drive (ISR-safe), an exact pulse and the times of a pin's edges: MCU only, local and optional
   A device lists only the ops it supports.
 - A multi-pin read reads each pin the way a single read does. It skips pins that are not set up for that read, so one watch can follow a whole device.
 - Values are never clamped. Anything the chip would refuse is refused. Integers only. A device has at most 64 pins.
@@ -30,6 +30,15 @@ The IO contract: device ops that mean the same thing on every device with pins (
 1. A driver claims every pin it needs (as output, input with event, generic, or peripheral) in its create.
 2. The claim declares a use of the pin's device, locks the pin, optionally subscribes an event to one of the owner's own ops, and registers the pin as a resource of the owner.
 3. The registry releases the claim on remove or on a failed create: it unsubscribes, unlocks and resets the pin, unless the pin is marked "keep".
+
+## A pin on time
+
+For parts whose protocol is only times (1-Wire, DHT22, an ultrasonic ranger). A task cannot keep them, so the pin's device does.
+
+- A pulse is exact: the interrupts are off for it, for at most 0.2 ms. The caller waits for it. A long one is exact at its end only.
+- A level is looked at by the same op at a set time after the pulse, because another call would come too late.
+- Edges are noted by the pin's interrupt into the memory of the caller, who looks at them later. So nobody waits for a slow answer. They end before the pin is let go: that memory goes with its device.
+- The 1-Wire helper is made of pulses only. Each slot is one, and the pause after it may be longer.
 
 ## Constraints
 

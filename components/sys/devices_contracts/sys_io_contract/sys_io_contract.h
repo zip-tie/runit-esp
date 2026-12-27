@@ -25,6 +25,8 @@
  * - LOCK: locks a pin for the device that depends on it (PCA9685's OE, a chip's RST, an I2C bus's SDA). Always, local
  * - UNLOCK: unlocks a pin. Always, local
  * - FAST_DRIVE: the ISR-safe low and high callbacks of a locked output pin. Local
+ * - PULSE: one exact pulse on a digital output, and the pin's level a set time later. Local
+ * - EDGES: the time of each edge of a digital pin, noted by its interrupt. Local
  * - Events: RISING, FALLING, ADC_OUTSIDE, ADC_INSIDE (IO_EVENTS below)
  *
  * A locked pin has an owner, the device whose op called LOCK (sys_device_caller(); SYS_DEVICE_ID_NONE for no device).
@@ -158,6 +160,36 @@ typedef struct {
   void* ctx;                  /**< Passed to set_low / set_high */
 } io_fast_drive_t;
 
+/** @brief The longest pulse, in microseconds: the caller waits for it. */
+#define IO_PULSE_MAX_US  2000u
+/** @brief The pin is looked at this long after the pulse's end at most, in microseconds: the interrupts are off until then. */
+#define IO_SAMPLE_MAX_US 100u
+
+/** @brief PULSE key; it answers the pin's level (io_level_args_t) */
+typedef struct __attribute__((packed)) {
+  uint8_t pin;         /**< Device pin index */
+  uint8_t level;       /**< What the pulse drives: 0 = Low, 1 = High. After it the pin is driven the other way; an open drain lets go */
+  uint16_t drive_us;   /**< How long, 1 to IO_PULSE_MAX_US */
+  uint16_t sample_us;  /**< When to look at the pin, from the pulse's start: 0 at its end, else at most IO_SAMPLE_MAX_US after it */
+} io_pulse_args_t;
+
+/**
+ * @brief Where the edges of a pin are noted (EDGES). It is the caller's own, in its device's struct, and stays there until the
+ * edges are ended or the pin is let go.
+ */
+typedef struct {
+  uint32_t* us;             /**< The time of each edge: the low half of board_time_uptime_us(), so only differences count */
+  uint16_t max;             /**< How many fit; the later ones are left out */
+  volatile uint16_t count;  /**< How many came */
+  uint8_t mode;             /**< Which: SYS_IO_INTR_MODE_RISING_EDGE, _FALLING_EDGE or _BOTH_EDGES */
+} sys_io_edges_t;
+
+/** @brief EDGES args */
+typedef struct {
+  uint8_t pin;            /**< Device pin index */
+  sys_io_edges_t* edges;  /**< Where to; NULL: no more */
+} io_edges_args_t;
+
 /* ----------------------------------------------------------------------------
  * The contract and its events
  * ------------------------------------------------------------------------- */
@@ -168,7 +200,7 @@ typedef struct {
  * CONTRACT_IO_<OP_NAME>, CONTRACT_IO_key_<OP_NAME>_t and CONTRACT_IO_value_<OP_NAME>_t; a driver writes
  * OP_DECLARE_READ(CONTRACT_IO, OP_NAME) / OP_DECLARE_WRITE(CONTRACT_IO, OP_NAME) and lists OP_ENTRY(CONTRACT_IO,
  * OP_NAME), OP_ENTRY_R, OP_ENTRY_W. Sides: LEVEL RW, TOGGLE W, PWM_DUTY W, PWM_FREQ W, MODE W, RESET W, INTR W, VOLTAGE
- * RW, AVAILABLE R, LOCKED R, LOCK W, UNLOCK W, LEVELS R, VOLTAGES R, FAST_DRIVE R.
+ * RW, AVAILABLE R, LOCKED R, LOCK W, UNLOCK W, LEVELS R, VOLTAGES R, FAST_DRIVE R, PULSE R, EDGES W.
  */
 #define CONTRACT_IO_OPERATIONS(X, P)                                                                         \
   X(P, OP_LEVEL,        0x00, io_pin_args_t,  io_level_args_t,   0)                                          \
@@ -185,7 +217,9 @@ typedef struct {
   X(P, OP_UNLOCK,       0x0B, cmd_none_t,     io_pin_args_t,     SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_LOCAL) \
   X(P, OP_LEVELS,       0x0C, io_pins_args_t, io_levels_t,       0)                                          \
   X(P, OP_VOLTAGES,     0x0D, io_pins_args_t, io_voltage_args_t, 0)                                          \
-  X(P, OP_FAST_DRIVE,   0x0E, io_pin_args_t,  io_fast_drive_t,   SYS_DEVICE_OP_LOCAL)
+  X(P, OP_FAST_DRIVE,   0x0E, io_pin_args_t,  io_fast_drive_t,   SYS_DEVICE_OP_LOCAL)                        \
+  X(P, OP_PULSE,        0x0F, io_pulse_args_t, io_level_args_t,  SYS_DEVICE_OP_LOCAL)                        \
+  X(P, OP_EDGES,        0x10, cmd_none_t,     io_edges_args_t,   SYS_DEVICE_OP_LOCAL)
 
 SYS_DEVICE_CONTRACT_DECLARE(CONTRACT_IO, MODULE_ID_IO)
 

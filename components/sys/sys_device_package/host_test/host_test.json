@@ -1,7 +1,9 @@
 {
-  "sources":  ["../devices_contracts/sys_hbridge_contract/sys_hbridge_contract.c"],
-  "includes": [".", "../../core/package", "../../core/random", "../devices_contracts/sys_hbridge_contract",
-               "../devices_contracts/sys_hbridge_contract/errors"],
+  "sources":  ["../devices_contracts/sys_hbridge_contract/sys_hbridge_contract.c",
+               "../devices_contracts/sys_sensor_contract/sys_sensor_contract.c", "../../core/board_log/esp/board_log_esp.c"],
+  "includes": [".", "../../core/package", "../../core/random", "../../core/board_log", "../../core/crc",
+               "../devices_contracts/sys_hbridge_contract", "../devices_contracts/sys_hbridge_contract/errors",
+               "../devices_contracts/sys_sensor_contract", "../devices_contracts/sys_sensor_contract/errors"],
   "deps":     ["sys_io_contract", "sys_i2c_contract", "sys_spi_contract", "sys_uart_contract", "sys_power_contract",
                "sys_display_contract", "sys_device_event_contract", "sys_device_timer"],
   "tests":    []

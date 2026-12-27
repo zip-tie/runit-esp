@@ -62,7 +62,7 @@ is ever renamed. The settings' struct is stored too: another layout is a new maj
   meanwhile. Longer than some 10 ms: start it, and look at the result in a timer's step. `board_time_delay_us` is for microseconds a
   chip needs.
 - **Values are integers with a unit in the name**: `mV`, `mA`, `mC`, `Pa`. The app scales them for the user.
-- **Check the chip** in `create`: read its ID register and return `ERR_NEW(ERR_BAD_ARG)` when it is another one. The user then sees at once that
+- **Check the chip** in `create`: read its ID register and return `ERR_NEW(ERR_SENSOR_WRONG_CHIP, .id = id, .got = chip, .want = CHIP_ID)` when it is another. The user then sees at once that
   the wiring or the address is wrong.
 - Figures and registers come from the datasheet, never from memory. Name its sections in the comment on top.
 
@@ -118,16 +118,44 @@ An optional pin is `SYS_IO_PIN_NONE` when the user leaves it out: each of these 
 Something every so often: `sys_device_timer_init(id, &c->timer, OWN_NAME_OP_TICK)` and `sys_device_timer_start(&c->timer, ms)` in
 `create`, an op with `SYS_DEVICE_OP_LOCAL` as its step. A step is left out while the device is suspended or busy.
 
+A chip on one wire (1-Wire), and any other line whose times count. Exact pulses, edges by the interrupt, never a loop that watches a
+pin. They need a pin of the ESP32, not of an expander: `sys_io_claim_timed` says so to the user.
+
+```c
+ERR_TRY(sys_io_claim_timed(id, &c->wire, cfg->pin, SYS_IO_MODE_OUTPUT_OPEN_DRAIN_PULLUP, true));  // sys_io_claim_t wire
+ERR_TRY(sys_io_claim_pulse(&c->wire, false, 3, 12, &bit));                         // low for 3 us, looked at 12 us after its start
+c->edges = (sys_io_edges_t){.us = c->edge_us, .max = 2, .mode = SYS_IO_INTR_MODE_BOTH_EDGES};  // both in the struct
+ERR_TRY(sys_io_claim_edges(&c->echo, &c->edges));                                  // a step later: count, edge_us[1] - edge_us[0]
+ERR_TRY(sys_io_onewire_search(&c->wire, c->rom, SENSORS_MAX, &found));             // also _reset, _write, _read, _crc8
+```
+
+A frame with a check sum: `crc16_ccitt`, `crc32_ieee`, `sys_io_onewire_crc8`.
+
+A look inside while you write it: `board_log("raw 0x%04X", raw);` comes up in the app's Console. Take it out before others get the
+package: what a user has to know is an error or an event.
+
 An event: `return SYS_EVENT_PUBLISH_DEFER(NAME_EV_HOT, c->id, channel, .mC = mC);`
 
 Another device (a regulator, a motor driver): `sys_device_require_op` in `create`, then `SYS_DEVICE_GET` and `SYS_DEVICE_SET`.
+
+### A sensor
+
+Whatever measures something implements `SENSOR`, and nothing more is needed: the app shows its values, the block `Sensor` reads them. Its
+channels are in the descriptor, `"provides": { "channels": { "count": 2, "labels": ["Temperature", "Humidity"], "units": ["°C", "%"] } }`,
+and a value is in thousandths of the channel's unit. The answer is the last reading, at once: a timer's step measures and keeps it.
+
+```c
+sys_sensor_reading_t reading[2];                                                   // in the struct
+c->reading[0] = (sys_sensor_reading_t){.value = mC, .state = SYS_SENSOR_OK};       // or .state = SYS_SENSOR_NO_ANSWER, _BAD_DATA, _OUT_OF_RANGE
+OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE) { return sys_sensor_answer(c->reading, 2, c->id, args->channel, out); }
+```
 
 ### Being a device of a known kind
 
 A chip that measures current, gives a voltage, has pins or drives a motor implements the contract of its kind: then the app's screens,
 the built-in blocks and other drivers know it, and it needs no block. Write the handlers of the contract's ops
 (`OP_DECLARE_READ(CONTRACT_PMON, OP_VOLTAGE)`), list them in `k_ops`, name the contract in the descriptor's `contracts`, and what of
-it the chip cannot do in `lacks`. Contracts: `IO` (pins), `HBRIDGE`, `POWER_MONITOR`, `POWER_VREG`, `POWER_SUPPLY`, `POWER_USB_PD`,
+it the chip cannot do in `lacks`. Contracts: `SENSOR` (above), `IO` (pins), `HBRIDGE`, `POWER_MONITOR`, `POWER_VREG`, `POWER_SUPPLY`, `POWER_USB_PD`,
 `DISPLAY`, `I2C`, `SPI`, `UART`.
 
 ## The descriptor
@@ -170,14 +198,14 @@ datasheet or a photo with a 2.54 mm header on it, and draw anew: never copy a pi
 
 `sim_<id>.c` includes `sim_package.h` and is the chip as the driver sees it: its registers, and controls for what a user sets
 (a temperature) or sees (an output). `attach` shows the controls when the device is made, `write` and `read` are the bytes on the I2C bus, `step` runs
-every 10 ms. What it remembers is in `c`. `sim_<id>.json` puts the controls into groups for the app.
+every 10 ms. A part on pins ends with `SIM_PIN_MODEL_DEFINE` instead: `pulse` is what the board did on its wire, and `sim_pin_edges` the answer. What it remembers is in `c`. `sim_<id>.json` puts the controls into groups for the app.
 Write only what the driver uses. A device that works through the pins of others needs no model: those pins are simulated.
 
 ## The guide
 
 `guide.html` is a part of a page, without `<html>` or `<body>`; the app gives it its look, light and dark. Allowed are `h1` to `h3`, `p`, lists,
 tables, `code`, `pre`, `strong`, `em`, `figure`, `img` (a picture in the folder), `details` with `summary`, links to `https`, and drawings in `svg` with the classes of the
-parts. No styles, no scripts. `<p class="note">` and `<p class="warning">` stand out. Write for someone who holds the part for the first time:
+parts; a `text` in one is a `label` beside the parts or `part-print` on them. No styles, no scripts. `<p class="note">` and `<p class="warning">` stand out. Write for someone who holds the part for the first time:
 
 1. what it is good for, in two sentences;
 2. the wiring, as a table;
