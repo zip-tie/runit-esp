@@ -10,6 +10,7 @@ Usage: python tools/descriptors/generate_firmware.py [--check] [--out DIR]
 import re
 from pathlib import Path
 
+from _blocks import DEVICE_OP_BLOCK, block_numbers
 from _common import BUNDLE, COMPONENTS_DIR, ROOT, fail, publish, read, rel, schema_ref
 from _structs import C_SCALARS, Struct, strip_comments, struct, struct_sizes
 from generate_enums import evaluate
@@ -245,7 +246,13 @@ def build_firmware() -> dict:
         "SYS_WATCH_ENTRY_HEAD": extract_int_define("components/sys/sys_watch/internal/sys_watch_internal.h", "SYS_WATCH_ENTRY_HEAD"),
         "UART_PROVIDER_BASE": extract_int_define("components/providers/provider_uart/provider_uart.c", "AUTO_BASE"),
         "VM_BLOCK_TEXT_MAX": extract_int_define("components/vm/vm_blocks/core/text/vm_block_text.c", "VM_BLOCK_TEXT_MAX"),
+        # The state of the block for any device type's own command: vm_block_device_data_t, the command's row, its address.
+        "VM_BLK_DEVICE_OP": block_numbers()[0][DEVICE_OP_BLOCK],
+        "VM_DEVICE_OP_ADDRESS": sizes["vm_block_device_data_t"] + sizes["vm_dev_op_t"],
+        "VM_DEVICE_OP_ROW": sizes["vm_block_device_data_t"],
+        "VM_DEVICE_OP_STATE": sizes["vm_block_device_op_data_t"],
         "VM_DEV_FIELDS_MAX": vm_dev_fields_max,
+        "VM_DEV_RESULTS_MAX": extract_int_define("components/vm/vm_blocks/device-contract/vm_block_device.h", "VM_DEV_RESULTS_MAX"),
         "VM_EXPR_CONST_SIZE": extract_static_assert_size("components/vm/vm_blocks/core/expr_core/vm_expr_core.h", "vm_expr_k_t") or 4,
         "VM_EXPR_STACK_MAX": extract_int_define("components/vm/vm_blocks/core/expr_core/vm_expr_core.h", "VM_EXPR_STACK_MAX"),
         "VM_ID_NONE": extract_int_define("components/vm/vm_core/obj/vm_obj.h", "VM_ID_NONE"),
@@ -367,6 +374,7 @@ def build_firmware() -> dict:
             "source_file": "components/vm/vm_core/block/vm_block.h",
         },
         "vm_block_device_data_t": parse_struct("vm_block_device_data_t"),
+        "vm_dev_op_t": parse_struct("vm_dev_op_t"),
         "vm_expr_code_t": parse_struct("vm_expr_code_t"),
         "vm_index_t": {
             "size": extract_static_assert_size("components/vm/vm_core/obj/vm_obj_access_core.h", "vm_index_t"),

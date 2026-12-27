@@ -1,0 +1,16 @@
+# The models of the simulated chips (SIM_MODEL_DEFINE) of every archive, gathered into flash between _sim_models_start and
+# _sim_models_end (linker_set.h).
+
+[sections:sim_models]
+entries:
+    .sim_models
+
+[scheme:sim_models_default]
+entries:
+    sim_models -> flash_rodata
+
+[mapping:sim_models]
+archive: *
+entries:
+    * (sim_models_default);
+        sim_models -> flash_rodata KEEP() ALIGN(4) SURROUND(sim_models)

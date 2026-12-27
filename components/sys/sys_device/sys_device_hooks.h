@@ -130,6 +130,29 @@ bool sys_device_remote_of(uint8_t id, sys_device_remote_t* where);
  */
 bool sys_device_has_op(uint8_t id, uint8_t dir, uint16_t op);
 
+/* ----------------------------------------------------------------------------
+ * Types that are not in the firmware
+ * ------------------------------------------------------------------------- */
+
+/**
+ * @brief Adds device types beside the firmware's own (the set sys_device_types): those of a package. A device can be made
+ * of them at once.
+ * @param[in] entries sys_device_type_entry_t, one after another; they and all they point to stay until
+ *                    sys_device_types_remove()
+ * @param[in] size    Their bytes
+ * @return ERR_BAD_ARG (no entries, a type ID that is reserved, a registry op in a type's table), ERR_DEV_TYPE_TAKEN{type},
+ *         ERR_FULL past CONFIG_SYS_DEVICE_TYPE_SETS; nothing is added then
+ */
+MUST_USE err_h sys_device_types_add(const void* entries, uint32_t size);
+
+/**
+ * @brief Takes types out again. Waits for a CREATE that runs, so not from an op of a device.
+ * @param[in] entries What sys_device_types_add() was given
+ * @return ERR_DEV_TYPE_IN_USE{id, type} while a device is of one of them (a remote one too), ERR_BAD_ARG when they were not
+ *         added, the error of a device's lock; they stay then
+ */
+MUST_USE err_h sys_device_types_remove(const void* entries);
+
 #ifdef __cplusplus
 }
 #endif

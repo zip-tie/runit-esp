@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/device-part.schema.json",
+  "schemaVersion": 1,
+  "kind": "device-part",
+  "id": "spi_lcd",
+  "device": "spi_lcd",
+  "needs": ["cs", "reset", "backlight"],
+  "label": "Display",
+  "size": {"w":50,"h":86},
+  "pcb": "red",
+  "drawing": [
+    {"is":"hole","w":3,"at":[[2.9,2.9],[47.1,2.9],[2.9,78.8],[47.1,78.8]]},
+    "<path class=\"part-print\" d=\"M19 1.3h10.4v3.2h-10.4zM19.2 1.5v2.8h10v-2.8z\"/><circle class=\"part-gold\" cx=\"20.4\" cy=\"2.9\" r=\"0.95\"/><circle class=\"part-gold\" cx=\"22.9\" cy=\"2.9\" r=\"0.95\"/><circle class=\"part-gold\" cx=\"25.5\" cy=\"2.9\" r=\"0.95\"/><circle class=\"part-gold\" cx=\"28\" cy=\"2.9\" r=\"0.95\"/>",
+    "<rect class=\"part-silver\" x=\"0\" y=\"6\" width=\"50\" height=\"69.4\" rx=\"0.5\"/><rect class=\"part-dark\" x=\"0.7\" y=\"6.6\" width=\"48.6\" height=\"68.2\" rx=\"0.4\"/><path class=\"part-can\" d=\"M1.4 72.6h12v1.6h-12zM41 72.6h7.4v1.6h-7.4z\"/>",
+    {"is":"screen","w":43.2,"h":57.6,"at":[[25,38]]}
+  ],
+  "connectors": [
+    {"id":"j","shape":"pad","side":"bottom","x":8.49,"y":83.4,"dx":2.54,"dy":0,"pins":["power.VCC","power.GND","cs=CS","reset=RESET","dc=DC","bus.mosi=SDI","bus.sclk=SCK","backlight=LED","bus.miso=SDO","nc.T_CLK","nc.T_CS","nc.T_DIN","nc.T_DO","nc.T_IRQ"]}
+  ],
+  "models": [
+    {"id":"dfr0665","label":"2.8\" ILI9341 module","mV":{"min":3300,"max":5500},"load":{"kind":"steady","mA":43.5},"source":["https://wiki.dfrobot.com/dfr0665/"]}
+  ]
+}

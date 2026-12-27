@@ -1,0 +1,148 @@
+{
+  "$schema": "../../schemas/device.schema.json",
+  "schemaVersion": 3,
+  "kind": "device-definition",
+  "id": "ap33772s",
+  "alias": "AP33772S USB-C PD sink",
+  "description": "USB-C Power Delivery sink controller that negotiates voltage and current from a charger and can also act as a regulated, monitored output.",
+  "category": "power",
+  "type_id": 69,
+  "type": {
+    "symbol": "AP33772S_TYPE",
+    "id": 69
+  },
+  "protocols": [
+    "i2c"
+  ],
+  "tags": [
+    "i2c",
+    "usb-c",
+    "power-delivery",
+    "power",
+    "voltage",
+    "current"
+  ],
+  "datasheet": "https://www.diodes.com/assets/Datasheets/AP33772S.pdf",
+  "config": {
+    "struct": "ap33772s_cfg_t",
+    "size": 4,
+    "fields": [
+      {
+        "id": "i2c_bus",
+        "label": "I2C bus",
+        "description": "The I2C bus the chip is on",
+        "type": "device",
+        "raw_type": "u8",
+        "size": 1,
+        "offset": 0,
+        "default": 0,
+        "requires_contract": "I2C"
+      },
+      {
+        "id": "i2c_addr",
+        "label": "I2C address",
+        "description": "The chip's fixed address",
+        "offset": 1,
+        "size": 1,
+        "type": "choice",
+        "raw_type": "u8",
+        "default": 82,
+        "options": [
+          {
+            "label": "0x52 (fixed)",
+            "value": 82
+          }
+        ]
+      },
+      {
+        "id": "intr_pin",
+        "label": "INT",
+        "description": "High while an event waits: faults and new offers of the charger; needs CONFIGURE_INTR on its device. Unwired: no events.",
+        "offset": 2,
+        "size": 2,
+        "type": "pin",
+        "raw_type": "bytes",
+        "pin_ref": true,
+        "requires": "input",
+        "optional": true
+      }
+    ]
+  },
+  "contracts": [
+    "DEVICE",
+    "POWER_VREG",
+    "POWER_USB_PD",
+    "POWER_MONITOR"
+  ],
+  "lacks": [
+    { "contract": "POWER_VREG", "events": ["SCP", "READY"] },
+    { "contract": "POWER_MONITOR", "commands": ["ALERT"], "events": ["OCP_WARNING", "OCP_CRITICAL"] }
+  ],
+  "ranges": {
+    "VOLTAGE.voltage_mV": {
+      "min": 3.3,
+      "max": 22,
+      "step": 0.1
+    },
+    "CURRENT.current_mA": {
+      "min": 0.5,
+      "max": 5,
+      "step": 0.25
+    },
+    "SETTINGS.voltage_mV": {
+      "min": 3.3,
+      "max": 22,
+      "step": 0.1
+    },
+    "SETTINGS.current_mA": {
+      "min": 0.5,
+      "max": 5,
+      "step": 0.25
+    }
+  },
+  "bus": {
+    "type": "i2c",
+    "i2c": {
+      "default_addr": 82,
+      "max_speed_khz": 400
+    }
+  },
+  "power_pins": [
+    {
+      "name": "VBUS",
+      "kind": "vin",
+      "voltage_mV": {
+        "min": 5000,
+        "max": 20000,
+        "nominal": 5000
+      }
+    },
+    {
+      "name": "GND",
+      "kind": "gnd"
+    }
+  ],
+  "provides": {
+    "channels": {
+      "count": 1,
+      "labels": [
+        "VBUS"
+      ]
+    },
+    "power": [
+      {
+        "rail": "VBUS_OUT",
+        "voltage_mV": 20000,
+        "max_current_mA": 5000
+      }
+    ]
+  },
+  "electrical": {
+    "supply_voltage_mV": {
+      "min": 3000,
+      "max": 5500,
+      "nominal": 3300
+    },
+    "logic_voltage_mV": 3300
+  }
+}

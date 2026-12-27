@@ -1,0 +1,36 @@
+<h1>AP33772S USB-C power</h1>
+<p>Asks a USB-C charger for the voltage you want, from 5 to 20 V, instead of the usual 5 V. A phone or laptop charger becomes the supply of a
+robot, and its voltage and current can be read.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Chip</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>USB-C socket</td><td>The charger, with a cable for its current</td></tr>
+    <tr><td>VOUT, GND</td><td>What you feed</td></tr>
+    <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr><td>INT</td><td>Optional: an input, for events</td></tr>
+  </tbody>
+</table>
+<p class="warning">What hangs on the output gets the voltage you ask for. Check that everything on it takes 20 V before you ask for 20 V.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>AP33772S</strong> on an I2C bus. Its address is always 0x52.</li>
+  <li>Plug the charger in and open the device: <strong>Offers</strong> lists what the charger can give.</li>
+  <li>Ask with the block <strong>USB-PD sink: Request</strong>. The chip takes the nearest voltage the charger has, never a higher one.</li>
+</ol>
+
+<h2>What else it does</h2>
+<ul>
+  <li><strong>Regulator</strong>: switches the output on and off.</li>
+  <li><strong>Power monitor</strong>: the voltage and the current of the output.</li>
+  <li>Events for too high a voltage or current and for heat. The output then stays off until the next request.</li>
+</ul>
+
+<h2>When it does not work</h2>
+<details><summary>There are no offers</summary><p>The charger has only USB-A or no Power Delivery, or the cable has only two wires. Try a laptop
+charger with its own cable.</p></details>
+<details><summary>9 V comes and not 12 V</summary><p>The charger has no 12 V. Many give 5, 9, 15 and 20 V.</p></details>
+<details><summary>The board restarts at a request</summary><p>The board is fed from this output, and the voltage moves for a moment. Give the board
+a regulator of its own with a large capacitor.</p></details>

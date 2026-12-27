@@ -1,0 +1,25 @@
+{
+  "$schema": "../../schemas/device-part.schema.json",
+  "schemaVersion": 1,
+  "kind": "device-part",
+  "id": "ina3221",
+  "device": "ina3221",
+  "label": "Current monitor",
+  "size": {"w":38.6,"h":22.9},
+  "pcb": "black",
+  "drawing": [
+    {"is":"hole","w":2.5,"at":[[2.5,2.3],[36.2,2.3]]},
+    {"is":"jst","at":[[2.9,10,90],[35.7,10,-90]]},
+    {"is":"resistor","w":4.4,"h":2.2,"at":[[10.3,10.9],[19.3,10.9],[28.2,10.9]]},
+    {"is":"chip","w":4,"h":4,"legs":4,"quad":true,"text":"INA3221","at":[[19.2,15]]},
+    {"is":"chip","w":1.4,"h":2.6,"legs":4,"at":[[8.2,15.2,90],[29.6,15.2,90]]},
+    {"is":"capacitor","at":[[14.8,15,90],[5.4,15.4,90]]},
+    "<path class=\"part-gold\" d=\"M11 14.2h1.1v1.6h-1.1zM12.4 14.2h1.1v1.6h-1.1z\"/>"
+  ],
+  "connectors": [
+    {"id":"j","shape":"pad","side":"bottom","x":1.52,"y":21.2,"dx":2.54,"dy":0,"pins":["power.VS=VCC","power.GND","i2c_bus.scl","i2c_bus.sda","nc.3+","nc.3−","nc.2+","nc.2−","nc.1+","nc.1−","warn_pin=WRN","crit_pin=CRI","nc.TC","nc.VALID=VAL","nc.VPU"]},
+    {"id":"ch3","label":"Channel 3","shape":"terminal","side":"top","x":8.5,"y":4.6,"dx":3.5,"dy":0,"pins":["power.3+","through.3+=3−"]},
+    {"id":"ch2","label":"Channel 2","shape":"terminal","side":"top","x":17.5,"y":4.6,"dx":3.5,"dy":0,"pins":["power.2+","through.2+=2−"]},
+    {"id":"ch1","label":"Channel 1","shape":"terminal","side":"top","x":26.5,"y":4.6,"dx":3.5,"dy":0,"pins":["power.1+","through.1+=1−"]}
+  ]
+}

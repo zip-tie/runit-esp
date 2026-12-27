@@ -4,7 +4,8 @@
 #
 #   core/                 logic blocks (expressions, flow, state, actions, events)
 #   device-contract/      one block per device contract, on one engine (vm_block_device.c)
-#   device-custom-block/  a block for the own ops of one device type (device_<name>_ops.h), on the same engine
+#                         and the one for the own ops of any device type: its block_<name>.json is next to the driver
+#   device-custom-block/  a block of the LED strip, on the same engine, and one with a body of its own
 # Every source of the three folders is a part of the palette (a new one: .\build.ps1 reconfigure).
 file(GLOB_RECURSE srcs RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "core/*.c" "device-contract/*.c" "device-custom-block/*.c")
 
@@ -13,8 +14,8 @@ idf_component_register(
     INCLUDE_DIRS "core/expr_core" "core/branch_core" "core/time_core" "core/message_core" "core/value_core" "device-contract"
                  "device-custom-block/led_strip"
     REQUIRES vm_core errors crc utils time random sys_event sys_device sys_session sys_watch sys_mqtt sys_ble vm_screen_adapter
-             sys_io_contract sys_hbridge_contract sys_power_contract
-    PRIV_REQUIRES device_dc_motor device_drv8962 device_esp_led_strip device_servo device_tps55289
+             sys_io_contract sys_hbridge_contract sys_power_contract sys_sensor_contract
+    PRIV_REQUIRES device_esp_led_strip
     WHOLE_ARCHIVE
 )
 

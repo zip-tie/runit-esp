@@ -1,0 +1,6 @@
+{
+  "sources":  ["sys_update.c"],
+  "includes": [".", "errors", "../../core/board_id"],
+  "deps":     ["errors", "utils"],
+  "support":  ["fake_update_port.c"]
+}

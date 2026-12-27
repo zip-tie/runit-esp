@@ -17,3 +17,5 @@ CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 # The Bluetooth controller does not sleep between its events: each wake would set the radio up again in a critical section,
 # holding up every interrupt of core 0 for up to 0.8 ms, about 30 times a second.
 # CONFIG_BTDM_CTRL_MODEM_SLEEP is not set
+# One firmware of 2 MB, the project's NVS and packages in 4 MB of flash.
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="config/partitions_esp32.csv"

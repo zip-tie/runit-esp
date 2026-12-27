@@ -1,0 +1,20 @@
+{
+  "$schema": "../../schemas/device-part.schema.json",
+  "schemaVersion": 1,
+  "kind": "device-part",
+  "id": "bme280",
+  "device": "bme280",
+  "label": "Climate sensor",
+  "size": {"w":15.4,"h":11.6},
+  "pcb": "blue",
+  "drawing": [
+    {"is":"hole","w":2.2,"at":[[2.1,2.2],[13.3,2.2]]},
+    "<rect class=\"part-silver\" x=\"6.45\" y=\"1.6\" width=\"2.5\" height=\"2.5\" rx=\"0.2\"/><circle class=\"part-hole\" cx=\"8.2\" cy=\"2.3\" r=\"0.2\"/>",
+    {"is":"resistor","at":[[5.2,6.2,90],[10.2,6.2,90]]},
+    {"is":"capacitor","at":[[7.7,6.2]]},
+    {"is":"print","h":1,"text":"BME280","at":[[7.7,8]]}
+  ],
+  "connectors": [
+    {"id":"j","shape":"pad","side":"bottom","x":1.35,"y":10,"dx":2.54,"dy":0,"pins":["power.VDD=VCC","power.GND","i2c_bus.scl","i2c_bus.sda","nc.CSB","nc.SDO"]}
+  ]
+}

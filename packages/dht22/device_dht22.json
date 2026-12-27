@@ -1,0 +1,86 @@
+{
+  "$schema": "../../schemas/device.schema.json",
+  "schemaVersion": 3,
+  "kind": "device-definition",
+  "id": "dht22",
+  "alias": "DHT22 temperature and humidity",
+  "description": "Temperature from -40 to 80 °C and humidity on one wire, every two seconds. Also sold as AM2302.",
+  "category": "sensor",
+  "type_id": 83,
+  "type": {
+    "symbol": "DHT22_TYPE",
+    "id": 83
+  },
+  "protocols": [
+    "gpio"
+  ],
+  "tags": [
+    "sensor",
+    "temperature",
+    "humidity",
+    "am2302"
+  ],
+  "datasheet": "https://cdn-shop.adafruit.com/datasheets/Digital+humidity+and+temperature+sensor+AM2302.pdf",
+  "config": {
+    "struct": "dht22_cfg_t",
+    "size": 4,
+    "fields": [
+      {
+        "id": "pin",
+        "label": "Data",
+        "description": "The sensor's data line: a pin of the ESP, with 4.7 to 10 kΩ to 3.3 V (a module has it)",
+        "type": "pin",
+        "raw_type": "bytes",
+        "pin_ref": true,
+        "offset": 0,
+        "size": 2,
+        "requires": "output"
+      },
+      {
+        "id": "period_ms",
+        "label": "Measure every",
+        "description": "How often it measures; the sensor needs two seconds between two",
+        "type": "number",
+        "raw_type": "u16",
+        "offset": 2,
+        "size": 2,
+        "unit": "ms",
+        "min": 2000,
+        "max": 60000,
+        "default": 3000
+      }
+    ]
+  },
+  "provides": {
+    "channels": {
+      "count": 2,
+      "labels": [
+        "Temperature",
+        "Humidity"
+      ],
+      "units": [
+        "°C",
+        "%"
+      ]
+    }
+  },
+  "contracts": [
+    "DEVICE",
+    "SENSOR"
+  ],
+  "power_pins": [
+    {
+      "name": "VCC",
+      "kind": "vcc",
+      "voltage_mV": {
+        "min": 3300,
+        "max": 5500,
+        "nominal": 3300
+      }
+    },
+    {
+      "name": "GND",
+      "kind": "gnd"
+    }
+  ]
+}

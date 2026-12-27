@@ -1,0 +1,95 @@
+{
+  "$schema": "../../schemas/device.schema.json",
+  "schemaVersion": 3,
+  "kind": "device-definition",
+  "id": "hcsr04",
+  "alias": "HC-SR04 distance sensor",
+  "description": "Distance by ultrasound, 2 to 400 cm.",
+  "category": "sensor",
+  "type_id": 84,
+  "type": {
+    "symbol": "HCSR04_TYPE",
+    "id": 84
+  },
+  "protocols": [
+    "gpio"
+  ],
+  "tags": [
+    "sensor",
+    "distance",
+    "ultrasonic",
+    "range"
+  ],
+  "datasheet": "https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf",
+  "config": {
+    "struct": "hcsr04_cfg_t",
+    "size": 6,
+    "fields": [
+      {
+        "id": "trig_pin",
+        "label": "Trigger",
+        "description": "To TRIG of the module",
+        "type": "pin",
+        "raw_type": "bytes",
+        "pin_ref": true,
+        "offset": 0,
+        "size": 2,
+        "requires": "output"
+      },
+      {
+        "id": "echo_pin",
+        "label": "Echo",
+        "description": "From ECHO of the module over a divider: it is a 5 V signal",
+        "type": "pin",
+        "raw_type": "bytes",
+        "pin_ref": true,
+        "offset": 2,
+        "size": 2,
+        "requires": "input"
+      },
+      {
+        "id": "period_ms",
+        "label": "Measure every",
+        "description": "How often it measures; under 60 ms an old echo is taken for the new one",
+        "type": "number",
+        "raw_type": "u16",
+        "offset": 4,
+        "size": 2,
+        "unit": "ms",
+        "min": 60,
+        "max": 60000,
+        "default": 100
+      }
+    ]
+  },
+  "provides": {
+    "channels": {
+      "count": 1,
+      "labels": [
+        "Distance"
+      ],
+      "units": [
+        "cm"
+      ]
+    }
+  },
+  "contracts": [
+    "DEVICE",
+    "SENSOR"
+  ],
+  "power_pins": [
+    {
+      "name": "VCC",
+      "kind": "vcc",
+      "voltage_mV": {
+        "min": 4500,
+        "max": 5500,
+        "nominal": 5000
+      }
+    },
+    {
+      "name": "GND",
+      "kind": "gnd"
+    }
+  ]
+}

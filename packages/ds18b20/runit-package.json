@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schemas/package.schema.json",
+  "name": "runit/ds18b20",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "summary": "Up to eight thermometers on a single wire.",
+  "tags": [
+    "temperature",
+    "thermometer",
+    "1-wire",
+    "dallas",
+    "waterproof",
+    "probe",
+    "sensor"
+  ]
+}

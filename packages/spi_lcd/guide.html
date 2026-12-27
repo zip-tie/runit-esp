@@ -1,0 +1,34 @@
+<h1>SPI colour display</h1>
+<p>A small colour screen with an ILI9341 or ST7789 controller, the two found on nearly every cheap module from 1.1 to 3.2 inches. You draw its
+screens in the <strong>Display</strong> tab: texts, bars, charts and pictures that follow your program.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Module</th><th>Board</th></tr></thead>
+  <tbody>
+    <tr><td>VCC</td><td>3.3 V</td></tr>
+    <tr><td>GND</td><td>GND</td></tr>
+    <tr><td>SCK or CLK</td><td>The clock of an SPI bus</td></tr>
+    <tr><td>SDA, SDI or MOSI</td><td>MOSI of the same bus</td></tr>
+    <tr><td>CS</td><td>Any pin of the ESP32. Some modules have none</td></tr>
+    <tr><td>DC, RS or A0</td><td>Any pin</td></tr>
+    <tr><td>RST</td><td>Any pin, or leave it out</td></tr>
+    <tr><td>BL or LED</td><td>A pin with PWM, or 3.3 V</td></tr>
+  </tbody>
+</table>
+<p class="note">SDA and SCL printed on such a module are the wires of SPI, not of I2C.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add an <strong>SPI bus</strong> with the clock and MOSI. MISO is not needed.</li>
+  <li>Add the <strong>SPI colour display</strong> and choose your module under <strong>Presets</strong>: size and controller are then right.</li>
+  <li>Open the <strong>Display</strong> tab and show the test screen.</li>
+</ol>
+
+<h2>When the picture is not right</h2>
+<details><summary>Nothing but light</summary><p>DC and CS are easy to swap. Then try a clock of 10 MHz.</p></details>
+<details><summary>The colours are like a negative</summary><p>Change <strong>Inverted colours</strong> in the module options.</p></details>
+<details><summary>Red is blue</summary><p>Change <strong>BGR colour order</strong> in the module options.</p></details>
+<details><summary>A stripe of noise at an edge</summary><p>The glass is smaller than the controller's memory: set <strong>Offset X</strong> and <strong>Offset Y</strong>, or take the preset of
+your size.</p></details>
+<details><summary>Noise over all of it</summary><p>The clock is too fast for the wires. Shorten them, or go down to 20 MHz.</p></details>

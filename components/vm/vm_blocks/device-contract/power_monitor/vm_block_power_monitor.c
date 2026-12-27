@@ -36,7 +36,7 @@ _Static_assert(sizeof(CONTRACT_PMON_key_OP_VOLTAGE_t) == 1 && sizeof(CONTRACT_PM
 static const vm_dev_op_t k_ops[] = {
     {.op = CONTRACT_PMON_OP_VOLTAGE,
      .act = VM_DEV_ACT_READ,
-     .result = VM_DEV_R_I32,
+     .rtype = VM_DEV_R_I32,
      .nfield = 1,
      .ftype = {VM_DEV_F_U8},
      .rscale = {1000.0f}},  // channel; the voltage out in volts (mV on the wire)

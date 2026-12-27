@@ -1,0 +1,2 @@
+# The path is taken from the project's folder, tests/qemu/.
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="../../config/partitions_esp32s3.csv"

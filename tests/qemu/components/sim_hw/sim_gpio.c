@@ -2,18 +2,16 @@
  * @file sim_gpio.c
  * @brief The ESP's own pins: levels with their edge interrupts, PWM (LEDC) and the ADC. An input is the user's, or a
  * chip's that drives the line; an output is shown.
- *
- * The GPIO device's fast drive (OP_FAST_DRIVE, the display's data/command line in an interrupt) writes the pin's register:
- * whoever claims it gets the simulation's own instead.
  */
 #include <stdio.h>
 #include <string.h>
 
+#include "board_time.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_continuous.h"
-#include "sim.h"
+#include "sim_i2c.h"
 #include "soc/soc_caps.h"
 #include "sys_device_driver.h"
 #include "sys_io_driver.h"
@@ -32,6 +30,8 @@ typedef struct {
   volatile uint8_t edge;  // gpio_int_type_t
   gpio_isr_t handler;
   void* arg;
+  sys_io_edges_t* edges;  // where the times of its edges go, NULL for nowhere
+  gpio_int_type_t noted;  // which of them
 } pin_t;
 
 static pin_t s_pin[GPIO_NUM_MAX];
@@ -163,22 +163,61 @@ esp_err_t __wrap_gpio_isr_handler_remove(gpio_num_t num) {
   return __wrap_gpio_isr_handler_add(num, NULL, NULL);
 }
 
-static void fast_low(void* ctx) {
-  (void)__wrap_gpio_set_level((gpio_num_t)(uintptr_t)ctx, 0);
+/* ---- The GPIO device's own way to the register (esp_gpio_fast.c) ---- */
+
+void __wrap_esp_gpio_fast_low(void* pin) {
+  (void)__wrap_gpio_set_level((gpio_num_t)(uintptr_t)pin, 0);
 }
 
-static void fast_high(void* ctx) {
-  (void)__wrap_gpio_set_level((gpio_num_t)(uintptr_t)ctx, 1);
+void __wrap_esp_gpio_fast_high(void* pin) {
+  (void)__wrap_gpio_set_level((gpio_num_t)(uintptr_t)pin, 1);
 }
 
-bool __real_sys_io_claim_fast_drive(const sys_io_claim_t* p, io_fast_drive_t* out);
+/* ---- A pin on time (esp_gpio_fast.c) ---- */
 
-bool __wrap_sys_io_claim_fast_drive(const sys_io_claim_t* p, io_fast_drive_t* out) {
-  const bool fast = __real_sys_io_claim_fast_drive(p, out);
-  if (fast && sim_device_type(p->pin.device) == ESP_GPIO_TYPE) {
-    *out = (io_fast_drive_t){.set_low = fast_low, .set_high = fast_high, .ctx = (void*)(uintptr_t)p->pin.pin};
+/** @brief An edge of a pin at a time: noted if the board wants it. Under the lock. */
+static void note_edge(const pin_t* p, bool high, uint32_t at_us) {
+  sys_io_edges_t* e = p->edges;
+  if (e != NULL && e->count < e->max && (p->noted == GPIO_INTR_ANYEDGE || p->noted == (high ? GPIO_INTR_POSEDGE : GPIO_INTR_NEGEDGE))) {
+    e->us[e->count] = at_us;
+    e->count = (uint16_t)(e->count + 1u);
   }
-  return fast;
+}
+
+err_h __wrap_esp_gpio_edges(uint8_t pin, gpio_int_type_t type, sys_io_edges_t* edges) {
+  sim_lock();
+  s_pin[pin].edges = edges;
+  s_pin[pin].noted = type;
+  if (edges != NULL) {
+    edges->count = 0;
+  }
+  sim_unlock();
+  return NULL;
+}
+
+bool __wrap_esp_gpio_pulse(uint8_t pin, const io_pulse_args_t* pulse) {
+  const sys_io_pin_t at = {.device = gpio_device(), .pin = pin};
+  const uint32_t start = (uint32_t)board_time_uptime_us();
+  board_time_delay_us(pulse->drive_us);
+  sim_lock();
+  note_edge(&s_pin[pin], pulse->level != 0, start);
+  note_edge(&s_pin[pin], pulse->level == 0, start + pulse->drive_us);
+  const bool high = sim_part_pulse(at, pulse);
+  sim_unlock();
+  return high;
+}
+
+void sim_pin_edges(sys_io_pin_t pin, bool first, const uint16_t* gaps_us, size_t n) {
+  if (!sys_io_pin_valid(pin) || pin.device != gpio_device()) {
+    return;
+  }
+  sim_lock();
+  uint32_t at = (uint32_t)board_time_uptime_us();
+  for (size_t i = 0; i < n; i++) {
+    at += gaps_us[i];
+    note_edge(&s_pin[pin.pin], (i % 2 == 0) == first, at);
+  }
+  sim_unlock();
 }
 
 /* ---- LEDC: the duty and the frequency of a pin ---- */

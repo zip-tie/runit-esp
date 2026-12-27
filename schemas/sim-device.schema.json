@@ -4,7 +4,7 @@
   "title": "runIT simulated device",
   "description": "How the app shows the simulated hardware of a device type: its controls in titled groups. What a control is (its unit, range, value) the simulated board says itself (tests/qemu/README.md 'The hardware's line'). sim_<id>.json sits next to the model in tests/qemu/components/sim_hw/descriptors/; generate_bundle.py copies it into the bundle. A control that no group names is shown after the groups.",
   "type": "object",
-  "required": ["$schema", "schemaVersion", "kind", "id", "groups"],
+  "required": ["schemaVersion", "kind", "id", "groups"],
   "properties": {
     "$schema": { "type": "string" },
     "schemaVersion": { "const": 1 },

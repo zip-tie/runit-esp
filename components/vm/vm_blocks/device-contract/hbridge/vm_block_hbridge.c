@@ -38,7 +38,7 @@ _Static_assert(sizeof(CONTRACT_HBRIDGE_value_OP_DRIVE_t) == 3 && sizeof(CONTRACT
 static const vm_dev_op_t k_ops[] = {
     {.op = CONTRACT_HBRIDGE_OP_DRIVE,
      .act = VM_DEV_ACT_CHANGE,
-     .result = VM_DEV_R_NONE,
+     .rtype = VM_DEV_R_NONE,
      .nfield = 2,
      .ftype = {VM_DEV_F_U8, VM_DEV_F_I16},
      .scale = {0, 40.95f},  // channel, drive: percent in the block, 12-bit steps on the wire

@@ -20,17 +20,33 @@ from twin import find_qemu
 TARGET = "esp32s3"
 
 
-def build():
-    """Builds the image; the build's own output shows only when it fails."""
+OTHER = "device_servo"  # left out of a second firmware, whose addresses are then others (test_packages.py)
+
+
+def folder_of(without):
+    """Where tools/idf builds the image without those components."""
+    return f"build_qemu_{TARGET}" + (f"_without_{without.replace('device_', '').replace(' ', '_')}" if without else "")
+
+
+def build(without=""):
+    """Builds the image, without the components `without`; the build's own output shows only when it fails."""
     if os.name == "nt":
         cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ESP / "tools/idf.ps1"),
-               "-Target", TARGET, "-Qemu", "build"]
+               "-Target", TARGET, "-Qemu", *(["-Without", without] if without else []), "build"]
     else:
-        cmd = [str(ESP / "tools/idf.sh"), "-t", TARGET, "-q", "build"]
-    print(f"building for {TARGET} (the first time takes minutes) ...", flush=True)
+        cmd = [str(ESP / "tools/idf.sh"), "-t", TARGET, "-q", *(["-w", without] if without else []), "build"]
+    print(f"building {folder_of(without)} (the first time takes minutes) ...", flush=True)
     done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     if done.returncode:
         sys.exit(done.stdout[-6000:] + f"\nthe build failed: exit code {done.returncode}")
+
+
+def build_packages():
+    """The packages of runit-esp and the template's, with a kit of the boards' firmware (tools/package/README.md)."""
+    if not (ESP / "dist/package-kit/kit.json").is_file():
+        sys.exit("no kit: build the firmware for both chips, then python tools/package/package.py kit")
+    subprocess.run([sys.executable, str(ESP / "tools/package/package.py"), "library", str(ESP / "packages"),
+                    str(ESP / "tools/package/template"), "--out", str(ESP / "dist/library-test")], check=True)
 
 
 def main():
@@ -43,10 +59,13 @@ def main():
     qemu = find_qemu(args.qemu)
     if not qemu:
         sys.exit("QEMU not found: python $IDF_PATH/tools/idf_tools.py install qemu-xtensa, or give --qemu")
+    tests = ["test_firmware", "test_update", "test_devices", "test_packages", "test_boards"]
     if not args.no_build:
         build()
-    os.environ |= {"RUNIT_QEMU": str(qemu), "RUNIT_QEMU_BUILD": str(ESP / f"build_qemu_{TARGET}")}
-    tests = ["test_firmware", "test_devices", "test_boards"]
+        build(OTHER)
+        build_packages()
+    os.environ |= {"RUNIT_QEMU": str(qemu), "RUNIT_QEMU_BUILD": str(ESP / folder_of("")),
+                   "RUNIT_QEMU_OTHER": str(ESP / folder_of(OTHER)), "RUNIT_LIBRARY": str(ESP / "dist/library-test")}
     unittest.main(module=None, argv=["run.py", "-v", *(f"-k{k}" for k in args.k or []), *tests])
 
 

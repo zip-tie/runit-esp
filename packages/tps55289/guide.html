@@ -1,0 +1,33 @@
+<h1>TPS55289 voltage regulator</h1>
+<p>Makes the voltage you set from a higher or a lower one: a steady 12 V from a battery that goes from 16 V down to 9 V, or 5 V for servos.
+The voltage and the highest current are set while it runs.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Chip</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>VIN, GND</td><td>A battery or a supply</td></tr>
+    <tr><td>VOUT, GND</td><td>What you feed</td></tr>
+    <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr><td>EN</td><td>An output of the board. Without it the chip has to be enabled on its own board</td></tr>
+    <tr><td>FB/INT</td><td>Optional: an input, for faults</td></tr>
+  </tbody>
+</table>
+<p class="warning">Set the voltage before you connect something that costs money, and measure it once with a meter.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>TPS55289</strong> on an I2C bus. The output is off after it is added.</li>
+  <li>Set the voltage and the highest current with the blocks <strong>Regulator: Voltage</strong> and <strong>Current limit</strong>.</li>
+  <li>Switch it on with <strong>Regulator: Output</strong>. The voltage rises slowly, and the event <strong>Output ready</strong> says when it is there.</li>
+</ol>
+
+<h2>Protection</h2>
+<p>The block <strong>TPS55289 protection</strong> sets how long an overload may last, whether the chip tries again by itself after a short circuit, and
+which faults it tells. It has to be set only once.</p>
+
+<h2>When it does not work</h2>
+<details><summary>The output comes on and goes off again</summary><p>The current limit is too low for what is connected: a motor needs much more to start than
+to run.</p></details>
+<details><summary>The device cannot be made</summary><p>The chip answers only while EN is high. Check that wire first.</p></details>
+<details><summary>The voltage sags under load</summary><p>Look at the input: at 12 V out and 5 V in it draws more than twice the current of the output.</p></details>

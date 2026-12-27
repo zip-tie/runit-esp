@@ -1,0 +1,4 @@
+{
+  "sources": ["esp/board_log_esp.c"],
+  "includes": ["."]
+}

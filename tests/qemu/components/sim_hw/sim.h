@@ -169,6 +169,12 @@ void sim_leds_step(void);
 /** @brief The rows of the displays that changed, as many as fit in a step. The simulation's task, without its lock. */
 void sim_lcd_step(void);
 
+/** @brief Device `id` is being made: a part on pins is on the board now; one on a bus comes when its driver probes. */
+void sim_part_place(uint8_t id);
+
+/** @brief The board gave a pulse on a pin of the ESP: the part on it hears it. Its level when the board looks. */
+bool sim_part_pulse(sys_io_pin_t pin, const io_pulse_args_t* p);
+
 /** @brief Device `id` is gone: its chips let go of their controls and lines. */
 void sim_i2c_device_gone(uint8_t id);
 

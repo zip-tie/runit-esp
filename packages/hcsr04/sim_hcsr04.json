@@ -1,0 +1,29 @@
+{
+  "$schema": "../../schemas/sim-device.schema.json",
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "hcsr04",
+  "summary": [
+    "distance"
+  ],
+  "groups": [
+    {
+      "title": "In front of it",
+      "help": "Over 400 cm nothing comes back.",
+      "controls": [
+        {
+          "key": "distance",
+          "control": "slider"
+        }
+      ]
+    },
+    {
+      "title": "Wire",
+      "controls": [
+        {
+          "key": "unplugged"
+        }
+      ]
+    }
+  ]
+}

@@ -23,6 +23,7 @@ The board's system commands and the two things they control: the safe state and 
   - A board that takes a time from another board stops giving its own. Two boards therefore never keep setting each other's clock.
   - A time from another board is passed on only by a board that had none, once and not back to the sender. It so reaches a board further away and never goes round a ring.
   - A board with no clock asks each board it reaches for the time. One that lost its power gets it back with no client.
+- Started: a client can connect while the board still starts, before its devices are made. STARTED tells it that the profile's and the project's records have run, so it asks again what the board has.
 - Commands: ping (uptime), stop, restart (shortly after the answer), dead-man, bye, time, safe state query and leave, task list with stack margins.
 
 ## Constraints

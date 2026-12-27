@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../../schemas/error-texts.schema.json",
+  "module": "MODULE_ID_UPDATE",
+  "errors": {
+    "ERR_UPDATE_NONE": {
+      "message": "No firmware update is under way",
+      "hint": "Start the update again."
+    },
+    "ERR_UPDATE_ORDER": {
+      "message": "A part of the firmware came for byte {at}, the next one is {need}",
+      "hint": "Start the update again."
+    },
+    "ERR_UPDATE_NO_ROOM": {
+      "message": "The firmware takes {size} and the board has room for {room}",
+      "hint": "Flash the board over USB: its flash may be laid out for an older firmware."
+    },
+    "ERR_UPDATE_BAD_IMAGE": {
+      "message": "This is no whole firmware for this board",
+      "hint": "Take the firmware for this board's chip and send it again."
+    },
+    "ERR_UPDATE_BUSY": {
+      "message": "Another command works on the update",
+      "hint": "Try again in a moment."
+    },
+    "ERR_UPDATE_UNSURE": {
+      "message": "The firmware that runs now is new and not confirmed yet",
+      "hint": "Wait until the board has run for half a minute, then update it again."
+    }
+  }
+}

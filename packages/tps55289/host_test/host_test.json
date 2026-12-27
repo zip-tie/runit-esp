@@ -1,0 +1,4 @@
+{
+  "sources": ["device_tps55289.c"],
+  "deps":    ["sys_device_package"]
+}

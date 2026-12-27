@@ -5,6 +5,7 @@ The device registry. A device is an instance of a type (a driver) under an ID, a
 ## Logic
 
 - Nothing includes a driver. Each driver registers itself through a link-time set. The one thing a driver may publish is the table of its own ops, for the VM block that runs them.
+- Types can also come and go while the board runs: a package adds its own beside those of the firmware. A type has one number on a board, whoever brings it. Types go only when no device is of them, a remote one included, and a CREATE that runs is waited for.
 - An op belongs to a contract and has a read side, a write side, or both. Contract IDs are module numbers, and the same number is the module's command key, error module and event module. A device can also have its own ops outside any contract.
 - Op flags are part of the contract table:
   - always: runs even while the device is suspended

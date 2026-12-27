@@ -1,0 +1,12 @@
+menu "sys_update"
+
+    config SYS_UPDATE_CONFIRM_S
+        int "A new firmware is kept after (s)"
+        default 30
+        range 5 600
+        help
+          How long a firmware that came by an update has to run before it is
+          kept with no client's word. A restart before that, a crash too,
+          brings the firmware before it back.
+
+endmenu

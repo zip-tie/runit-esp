@@ -1,14 +1,17 @@
 /**
  * @file sys_device_registry.c
  * @brief The device registry's own part: the registry's ops (SUSPEND, RESUME, REMOVE, INFO, OPS, LIST), the types of
- * the firmware (the linker set sys_device_types), CREATE of a local device and the dependencies between devices.
+ * the firmware (the linker set sys_device_types) and of packages, CREATE of a local device and the dependencies between devices.
  */
 
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "freertos/FreeRTOS.h"
+#include "kconfig/sys_device.h"
 #include "sys_device_driver.h"
+#include "sys_device_hooks.h"
 #include "sys_device_registry_internal.h"
 #include "sys_device_slots_internal.h"
 #include "utils.h"
@@ -218,7 +221,8 @@ const sys_device_op_t* sys_device_registry_op(uint16_t op) {
 }
 
 /* ----------------------------------------------------------------------------
- * Types: the linker set sys_device_types (SYS_DEVICE_TYPE_DEFINE, linker_set.h), const, in flash
+ * Types: the linker set sys_device_types (SYS_DEVICE_TYPE_DEFINE, linker_set.h), const, in flash, and the entries that
+ * packages have for it (sys_device_types_add)
  *
  * The checks of a type that come at build time need no code here: a taken ID fails to link (SYS_DEVICE_TYPE_DECLARE),
  * a missing or mistyped hook fails to compile, an ID under SYS_DEVICE_TYPE_FIRST fails its _Static_assert. One check is
@@ -241,24 +245,117 @@ static bool has_registry_op(const sys_device_type_t* type) {
   return false;
 }
 
+/** @brief Types that a package brought: its entries of the set (sys_device_types_add). */
+typedef struct {
+  const sys_device_type_entry_t* entries;  /**< NULL: free */
+  uint32_t count;
+} type_set_t;
+
+static type_set_t s_sets[CONFIG_SYS_DEVICE_TYPE_SETS];
+static portMUX_TYPE s_sets_lock = portMUX_INITIALIZER_UNLOCKED;  // of s_sets; the entries are const
+
+/** @brief A copy of set `i`: 0 the firmware's own, then the packages'. */
+static type_set_t set_at(uint32_t i) {
+  if (i == 0) {
+    return (type_set_t){.entries = LINKER_SET_BEGIN(sys_device_types), .count = LINKER_SET_COUNT(sys_device_types)};
+  }
+  U_CRITICAL_GUARD(&s_sets_lock);
+  return s_sets[i - 1u].entries != NULL ? s_sets[i - 1u] : (type_set_t){0};
+}
+
+#define SETS (1u + ARRAY_LEN(s_sets))
+
 const sys_device_type_t* sys_device_type_find(uint16_t id) {
-  LINKER_SET_FOREACH(sys_device_types, sys_device_type_entry_t, it) {
-    if (it->id == id) {
-      assert(!has_registry_op(it->type) &&
-             "a registry op in a type's table (SUSPEND / RESUME are the type's hooks, the rest the registry's)");
-      return it->type;
+  for (uint32_t i = 0; i < SETS; i++) {
+    const type_set_t set = set_at(i);
+    for (uint32_t k = 0; k < set.count; k++) {
+      if (set.entries[k].id == id) {
+        assert(!has_registry_op(set.entries[k].type) &&
+               "a registry op in a type's table (SUSPEND / RESUME are the type's hooks, the rest the registry's)");
+        return set.entries[k].type;
+      }
     }
   }
   return NULL;
 }
 
 uint16_t sys_device_type_id(const sys_device_type_t* type) {
-  LINKER_SET_FOREACH(sys_device_types, sys_device_type_entry_t, it) {
-    if (it->type == type) {
-      return it->id;
+  for (uint32_t i = 0; i < SETS; i++) {
+    const type_set_t set = set_at(i);
+    for (uint32_t k = 0; k < set.count; k++) {
+      if (set.entries[k].type == type) {
+        return set.entries[k].id;
+      }
     }
   }
   return 0;
+}
+
+err_h sys_device_types_add(const void* entries, uint32_t size) {
+  const sys_device_type_entry_t* added = entries;
+  const uint32_t count = size / sizeof(*added);
+  ERR_CHECK(count != 0 && size % sizeof(*added) == 0, ERR_BAD_ARG);
+  for (uint32_t i = 0; i < count; i++) {
+    ERR_CHECK(added[i].id >= SYS_DEVICE_TYPE_FIRST && !has_registry_op(added[i].type), ERR_BAD_ARG);
+    bool taken = sys_device_type_find(added[i].id) != NULL;
+    for (uint32_t k = 0; k < i; k++) {
+      taken = taken || added[k].id == added[i].id;
+    }
+    ERR_CHECK(!taken, ERR_DEV_TYPE_TAKEN, .type = added[i].id);
+  }
+  bool room = false;
+  {
+    U_CRITICAL_GUARD(&s_sets_lock);
+    for (uint32_t i = 0; i < ARRAY_LEN(s_sets) && !room; i++) {
+      if (s_sets[i].entries == NULL) {
+        s_sets[i] = (type_set_t){.entries = added, .count = count};
+        room = true;
+      }
+    }
+  }
+  ERR_CHECK(room, ERR_FULL, .max = ARRAY_LEN(s_sets));
+  return NULL;
+}
+
+/**
+ * @brief That no device is of a type in `set`. A CREATE that found its type before the set was hidden still has the lock
+ * of its slot: waiting for each lock waits for it.
+ * @param[in] set The types
+ * @return NULL, ERR_DEV_TYPE_IN_USE, the error of a lock
+ */
+static err_h check_unused(const type_set_t* set) {
+  for (uint32_t id = 0; id < SYS_DEVICE_COUNT; id++) {
+    err_h err = sys_device_slot_lock((uint8_t)id, CONTRACT_SYS_DEVICE_OP_REMOVE);
+    if (err != NULL && err_tag(err) == ERR_DEV_NOT_FOUND) {  // the ID never had a device
+      err_free(err);
+      continue;
+    }
+    ERR_TRY(err);
+    const sys_device_type_t* type = sys_device_slot_view((uint8_t)id).type;
+    sys_device_slot_unlock((uint8_t)id);
+    for (uint32_t k = 0; k < set->count; k++) {
+      ERR_CHECK(set->entries[k].type != type, ERR_DEV_TYPE_IN_USE, .id = (uint8_t)id, .type = set->entries[k].id);
+    }
+  }
+  return NULL;
+}
+
+err_h sys_device_types_remove(const void* entries) {
+  uint32_t at = 0;
+  while (at < ARRAY_LEN(s_sets) && set_at(at + 1u).entries != entries) {
+    at++;
+  }
+  ERR_CHECK(entries != NULL && at < ARRAY_LEN(s_sets), ERR_BAD_ARG);
+  const type_set_t set = set_at(at + 1u);
+  ERR_TRY(check_unused(&set));  // before it is hidden: a device of it keeps its type's ID in LIST and INFO
+  {
+    U_CRITICAL_GUARD(&s_sets_lock);
+    s_sets[at].count = 0;  // no CREATE finds it from here on, and the place stays taken
+  }
+  err_h err = check_unused(&set);
+  U_CRITICAL_GUARD(&s_sets_lock);
+  s_sets[at] = err == NULL ? (type_set_t){0} : set;
+  return err;
 }
 
 /* ----------------------------------------------------------------------------
@@ -298,17 +395,15 @@ uint8_t sys_device_gen(uint8_t id) {
  * Dependencies
  * ------------------------------------------------------------------------- */
 
-err_h sys_device_use(uint8_t user, uint8_t dep) {
+err_h sys_device_require_op(uint8_t user, uint8_t dep, uint16_t op, uint8_t dir) {
   ERR_TRY(sys_device_slot_use(user, dep));  // the caller is in create(): it holds the lock of `user`
-  if (sys_device_slot_view(dep).remote) {  // allowed, and told once: its calls go over the way
+  const sys_device_slot_view_t device = sys_device_slot_view(dep);  // a snapshot: `dep` can't go while `user` uses it
+  if (device.remote) {  // allowed, and told once: its calls go over the way
     err_report(ERR_NEW(ERR_DEV_REMOTE_DEP, .id = user, .dep = dep));
   }
-  return NULL;
-}
-
-err_h sys_device_require_op(uint8_t user, uint8_t dep, uint16_t op, uint8_t dir) {
-  ERR_TRY(sys_device_use(user, dep));
-  const sys_device_slot_view_t device = sys_device_slot_view(dep);  // a snapshot: `dep` can't go while `user` uses it
+  if (op == SYS_DEVICE_OP_NONE) {
+    return NULL;
+  }
   const sys_device_op_t* row = sys_device_type_op(&device, op);
   ERR_CHECK(sys_device_op_side(row, dir) != NULL, ERR_DEV_UNKNOWN_OP, .op = op);
   return NULL;

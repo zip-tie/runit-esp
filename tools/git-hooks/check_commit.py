@@ -97,7 +97,7 @@ def check_staged_content(files: list[str]) -> list[str]:
 
         # Chip & virtual driver isolation (excluding device_testdev)
         if (
-            f.startswith(("components/devices/chips/", "components/devices/virtual/"))
+            f.startswith(("components/devices/chips/", "components/devices/virtual/", "packages/"))
             and "/device_testdev/" not in f
             and "/host_test/" not in f
         ):
@@ -116,7 +116,7 @@ def needs_descriptor_sync(files: list[str]) -> bool:
     for f in files:
         if f.startswith(("schemas/", "tools/descriptors/", "tests/qemu/components/sim_hw/descriptors/")) or f == "config/runit.config":
             return True
-        if f.endswith(("Kconfig.runit", ".json")) and f.startswith("components/"):
+        if f.endswith(("Kconfig.runit", ".json", "guide.html")) and f.startswith(("components/", "packages/")):
             return True
         if f.endswith("_errors.h") or f.endswith("_id.h"):
             return True
@@ -129,7 +129,7 @@ def needs_descriptor_sync(files: list[str]) -> bool:
 
 def needs_crosscheck(files: list[str]) -> bool:
     """Any firmware source: a struct, a table's row or a handler may be what a descriptor describes."""
-    return any(f.startswith("components/") and f.endswith((".h", ".c")) and "/host_test/" not in f for f in files)
+    return any(f.startswith(("components/", "packages/")) and f.endswith((".h", ".c")) and "/host_test/" not in f for f in files)
 
 
 def affected_host_suites(files: list[str]) -> list[str]:
@@ -138,11 +138,11 @@ def affected_host_suites(files: list[str]) -> list[str]:
         if f.startswith("tests/host/"):
             suites.add("host")
             continue
-        if not f.startswith("components/"):
+        if not f.startswith(("components/", "packages/")):
             continue
         p = ROOT / f
         cur = p.parent
-        while cur != ROOT and cur != ROOT / "components":
+        while cur != ROOT:
             if (cur / "host_test" / "host_test.json").is_file():
                 suites.add(cur.name)
                 break
@@ -190,7 +190,7 @@ def main() -> int:
             print("[pre-commit] ERROR: A descriptor and the C code differ: change both together.", file=sys.stderr)
             return res.returncode
 
-    if any(f.startswith(("tools/descriptors/", "tests/tools/")) for f in files):
+    if any(f.startswith(("tools/descriptors/", "tools/package/", "tests/tools/")) for f in files):
         print("[pre-commit] Running the tests of the tools (tests/tools)...")
         res = run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests" / "tools")])
         if res.returncode != 0:

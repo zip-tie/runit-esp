@@ -11,6 +11,8 @@ _Static_assert(TGPIO_TYPE == TGPIO_TYPE_ID, "iotest.h names the type");
 tgpio_pin_t tgpio_pins[SYS_DEVICE_COUNT][8];
 char tgpio_trace[512];
 bool tgpio_fast_half;
+bool (*tgpio_pulse)(uint8_t pin, const io_pulse_args_t* pulse);
+sys_io_edges_t* tgpio_edges[8];
 bool tgpio_fail_level;
 bool tgpio_fail_voltage;
 
@@ -27,6 +29,7 @@ static const sys_device_op_t k_ops[] = {
     OP_ENTRY_W(CONTRACT_IO, OP_INTR),      OP_ENTRY(CONTRACT_IO, OP_VOLTAGE),    OP_ENTRY_R(CONTRACT_IO, OP_LEVELS),
     OP_ENTRY_W(CONTRACT_IO, OP_PWM_DUTY),  OP_ENTRY_W(CONTRACT_IO, OP_PWM_FREQ),
     OP_ENTRY_R(CONTRACT_IO, OP_VOLTAGES),  OP_ENTRY_R(CONTRACT_IO, OP_FAST_DRIVE),
+    OP_ENTRY_R(CONTRACT_IO, OP_PULSE),     OP_ENTRY_W(CONTRACT_IO, OP_EDGES),
     SYS_IO_PINS_ENTRIES,
 };
 

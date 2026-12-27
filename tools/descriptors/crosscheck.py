@@ -29,7 +29,7 @@ Usage: python tools/descriptors/crosscheck.py
 """
 import re
 
-from _blocks import block_numbers
+from _blocks import DEVICE_OP_BLOCK, block_numbers
 from _common import fail, load_json, rel, sim_sources, sources
 from _ops import device_types, entries, op_code, ops, sides, table_modules
 from _structs import C_SCALARS, code, struct
@@ -257,9 +257,26 @@ class Checker:
                 self.problems.append(f"block number {number}: defined by {', '.join(names)}")
         for block_id, (path, block) in blocks.items():
             self.block(path, block)
-        described = {f"VM_BLK_{b.upper()}" for b in blocks}
+        described = {f"VM_BLK_{b.upper()}" for b in blocks} | {DEVICE_OP_BLOCK}
         missing = sorted(n.removeprefix("VM_BLK_").lower() for n in numbers if n not in described and n != "VM_BLK_NONE")
         return len(blocks), missing
+
+    def idle_address(self, path, block, device):
+        """What the block does when it is disabled takes the first arguments its operations take: the board repeats those sent
+        last (naddr of vm_block_device_op_data_t)."""
+        def args(command, side="write"):
+            found = command.get(side, {}).get("args", {})
+            return [(a["id"], a.get("raw_type")) for a in (found if isinstance(found, list) else found.get("fields", []))]
+
+        commands = device.get("commands", [])
+        idle = [args(c) for f in block.get("fields", []) if f["id"] == "idle" for o in f.get("options", []) for c in commands
+                if o["value"] & 0xFF == c["op"] and o["value"] != 0 and "write" in c]
+        writes = [args(c) for v in block["variants"] for c in commands
+                  if c["id"] == v.get("op") and "write" in c and v.get("dir") != "read"]
+        for address in idle:
+            if address != idle[0] or any(own[:len(address)] != address for own in writes):
+                self.error(path, "fields/idle", "every operation for when it is disabled has to take the same first arguments as the block's operations, and no others")
+                break
 
     def block(self, path, block):
         spec = block.get("device", {})
@@ -295,6 +312,8 @@ class Checker:
                     for option in field.get("options", []) if field["id"] == "idle" else []:
                         if option["value"] not in codes:
                             self.error(path, f"fields/idle/options/{option['alias']}", f"{option['value']} is not 0 or an op code of a command of device {device['id']} ((0xFF << 8) | op)")
+                if block["integration"] == "device":
+                    self.idle_address(path, block, device)
         if "opcodes" in block:
             opcodes = block["opcodes"]
             if "editor" not in block:

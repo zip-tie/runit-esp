@@ -1,0 +1,10 @@
+# The ESP32-S3's 8 MB. Two firmwares: an update goes into the one that does not run (components/sys/sys_update).
+# Name,   Type, SubType, Offset,   Size, Flags
+nvs,      data, nvs,     0x9000,   0x6000,
+phy_init, data, phy,     0xf000,   0x1000,
+ota_0,    app,  ota_0,   0x10000,  3M,
+ota_1,    app,  ota_1,   0x310000, 3M,
+runit,    data, nvs,     0x610000, 512K,
+# Device types that are not in the firmware (components/core/package), on a 64 KB boundary: the CPU runs them from here.
+packages, data, 0x40,    0x690000, 1M,
+otadata,  data, ota,     0x790000, 0x2000,

@@ -1,10 +1,12 @@
 """Checks that every descriptor conforms to its schema, and that every enum a descriptor names is published in enums.json.
 
-  device.schema.json       components/devices/**/device_*.json
+  device.schema.json       components/devices/**/ and packages/*/, device_*.json
+  package.schema.json      packages/*/runit-package.json
+  device-part.schema.json  part_*.json next to the driver of the device type
   contract.schema.json     components/**/contract_*.json
   provider.schema.json     components/providers/**/provider_*.json (its config fields are contract.schema.json's)
-  vm-block.schema.json     components/vm/vm_blocks/**/block_*.json
-  sim-device.schema.json   tests/qemu/components/sim_hw/descriptors/sim_*.json
+  vm-block.schema.json     block_*.json, of components/vm/vm_blocks/** or next to a driver
+  sim-device.schema.json   tests/qemu/components/sim_hw/descriptors/ and packages/*/, sim_*.json
   errors.schema.json       components/core/errors/errors.json
   error-texts.schema.json  components/**/errors_<module>.json (the message templates of a module's errors)
   board.schema.json        <--boards DIR>/board*.json (only with --boards)
@@ -19,7 +21,7 @@ Usage: python tools/descriptors/validate_schemas.py [--out DIR] [--boards DIR]
 """
 import posixpath
 
-from _common import BOARDS_DIR, BUNDLE, COMPONENTS_DIR, SCHEMAS_DIR, SIM_DIR, fail, load_json, rel, sim_sources, sources
+from _common import BOARDS_DIR, BUNDLE, COMPONENTS_DIR, PACKAGES_DIR, SCHEMAS_DIR, SIM_DIR, fail, load_json, rel, sim_sources, sources
 from generate_enums import scan as scan_enums
 
 try:
@@ -31,6 +33,7 @@ except ImportError:
 ENUMS = BUNDLE / "common" / "enums.json"
 LIMITS = BUNDLE / "common" / "limits.json"
 FIRMWARE = BUNDLE / "common" / "firmware.json"
+GATHERED = (BUNDLE / "common" / "packages.json", BUNDLE / "common" / "guides.json")  # of files checked on their own
 
 
 def descriptors(prefix):
@@ -45,6 +48,8 @@ def checks():
         ("provider.schema.json", descriptors("provider_")),
         ("vm-block.schema.json", descriptors("block_")),
         ("sim-device.schema.json", sim_sources()),
+        ("device-part.schema.json", descriptors("part_")),
+        ("package.schema.json", descriptors("runit-package")),
         ("errors.schema.json", [COMPONENTS_DIR / "core" / "errors" / "errors.json"]),
         ("error-texts.schema.json", descriptors("errors_")),
     ]
@@ -77,7 +82,7 @@ def schema_problem(path, document, schema_name):
     ref = document.get("$schema")
     if not isinstance(ref, str):
         return "no $schema"
-    if not {COMPONENTS_DIR, SIM_DIR} & set(path.resolve().parents):
+    if not {COMPONENTS_DIR, PACKAGES_DIR, SIM_DIR} & set(path.resolve().parents):
         return None
     if posixpath.basename(ref) != schema_name or (path.parent / ref).resolve() != (SCHEMAS_DIR / schema_name).resolve():
         return f"$schema is {ref}, expected the path to schemas/{schema_name}"
@@ -110,7 +115,7 @@ def main():
                 problems.append(f"{rel(path)}: enum '{name}' is not published (mark it with //#ref-enum)")
     bundled = 0
     for path in sorted(BUNDLE.rglob("*.json")) if BUNDLE.is_dir() else []:
-        if path.parent == BUNDLE / "schemas" or path == BUNDLE / "bundle.json" or path in (ENUMS, LIMITS):
+        if path.parent == BUNDLE / "schemas" or path == BUNDLE / "bundle.json" or path in (ENUMS, LIMITS, *GATHERED):
             continue
         document = load_json(path)
         ref = document.get("$schema", "")

@@ -1,7 +1,7 @@
 /**
  * @file device_dc_motor_ops.h
- * @brief The DC motor's own ops (device_dc_motor.md): the only thing the driver publishes, for the block that runs
- * them. The driver is reached by the device's ID, never called.
+ * @brief The DC motor's own ops (device_dc_motor.md): the only thing the driver publishes, for C that runs them (tests).
+ * The driver is reached by the device's ID, never called.
  */
 #pragma once
 

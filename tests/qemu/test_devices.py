@@ -2,8 +2,10 @@
 the firmware reads, what the firmware drives is what is shown."""
 
 import json
+import os
 import re
 import struct
+import zipfile
 from collections import namedtuple
 from pathlib import Path
 
@@ -16,6 +18,7 @@ SDA, SCL, INT, INT_2 = 8, 9, 14, 15
 
 ESP_I2C, ESP_UART, ESP_SPI, SPI_LCD, LED_STRIP = 0x4C, 0x4D, 0x4F, 0x50, 0x51
 TCA6424A, TPS55289, INA3221, AP33772S, DAC53202, ADS7128, DRV8962 = 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x49
+DS18B20, DHT22, HCSR04, BME280 = 0x52, 0x53, 0x54, 0x55
 
 IO_FREQUENCY, IO_INTR, IO_VOLTAGE, IO_LOCKED = 0x0103, 0x0106, 0x0107, 0x0109
 MODE_INPUT, MODE_INPUT_PULLUP, MODE_PWM, MODE_ADC = 0, 1, 6, 7
@@ -27,6 +30,8 @@ VREG_ENABLE, VREG_VOLTAGE, VREG_CURRENT = 0x0700, 0x0701, 0x0702
 PD_SETTINGS, PD_OPTIONS = 0x0800, 0x0801
 DISPLAY_GEOMETRY, DISPLAY_BACKLIGHT, DISPLAY_HEALTH = 0x0A00, 0x0A01, 0x0A04
 READABLE, HEALTH_OK = 0x20, 1
+SENSOR_VALUE = 0x0D00
+SENSOR_NO_ANSWER, SENSOR_OUT_OF_RANGE = 3, 6  # sys_sensor_errors.h
 
 STRIP_COLOR, STRIP_FILL, STRIP_EFFECT, STRIP_PIXELS = 0xFF00, 0xFF01, 0xFF03, 0xFF06
 EFFECT_CHASE = 3
@@ -41,7 +46,11 @@ RED, BLUE = 0xF800, 0x001F  # as the panel takes them
 EVENTS = 0x2E  # the events' module: the key of its commands and of its packets
 ANY = struct.pack("<IHH", 0xFFFFFFFF, 0xFFFF, 0xFFFF)
 
-DESCRIPTORS = Path(__file__).parent / "components" / "sim_hw" / "descriptors"
+ESP = Path(__file__).resolve().parents[2]
+DESCRIBED = {path.stem.removeprefix("sim_"): json.loads(path.read_text(encoding="utf-8")) for path in (
+    *Path(__file__).parent.glob("components/sim_hw/descriptors/sim_*.json"), *ESP.glob("packages/*/sim_*.json"))}
+SENSORS = {"bme280", "dht22", "ds18b20", "hcsr04"}  # the packages of Sensors; a board has not enough places for all of them
+LIBRARY = Path(os.environ.get("RUNIT_LIBRARY", ESP / "dist" / "library"))
 
 Event = namedtuple("Event", "module code source channel data")
 
@@ -50,8 +59,23 @@ def pin(number, device=GPIO):
     return bytes([device, number])
 
 
+def library(sensors):
+    """{slot: image} of the packages of runit-esp, the sensors or the others, for a simulated board: the drivers and their chips."""
+    images = []
+    for path in sorted(p for p in LIBRARY.glob("runit-*.runitpkg") if (p.name.split("-")[1] in SENSORS) == sensors):
+        with zipfile.ZipFile(path) as pack:
+            images += [pack.read(f"bin/{name}.bin") for name in ("esp32s3", "simulated") if f"bin/{name}.bin" in pack.namelist()]
+    return dict(enumerate(images))
+
+
 class DeviceTest(BoardTest):
-    """A board with its I2C bus, whose every event comes here."""
+    """A board with its I2C bus and packages of runit-esp, whose every event comes here."""
+
+    packages = library(sensors=False)
+    # A change of the MMU's table by one core ends QEMU now and then when the other one runs in a thread of its own.
+    # In one thread a core that waits for the other one uses up its whole turn, and the start waits at each of about 1000 reads
+    # of the flash: turns counted in instructions are short, and do not depend on the PC's load.
+    qemu_args = ("-accel", "tcg,thread=single", "-icount", "shift=4")
 
     def setUp(self):
         super().setUp()
@@ -90,6 +114,22 @@ class DeviceTest(BoardTest):
                               seconds)
         self.board.pushes.clear()
         return struct.unpack_from("<i", got[0].data)[0] if len(got[0].data) >= 4 else None
+
+    @staticmethod
+    def side(control):
+        return "output" if control["kind"] in ("output", "display") else "driven" if control["driven"] else "set"
+
+    def fit(self, devices):
+        """The controls of each device ({name: its ID}) against how the app groups them (sim_<type>.json)."""
+        for name, device in devices.items():
+            controls = [c for c in self.board.controls.values() if c["device"] == device]
+            placed = [c for group in DESCRIBED[name]["groups"] for c in group["controls"]]
+            fits = {(place["key"], place.get("side")): [
+                c["id"] for c in controls if place.get("side", self.side(c)) == self.side(c)
+                and re.fullmatch(re.sub(r"\{(n|pin)\}", r"\\d+", place["key"]), c["id"].partition(".")[2])] for place in placed}
+            with self.subTest(device=name):
+                self.assertEqual([], [key for key, found in fits.items() if not found], "a key of no control")
+                self.assertEqual(sorted(c["id"] for c in controls), sorted(sum(fits.values(), [])))
 
 
 class Pins(DeviceTest):
@@ -289,13 +329,13 @@ class Chips(DeviceTest):
         ina = struct.pack("<B2s2sBH", 0x40, NO_PIN, NO_PIN, 0, 10)
         self.board.set("21.voltage_1", 10000)
         self.make_chip(INA3221, ina)
-        self.assertEqual(10000, self.read(MONITOR_VOLTAGE, b"\0"))
+        self.settles(10000, lambda: self.read(MONITOR_VOLTAGE, b"\0"), 0)
 
         self.board.remove(CHIP)
         self.board.wait("its controls to go", lambda: "21.voltage_1" not in self.board.controls, 3)
         self.board.create(CHIP, INA3221, bytes([BUS]) + ina)
 
-        self.assertEqual(10000, self.read(MONITOR_VOLTAGE, b"\0"))
+        self.settles(10000, lambda: self.read(MONITOR_VOLTAGE, b"\0"), 0)
 
     def test_an_address_with_no_chip_does_not_answer(self):
         self.make_chip(PCA9685, b"\x40" + NO_PIN)
@@ -307,10 +347,6 @@ class Chips(DeviceTest):
 
 class Descriptors(DeviceTest):
     """How the app groups the controls (descriptors/sim_<type>.json) against the controls the board has."""
-
-    @staticmethod
-    def side(control):
-        return "output" if control["kind"] in ("output", "display") else "driven" if control["driven"] else "set"
 
     def test_every_control_has_its_group_and_every_key_its_control(self):
         def ina(critical):
@@ -340,18 +376,94 @@ class Descriptors(DeviceTest):
         devices = {name: device for name, (device, _, _) in on_bus.items()}
         devices |= {"drv8962": 29, "esp32s3_uart": 30, "spi_lcd": 32, "led_strip": 33, "esp32s3_gpio": GPIO}
 
-        described = {path.stem.removeprefix("sim_"): json.loads(path.read_text(encoding="utf-8"))
-                     for path in DESCRIPTORS.glob("sim_*.json")}
-        self.assertEqual(set(devices), set(described))
-        for name, device in devices.items():
-            controls = [c for c in self.board.controls.values() if c["device"] == device]
-            placed = [c for group in described[name]["groups"] for c in group["controls"]]
-            fits = {(place["key"], place.get("side")): [
-                c["id"] for c in controls if place.get("side", self.side(c)) == self.side(c)
-                and re.fullmatch(re.sub(r"\{(n|pin)\}", r"\\d+", place["key"]), c["id"].partition(".")[2])] for place in placed}
-            with self.subTest(device=name):
-                self.assertEqual([], [key for key, found in fits.items() if not found], "a key of no control")
-                self.assertEqual(sorted(c["id"] for c in controls), sorted(sum(fits.values(), [])))
+        self.assertEqual(set(devices), set(DESCRIBED) - SENSORS)
+        self.fit(devices)
+
+
+class Sensors(DeviceTest):
+    """The sensors: on a wire of their own, whose pulses and edges have times, and on I2C."""
+
+    packages = library(sensors=True)
+
+    def value(self, channel=0, device=CHIP):
+        return self.read(SENSOR_VALUE, bytes([channel]), device)
+
+    def becomes(self, value, channel=0, delta=0, device=CHIP):
+        """Waits for a value: there is none, an error, until the first measurement is over."""
+        def there():
+            try:
+                return abs(self.value(channel, device) - value) <= delta
+            except BoardError:
+                return False
+        self.board.wait(f"a reading of {value}", there, 10)
+
+    def fails(self, code, channel=0):
+        """Waits for the sensor's error."""
+        tag = struct.pack("<I", 0x0D << 16 | code).hex(" ")
+        def there():
+            try:
+                self.value(channel)
+            except BoardError as error:
+                return tag in str(error)
+        self.board.wait(f"the error {tag}", there, 10)
+
+    def test_ds18b20_finds_its_sensors_and_tells_when_they_are_gone(self):
+        self.board.set("21.sensors", 3)
+        for sensor, degrees in enumerate((21500, -10250, 85000), 1):
+            self.board.set(f"21.temperature_{sensor}", degrees)
+        self.board.run(0.5)  # the controls have a line of their own: they are set before the driver looks
+        self.board.create(CHIP, DS18B20, pin(4) + struct.pack("<BH", 3, 1000))
+        for channel, degrees in enumerate((21500, -10250, 85000)):
+            self.becomes(degrees, channel)
+
+        self.board.set("21.sensors", 0)
+        self.fails(SENSOR_NO_ANSWER)
+
+        self.board.set("21.sensors", 1)
+        self.becomes(21500)
+        self.fails(SENSOR_NO_ANSWER, channel=1)
+
+    def test_ds18b20_is_not_made_with_nobody_on_the_wire(self):
+        self.board.set("21.sensors", 0)
+        self.board.run(0.5)  # the controls have a line of their own: they are set before the driver looks
+        with self.assertRaises(BoardError):
+            self.board.create(CHIP, DS18B20, pin(4) + struct.pack("<BH", 1, 1000))
+
+    def test_dht22_measures_what_is_set_and_tells_when_it_is_unplugged(self):
+        self.board.set("21.temperature", -7300)
+        self.board.set("21.humidity", 81500)
+        self.board.create(CHIP, DHT22, pin(4) + struct.pack("<H", 2000))
+        self.becomes(-7300)
+        self.assertEqual(81500, self.value(1))
+
+        self.board.set("21.unplugged", 1)
+        self.fails(SENSOR_NO_ANSWER)
+
+    def test_hcsr04_measures_the_distance_and_tells_when_nothing_is_there(self):
+        self.board.set("21.distance", 1234)  # in tenths of a centimetre
+        self.board.create(CHIP, HCSR04, pin(4) + pin(5) + struct.pack("<H", 100))
+        self.becomes(123400, delta=20)
+
+        self.board.set("21.distance", 5000)
+        self.fails(SENSOR_OUT_OF_RANGE)
+        self.board.set("21.unplugged", 1)
+        self.fails(SENSOR_NO_ANSWER)
+
+    def test_bme280_measures_what_is_set(self):
+        self.board.set("21.temperature", 23400)
+        self.board.set("21.humidity", 45600)
+        self.make_chip(BME280, struct.pack("<BH", 0x76, 100))
+        self.becomes(23400, delta=20)
+        self.assertAlmostEqual(45600, self.value(1), delta=200)
+
+    def test_every_control_of_the_sensors_has_its_group(self):
+        self.make_chip(BME280, struct.pack("<BH", 0x76, 100))
+        self.board.create(22, DHT22, pin(4) + struct.pack("<H", 2000))
+        self.board.create(23, DS18B20, pin(5) + struct.pack("<BH", 1, 1000))
+        self.board.create(24, HCSR04, pin(6) + pin(7) + struct.pack("<H", 100))
+        self.board.run(0.5)
+
+        self.fit({"bme280": CHIP, "dht22": 22, "ds18b20": 23, "hcsr04": 24})
 
 
 class Lines(DeviceTest):

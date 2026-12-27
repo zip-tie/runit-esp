@@ -111,7 +111,7 @@ MUST_USE err_h sys_device_list(cmd_out_t* out);
 /**
  * @brief A device's own ops (0xFFxx), written like a contract: one table P_OPERATIONS(X, P) of rows
  * X(P, OP_NAME, n, key_t, value_t, flags), P the driver's prefix (OWN_<DEVICE>). It is in the driver's source, or in
- * its device_<name>_ops.h when a VM block runs the ops. Gives P_<OP_NAME> = SYS_DEVICE_OWN_OP(n), P_FLAGS_<OP_NAME>,
+ * its device_<name>_ops.h when other C runs the ops. Gives P_<OP_NAME> = SYS_DEVICE_OWN_OP(n), P_FLAGS_<OP_NAME>,
  * P_key_<OP_NAME>_t and P_value_<OP_NAME>_t, so an own op has the handlers, the rows and the answer of a contract's
  * (OP_DECLARE_READ, OP_DECLARE_WRITE, OP_DECLARE_WRITE_TAIL, OP_ENTRY*, CMD_REPLY) and its flags come from the table:
  * an op the timers' task calls is LOCAL there, not in a row someone may forget.

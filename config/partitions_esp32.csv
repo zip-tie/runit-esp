@@ -1,0 +1,8 @@
+# The ESP32's 4 MB: one firmware, updated over USB.
+# Name,   Type, SubType, Offset,   Size, Flags
+nvs,      data, nvs,     0x9000,   0x6000,
+phy_init, data, phy,     0xf000,   0x1000,
+factory,  app,  factory, 0x10000,  2M,
+runit,    data, nvs,     0x210000, 512K,
+# Device types that are not in the firmware (components/core/package), on a 64 KB boundary: the CPU runs them from here.
+packages, data, 0x40,    0x290000, 256K,

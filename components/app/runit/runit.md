@@ -6,13 +6,15 @@ The composition: the last layer. It knows every module and starts them in order.
 
 1. Boot:
    - Open both NVS partitions.
+   - Load the packages in the flash: before any command can come, and before the first device.
    - Initialise the board identity, the action store, the board profile store and the log, then the VM's retained values.
    - Set up the data matrix (providers, sessions, links, BLE).
    - Set the error sink and create the board's GPIO as a system device. Errors from before this point are reported now, after the GPIO: a critical one puts the board into the safe state, where nothing can be created.
-   - Queue the board profile, then the project records, unless the board is in a boot loop.
+   - Queue the board profile, then the project records, unless the board is in a boot loop. The event STARTED follows them.
 2. The console and BLE start first, then Wi-Fi and MQTT. Each way starts whatever happened to the others and reports its own error. If neither the console nor BLE is up, the profile and the project do not start: nobody could stop them.
 3. The console provider is created before the GPIO device, so its pins are reserved first. The profile runs last, because its frames name GPIO pins.
 4. Wi-Fi and MQTT allocate nothing at boot. They are created on first connect.
+5. A firmware that came by an update is judged last (`components/sys/sys_update/sys_update.md`): given up at once when neither the console nor BLE is up, otherwise kept after it has run for a while or when a client says so.
 
 ## Logic
 

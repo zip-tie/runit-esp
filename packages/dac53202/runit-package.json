@@ -1,0 +1,8 @@
+{
+  "$schema": "../../schemas/package.schema.json",
+  "name": "runit/dac53202",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "summary": "Two outputs that hold any voltage from 0 to 3.3 V.",
+  "tags": ["dac", "analog", "voltage", "output"]
+}

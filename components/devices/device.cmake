@@ -1,7 +1,7 @@
 # Common registration for every driver under components/devices/{soc,chips,virtual}/.
 # Every driver is linked WHOLE_ARCHIVE (its type an entry of a linker set via SYS_DEVICE_TYPE_DEFINE), has no public
 # REQUIRES, never depends on another driver (device_*), and only drivers under devices/soc/ may require ESP-IDF
-# peripheral drivers. Its one public header is <component>_ops.h (INCLUDE_DIRS "."), when a VM block runs its own ops:
+# peripheral drivers. Its one public header is <component>_ops.h (INCLUDE_DIRS "."), when other C runs its own ops (a VM block, a test):
 # the table of those ops, the packed structs they carry and the limits of their values, nothing else.
 macro(runit_device)
     cmake_parse_arguments(_RD "" "" "SRCS;INCLUDE_DIRS;PRIV_REQUIRES" ${ARGN})

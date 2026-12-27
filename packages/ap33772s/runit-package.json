@@ -1,0 +1,8 @@
+{
+  "$schema": "../../schemas/package.schema.json",
+  "name": "runit/ap33772s",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "summary": "A USB-C charger as your supply, from 5 to 20 V.",
+  "tags": ["usb-c", "power delivery", "pd", "charger", "supply"]
+}

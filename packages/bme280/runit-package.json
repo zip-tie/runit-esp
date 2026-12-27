@@ -1,0 +1,18 @@
+{
+  "$schema": "../../schemas/package.schema.json",
+  "name": "runit/bme280",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "summary": "Temperature, humidity and air pressure of a room.",
+  "tags": [
+    "temperature",
+    "humidity",
+    "pressure",
+    "barometer",
+    "altitude",
+    "weather",
+    "climate",
+    "bosch",
+    "sensor"
+  ]
+}

@@ -129,7 +129,7 @@ err_h sys_io_read_voltages(void* ctx, const sys_io_pins_t* s, uint8_t dev, cmd_f
  * owner). */
 
 /**
- * @brief The owner's resource: undoes what was done to the pin (unsubscribe, unlock, reset; not the reset with `keep`).
+ * @brief The owner's resource: undoes what was done to the pin (unsubscribe, edges, unlock, reset; not the reset with `keep`).
  * @param[in,out] arg The pin's sys_io_claim_t
  * @return The first error of the undo steps, or NULL
  */
@@ -139,6 +139,9 @@ static err_h release(void* arg) {
   if (p->subscribed) {
     ERR_KEEP_FIRST(err, sys_event_unsubscribe(p->sub));
     p->subscribed = false;
+  }
+  if (p->edges) {
+    ERR_KEEP_FIRST(err, sys_io_claim_edges(p, NULL));  // also with `keep`: they go into the owner's memory
   }
   if (p->locked) {
     ERR_KEEP_FIRST(err, SYS_IO_WRITE(p->pin, OP_UNLOCK));
@@ -248,4 +251,35 @@ bool sys_io_claim_fast_drive(const sys_io_claim_t* p, io_fast_drive_t* out) {
     return false;
   }
   return out->set_low != NULL && out->set_high != NULL;
+}
+
+/* ---- A pin on time ---- */
+
+err_h sys_io_claim_timed(uint8_t owner, sys_io_claim_t* p, sys_io_pin_t pin, sys_io_mode_e mode, bool level) {
+  if (sys_io_pin_valid(pin)) {
+    ERR_TRY(sys_device_require_op(owner, pin.device, CONTRACT_IO_OP_PULSE, CMD_DIR_READ));
+  }
+  ERR_TRY(sys_io_claim(owner, p, pin, mode, 0, 0));
+  return sys_io_claim_drive(p, level);
+}
+
+err_h sys_io_claim_pulse(const sys_io_claim_t* p, bool level, uint16_t drive_us, uint16_t sample_us, bool* high) {
+  io_level_args_t then = {0};
+  if (p->locked) {
+    ERR_TRY(SYS_DEVICE_GET(p->pin.device, CONTRACT_IO, OP_PULSE, &then, .pin = p->pin.pin, .level = level,
+                           .drive_us = drive_us, .sample_us = sample_us));
+  }
+  if (high != NULL) {
+    *high = then.level != 0;
+  }
+  return NULL;
+}
+
+err_h sys_io_claim_edges(sys_io_claim_t* p, sys_io_edges_t* edges) {
+  if (!p->locked) {
+    return NULL;
+  }
+  ERR_TRY(SYS_IO_WRITE(p->pin, OP_EDGES, .edges = edges));
+  p->edges = edges != NULL;
+  return NULL;
 }

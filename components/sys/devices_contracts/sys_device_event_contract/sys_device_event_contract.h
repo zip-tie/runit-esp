@@ -66,7 +66,9 @@ MUST_USE err_h sys_device_event_subscribe_op(sys_event_key_t filter, uint8_t dev
  * @param[out] handle Its handle, for sys_event_unsubscribe()
  * @return As sys_device_event_subscribe_op
  */
-MUST_USE err_h sys_device_event_subscribe(sys_event_key_t filter, uint8_t device, uint16_t* handle);
+MUST_USE static inline err_h sys_device_event_subscribe(sys_event_key_t filter, uint8_t device, uint16_t* handle) {
+  return sys_device_event_subscribe_op(filter, device, CONTRACT_EVENT_OP_ON_EVENT, handle);
+}
 
 #ifdef __cplusplus
 }

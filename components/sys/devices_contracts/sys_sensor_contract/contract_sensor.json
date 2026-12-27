@@ -1,0 +1,37 @@
+{
+  "$schema": "../../../../schemas/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "contract-definition",
+  "id": "SENSOR",
+  "contract_id": 13,
+  "alias": "Sensor",
+  "description": "Measured values: temperature, humidity, pressure, light, distance",
+  "category": "sensor",
+  "commands": [
+    {
+      "id": "VALUE",
+      "op": 0,
+      "symbol": "CONTRACT_SENSOR_OP_VALUE",
+      "label": "Value",
+      "description": "The last reading of a channel, in the channel's unit.",
+      "read": {
+        "args": {
+          "fields": [
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "channel",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "default": 0,
+              "description": "What is measured, counted from 0"
+            }
+          ],
+          "struct": "sensor_channel_args_t"
+        },
+        "returns": { "type": "i32", "label": "Value", "scale": 1000 }
+      }
+    }
+  ]
+}

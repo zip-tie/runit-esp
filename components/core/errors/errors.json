@@ -2833,6 +2833,171 @@
       ]
     },
     {
+      "id": 13,
+      "name": "SENSOR",
+      "symbol": "MODULE_ID_SENSOR",
+      "source_file": "components/sys/devices_contracts/sys_sensor_contract/errors/sys_sensor_errors.h",
+      "texts_file": "components/sys/devices_contracts/sys_sensor_contract/errors/errors_sys_sensor.json",
+      "tags": [
+        {
+          "code": 1,
+          "tag": 851969,
+          "name": "ERR_SENSOR_BAD_CHANNEL",
+          "severity": 2,
+          "size": 3,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            },
+            {
+              "name": "count",
+              "type": "u8",
+              "offset": 2,
+              "size": 1
+            }
+          ],
+          "description": "no such channel",
+          "message": "{id} has no channel {channel}: it has {count}",
+          "hint": "Channels are counted from 0."
+        },
+        {
+          "code": 2,
+          "tag": 851970,
+          "name": "ERR_SENSOR_NO_VALUE",
+          "severity": 1,
+          "size": 2,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "description": "no reading yet",
+          "message": "{id} has not measured channel {channel} yet",
+          "hint": "Ask again in a moment."
+        },
+        {
+          "code": 3,
+          "tag": 851971,
+          "name": "ERR_SENSOR_NO_ANSWER",
+          "severity": 2,
+          "size": 2,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "description": "the sensor is not there or stopped answering",
+          "message": "{id} does not answer",
+          "hint": "Check its supply, its ground and its signal wire."
+        },
+        {
+          "code": 4,
+          "tag": 851972,
+          "name": "ERR_SENSOR_BAD_DATA",
+          "severity": 2,
+          "size": 2,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "description": "a reading whose check sum is wrong",
+          "message": "A reading of {id} came damaged",
+          "hint": "Shorten the wire, keep it away from motors, and check the pull-up resistor."
+        },
+        {
+          "code": 5,
+          "tag": 851973,
+          "name": "ERR_SENSOR_WRONG_CHIP",
+          "severity": 3,
+          "size": 5,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "got",
+              "type": "u16",
+              "offset": 1,
+              "size": 2
+            },
+            {
+              "name": "want",
+              "type": "u16",
+              "offset": 3,
+              "size": 2
+            }
+          ],
+          "description": "another chip answers",
+          "message": "Another chip answers {id}: it says {got}, not {want}",
+          "hint": "Check the chip's print and its address."
+        },
+        {
+          "code": 6,
+          "tag": 851974,
+          "name": "ERR_SENSOR_OUT_OF_RANGE",
+          "severity": 1,
+          "size": 2,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "channel",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "description": "nothing there that it can measure",
+          "message": "{id} finds nothing within its range",
+          "hint": "Bring what it measures closer, or decide in the program what this means."
+        }
+      ]
+    },
+    {
       "id": 32,
       "name": "CMD",
       "symbol": "MODULE_ID_CMD",
@@ -4736,6 +4901,51 @@
           "description": "a write, CREATE or RESUME while the board is in its safe state: nothing works until it is left (SYS_DEVICE_ID_NONE: every device)",
           "message": "Refused: the board is in its safe state",
           "hint": "Every device stays off until you leave the safe state (Resume on the safe-state notice)."
+        },
+        {
+          "code": 24,
+          "tag": 3080216,
+          "name": "ERR_DEV_TYPE_TAKEN",
+          "severity": 2,
+          "size": 2,
+          "fields": [
+            {
+              "name": "type",
+              "type": "u16",
+              "offset": 0,
+              "size": 2,
+              "id_kind": "device_type"
+            }
+          ],
+          "description": "a package brings a type the board has already",
+          "message": "The board has {type} already",
+          "hint": "Remove the package that brings it, or use the one in the firmware."
+        },
+        {
+          "code": 25,
+          "tag": 3080217,
+          "name": "ERR_DEV_TYPE_IN_USE",
+          "severity": 2,
+          "size": 3,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1,
+              "id_kind": "device"
+            },
+            {
+              "name": "type",
+              "type": "u16",
+              "offset": 1,
+              "size": 2,
+              "id_kind": "device_type"
+            }
+          ],
+          "description": "a package goes while device `id` is of its type",
+          "message": "{id} is a {type}, so its package cannot go",
+          "hint": "Remove the device first."
         }
       ]
     },
@@ -7697,6 +7907,351 @@
           "description": "the host did not answer the connect",
           "message": "TCP connect timed out after {timeout_ms}",
           "hint": "Check that the host is up and reachable from the Wi-Fi network."
+        }
+      ]
+    },
+    {
+      "id": 60,
+      "name": "PACKAGE",
+      "symbol": "MODULE_ID_PACKAGE",
+      "source_file": "components/core/package/errors/package_errors.h",
+      "texts_file": "components/core/package/errors/errors_package.json",
+      "tags": [
+        {
+          "code": 1,
+          "tag": 3932161,
+          "name": "ERR_PACKAGE_BAD_IMAGE",
+          "severity": 2,
+          "size": 1,
+          "fields": [
+            {
+              "name": "part",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            }
+          ],
+          "description": "package_part_e",
+          "message": "This is no whole package (part {part})",
+          "hint": "Install it again. When it stays, build it again."
+        },
+        {
+          "code": 2,
+          "tag": 3932162,
+          "name": "ERR_PACKAGE_CHIP",
+          "severity": 2,
+          "size": 1,
+          "fields": [
+            {
+              "name": "chip",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            }
+          ],
+          "description": "for another chip: package_chip_e",
+          "message": "The package is for another chip ({chip})",
+          "hint": "Install the package's image for this board's chip."
+        },
+        {
+          "code": 3,
+          "tag": 3932163,
+          "name": "ERR_PACKAGE_OPTIONS",
+          "severity": 2,
+          "size": 2,
+          "fields": [
+            {
+              "name": "options",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "need",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "message": "The package is built for a firmware with other options ({options}, this one has {need})",
+          "hint": "Build the package with the kit of this firmware."
+        },
+        {
+          "code": 4,
+          "tag": 3932164,
+          "name": "ERR_PACKAGE_INTERFACE",
+          "severity": 2,
+          "size": 7,
+          "fields": [
+            {
+              "name": "module",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "version",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            },
+            {
+              "name": "rows",
+              "type": "u16",
+              "offset": 2,
+              "size": 2
+            },
+            {
+              "name": "has_version",
+              "type": "u8",
+              "offset": 4,
+              "size": 1
+            },
+            {
+              "name": "has_rows",
+              "type": "u16",
+              "offset": 5,
+              "size": 2
+            }
+          ],
+          "description": "it needs `version` with `rows`; has_version 0: none",
+          "message": "The package needs version {version} of module {module} with {rows} functions; the firmware has version {has_version} with {has_rows}",
+          "hint": "Update the firmware, or install a package built for it."
+        },
+        {
+          "code": 5,
+          "tag": 3932165,
+          "name": "ERR_PACKAGE_TOO_BIG",
+          "severity": 2,
+          "size": 8,
+          "fields": [
+            {
+              "name": "size",
+              "type": "u32",
+              "offset": 0,
+              "size": 4
+            },
+            {
+              "name": "room",
+              "type": "u32",
+              "offset": 4,
+              "size": 4
+            }
+          ],
+          "message": "The package takes {size} and a place for one has {room}",
+          "hint": "Build it smaller, or into the firmware."
+        },
+        {
+          "code": 6,
+          "tag": 3932166,
+          "name": "ERR_PACKAGE_BAD_SLOT",
+          "severity": 2,
+          "size": 1,
+          "fields": [
+            {
+              "name": "slot",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            }
+          ],
+          "message": "The board has no place {slot} for a package",
+          "hint": "Read the list of packages. With no place at all, flash the board over USB with its partition table."
+        },
+        {
+          "code": 7,
+          "tag": 3932167,
+          "name": "ERR_PACKAGE_STATE",
+          "severity": 2,
+          "size": 2,
+          "fields": [
+            {
+              "name": "slot",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            },
+            {
+              "name": "state",
+              "type": "u8",
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "description": "not in this state",
+          "message": "Place {slot} for a package is in another state ({state})",
+          "hint": "Remove the package that is there, or start writing it again."
+        },
+        {
+          "code": 8,
+          "tag": 3932168,
+          "name": "ERR_PACKAGE_ORDER",
+          "severity": 2,
+          "size": 8,
+          "fields": [
+            {
+              "name": "at",
+              "type": "u32",
+              "offset": 0,
+              "size": 4
+            },
+            {
+              "name": "need",
+              "type": "u32",
+              "offset": 4,
+              "size": 4
+            }
+          ],
+          "description": "a chunk that is not the next one",
+          "message": "A part of the package came for byte {at}, the next one is {need}",
+          "hint": "Install the package again."
+        },
+        {
+          "code": 9,
+          "tag": 3932169,
+          "name": "ERR_PACKAGE_BUSY",
+          "severity": 1,
+          "size": 0,
+          "fields": [],
+          "description": "another command works on the packages",
+          "message": "Another package is being installed or removed",
+          "hint": "Try again in a moment."
+        },
+        {
+          "code": 10,
+          "tag": 3932170,
+          "name": "ERR_PACKAGE_FLASH",
+          "severity": 3,
+          "size": 4,
+          "fields": [
+            {
+              "name": "at",
+              "type": "u32",
+              "offset": 0,
+              "size": 4
+            }
+          ],
+          "description": "the flash does not show what was written",
+          "message": "The flash does not show what was written at {at}",
+          "hint": "Install the package again. When it stays, the flash is worn out."
+        },
+        {
+          "code": 11,
+          "tag": 3932171,
+          "name": "ERR_PACKAGE_SLOT",
+          "severity": 0,
+          "size": 1,
+          "fields": [
+            {
+              "name": "slot",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            }
+          ],
+          "description": "context: the slot",
+          "context": true,
+          "message": "Package in place {slot}"
+        }
+      ]
+    },
+    {
+      "id": 61,
+      "name": "UPDATE",
+      "symbol": "MODULE_ID_UPDATE",
+      "source_file": "components/sys/sys_update/errors/sys_update_errors.h",
+      "texts_file": "components/sys/sys_update/errors/errors_update.json",
+      "tags": [
+        {
+          "code": 1,
+          "tag": 3997697,
+          "name": "ERR_UPDATE_NONE",
+          "severity": 2,
+          "size": 0,
+          "fields": [],
+          "description": "no update was begun, or it failed",
+          "message": "No firmware update is under way",
+          "hint": "Start the update again."
+        },
+        {
+          "code": 2,
+          "tag": 3997698,
+          "name": "ERR_UPDATE_ORDER",
+          "severity": 2,
+          "size": 8,
+          "fields": [
+            {
+              "name": "at",
+              "type": "u32",
+              "offset": 0,
+              "size": 4
+            },
+            {
+              "name": "need",
+              "type": "u32",
+              "offset": 4,
+              "size": 4
+            }
+          ],
+          "description": "a part that is not the next one",
+          "message": "A part of the firmware came for byte {at}, the next one is {need}",
+          "hint": "Start the update again."
+        },
+        {
+          "code": 3,
+          "tag": 3997699,
+          "name": "ERR_UPDATE_NO_ROOM",
+          "severity": 2,
+          "size": 8,
+          "fields": [
+            {
+              "name": "size",
+              "type": "u32",
+              "offset": 0,
+              "size": 4
+            },
+            {
+              "name": "room",
+              "type": "u32",
+              "offset": 4,
+              "size": 4
+            }
+          ],
+          "message": "The firmware takes {size} and the board has room for {room}",
+          "hint": "Flash the board over USB: its flash may be laid out for an older firmware."
+        },
+        {
+          "code": 4,
+          "tag": 3997700,
+          "name": "ERR_UPDATE_BAD_IMAGE",
+          "severity": 2,
+          "size": 0,
+          "fields": [],
+          "description": "not whole, not packed as it has to be, or for another chip",
+          "message": "This is no whole firmware for this board",
+          "hint": "Take the firmware for this board's chip and send it again."
+        },
+        {
+          "code": 5,
+          "tag": 3997701,
+          "name": "ERR_UPDATE_BUSY",
+          "severity": 1,
+          "size": 0,
+          "fields": [],
+          "description": "another command works on the update",
+          "message": "Another command works on the update",
+          "hint": "Try again in a moment."
+        },
+        {
+          "code": 6,
+          "tag": 3997702,
+          "name": "ERR_UPDATE_UNSURE",
+          "severity": 2,
+          "size": 0,
+          "fields": [],
+          "description": "the running firmware is not confirmed yet",
+          "message": "The firmware that runs now is new and not confirmed yet",
+          "hint": "Wait until the board has run for half a minute, then update it again."
         }
       ]
     }

@@ -1,0 +1,164 @@
+{
+  "$schema": "../../../../schemas/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "service-definition",
+  "scope": "system",
+  "id": "UPDATE",
+  "router_key": 61,
+  "alias": "Firmware update",
+  "description": "A new firmware over any link, Bluetooth too: into the slot that does not run, started by the next restart, taken back when it does not work.",
+  "category": "system",
+  "ui": { "hidden": true },
+  "commands": [
+    {
+      "id": "INFO",
+      "op": 1,
+      "symbol": "UPDATE_OP_INFO",
+      "label": "Firmware",
+      "description": "Which firmware runs, whether it is kept, and where an update is.",
+      "read": {
+        "returns": {
+          "struct": "sys_update_info_t",
+          "description": "The firmware and the update",
+          "fields": [
+            {
+              "id": "state",
+              "label": "Update",
+              "type": "enum",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "enum": "sys_update_state_e"
+            },
+            {
+              "id": "confirmed",
+              "label": "Kept",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 1,
+              "description": "1: this firmware stays. 0: it is new, and a restart now brings the one before back"
+            },
+            {
+              "id": "room",
+              "label": "Room",
+              "type": "integer",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 2,
+              "unit": "B",
+              "description": "The largest firmware the board takes; 0: only USB updates this board"
+            },
+            {
+              "id": "taken",
+              "label": "Taken",
+              "type": "integer",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 6,
+              "unit": "B",
+              "description": "Of the packed firmware that comes in"
+            },
+            {
+              "id": "build",
+              "label": "Build",
+              "type": "integer",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 10,
+              "description": "The first 4 bytes of the running firmware's SHA-256"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "BEGIN",
+      "op": 2,
+      "symbol": "UPDATE_OP_BEGIN",
+      "label": "Start an update",
+      "description": "Makes the other slot ready for a new firmware, which comes as a zlib stream.",
+      "write": {
+        "args": {
+          "struct": "update_begin_args_t",
+          "fields": [
+            {
+              "id": "size",
+              "label": "Size",
+              "type": "integer",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 0,
+              "unit": "B",
+              "description": "Of the firmware"
+            },
+            {
+              "id": "packed",
+              "label": "Packed size",
+              "type": "integer",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 4,
+              "unit": "B",
+              "description": "Of the zlib stream that comes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "WRITE",
+      "op": 3,
+      "symbol": "UPDATE_OP_WRITE",
+      "label": "Write a part",
+      "description": "The next bytes of the stream, in order. A failure ends the update.",
+      "write": {
+        "args": {
+          "struct": "update_write_args_t",
+          "fields": [
+            {
+              "id": "offset",
+              "label": "Offset",
+              "type": "integer",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 0,
+              "unit": "B"
+            },
+            {
+              "id": "data",
+              "label": "Data",
+              "type": "string",
+              "raw_type": "bytes",
+              "description": "Bytes of the stream (runs to the end of the frame)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "END",
+      "op": 4,
+      "symbol": "UPDATE_OP_END",
+      "label": "Finish the update",
+      "description": "Checks the firmware and makes it the one the next restart starts.",
+      "write": {}
+    },
+    {
+      "id": "ABORT",
+      "op": 5,
+      "symbol": "UPDATE_OP_ABORT",
+      "label": "Drop the update",
+      "description": "Forgets what came in.",
+      "write": {}
+    },
+    {
+      "id": "CONFIRM",
+      "op": 6,
+      "symbol": "UPDATE_OP_CONFIRM",
+      "label": "Keep this firmware",
+      "description": "A client reached the board after an update: the new firmware stays.",
+      "write": {}
+    }
+  ]
+}

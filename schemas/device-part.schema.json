@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Device part",
+  "description": "part_<id>.json: how a board or a device type looks from above on the canvas, in mm, where its pins are, and the models it comes in. Data, never code. runit-app/src/app/wiring/parts/README.md says how to draw one and what each word means.",
+  "type": "object",
+  "required": ["schemaVersion", "kind", "id", "label", "size", "drawing", "connectors"],
+  "oneOf": [{ "required": ["device"] }, { "required": ["board"] }],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "device-part" },
+    "id": { "type": "string", "minLength": 1 },
+    "label": { "type": "string", "minLength": 1, "description": "What it is, in a word or two." },
+    "device": { "type": "string", "minLength": 1, "description": "The id of the device type it draws." },
+    "board": { "type": "string", "minLength": 1, "description": "The kind of the board it draws." },
+    "size": { "$ref": "#/$defs/size" },
+    "pcb": { "$ref": "#/$defs/pcb" },
+    "drawing": { "$ref": "#/$defs/drawing" },
+    "connectors": { "$ref": "#/$defs/connectors" },
+    "repeat": {
+      "type": "object",
+      "required": ["field", "width", "row", "drawing"],
+      "additionalProperties": false,
+      "description": "A piece drawn as many times as a setting says.",
+      "properties": {
+        "field": { "type": "string", "minLength": 1 },
+        "width": { "$ref": "#/$defs/length" },
+        "row": { "type": "integer", "minimum": 1 },
+        "drawing": { "$ref": "#/$defs/drawing" }
+      }
+    },
+    "live": {
+      "type": "object",
+      "required": ["command", "from", "to"],
+      "additionalProperties": false,
+      "description": "What turns the elements with data-turn: a read of the device type's own, and the settings with its values at both ends.",
+      "properties": { "command": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" } }
+    },
+    "looks": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["size", "drawing", "connectors"],
+        "additionalProperties": false,
+        "properties": {
+          "size": { "$ref": "#/$defs/size" },
+          "pcb": { "$ref": "#/$defs/pcb" },
+          "drawing": { "$ref": "#/$defs/drawing" },
+          "connectors": { "$ref": "#/$defs/connectors" }
+        }
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "load", "source"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string", "minLength": 1 },
+          "look": { "type": "string" },
+          "mV": {
+            "type": "object",
+            "required": ["min", "max"],
+            "additionalProperties": false,
+            "properties": { "min": { "$ref": "#/$defs/length" }, "max": { "$ref": "#/$defs/length" } }
+          },
+          "load": { "type": "object", "required": ["kind"], "properties": { "kind": { "enum": ["motor", "servo", "leds", "steady"] } } },
+          "source": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^https://" }, "description": "The pages its figures are from." }
+        }
+      }
+    },
+    "supplies": { "type": "object", "additionalProperties": { "$ref": "#/$defs/length" } },
+    "needs": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  },
+  "$defs": {
+    "length": { "type": "number", "exclusiveMinimum": 0 },
+    "pcb": { "enum": ["green", "black", "red", "blue"] },
+    "size": {
+      "type": "object",
+      "required": ["w", "h"],
+      "additionalProperties": false,
+      "properties": { "w": { "$ref": "#/$defs/length" }, "h": { "$ref": "#/$defs/length" } }
+    },
+    "drawing": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "anyOf": [
+          { "type": "string", "minLength": 1, "description": "Markup: g, path, circle, rect, line." },
+          {
+            "type": "object",
+            "required": ["is", "at"],
+            "additionalProperties": false,
+            "properties": {
+              "is": { "type": "string", "pattern": "^[a-z_]+$" },
+              "at": { "type": "array", "minItems": 1, "items": { "type": "array", "minItems": 2, "maxItems": 3, "items": { "type": "number" } } },
+              "w": { "$ref": "#/$defs/length" },
+              "h": { "$ref": "#/$defs/length" },
+              "text": { "type": "string", "maxLength": 40, "pattern": "^[^<>&\"]*$" },
+              "of": { "type": "string", "pattern": "^[a-z]+$" },
+              "legs": { "type": "integer", "minimum": 1 },
+              "quad": { "type": "boolean" }
+            }
+          }
+        ]
+      }
+    },
+    "connectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "shape", "side", "x", "y", "dx", "dy", "pins"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string", "minLength": 1 },
+          "shape": { "enum": ["header", "pad", "tab", "screw", "terminal", "lead", "usb_c", "usb_micro", "xt60"] },
+          "side": { "enum": ["left", "right", "top", "bottom"] },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "dx": { "type": "number" },
+          "dy": { "type": "number" },
+          "pins": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    }
+  }
+}

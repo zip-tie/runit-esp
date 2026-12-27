@@ -2,6 +2,7 @@
  * @file sim_i2c.c
  * @brief ESP-IDF's i2c_master calls on simulated buses. Nobody lists the chips: one is there from the moment a device
  * attaches at its address, with the model of the device's type, and stays. An address nothing attached to does not ack.
+ * The parts on pins are in the same table: each at the "address" of its device on a port that no bus has.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,7 @@
 #include "utils.h"
 
 #define CHIPS_MAX 32u
+#define PINS_PORT 0xFFu
 #define WRITE_MAX 1100u  // a two-part write as one: a register and the largest frame
 
 /** @brief ESP-IDF's handles are pointers to its own structs: these are ours. */
@@ -56,6 +58,31 @@ static void solder(uint8_t port, uint8_t addr, uint8_t device) {
   model->attach(c, sim_device_cfg(device), fresh);
 }
 
+void sim_part_place(uint8_t id) {
+  if (sim_model(sim_device_type(id))->pulse != NULL) {
+    solder(PINS_PORT, id, id);
+  }
+}
+
+static bool on_line(sys_io_pin_t line, sys_io_pin_t pin) {
+  return line.device == pin.device && line.pin == pin.pin;
+}
+
+bool sim_part_pulse(sys_io_pin_t pin, const io_pulse_args_t* p) {
+  bool high = p->level == 0;  // nobody on it: it is where the pulse left it
+  sim_lock();
+  for (size_t i = 0; i < CHIPS_MAX; i++) {
+    sim_chip_t* c = &s_chip[i];
+    if (c->model != NULL && c->port == PINS_PORT && c->device != SYS_DEVICE_ID_NONE &&
+        (on_line(c->line[0], pin) || on_line(c->line[1], pin))) {
+      high = c->model->pulse(c, pin, p);
+      break;
+    }
+  }
+  sim_unlock();
+  return high;
+}
+
 void sim_i2c_device_gone(uint8_t id) {
   for (size_t i = 0; i < CHIPS_MAX; i++) {
     sim_chip_t* c = &s_chip[i];
@@ -65,6 +92,18 @@ void sim_i2c_device_gone(uint8_t id) {
       sim_pin_release(c->line[1], false);
     }
   }
+}
+
+bool sim_i2c_models_used(const sim_model_t* models, uint32_t count) {
+  for (size_t i = 0; i < CHIPS_MAX; i++) {
+    if (s_chip[i].model >= models && s_chip[i].model < models + count) {
+      if (s_chip[i].device != SYS_DEVICE_ID_NONE) {
+        return true;
+      }
+      s_chip[i].model = NULL;
+    }
+  }
+  return false;
 }
 
 void sim_i2c_step(void) {

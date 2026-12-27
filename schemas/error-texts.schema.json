@@ -133,7 +133,7 @@
         "error_tag",
         "esp_err"
       ],
-      "description": "Rodzaj identyfikatora (id_kinds)."
+      "description": "Which kind of ID it is (id_kinds)."
     }
   }
 }

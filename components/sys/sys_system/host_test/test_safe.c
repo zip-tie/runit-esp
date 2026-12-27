@@ -7,6 +7,7 @@
 
 #include "board_time.h"
 #include "router.h"
+#include "router_queue.h"
 #include "sys_system.h"
 #include "sys_system_events.h"
 #include "sys_system_router.h"
@@ -154,6 +155,23 @@ void test_leave_safe_state_keeps_note_on_resume_error_and_publishes_left_once(vo
   TEST_ASSERT_EQUAL_UINT32(1, s_safe_events.count);
 
   host_events_stop(&s_safe_events);
+}
+
+/* ---- start ------------------------------------------------------------------------------------------------------- */
+
+void test_started_is_told_after_everything_queued_before_it(void) {
+  host_events_t events = {0};
+  host_events_listen(&events, SYS_EVENT_FILTER(SYS_EV_SAFE));
+  host_events_listen(&events, SYS_EVENT_FILTER(SYS_EV_STARTED));
+  const uint8_t stop[] = {MODULE_ID_SYS, CMD_DIR_WRITE, SYS_OP_STOP};
+
+  TEST_ASSERT_NULL(router_inject((cmd_in_t){stop, sizeof stop}, 0, NULL, NULL));
+  TEST_ASSERT_NULL(sys_system_tell_started());
+  host_idle();
+
+  TEST_ASSERT_EQUAL_UINT32(2, events.count);
+  TEST_ASSERT_EQUAL_HEX32(SYS_EV_STARTED, events.kept[1].key.tag);
+  host_events_stop(&events);
 }
 
 /* ---- one switch for the whole board ------------------------------------------------------------------------------ */

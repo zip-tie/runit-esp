@@ -1,0 +1,26 @@
+<h1>PCA9685 PWM outputs</h1>
+<p>Sixteen more pins with PWM over two wires. The usual way to drive many servos or to dim many LEDs.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Module</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>VCC</td><td>3.3 V, for the chip</td></tr>
+    <tr><td>V+</td><td>5 V from a supply, for the servos only</td></tr>
+    <tr><td>GND</td><td>GND of both</td></tr>
+    <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr><td>OE</td><td>Optional: an output that switches all channels at once</td></tr>
+  </tbody>
+</table>
+<p class="warning">VCC and V+ are not the same. 5 V on VCC puts 5 V on the pins of the ESP32.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>PCA9685</strong>. Its address is 0x40 with no bridge soldered.</li>
+  <li>Add a <strong>Servo</strong> and choose one of its channels, or use <strong>IO pin: Set PWM duty</strong> for an LED.</li>
+</ol>
+<p class="note">All sixteen channels have one frequency: 50 Hz for servos, about 1000 Hz for LEDs. Do not mix them on one chip.</p>
+
+<h2>When it does not work</h2>
+<details><summary>The servos do not move, but the device is there</summary><p>V+ has no supply: the chip itself is fed from VCC.</p></details>
+<details><summary>The device cannot be made</summary><p>Look at the address: each bridge A0 to A5 changes it.</p></details>

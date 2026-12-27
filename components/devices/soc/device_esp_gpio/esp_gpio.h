@@ -47,6 +47,7 @@ typedef struct {
   sys_io_intr_cfg_t intr;  /**< INTR: edges (the ISR) on a digital pin, thresholds (the ADC task) on an ADC pin */
   uint64_t last_isr_us;    /**< Time of the last edge let through, for the debounce */
   uint8_t told_level;      /**< The level the last published edge told of (both edges, debounced) */
+  bool edges;              /**< Its interrupt notes the edges for EDGES */
   bool unsettled;          /**< An edge fell into the debounce window: the level is looked at again after it */
 } esp_gpio_pin_t;
 
@@ -86,6 +87,42 @@ void esp_gpio_unlock(void);
  * @return The ID, SYS_DEVICE_ID_NONE while there is no device
  */
 uint8_t esp_gpio_device_id(void);
+
+/* ----------------------------------------------------------------------------
+ * Fast and on time (esp_gpio_fast.c)
+ *
+ * Every function is called from another file, so the simulated board takes them over at link time (tests/qemu).
+ * ------------------------------------------------------------------------- */
+
+/**
+ * @brief Drives an output pin low (FAST_DRIVE's answer). In IRAM: also from an ISR while the flash is written.
+ * @param[in] pin The GPIO number, cast to a pointer
+ */
+void esp_gpio_fast_low(void* pin);
+
+/**
+ * @brief Drives an output pin high (FAST_DRIVE's answer). In IRAM: also from an ISR while the flash is written.
+ * @param[in] pin The GPIO number, cast to a pointer
+ */
+void esp_gpio_fast_high(void* pin);
+
+/**
+ * @brief One pulse on an output pin (PULSE): the interrupts are off from 50 us before its end, or from its start when it is short,
+ * until the pin was looked at. Waits until then.
+ * @param[in] pin   GPIO number, a digital output
+ * @param[in] pulse The pulse, its times checked by the caller
+ * @return The pin's level at `sample_us`, or at the pulse's end
+ */
+bool esp_gpio_pulse(uint8_t pin, const io_pulse_args_t* pulse);
+
+/**
+ * @brief Notes the edges of a digital pin in `edges` from now on (EDGES), in place of what its interrupt did before.
+ * @param[in]     pin   GPIO number
+ * @param[in]     type  Which edges
+ * @param[in,out] edges Where to; NULL: no more, and its memory is not touched again
+ * @return The GPIO error
+ */
+MUST_USE err_h esp_gpio_edges(uint8_t pin, gpio_int_type_t type, sys_io_edges_t* edges);
 
 /* ----------------------------------------------------------------------------
  * PWM (esp_gpio_pwm.c)

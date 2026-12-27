@@ -37,12 +37,15 @@ class BoardError(Exception):
     """The board answered a command with an error, or did not answer."""
 
 
-def flash_image(build, twin):
-    """The whole flash as the build would write it, the rest erased."""
+def flash_image(build, twin, packages=None):
+    """The whole flash as the build would write it, with these packages installed ({slot: image}), the rest erased."""
     image = bytearray(b"\xff" * twin["flashSize"])
     for part in twin["flash"]:
         data = (build / part["file"]).read_bytes()
         image[part["at"]:part["at"] + len(data)] = data
+    for slot, data in (packages or {}).items():
+        at = twin["packages"]["at"] + slot * twin["packages"]["slot"]
+        image[at:at + len(data)] = data
     return image
 
 
@@ -77,7 +80,7 @@ def cobs_decode(code):
 class Board:
     """One emulated board, from its power on to close()."""
 
-    def __init__(self, build, qemu):
+    def __init__(self, build, qemu, more_args=(), packages=None):
         self._text, self.pushes, self.answers, self.hello = "", [], {}, None
         self._rest, self._seq, self.boot_id, self._told = b"", 0, None, {}
         self.controls, self.sent, self.pictures, self._rows, self._sim_rest = {}, {}, {}, {}, b""
@@ -85,7 +88,7 @@ class Board:
         self._dir = tempfile.TemporaryDirectory(prefix="runit_qemu_", ignore_cleanup_errors=True)
         twin = json.loads((build / "twin.json").read_text(encoding="utf-8"))
         files = {"flash": Path(self._dir.name, "flash.bin"), "efuse": Path(self._dir.name, "efuse.bin")}
-        files["flash"].write_bytes(flash_image(build, twin))
+        files["flash"].write_bytes(flash_image(build, twin, packages))
         files["efuse"].write_bytes((build / twin["efuse"]).read_bytes())
         # QEMU connects to both lines, the console and the simulated hardware's, so no byte of the boot is lost.
         with (socket.create_server(("127.0.0.1", 0)) as server, socket.create_server(("127.0.0.1", 0)) as sim_server):
@@ -93,7 +96,7 @@ class Board:
             sim_server.settimeout(20)
             ports = {"console": server.getsockname()[1], "hardware": sim_server.getsockname()[1]}
             args = [arg.format(**files, **ports) for arg in twin["args"]]
-            self._qemu = subprocess.Popen([qemu, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            self._qemu = subprocess.Popen([qemu, *args, *more_args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                           stderr=subprocess.DEVNULL, bufsize=0)
             atexit.register(self._qemu.kill)  # a script that ends without close() leaves no emulator behind
             try:
@@ -261,8 +264,8 @@ class Board:
 
     # ---- Commands ------------------------------------------------------------------------------------------------
 
-    def service(self, key, op, args=b"", dir=WRITE):
-        return self.request(key, bytes([dir, op]) + args)
+    def service(self, key, op, args=b"", dir=WRITE, seconds=10):
+        return self.request(key, bytes([dir, op]) + args, seconds)
 
     def device(self, device, op, args=b"", dir=WRITE):
         """A device command; `op` is (contract << 8) | number."""

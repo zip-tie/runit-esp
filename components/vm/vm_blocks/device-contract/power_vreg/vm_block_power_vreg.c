@@ -36,7 +36,7 @@ static const vm_dev_op_t k_ops[] = {
     VM_DEV_OP(CONTRACT_VREG_OP_ENABLE, VM_DEV_ACT_CHANGE, VM_DEV_R_NONE, 1, VM_DEV_F_B),
     {.op = CONTRACT_VREG_OP_VOLTAGE,
      .act = VM_DEV_ACT_CHANGE,
-     .result = VM_DEV_R_NONE,
+     .rtype = VM_DEV_R_NONE,
      .nfield = 1,
      .ftype = {VM_DEV_F_U32},
      .scale = {1000.0f}},  // voltage in volts (mV on the wire)

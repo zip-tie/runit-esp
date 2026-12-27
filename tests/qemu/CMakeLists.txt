@@ -7,7 +7,8 @@ get_filename_component(_esp "${_esp}" ABSOLUTE)
 # The board's sdkconfig, then sdkconfig.qemu over it. The build's own copy is made anew when either one changes, so the
 # emulated firmware never keeps an option that the board's no longer has.
 set(SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig")
-set(SDKCONFIG_DEFAULTS "${_esp}/config/sdkconfig.${IDF_TARGET}" "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.qemu")
+set(SDKCONFIG_DEFAULTS "${_esp}/config/sdkconfig.${IDF_TARGET}" "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.qemu"
+    "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.qemu.${IDF_TARGET}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SDKCONFIG_DEFAULTS})
 set(_sum "")
 foreach(_f ${SDKCONFIG_DEFAULTS})

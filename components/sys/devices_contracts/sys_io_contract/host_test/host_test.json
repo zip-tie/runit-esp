@@ -1,5 +1,5 @@
 {
-  "sources":  ["sys_io_contract.c", "driver/sys_io_driver.c"],
+  "sources":  ["sys_io_contract.c", "driver/sys_io_driver.c", "driver/sys_io_onewire.c"],
   "includes": [".", "driver", "errors"],
   "deps":     ["sys_device", "sys_device_event_contract"],
   "support":  ["tgpio.c", "tfixed.c", "tuser.c"]

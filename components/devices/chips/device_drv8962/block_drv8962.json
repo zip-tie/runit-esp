@@ -1,0 +1,49 @@
+{
+  "$schema": "../../../../schemas/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "drv8962",
+  "alias": "DRV8962 motor driver",
+  "description": "What only the DRV8962 motor driver has: its current limit, clearing a fault and reading it. Driving the channels is the Motor block.",
+  "category": "device",
+  "order": 35,
+  "tags": ["motor", "drv8962", "current limit", "fault", "driver"],
+  "integration": "device",
+  "device": { "device_type": "drv8962" },
+  "activation": {
+    "kind": "enabled",
+    "text": "Runs every pass while enabled: a limit is sent when it changes, clearing a fault once on each rising enable, a reading on every pass."
+  },
+  "header": { "subtitle": "{variant} {channel}" },
+  "body": ["{device}"],
+  "variants": [
+    {
+      "id": "set_current_limit",
+      "alias": "Set current limit",
+      "description": "Sets the chopping current limit of the chip, every channel (one reference voltage). 0 means no limit.",
+      "op": "current_limit",
+      "args": {
+        "limit_mA": { "unit": "mA", "required": true, "input": "optional", "accepts": ["number", "accessor"] }
+      },
+      "header": { "subtitle": "Limit {limit_mA}" }
+    },
+    {
+      "id": "clear_fault",
+      "alias": "Clear fault",
+      "description": "Clears the fault latches of a channel with a sleep-pin reset pulse once on each rising enable. The channel brakes.",
+      "op": "clear_fault",
+      "args": { "channel": { "required": true } },
+      "activation": { "kind": "enable-rising", "text": "Clears the fault once each time the block is enabled." },
+      "header": { "subtitle": "Clear fault of {channel}" }
+    },
+    {
+      "id": "get_fault",
+      "alias": "Read fault",
+      "description": "Reads whether a channel has a fault and why: overcurrent, thermal or undervoltage, or external. The same faults are also events an On event block can react to.",
+      "op": "fault",
+      "args": { "channel": { "required": true } },
+      "activation": { "kind": "enabled", "text": "Reads on every pass while enabled." },
+      "header": { "subtitle": "Fault of {channel}" }
+    }
+  ]
+}

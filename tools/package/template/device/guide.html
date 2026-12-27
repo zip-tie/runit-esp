@@ -1,0 +1,37 @@
+<h1>LM75 temperature sensor</h1>
+<p>Measures the air around it, from -55 to 125 °C in steps of half a degree. It needs two wires of an I2C bus and tells your
+program when it gets too hot.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Sensor</th><th>Board</th></tr></thead>
+  <tbody>
+    <tr><td>VCC</td><td>3.3 V</td></tr>
+    <tr><td>GND</td><td>GND</td></tr>
+    <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr><td>A0, A1, A2</td><td>GND, for the address 0x48</td></tr>
+  </tbody>
+</table>
+<p class="note">A second sensor goes on the same bus: connect its A0 to 3.3 V and set its address to 0x49.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add an <strong>I2C bus</strong> with the two pins you use.</li>
+  <li>Add the <strong>LM75</strong> and choose that bus.</li>
+  <li>Put the block <strong>Sensor</strong> into a program, choose the LM75 and look at its output: hold the sensor with your
+  fingers and it rises.</li>
+</ol>
+
+<h2>The alarm</h2>
+<p>When the temperature reaches <strong>Alarm</strong>, the device sends the event <strong>Too hot</strong> once. The next one
+comes after it has cooled down by a degree. The block <strong>LM75 alarm</strong> moves the alarm while the program runs.</p>
+
+<h2>When it does not work</h2>
+<details>
+  <summary>The device cannot be made</summary>
+  <p>Nothing answers at the address. Check SDA and SCL, they are easy to swap, and the pins A0 to A2.</p>
+</details>
+<details>
+  <summary>The temperature is too high</summary>
+  <p>The sensor feels its own board. Keep it away from the regulator and the ESP32.</p>
+</details>

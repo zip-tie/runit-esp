@@ -121,6 +121,7 @@ err_h __wrap_sys_device_registry_create(uint8_t id, cmd_in_t in) {
     if (s_device[id].type == DRV8962_TYPE) {
       drv_create(id);
     }
+    sim_part_place(id);
     sim_unlock();
   }
   err_h err = __real_sys_device_registry_create(id, in);

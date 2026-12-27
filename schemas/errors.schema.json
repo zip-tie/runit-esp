@@ -27,7 +27,7 @@
       "type": "string",
       "const": "errors",
       "default": "errors",
-      "description": "Typ dokumentu w systemie runIT: 'errors'."
+      "description": "The kind of the document: 'errors'."
     },
     "severities": {
       "type": "object",
@@ -284,7 +284,7 @@
         "size": {
           "type": "integer",
           "minimum": 1,
-          "description": "Rozmiar pola w bajtach."
+          "description": "Size of the field in bytes."
         },
         "enum_ref": {
           "type": "string",
@@ -368,7 +368,7 @@
         "error_tag",
         "esp_err"
       ],
-      "description": "Rodzaj identyfikatora (id_kinds)."
+      "description": "Which kind of ID it is (id_kinds)."
     }
   }
 }

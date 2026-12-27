@@ -15,6 +15,7 @@
 #include "kconfig/sys_actions.h"
 #include "errors.h"
 #include "nvs_store.h"
+#include "package_store.h"
 #include "router_queue.h"
 #include "runit_connectivity.h"
 #include "runit_ids.h"
@@ -28,6 +29,7 @@
 #include "sys_device_remote.h"
 #include "sys_session.h"
 #include "sys_system.h"
+#include "sys_update.h"
 #include "sys_watch.h"
 #include "vm_retain.h"
 
@@ -58,6 +60,7 @@ void runit_start(void) {
   // one is reported once the error sink runs, so the log keeps it for the app.
   err_h nvs_err = nvs_store_init("nvs");
   err_h project_err = nvs_store_init(CONFIG_SYS_ACTIONS_PARTITION);
+  err_h package_err = package_store_start();  // before any command can come and any device is made
   err_report(board_id_init());
   err_report(sys_actions_init());
   err_report(sys_board_init());
@@ -71,6 +74,7 @@ void runit_start(void) {
   err_report(sys_device_create_system(RUNIT_DEV_GPIO, RUNIT_DEV_TYPE_GPIO, NULL, 0u));
   err_report(nvs_err);
   err_report(project_err);
+  err_report(package_err);
   for (uint32_t i = 0; i < RUNIT_WAY_COUNT; i++) {
     err_report(way_errs[i]);
   }
@@ -78,6 +82,7 @@ void runit_start(void) {
   if (reachable) {
     err_report(sys_board_boot());          // the profile's devices, after the board's own: its frames name the GPIO's pins
     err_report(sys_board_boot_project());  // the stored project: settings (USB-PD, log, power) and project devices/start commands
+    err_report(sys_system_tell_started());
   } else {
     ESP_LOGE(TAG, "neither the console nor BLE is up: the profile and the project are not started");
   }
@@ -86,4 +91,5 @@ void runit_start(void) {
            (unsigned)board_mem_free_size(BOARD_MEM_INTERNAL),
            (unsigned)board_mem_largest_free(BOARD_MEM_INTERNAL),
            (unsigned)board_mem_free_size(BOARD_MEM_SPIRAM));
+  sys_update_settle(reachable);  // last: it waits while a new firmware shows that it works
 }

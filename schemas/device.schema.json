@@ -24,7 +24,7 @@
       "type": "string",
       "const": "device-definition",
       "default": "device-definition",
-      "description": "Typ dokumentu w systemie runIT: 'device-definition'."
+      "description": "The kind of the document: 'device-definition'."
     },
     "id": {
       "type": "string",
@@ -65,7 +65,7 @@
         "kind": {
           "type": "string",
           "enum": ["uart", "i2c", "spi"],
-          "description": "Rodzaj kontrolera interfejsu."
+          "description": "Which kind of controller it is."
         },
         "port_field": {
           "type": "string",
@@ -151,7 +151,7 @@
         "size": {
           "type": "integer",
           "minimum": 0,
-          "description": "Rozmiar struktury C w bajtach."
+          "description": "Size of the C struct in bytes."
         },
         "fields": {
           "type": "array",
@@ -310,7 +310,7 @@
 
     "commands": {
       "type": "array",
-      "description": "Polecenia i operacje sterownika (Live Operations, bloczki Canvas, RPC).",
+      "description": "The driver's own commands: for the live panel, blocks and other boards.",
       "items": {
         "$ref": "#/$defs/command"
       }
@@ -409,12 +409,12 @@
         "size": {
           "type": "integer",
           "minimum": 1,
-          "description": "Rozmiar pola w bajtach w strukturze C (opcjonalny, wyliczany automatycznie z raw_type)."
+          "description": "Size of the field in the C struct, in bytes (optional: it follows from raw_type)."
         },
         "offset": {
           "type": "integer",
           "minimum": 0,
-          "description": "Offset bajtowy pola w strukturze C."
+          "description": "Where the field starts in the C struct, in bytes."
         },
         "bits": {
           "type": "array",
@@ -561,6 +561,7 @@
       "properties": {
         "count": { "type": "integer", "minimum": 1, "description": "Number of channels (numbered from 0)." },
         "labels": { "type": "array", "items": { "type": "string" }, "description": "Channel names, one per channel (e.g. ['Channel 1', 'Channel 2', 'Channel 3'])." },
+        "units": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "The unit of each channel's value (a sensor: ['°C', '%', 'hPa']), or a single one that all of them have." },
         "by_config": { "$ref": "#/$defs/providedPins/properties/by_config" }
       }
     },
@@ -589,6 +590,19 @@
             "enum": ["input", "input_pullup", "input_pulldown", "output", "output_od", "pwm", "adc", "dac", "interrupt"]
           },
           "uniqueItems": true
+        },
+        "pin_modes": {
+          "type": "array",
+          "description": "The pins that do not have all the 'modes', each group with those it has (ESP32: GPIO 34..39 are inputs only). The app offers such a pin only where one of its own modes will do.",
+          "items": {
+            "type": "object",
+            "required": ["pins", "modes"],
+            "additionalProperties": false,
+            "properties": {
+              "pins": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 }, "uniqueItems": true },
+              "modes": { "$ref": "#/$defs/providedPins/properties/modes" }
+            }
+          }
         },
         "default_mode": {
           "type": "string",
@@ -728,7 +742,7 @@
       "properties": {
         "description": {
           "type": "string",
-          "description": "Co robi ta strona."
+          "description": "What this side does."
         },
         "args": {
           "type": "object",
@@ -779,7 +793,7 @@
                 },
                 "description": {
                   "type": "string",
-                  "description": "Opis zwracanego wyniku."
+                  "description": "What the answer is."
                 }
               },
               "additionalProperties": false
@@ -795,11 +809,11 @@
                 },
                 "label": {
                   "type": "string",
-                  "description": "Etykieta zbiorcza odpowiedzi."
+                  "description": "Label of the whole answer."
                 },
                 "description": {
                   "type": "string",
-                  "description": "Opis zwracanego rekordu."
+                  "description": "What the record is."
                 },
                 "fields": {
                   "type": "array",
@@ -834,7 +848,7 @@
         "urgent": {
           "type": "boolean",
           "default": false,
-          "description": "Czy polecenie ma priorytet natychmiastowy."
+          "description": "Whether the command goes before others."
         },
         "label": {
           "type": "string",
@@ -880,7 +894,7 @@
         },
         "description": {
           "type": "string",
-          "description": "Opis przyczyny zdarzenia."
+          "description": "What makes the event happen."
         }
       },
       "additionalProperties": false
@@ -923,7 +937,7 @@
         },
         "i2c": {
           "type": "object",
-          "description": "Parametry magistrali I2C.",
+          "description": "The chip on an I2C bus.",
           "properties": {
             "default_addr": {
               "type": "integer",
@@ -954,7 +968,7 @@
         },
         "spi": {
           "type": "object",
-          "description": "Parametry magistrali SPI.",
+          "description": "The chip on an SPI bus.",
           "properties": {
             "mode": {
               "type": "integer",
@@ -977,7 +991,7 @@
         },
         "uart": {
           "type": "object",
-          "description": "Parametry magistrali UART.",
+          "description": "The device on a serial line.",
           "properties": {
             "baudrate_default": { "type": "integer", "default": 115200 },
             "baudrates_supported": {
@@ -994,7 +1008,7 @@
     "preset": {
       "type": "object",
       "required": ["id", "label", "values"],
-      "description": "Profil konfiguracyjny (preset).",
+      "description": "Ready settings (a preset).",
       "properties": {
         "id": {
           "type": "string",
@@ -1047,7 +1061,7 @@
         "bit": {
           "type": "integer",
           "minimum": 0,
-          "description": "Numer bitu w rejestrze diagnostycznym."
+          "description": "The bit's number in the diagnostic register."
         }
       },
       "additionalProperties": false

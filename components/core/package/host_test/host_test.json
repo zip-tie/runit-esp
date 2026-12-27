@@ -1,0 +1,6 @@
+{
+  "sources":  ["package.c", "image/package_image.c", "store/package_store.c"],
+  "includes": [".", "image", "store", "errors"],
+  "deps":     ["errors", "utils", "crc"],
+  "support":  ["fake_package_flash.c", "pkgtest.c"]
+}

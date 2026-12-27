@@ -20,6 +20,7 @@ if sys.version_info < (3, 8):
 
 ROOT = Path(__file__).resolve().parents[2]  # runit-esp
 COMPONENTS_DIR = ROOT / "components"
+PACKAGES_DIR = ROOT / "packages"  # the devices that come in packages (tools/package)
 CONFIG_DIR = ROOT / "config"
 SCHEMAS_DIR = ROOT / "schemas"
 SIM_DIR = ROOT / "tests" / "qemu" / "components" / "sim_hw" / "descriptors"
@@ -68,19 +69,19 @@ def schema_ref(out, schema):
 
 @lru_cache(maxsize=None)
 def sources(*suffixes):
-    """Every file under components/ with one of the suffixes (build and host output skipped), in a stable order."""
+    """Every file under components/ and packages/ with one of the suffixes (build and host output skipped), in a stable order."""
     if not COMPONENTS_DIR.is_dir():
         fail(f"{COMPONENTS_DIR} not found")
     return tuple(sorted(
-        (p for p in COMPONENTS_DIR.rglob("*")
-         if p.is_file() and p.suffix in suffixes and not SKIP_DIRS & set(p.relative_to(COMPONENTS_DIR).parts)),
-        key=lambda p: p.relative_to(COMPONENTS_DIR).as_posix(),
+        (p for folder in (COMPONENTS_DIR, PACKAGES_DIR) for p in folder.rglob("*")
+         if p.is_file() and p.suffix in suffixes and not SKIP_DIRS & set(p.relative_to(folder).parts)),
+        key=lambda p: p.relative_to(ROOT).as_posix(),
     ))
 
 
 def sim_sources():
     """The descriptors of the simulated hardware (sim_*.json), in a stable order."""
-    return tuple(sorted(SIM_DIR.glob("sim_*.json")))
+    return tuple(sorted([*SIM_DIR.glob("sim_*.json"), *PACKAGES_DIR.glob("*/sim_*.json")]))
 
 
 @lru_cache(maxsize=None)

@@ -138,7 +138,8 @@ def load_suite(manifest: Path) -> Suite:
 
 
 def discover() -> dict:
-    manifests = sorted((ESP / "components").glob("**/host_test/host_test.json"))
+    manifests = [m for folder in ("components", "packages")
+                 for m in sorted((ESP / folder).glob("**/host_test/host_test.json"))]
     own = HOST / "host_test" / "host_test.json"
     if own.exists():
         manifests.insert(0, own)

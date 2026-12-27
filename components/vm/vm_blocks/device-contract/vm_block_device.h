@@ -43,64 +43,69 @@
 
 /** @brief The most argument fields (inputs) one operation takes; the size of the per-field arrays. */
 #define VM_DEV_FIELDS_MAX  6u
-/** @brief The most outputs a read operation fills (VM_DEV_R_U8X4). */
+/** @brief The most outputs a read operation fills. */
 #define VM_DEV_RESULTS_MAX 4u
 /** @brief The size of the packed argument buffer: the largest packed argument struct of the tables. */
-#define VM_DEV_ARGS_BYTES  12u
+#define VM_DEV_ARGS_BYTES  24u
 
-/** @brief The wire type of an argument field: its size and range. */
+/** @brief The wire type of an argument or of a value of an answer: its size and range. */
+//#ref-enum @alias Value on the wire
 typedef enum vm_dev_ftype_e {
-  VM_DEV_F_NONE = 0,
-  VM_DEV_F_U8 = 1,
-  VM_DEV_F_I16 = 2,
-  VM_DEV_F_U32 = 3,
-  VM_DEV_F_I32 = 4,
-  VM_DEV_F_B = 5,  /**< One wire byte (0 / 1): wired values round to u8 (< 0.5 -> 0, >= 0.5 -> 1) */
-  VM_DEV_F_U16 = 6,
+  VM_DEV_F_NONE = 0,  //@alias None @description No value
+  VM_DEV_F_U8 = 1,    //@alias u8
+  VM_DEV_F_I16 = 2,   //@alias i16
+  VM_DEV_F_U32 = 3,   //@alias u32
+  VM_DEV_F_I32 = 4,   //@alias i32
+  VM_DEV_F_B = 5,     //@alias Yes or no @description One byte, 0 or 1: a wired value under a half is 0
+  VM_DEV_F_U16 = 6,   //@alias u16
+  VM_DEV_F_I8 = 7,    //@alias i8
+  VM_DEV_F_F32 = 8,   //@alias float @description An argument of it has a scale: 1 as it is
 } vm_dev_ftype_e;
+//#end-ref-enum
 
-/** @brief What a read operation answers: none, one value, or two or four values filling outputs 0, 1, ... */
-typedef enum vm_dev_result_e {
-  VM_DEV_R_NONE = 0,
-  VM_DEV_R_U8 = 1,
-  VM_DEV_R_I32 = 2,
-  VM_DEV_R_I32X2 = 3,  /**< Two i32: outputs 0 and 1 */
-  VM_DEV_R_U8X2 = 4,   /**< Two bytes: outputs 0 and 1 */
-  VM_DEV_R_U8X4 = 5,   /**< Four bytes: outputs 0..3 */
-} vm_dev_result_e;
+/** @brief What a read operation answers (rtype): none, one value, or two or four values filling outputs 0, 1, ... */
+#define VM_DEV_R_NONE  {VM_DEV_F_NONE}
+#define VM_DEV_R_U8    {VM_DEV_F_U8}
+#define VM_DEV_R_I32   {VM_DEV_F_I32}
+#define VM_DEV_R_I32X2 {VM_DEV_F_I32, VM_DEV_F_I32}
+#define VM_DEV_R_U8X2  {VM_DEV_F_U8, VM_DEV_F_U8}
+#define VM_DEV_R_U8X4  {VM_DEV_F_U8, VM_DEV_F_U8, VM_DEV_F_U8, VM_DEV_F_U8}
 
 /** @brief How an operation is driven: a setting, an action, or a reading. */
+//#ref-enum @alias How an operation runs
 typedef enum vm_dev_act_e {
-  VM_DEV_ACT_CHANGE = 0,
-  VM_DEV_ACT_EDGE = 1,
-  VM_DEV_ACT_READ = 2,
+  VM_DEV_ACT_CHANGE = 0,  //@alias Setting @description Sent when a value changes
+  VM_DEV_ACT_EDGE = 1,    //@alias Action @description Sent once per enable
+  VM_DEV_ACT_READ = 2,    //@alias Reading @description Asked on every pass
 } vm_dev_act_e;
+//#end-ref-enum
 
 /** @brief One operation of a contract: its op ID, how it is driven and its packed argument fields. */
 typedef struct vm_dev_op_t {
   uint16_t op;                        /**< The contract's operation ID */
   uint8_t act;                        /**< How it is driven: vm_dev_act_e */
-  uint8_t result;                     /**< What a read answers: vm_dev_result_e (READ ops) */
   uint8_t nfield;                     /**< Argument fields; the first is the address (pin / channel) */
+  uint8_t rtype[VM_DEV_RESULTS_MAX];  /**< What a read answers, an output each: vm_dev_ftype_e, up to the first NONE */
   uint8_t ftype[VM_DEV_FIELDS_MAX];   /**< Type of each field: vm_dev_ftype_e */
   float scale[VM_DEV_FIELDS_MAX];     /**< 0: the field is in wire units; else the block's value is a float,
                                            multiplied by it */
   int32_t lim[VM_DEV_FIELDS_MAX];     /**< 0: the device range-checks; else the wire value is saturated to
                                            -lim..lim (0..lim unsigned) */
-  float rscale[VM_DEV_FIELDS_MAX];    /**< Per result: 0: output i is the wire value; else a float, the wire
+  float rscale[VM_DEV_RESULTS_MAX];   /**< Per result: 0: output i is the wire value; else a float, the wire
                                            value / rscale (mV -> V: 1000) */
 } vm_dev_op_t;
+_Static_assert(sizeof(vm_dev_op_t) == 80, "vm_dev_op_t must be 80 bytes");
 
 /**
  * @brief A table row: op ID, kind, result, field count and the field types (scale 0: wire units).
  * @param op_  The contract's operation ID
  * @param act_ The kind: vm_dev_act_e
- * @param res_ The result: vm_dev_result_e
+ * @param res_ The result: VM_DEV_R_*
  * @param n_   The number of argument fields
  * @param ...  The field types: vm_dev_ftype_e values
  */
 #define VM_DEV_OP(op_, act_, res_, n_, ...) \
-  {.op = (op_), .act = (act_), .result = (res_), .nfield = (n_), .ftype = {__VA_ARGS__}}
+  {.op = (op_), .act = (act_), .rtype = res_, .nfield = (n_), .ftype = {__VA_ARGS__}}
 
 /** @brief A contract's table: its operations, and how many leading argument fields address a thing. */
 typedef struct vm_dev_contract_t {
@@ -154,6 +159,20 @@ typedef struct __attribute__((aligned(4))) {
 _Static_assert(sizeof(vm_block_device_data_t) == 80, "vm_block_device_data_t must be 80 bytes");
 
 /**
+ * @brief The state of the block for a device type's own operation (VM_BLK_DEVICE_OP): the operation's row is in it, written by
+ * the app from the descriptors of the device and of the block. So a device type needs no code here for its blocks, also one
+ * that comes in a package. The device checks the size and the range of what it gets, as from any caller.
+ */
+typedef struct __attribute__((aligned(4))) {
+  vm_block_device_data_t device;
+  vm_dev_op_t row;     /**< Its `op` is the device's `op` */
+  uint8_t naddr;       /**< How many leading fields the idle operation takes, as last sent; it has no others */
+  uint8_t _pad[3];     /**< Padding to 164 bytes */
+} vm_block_device_op_data_t;
+
+_Static_assert(sizeof(vm_block_device_op_data_t) == 164, "vm_block_device_op_data_t must be 164 bytes");
+
+/**
  * @brief Runs one pass of a device block: sends its operation to the device when the operation's kind calls for it,
  * or its idle operation once when the block is disabled, and sets ENO.
  * @param[in] b        The block (its state is the device block's custom data)
@@ -179,7 +198,7 @@ bool vm_device_check(vm_block_h b, const vm_dev_contract_t* contract);
  * @param ops_   The contract's table (an array of vm_dev_op_t)
  * @param naddr_ Leading argument fields that address a thing (vm_dev_contract_t.naddr)
  * @param ...    Further members of the vm_dev_contract_t (.idled = table)
- * @usage VM_DEVICE_BLOCK_DEFINE(VM_BLK_SERVO, 39, k_ops, 0);
+ * @usage VM_DEVICE_BLOCK_DEFINE(VM_BLK_IO, 32, k_ops, 1);
  */
 #define VM_DEVICE_BLOCK_DEFINE(ID, number, ops_, naddr_, ...)                                                                              \
   static const vm_dev_contract_t s_vm_contract_##ID = {.ops = (ops_), .count = sizeof(ops_) / sizeof((ops_)[0]), .naddr = (naddr_), __VA_ARGS__}; \

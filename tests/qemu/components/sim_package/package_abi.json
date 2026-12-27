@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "rows": [
+    "sim_ctl",
+    "sim_ctl_n",
+    "sim_ctl_hide",
+    "sim_ctl_show",
+    "sim_level_in",
+    "sim_level_in_high",
+    "sim_level_out",
+    "sim_switch",
+    "sim_duty",
+    "sim_frequency",
+    "sim_cfg_pin",
+    "sim_pin",
+    "sim_pin_row",
+    "sim_pin_drive",
+    "sim_pin_release",
+    "sim_device_type",
+    "sim_device_cfg",
+    "sim_pin_edges"
+  ],
+  "headers": {
+    "simulated": "db926597733e4aeda3a2bd4ac5a931121b61f4fbaa9431318a1831e5377250f3"
+  }
+}

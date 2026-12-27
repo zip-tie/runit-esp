@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "kind": "sim-device",
+  "id": "lm75",
+  "summary": ["temperature"],
+  "groups": [
+    { "title": "Air", "help": "What the sensor feels.", "controls": [{ "key": "temperature", "label": "Temperature", "control": "slider" }] }
+  ]
+}

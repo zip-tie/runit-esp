@@ -1,0 +1,186 @@
+{
+  "$schema": "../../schemas/device.schema.json",
+  "schemaVersion": 3,
+  "kind": "device-definition",
+  "id": "ds18b20",
+  "alias": "DS18B20 temperature sensors",
+  "description": "Up to eight temperature sensors on one wire, -55 to 125 °C in steps of 0.0625 °C.",
+  "category": "sensor",
+  "type_id": 82,
+  "type": {
+    "symbol": "DS18B20_TYPE",
+    "id": 82
+  },
+  "protocols": [
+    "gpio"
+  ],
+  "tags": [
+    "sensor",
+    "temperature",
+    "1-wire",
+    "thermometer",
+    "waterproof"
+  ],
+  "datasheet": "https://www.analog.com/media/en/technical-documentation/data-sheets/ds18b20.pdf",
+  "config": {
+    "struct": "ds18b20_cfg_t",
+    "size": 5,
+    "fields": [
+      {
+        "id": "pin",
+        "label": "Data",
+        "description": "The one wire all the sensors share: a pin of the ESP, with 4.7 kΩ to 3.3 V",
+        "type": "pin",
+        "raw_type": "bytes",
+        "pin_ref": true,
+        "offset": 0,
+        "size": 2,
+        "requires": "output"
+      },
+      {
+        "id": "count",
+        "label": "Sensors",
+        "description": "How many are on the wire",
+        "type": "number",
+        "raw_type": "u8",
+        "offset": 2,
+        "size": 1,
+        "min": 1,
+        "max": 8,
+        "default": 1
+      },
+      {
+        "id": "period_ms",
+        "label": "Measure every",
+        "description": "How often all of them measure; with eight sensors a round takes about a second",
+        "type": "number",
+        "raw_type": "u16",
+        "offset": 3,
+        "size": 2,
+        "unit": "ms",
+        "min": 1000,
+        "max": 60000,
+        "default": 2000
+      }
+    ]
+  },
+  "provides": {
+    "channels": {
+      "count": 1,
+      "labels": [
+        "Sensor 1"
+      ],
+      "units": [
+        "°C"
+      ],
+      "by_config": {
+        "field": "count",
+        "variants": [
+          {
+            "value": 1,
+            "count": 1,
+            "labels": [
+              "Sensor 1"
+            ]
+          },
+          {
+            "value": 2,
+            "count": 2,
+            "labels": [
+              "Sensor 1",
+              "Sensor 2"
+            ]
+          },
+          {
+            "value": 3,
+            "count": 3,
+            "labels": [
+              "Sensor 1",
+              "Sensor 2",
+              "Sensor 3"
+            ]
+          },
+          {
+            "value": 4,
+            "count": 4,
+            "labels": [
+              "Sensor 1",
+              "Sensor 2",
+              "Sensor 3",
+              "Sensor 4"
+            ]
+          },
+          {
+            "value": 5,
+            "count": 5,
+            "labels": [
+              "Sensor 1",
+              "Sensor 2",
+              "Sensor 3",
+              "Sensor 4",
+              "Sensor 5"
+            ]
+          },
+          {
+            "value": 6,
+            "count": 6,
+            "labels": [
+              "Sensor 1",
+              "Sensor 2",
+              "Sensor 3",
+              "Sensor 4",
+              "Sensor 5",
+              "Sensor 6"
+            ]
+          },
+          {
+            "value": 7,
+            "count": 7,
+            "labels": [
+              "Sensor 1",
+              "Sensor 2",
+              "Sensor 3",
+              "Sensor 4",
+              "Sensor 5",
+              "Sensor 6",
+              "Sensor 7"
+            ]
+          },
+          {
+            "value": 8,
+            "count": 8,
+            "labels": [
+              "Sensor 1",
+              "Sensor 2",
+              "Sensor 3",
+              "Sensor 4",
+              "Sensor 5",
+              "Sensor 6",
+              "Sensor 7",
+              "Sensor 8"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "contracts": [
+    "DEVICE",
+    "SENSOR"
+  ],
+  "power_pins": [
+    {
+      "name": "VDD",
+      "kind": "vcc",
+      "voltage_mV": {
+        "min": 3000,
+        "max": 5500,
+        "nominal": 3300
+      }
+    },
+    {
+      "name": "GND",
+      "kind": "gnd"
+    }
+  ]
+}

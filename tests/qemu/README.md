@@ -12,7 +12,7 @@ python tests/qemu/run.py -k stack    # only the tests whose name contains "stack
 python tests/qemu/run.py --no-build  # what is built already
 ```
 
-The first build takes minutes, a later one under a minute, and the tests about a minute.
+The first build takes minutes, a later one under a minute, and the tests about ten minutes.
 
 ## Requirements
 
@@ -34,6 +34,11 @@ The first build takes minutes, a later one under a minute, and the tests about a
 - Each device's driver on the simulated hardware: what is set is what it reads, what it drives is shown, and an alert, a
   fault or an edge reaches the firmware as its event.
 - A stored record is there after a restart.
+- A new firmware sent by commands starts after a restart and stays once it is confirmed; one that is not confirmed, or that
+  crashes at its start, is taken back; a damaged one is refused.
+- A driver that is not in the firmware works from a package, on the same simulated hardware: installed while
+  the board runs, there after a restart and with another firmware, refused when it is damaged, for another chip or twice,
+  and gone with all its memory. The packages are built with the kit (`tools/package/README.md`).
 - Two boards linked over a UART use each other at the same time, by forwarded commands and by each other's devices, and
   every command is answered; a command for a third board is refused at once.
 
@@ -47,6 +52,9 @@ A panic fails the test and shows what the board printed, with its backtrace as f
   the interrupts of the radio, are not in the numbers. Wi-Fi's driver answers `ESP_ERR_NOT_SUPPORTED`.
 - **ESP-IDF's bus and pin drivers, and the wires**: the simulated hardware takes their place, so their interrupts, their
   DMA and an electrical fault are not here. A chip's model knows what its driver uses of the datasheet, no more.
+- **The caches**: QEMU has none. It copies a page of the flash when the page is mapped, and `qemu_cache.c` makes it do so again
+  where the firmware drops what a cache holds. That the firmware does so where it has to is seen on a board only. The tests of
+  packages run both cores in one thread of QEMU: it ends now and then when one core changes the map while the other runs.
 - **Time**: QEMU does not count cycles. How long something takes, and races that need the board's exact timing, are
   measured on a board. A busy computer can stop the emulator for a moment while the board's clock runs on: a watchdog,
   such as the program's block limit, may then report what is no fault.
@@ -64,8 +72,10 @@ A panic fails the test and shows what the board printed, with its backtrace as f
 - `components/sim_hw` is the simulated hardware, below.
 - `twin.py` runs in the build and writes what a program needs to start the board, below.
 - `board.py` makes the flash image, starts QEMU, speaks the session on its console and sets the simulated hardware.
-- `test_firmware.py` holds the tests of the image, `test_devices.py` the ones of the devices on the simulated hardware.
+- `test_firmware.py` holds the tests of the image, `test_devices.py` the ones of the devices on the simulated hardware, with
+  packages of `packages/` on the board from its start (all of them do not fit: the sensors have a class of their own), `test_packages.py` the ones of installing and removing one.
   Each has a board of its own, just started, so they do not depend on each other.
+- `test_update.py` holds the tests of the firmware update: the image it sends is the build's own with other bytes in it.
 - `test_boards.py` holds the tests of two boards: it starts both and carries the bytes of their UARTs over.
 
 ## Simulated hardware
@@ -83,6 +93,9 @@ sets or sees is a control: a voltage, a pin's level, a duty.
 | AP33772S | A charger, plugged in or not, that gives the voltage asked for; the current drawn, the faults |
 | TPS55289 | The voltage and current it gives, a fault |
 | DRV8962 | The currents it measures and its fault, on the pins of the devices it uses |
+| BME280 | What it feels, through the calibration of a real chip |
+| DS18B20 | Up to four on one wire, each with its address and temperature; none is a loose wire |
+| DHT22, HC-SR04 | What they feel, as the edges the real ones answer with; unplugged |
 | Another chip on I2C | Registers that keep what is written; an address of no device does not answer |
 | The SPI display (ILI9341, ST7789) | The picture on its glass, upright as it is turned, and its brightness |
 | Another chip on SPI | Takes everything that is sent, answers zeros |
@@ -95,8 +108,10 @@ The display's module is taken to be as its settings say, so a wrong mirroring, c
 place of the glass in the panel's RAM is.
 
 A device with no hardware of its own (a servo, a DC motor, a power mux) needs no model: it works on the pins of others.
-To add a chip, write its registers and its controls in `sim_chips.c` and put its type in the table there. How the app
-shows its controls is `components/sim_hw/descriptors/sim_<device type>.json` (`schemas/sim-device.schema.json`): the
+To add a chip, write its registers and its controls in a `sim_<device type>.c` of its own that ends with `SIM_MODEL_DEFINE`
+(`sim_i2c.h`), or with `SIM_PIN_MODEL_DEFINE` for a part on pins, which hears the pulses of its wire and answers with edges: beside its driver when that comes in a package, which then brings it to the board as an image
+(`components/sim_package` has what such a model may use), else in `components/sim_hw`. How the app
+shows its controls is `sim_<device type>.json`, in the same package or in `components/sim_hw/descriptors` (`schemas/sim-device.schema.json`): the
 groups, in order, with their titles, and which controls are in each. It holds no unit, range or value: those the board
 says. A control in no group is shown after them, and a chip without the file has all its controls there. `sync` puts the
 files into the app's bundle, and a test here compares them with the controls the board has.
@@ -138,6 +153,8 @@ the flash's layout:
 - `flashSize`, and `flash`: the parts of the firmware, each a `file` of the build and `at`, its place in the flash. The
   rest of the flash is 0xFF, or what the board stored in it before
 - `efuse`: a file of the build with the chip's fuses
+- `packages`: where the packages are in the flash: the first slot, `at`, and the bytes of each, `slot`. A package's image written
+  to a slot's start is installed when the board starts
 
 The console speaks the session's frames between the log's text (`components/core/link_frame/link_frame.md`).
 

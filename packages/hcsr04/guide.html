@@ -1,0 +1,46 @@
+<h1>HC-SR04 distance sensor</h1>
+<p>Two round eyes that measure how far away something is, from 2 cm to 4 m: one sends a click too high to hear, the other listens for
+its echo. Good for a robot that must not hit the wall, or for the water in a tank.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Module</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>VCC</td><td>5 V</td></tr>
+    <tr><td>TRIG</td><td>A pin of the ESP</td></tr>
+    <tr><td>ECHO</td><td>Another pin, over two resistors (below)</td></tr>
+    <tr><td>GND</td><td>GND</td></tr>
+  </tbody>
+</table>
+<figure>
+  <svg viewBox="0 0 300 100">
+    <path class="part-core part-yellow" d="M62 30h60M146 30h92M190 30v14M190 68v14"/>
+    <rect class="part-dark" x="6" y="12" width="56" height="36" rx="4"/>
+    <rect class="part-tan" x="122" y="25" width="24" height="10" rx="2"/>
+    <rect class="part-tan" x="185" y="44" width="10" height="24" rx="2"/>
+    <rect class="part-dark" x="238" y="12" width="56" height="36" rx="4"/>
+    <text class="part-print" x="34" y="34">ECHO</text>
+    <text class="label" x="134" y="18">1 kΩ</text>
+    <text class="label" x="216" y="60">2 kΩ</text>
+    <text class="part-print" x="266" y="34">Pin</text>
+    <text class="label" x="190" y="95">GND</text>
+  </svg>
+  <figcaption>The two resistors make 3.3 V of the 5 V that ECHO gives.</figcaption>
+</figure>
+<p class="warning">ECHO gives 5 V. Straight on a pin it can damage the ESP.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>HC-SR04</strong> and choose its two pins.</li>
+  <li>Put the block <strong>Sensor: Read</strong> into a program. It gives centimetres.</li>
+  <li>Hold a book 20 cm in front of it: about 20 has to be there.</li>
+</ol>
+<p>When nothing is in front of it, the reading is the error <strong>out of range</strong> and not a number: decide in the program what
+that means for you.</p>
+
+<h2>When it does not work</h2>
+<details><summary>It does not answer</summary><p>TRIG and ECHO are swapped, or the module has 3.3 V instead of 5 V.</p></details>
+<details><summary>The distance jumps</summary><p>Soft things, like a curtain, and slanted ones send the sound away. Something small needs to be
+near.</p></details>
+<details><summary>Two sensors disturb each other</summary><p>One hears the click of the other. Point them different ways.</p></details>
+<details><summary>It is a few percent off</summary><p>Sound is faster in warm air: 3 % between 5 and 22 °C.</p></details>

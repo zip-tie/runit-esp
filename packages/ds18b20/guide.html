@@ -1,0 +1,50 @@
+<h1>DS18B20 temperature sensors</h1>
+<p>A thermometer the size of a transistor, also sold in a steel tube for water. Up to eight of them share one wire, each with an
+address of its own, so one pin measures a whole boiler.</p>
+
+<h2>Wiring</h2>
+<table>
+  <thead><tr><th>Sensor</th><th>Wire of the steel probe</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr><td>VDD</td><td>Red</td><td>3.3 V</td></tr>
+    <tr><td>GND</td><td>Black</td><td>GND</td></tr>
+    <tr><td>DQ</td><td>Yellow or white</td><td>One pin of the ESP, for all the sensors</td></tr>
+  </tbody>
+</table>
+<figure>
+  <svg viewBox="0 0 300 110">
+    <path class="part-core part-red" d="M62 24h196M110 24v14M190 24v44M240 24v44"/>
+    <path class="part-core part-yellow" d="M62 58h48M110 52v6h70v10M180 58h50v10"/>
+    <rect class="part-dark" x="6" y="12" width="56" height="86" rx="4"/>
+    <rect class="part-tan" x="105" y="36" width="10" height="18" rx="2"/>
+    <rect class="part-black" x="172" y="68" width="26" height="24" rx="4"/>
+    <rect class="part-black" x="222" y="68" width="26" height="24" rx="4"/>
+    <text class="part-print" x="34" y="28">3.3 V</text>
+    <text class="part-print" x="34" y="62">Pin</text>
+    <text class="label" x="138" y="46">4.7 kΩ</text>
+  </svg>
+  <figcaption>One resistor for the whole wire, however many sensors there are. GND is not drawn.</figcaption>
+</figure>
+<p class="warning">The resistor of 4.7 kΩ from the wire to 3.3 V has to be there. Without it nothing answers, or only at times.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>DS18B20</strong>, choose its pin, and set <strong>Sensors</strong> to how many are on the wire.</li>
+  <li>Put the block <strong>Sensor: Read</strong> into a program. After about a second the temperature is there.</li>
+  <li>Warm one with your fingers and see which channel goes up: that is how you learn which is which.</li>
+</ol>
+
+<h2>Several sensors</h2>
+<p>The channels follow the addresses of the sensors, not their place on the wire. The order is the same after each start. It can change
+when you add or replace one.</p>
+<p>All of them measure at the same moment, then they are read one after another. A round takes 0.8 s, and 20 ms more for each sensor.</p>
+
+<h2>When it does not work</h2>
+<details><summary>The device cannot be made: it does not answer</summary><p>Check the resistor first, then the three wires. The flat side of the
+chip towards you, the legs down: GND, DQ, VDD.</p></details>
+<details><summary>One of several is missing</summary><p>Its channel says that it does not answer, the others go on. Reset the device after
+you have connected it.</p></details>
+<details><summary>It reads exactly 85 °C</summary><p>That is what the chip says before it has measured: it lost its supply for a moment. Look for a
+loose red wire.</p></details>
+<details><summary>Readings come damaged on a long cable</summary><p>Over 10 m use a resistor of 2.2 kΩ, and run one cable from sensor to
+sensor instead of a star.</p></details>

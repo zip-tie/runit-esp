@@ -1,0 +1,49 @@
+{
+  "$schema": "../../../../schemas/error-texts.schema.json",
+  "module": "MODULE_ID_PACKAGE",
+  "errors": {
+    "ERR_PACKAGE_BAD_IMAGE": {
+      "message": "This is no whole package (part {part})",
+      "hint": "Install it again. When it stays, build it again."
+    },
+    "ERR_PACKAGE_CHIP": {
+      "message": "The package is for another chip ({chip})",
+      "hint": "Install the package's image for this board's chip."
+    },
+    "ERR_PACKAGE_OPTIONS": {
+      "message": "The package is built for a firmware with other options ({options}, this one has {need})",
+      "hint": "Build the package with the kit of this firmware."
+    },
+    "ERR_PACKAGE_INTERFACE": {
+      "message": "The package needs version {version} of module {module} with {rows} functions; the firmware has version {has_version} with {has_rows}",
+      "hint": "Update the firmware, or install a package built for it."
+    },
+    "ERR_PACKAGE_TOO_BIG": {
+      "message": "The package takes {size} and a place for one has {room}",
+      "hint": "Build it smaller, or into the firmware."
+    },
+    "ERR_PACKAGE_BAD_SLOT": {
+      "message": "The board has no place {slot} for a package",
+      "hint": "Read the list of packages. With no place at all, flash the board over USB with its partition table."
+    },
+    "ERR_PACKAGE_STATE": {
+      "message": "Place {slot} for a package is in another state ({state})",
+      "hint": "Remove the package that is there, or start writing it again."
+    },
+    "ERR_PACKAGE_ORDER": {
+      "message": "A part of the package came for byte {at}, the next one is {need}",
+      "hint": "Install the package again."
+    },
+    "ERR_PACKAGE_BUSY": {
+      "message": "Another package is being installed or removed",
+      "hint": "Try again in a moment."
+    },
+    "ERR_PACKAGE_FLASH": {
+      "message": "The flash does not show what was written at {at}",
+      "hint": "Install the package again. When it stays, the flash is worn out."
+    },
+    "ERR_PACKAGE_SLOT": {
+      "message": "Package in place {slot}"
+    }
+  }
+}
