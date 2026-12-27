@@ -1,16 +1,14 @@
 <h1>ADS7128 analog inputs</h1>
-<p>Eight inputs that measure a voltage, over two wires of I2C. For potentiometers, analog sensors and batteries when the pins of the board
-are used up, or when they have to be measured more steadily than the ESP32 does.</p>
 
 <h2>Wiring</h2>
 <table>
-  <thead><tr><th>Chip</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
   <tbody>
-    <tr><td>AVDD</td><td>3.3 V</td></tr>
+    <tr><td>AVDD</td><td>3.3 V: also the most an input measures</td></tr>
     <tr><td>GND</td><td>GND</td></tr>
     <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
-    <tr><td>AIN0 to AIN7</td><td>What you measure, from 0 V to AVDD</td></tr>
-    <tr><td>ALERT</td><td>Optional: an input, for events</td></tr>
+    <tr><td>AIN0 to AIN7</td><td>Inputs: what you measure, from 0 V to AVDD</td></tr>
+    <tr><td>ALERT</td><td>Output of the chip, low on an event: to a pin of the ESP. Only for events</td></tr>
   </tbody>
 </table>
 <p class="warning">An input takes no more than AVDD. Put two resistors before it for a higher voltage.</p>
@@ -29,4 +27,5 @@ threshold of your choice: good for a slow or noisy signal.</p>
 <h2>When it does not work</h2>
 <details><summary>Every reading is off by the same factor</summary><p>The reference voltage in the settings is not the chip's AVDD.</p></details>
 <details><summary>A channel with nothing on it shows a voltage</summary><p>That is right: an open input floats. Connect it, or ignore it.</p></details>
-<details><summary>No events come</summary><p>ALERT has to be wired and chosen in the settings. It is an open output: the input needs a pull-up.</p></details>
+<details><summary>No events come</summary><p>ALERT has to be wired and chosen in the settings. It only pulls low: the board turns the pin's pull-up on, but
+an expander without one needs a resistor to 3.3 V.</p></details>

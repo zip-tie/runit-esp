@@ -14,16 +14,15 @@ GUIDE = "guide.html"
 OP_BLOCK_FIELDS, OP_BLOCK_RESULTS = 6, 4  # VM_DEV_FIELDS_MAX, VM_DEV_RESULTS_MAX
 
 SVG = {"svg", "g", "path", "circle", "rect", "line", "text"}
-GUIDE_TAGS = SVG | {
-    "h1", "h2", "h3", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td", "code", "pre", "strong", "em", "a",
-    "img", "figure", "figcaption", "section", "div", "span", "br", "hr", "details", "summary", "dl", "dt", "dd", "kbd", "sub", "sup"}
+# A guide is a page of its own in a sandboxed frame of the app: its styles and scripts are its own. Refused is what the frame
+# or the page's policy would not let work anyway.
+GUIDE_REFUSED = {"html", "head", "body", "title", "meta", "base", "link", "iframe", "frame", "object", "embed", "form"}
 SVG_ATTRIBUTES = {
     "class", "viewbox", "preserveaspectratio", "d", "cx", "cy", "r", "x", "y", "x1", "x2", "y1", "y2", "rx", "ry", "width",
     "height", "pathlength", "transform"}
-GUIDE_ATTRIBUTES = SVG_ATTRIBUTES | {"href", "src", "alt", "title", "colspan", "rowspan", "open", "lang"}
 DRAWING_TAGS = SVG - {"svg", "text"}
 DRAWING_ATTRIBUTES = SVG_ATTRIBUTES | {"data-turn"}
-OPEN_ENDED = {"br", "hr", "img"}
+OPEN_ENDED = {"br", "hr", "img", "input", "col", "wbr", "area", "source", "track"}
 
 
 class Markup(HTMLParser):
@@ -34,11 +33,17 @@ class Markup(HTMLParser):
         self.tags, self.attributes, self.files = tags, attributes, files
         self.problems, self.open, self.headings = [], [], []
 
+    def has_tag(self, tag):
+        return tag in self.tags
+
+    def has_attribute(self, name):
+        return name in self.attributes
+
     def handle_starttag(self, tag, attrs):
-        if tag not in self.tags:
+        if not self.has_tag(tag):
             self.problems.append(f"<{tag}> is not allowed")
         for name, value in attrs:
-            if name not in self.attributes:
+            if not self.has_attribute(name):
                 self.problems.append(f"{name} of <{tag}> is not allowed")
             elif name == "href" and not (value or "").startswith(("https://", "#")):
                 self.problems.append(f"the link {value} is not https")
@@ -66,6 +71,25 @@ class Markup(HTMLParser):
         if self.open:
             self.problems.append(f"<{self.open[-1]}> is not closed")
         return self.problems
+
+
+class Guide(Markup):
+    """A guide has any element and attribute but those of GUIDE_REFUSED; its links and pictures are held as everywhere."""
+
+    def __init__(self, files):
+        super().__init__(None, None, files)
+
+    def has_tag(self, tag):
+        return tag not in GUIDE_REFUSED
+
+    def has_attribute(self, name):
+        return True
+
+
+def guide_problems(text, pictures):
+    reader = Guide(pictures)
+    reader.feed(text)
+    return reader.end()
 
 
 def markup(text, tags, attributes, files=()):
@@ -156,9 +180,8 @@ def contents(folder, schemas, devices, read):
             held.setdefault(kind, []).append(document["id"])
     guide = folder / GUIDE
     if guide.is_file():
-        reader = Markup(GUIDE_TAGS, GUIDE_ATTRIBUTES, pictures)
-        reader.feed(guide.read_text(encoding="utf-8"))
-        problems += [f"{GUIDE}: {p}" for p in dict.fromkeys(reader.end())]
+        found = guide_problems(guide.read_text(encoding="utf-8"), pictures)
+        problems += [f"{GUIDE}: {p}" for p in dict.fromkeys(found)]
         held["guide"] = [GUIDE]
     if problems:
         raise ImageError("\n".join(problems))

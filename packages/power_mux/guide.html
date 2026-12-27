@@ -1,14 +1,12 @@
 <h1>Power mux</h1>
-<p>Chooses which of two supplies feeds something: the battery or the charger, 12 V or 5 V. It makes sure that both are never on together, as one would
-then feed into the other.</p>
 
 <h2>Wiring</h2>
 <table>
-  <thead><tr><th>Part</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
   <tbody>
-    <tr><td>Source A, source B</td><td>One supply each</td></tr>
-    <tr><td>The outputs of both switches</td><td>Together, to what you feed</td></tr>
-    <tr><td>Enable A, enable B</td><td>Two outputs of the board or of an expander</td></tr>
+    <tr><td>Source A, source B</td><td>Inputs of the two switches: one supply each</td></tr>
+    <tr><td>Both outputs</td><td>Together, to what you feed</td></tr>
+    <tr><td>Enable A, enable B</td><td>Inputs of the switches: from two pins of the ESP or an expander</td></tr>
   </tbody>
 </table>
 <p>The switches are ideal diodes such as the LM73100, or anything that lets no current back when it is off.</p>

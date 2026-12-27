@@ -1,15 +1,14 @@
 <h1>HC-SR04 distance sensor</h1>
-<p>Two round eyes that measure how far away something is, from 2 cm to 4 m: one sends a click too high to hear, the other listens for
-its echo. Good for a robot that must not hit the wall, or for the water in a tank.</p>
 
 <h2>Wiring</h2>
+<figure data-part></figure>
 <table>
-  <thead><tr><th>Module</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
   <tbody>
-    <tr><td>VCC</td><td>5 V</td></tr>
-    <tr><td>TRIG</td><td>A pin of the ESP</td></tr>
-    <tr><td>ECHO</td><td>Another pin, over two resistors (below)</td></tr>
-    <tr><td>GND</td><td>GND</td></tr>
+    <tr data-pin="VCC"><td>VCC</td><td>5 V</td></tr>
+    <tr data-pin="TRIG"><td>TRIG</td><td>Input of the module: from a pin of the ESP</td></tr>
+    <tr data-pin="ECHO"><td>ECHO</td><td>Output of the module, 5 V: to another pin over two resistors (below)</td></tr>
+    <tr data-pin="GND"><td>GND</td><td>GND</td></tr>
   </tbody>
 </table>
 <figure>

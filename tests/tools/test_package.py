@@ -163,7 +163,7 @@ class WhatIsBesideTheCode(unittest.TestCase):
         return "; ".join(_check.part_problems(part, {"lamp": DEVICE}))
 
     def guide(self, text):
-        return "; ".join(_check.markup(text, _check.GUIDE_TAGS, _check.GUIDE_ATTRIBUTES, {"wires.png"}))
+        return "; ".join(_check.guide_problems(text, {"wires.png"}))
 
     def test_a_block_that_fits_its_device_passes(self):
         idle = {"id": "idle", "options": [{"value": 0, "alias": "Hold"}, {"value": 0xFF02, "alias": "Off"}]}
@@ -196,10 +196,12 @@ class WhatIsBesideTheCode(unittest.TestCase):
             with self.subTest(drawing):
                 self.assertIn("is not allowed", self.part(drawing))
 
-    def test_a_guide_is_text_tables_and_pictures(self):
-        self.assertEqual(self.guide("<h1>Lamp</h1><p>A <a href=\"https://a.b\">lamp</a><br><img src=\"wires.png\" alt=\"\"></p>"), "")
-        cases = {"<script> is not allowed": "<script>1</script>", "style of <p> is not allowed": "<p style=\"x\">a</p>",
+    def test_a_guide_is_a_page_with_its_own_style_and_script(self):
+        self.assertEqual(self.guide("<h1>Lamp</h1><p style=\"x\">A <a href=\"https://a.b\">lamp</a><br><img src=\"wires.png\" alt=\"\"></p>"
+                                    "<style>p { margin: 0 }</style><input type=\"range\"><script>if (1 < 2) go('<p>')</script>"), "")
+        cases = {"<iframe> is not allowed": "<iframe></iframe>", "<link> is not allowed": "<link rel=\"x\">",
                  "is not https": "<a href=\"javascript:x()\">a</a>", "other.png is not in the folder": "<img src=\"other.png\">",
+                 "lib.js is not in the folder": "<script src=\"lib.js\"></script>",
                  "<p> is not closed": "<p>a", "closes nothing": "<p>a</div>", "part of a page": "<!doctype html><p>a</p>"}
         for message, text in cases.items():
             with self.subTest(message):

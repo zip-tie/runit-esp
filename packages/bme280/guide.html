@@ -1,16 +1,15 @@
 <h1>BME280 climate sensor</h1>
-<p>Temperature, humidity and air pressure from one tiny chip. The pressure tells the weather, and also the height: it falls by about
-1 hPa every 8 m up.</p>
 
 <h2>Wiring</h2>
+<figure data-part></figure>
 <table>
-  <thead><tr><th>Module</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
   <tbody>
-    <tr><td>VCC</td><td>3.3 V</td></tr>
-    <tr><td>GND</td><td>GND</td></tr>
-    <tr><td>SCL, SDA</td><td>The same pins of an I2C bus</td></tr>
-    <tr><td>CSB</td><td>Nothing, or 3.3 V</td></tr>
-    <tr><td>SDO</td><td>GND for the address 0x76, 3.3 V for 0x77</td></tr>
+    <tr data-pin="VCC"><td>VCC</td><td>3.3 V</td></tr>
+    <tr data-pin="GND"><td>GND</td><td>GND</td></tr>
+    <tr data-pin="SDA SCL"><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr data-pin="CSB"><td>CSB</td><td>Nothing, or 3.3 V: it chooses I2C</td></tr>
+    <tr data-pin="SDO"><td>SDO</td><td>Chooses the address: GND for 0x76, 3.3 V for 0x77</td></tr>
   </tbody>
 </table>
 <p class="warning">The chip takes at most 3.6 V. Only a module that says 5 V has a regulator on it.</p>

@@ -1,16 +1,15 @@
 <h1>TPS55289 voltage regulator</h1>
-<p>Makes the voltage you set from a higher or a lower one: a steady 12 V from a battery that goes from 16 V down to 9 V, or 5 V for servos.
-The voltage and the highest current are set while it runs.</p>
 
 <h2>Wiring</h2>
 <table>
-  <thead><tr><th>Chip</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
   <tbody>
-    <tr><td>VIN, GND</td><td>A battery or a supply</td></tr>
-    <tr><td>VOUT, GND</td><td>What you feed</td></tr>
+    <tr><td>VIN</td><td>The plus of a battery or a supply</td></tr>
+    <tr><td>VOUT</td><td>Output: the plus of what you feed</td></tr>
+    <tr><td>GND</td><td>Both minuses, and GND of the board</td></tr>
     <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
-    <tr><td>EN</td><td>An output of the board. Without it the chip has to be enabled on its own board</td></tr>
-    <tr><td>FB/INT</td><td>Optional: an input, for faults</td></tr>
+    <tr><td>EN</td><td>Input of the chip, high powers it: from a pin of the ESP or an expander. Without it, enable the chip on its own board</td></tr>
+    <tr><td>FB/INT</td><td>Output of the chip, low on a fault: to a pin of the ESP. Only for faults</td></tr>
   </tbody>
 </table>
 <p class="warning">Set the voltage before you connect something that costs money, and measure it once with a meter.</p>
