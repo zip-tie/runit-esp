@@ -57,6 +57,7 @@
         "size": 2,
         "offset": 1,
         "pin_ref": true,
+        "requires": "output_od",
         "description": "ESP32-S3 GPIO pin used for SDA"
       },
       {
@@ -67,6 +68,7 @@
         "size": 2,
         "offset": 3,
         "pin_ref": true,
+        "requires": "output_od",
         "description": "ESP32-S3 GPIO pin used for SCL"
       },
       {
