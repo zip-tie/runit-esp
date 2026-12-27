@@ -298,17 +298,15 @@ uint8_t sys_device_gen(uint8_t id) {
  * Dependencies
  * ------------------------------------------------------------------------- */
 
-err_h sys_device_use(uint8_t user, uint8_t dep) {
+err_h sys_device_require_op(uint8_t user, uint8_t dep, uint16_t op, uint8_t dir) {
   ERR_TRY(sys_device_slot_use(user, dep));  // the caller is in create(): it holds the lock of `user`
-  if (sys_device_slot_view(dep).remote) {  // allowed, and told once: its calls go over the way
+  const sys_device_slot_view_t device = sys_device_slot_view(dep);  // a snapshot: `dep` can't go while `user` uses it
+  if (device.remote) {  // allowed, and told once: its calls go over the way
     err_report(ERR_NEW(ERR_DEV_REMOTE_DEP, .id = user, .dep = dep));
   }
-  return NULL;
-}
-
-err_h sys_device_require_op(uint8_t user, uint8_t dep, uint16_t op, uint8_t dir) {
-  ERR_TRY(sys_device_use(user, dep));
-  const sys_device_slot_view_t device = sys_device_slot_view(dep);  // a snapshot: `dep` can't go while `user` uses it
+  if (op == SYS_DEVICE_OP_NONE) {
+    return NULL;
+  }
   const sys_device_op_t* row = sys_device_type_op(&device, op);
   ERR_CHECK(sys_device_op_side(row, dir) != NULL, ERR_DEV_UNKNOWN_OP, .op = op);
   return NULL;

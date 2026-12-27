@@ -1,0 +1,16 @@
+# The interfaces (PACKAGE_INTERFACE_DEFINE) of every archive, gathered into flash between _package_interfaces_start and
+# _package_interfaces_end (linker_set.h).
+
+[sections:package_interfaces]
+entries:
+    .package_interfaces
+
+[scheme:package_interfaces_default]
+entries:
+    package_interfaces -> flash_rodata
+
+[mapping:package_interfaces]
+archive: *
+entries:
+    * (package_interfaces_default);
+        package_interfaces -> flash_rodata KEEP() ALIGN(4) SURROUND(package_interfaces)

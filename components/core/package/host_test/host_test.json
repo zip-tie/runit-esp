@@ -1,0 +1,5 @@
+{
+  "sources":  ["package.c"],
+  "includes": ["."],
+  "deps":     ["errors", "utils"]
+}

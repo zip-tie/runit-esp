@@ -1,8 +1,9 @@
 build*/
 sdkconfig*.old
 managed_components/
-# The descriptor bundle (tools/descriptors) and Python's caches.
+# The descriptor bundle (tools/descriptors), the kit and the library of packages (tools/package) and Python's caches.
 dist/
+*.runitpkg
 __pycache__/
 .venv/
 .cache/

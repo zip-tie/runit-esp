@@ -1,0 +1,44 @@
+# package: device types and block types that are not in the firmware
+
+The firmware is put together from entries of linker sets: a device type, a block type, a command module. A package is
+such entries outside the firmware: the same source that could be a component, compiled on its own, with its descriptors.
+So a device or a block has one source, and whether it is built into the firmware or taken from the library is a choice
+of the build.
+
+This module is what the two sides share: the interfaces and the image. The tool that builds a package is
+`tools/package`. The firmware does not install packages yet.
+
+## Interfaces
+
+A module that packages work with has an interface: the headers it opens to them, the functions and variables they may
+use, the linker set they add entries to, and a version. It is a component of its own next to the module and registers
+itself, so nothing here lists the modules. The core has one for errors, time, memory and a few functions of C; the
+devices have one with their registry's set. The VM will have one with the set of the block types.
+
+Each interface has its own version. A change of the VM then leaves the packages with sensors alone.
+
+What gets a place in an interface is a function that works on the state of the firmware, or a variable of it. A helper
+that only wraps such a call is compiled into the package, so it can change without breaking the ones that are out.
+
+## The image
+
+One image is for one chip: a header, the modules it works with, the code, the constants, and a list of the words that
+hold an address. An address is stored as an offset, and the list says what it is an offset in: the code, the constants,
+or which place of which interface. No name is in the image and nothing is looked up. When the addresses are put in, a
+call costs one instruction more than a near call in the firmware, as every far call does.
+
+The entries for a module's set are the same records a component would add, one after another in the constants. One
+package can have several, for several modules: a device and its block.
+
+Code and constants are apart because the chips read them through different windows on the flash. There is no writable
+data: a device keeps its state in its struct, a block in its state in the program.
+
+## What holds the two sides together
+
+A package runs on a firmware with the same version of each interface it uses. A version covers the places and their
+signatures, and the types in the headers the interface opens. A place added at the end does not change it: a package says
+how many it needs. Making the kit for `tools/package` compares both with the recorded ones and stops when they differ, so a
+version is not forgotten. A package has its sources in it, so one for an older version can be built again.
+
+There is no protection between a package and the firmware: its code can do anything, and a fault in it is a fault of the
+board.

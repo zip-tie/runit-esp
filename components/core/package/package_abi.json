@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "rows": [
+    "err__new",
+    "err_free",
+    "err_drop",
+    "err_report",
+    "board_time_delay_ms",
+    "board_time_delay_us",
+    "board_time_uptime_ms",
+    "board_time_uptime_us",
+    "board_time_unix_ms",
+    "board_time_set",
+    "board_mem_alloc",
+    "board_mem_calloc",
+    "board_mem_free",
+    "board_random_u32",
+    "memcpy",
+    "memmove",
+    "memset",
+    "memcmp",
+    "snprintf",
+    "strtol",
+    "strtof",
+    "__atomic_exchange_4",
+    "sqrtf",
+    "expf",
+    "logf",
+    "powf",
+    "sinf",
+    "cosf",
+    "atan2f"
+  ],
+  "headers": {
+    "esp32s3": "5dfdb6291e08105d27a39b77d722caa65c37e983d13afc6824c4de2e5d5d2c8a",
+    "esp32": "5dfdb6291e08105d27a39b77d722caa65c37e983d13afc6824c4de2e5d5d2c8a"
+  }
+}

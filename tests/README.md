@@ -65,8 +65,9 @@ A test that still passes when the logic is broken is worse than no test.
   `tests/host/host_test/`.
 - `tests/qemu/` runs the real firmware image in Espressif's QEMU: the tasks' stacks, the heap, a restart
   ([qemu/README.md](qemu/README.md)). FIRST holds there but for real time: the emulator runs in it.
-- `tests/tools/` holds the tests of the descriptor tools, in Python: `python -m unittest discover -s tests/tools`. Each
-  makes a small source tree of its own.
+- `tests/tools/` holds the tests of the descriptor tools and of the tool for packages, in Python:
+  `python -m unittest discover -s tests/tools`. Each makes a small source tree of its own. The tests that build a package
+  need its kit (`tools/package/package.py kit`, after a firmware build) and are skipped without it.
 
 ## Targets and pointer sizes
 

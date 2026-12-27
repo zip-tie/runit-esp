@@ -327,29 +327,34 @@ typedef struct sys_device_res_s {
  */
 MUST_USE err_h sys_device_res_add(uint8_t owner, sys_device_res_t* res, sys_device_res_f release, void* arg);
 
-/**
- * @brief Declares that device `user` uses device `dep` (one of its pins, a bus device...). Called by the driver's
- * create() for every device it will call, before using it. The registry then refuses to REMOVE `dep` while `user`
- * exists (ERR_DEV_IN_USE) and sweeps in an order where users come first. Declaring the same dep twice is fine.
- * @param[in] user The device being created
- * @param[in] dep  The device used: it exists, and is not `user`
- * @return ERR_DEV_NOT_FOUND{dep} unless it exists and is not being removed, ERR_DEV_CYCLE{user, dep} when `dep`
- *         uses `user` already, itself or through other devices
- * @usage if (sys_io_pin_valid(c->oe)) { ERR_TRY(sys_device_use(id, c->oe.device)); }
- */
-MUST_USE err_h sys_device_use(uint8_t user, uint8_t dep);
+/** @brief No op, for sys_device_require_op: no contract has the number 0. */
+#define SYS_DEVICE_OP_NONE 0x0000u
 
 /**
- * @brief Like sys_device_use(), and checks that `dep` runs `op` on `dir` as wired, so a wrong pin reference fails in
- * create() and not at the first write.
+ * @brief Declares that device `user` uses device `dep`, and checks that `dep` runs `op` on `dir` as wired, so a wrong
+ * pin reference fails in create() and not at the first write. Called by the driver's create() for every device it will
+ * call, before using it. The registry then refuses to REMOVE `dep` while `user` exists (ERR_DEV_IN_USE) and sweeps in an
+ * order where users come first. Declaring the same dep twice is fine.
  * @param[in] user The device being created
- * @param[in] dep  The device used
- * @param[in] op   Op number, SYS_DEVICE_OP(contract, n)
+ * @param[in] dep  The device used: it exists, and is not `user`
+ * @param[in] op   Op number, SYS_DEVICE_OP(contract, n); SYS_DEVICE_OP_NONE: any device does (sys_device_use)
  * @param[in] dir  cmd_dir_e: the side the driver will call
- * @return ERR_DEV_NOT_FOUND{dep} unless it exists, ERR_DEV_UNKNOWN_OP{op} unless it has that op and side
+ * @return ERR_DEV_NOT_FOUND{dep} unless it exists and is not being removed, ERR_DEV_CYCLE{user, dep} when `dep`
+ *         uses `user` already, itself or through other devices, ERR_DEV_UNKNOWN_OP{op} unless it has that op and side
  * @usage ERR_TRY(sys_device_require_op(id, c->oe.device, CONTRACT_IO_OP_LEVEL, CMD_DIR_WRITE));
  */
 MUST_USE err_h sys_device_require_op(uint8_t user, uint8_t dep, uint16_t op, uint8_t dir);
+
+/**
+ * @brief sys_device_require_op() for a device whose ops need no check: a dependency only.
+ * @param[in] user The device being created
+ * @param[in] dep  The device used (one of its pins, a bus device...)
+ * @return As sys_device_require_op
+ * @usage if (sys_io_pin_valid(c->oe)) { ERR_TRY(sys_device_use(id, c->oe.device)); }
+ */
+MUST_USE static inline err_h sys_device_use(uint8_t user, uint8_t dep) {
+  return sys_device_require_op(user, dep, SYS_DEVICE_OP_NONE, CMD_DIR_READ);
+}
 
 #ifdef __cplusplus
 }

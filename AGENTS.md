@@ -35,7 +35,8 @@ The firmware of runIT on ESP-IDF v6.1 (ESP32-S3 and ESP32). These rules hold for
   - enum values that the app reads;
   - error tags;
   - block type numbers, block state layouts and option bits;
-  - record IDs and NVS keys.
+  - record IDs and NVS keys;
+  - the rows of a package interface (`PACKAGE_INTERFACE_DEFINE`): packages use them by number.
 
   Never renumber or re-layout them. A new one goes at the end, with the next number.
 - The firmware, the app and the wire format change together, in one change, with no backward compatibility kept. The one

@@ -1,0 +1,6 @@
+{
+  "$schema": "../../../../schemas/package.schema.json",
+  "name": "runit/spi_lcd",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only"
+}

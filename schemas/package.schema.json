@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Package",
+  "description": "runit-package.json: who made a package and which version it is. What it holds stands in the descriptors next to it (device.schema.json).",
+  "type": "object",
+  "required": ["name", "version", "license"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*/[a-z][a-z0-9_]*$",
+      "description": "author/name. The author never changes: the number of a device type is worked out from the author and the id of its descriptor. `runit` is the author of what is in runit-esp, which keeps the numbers it has in the firmware."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "description": "Major.minor.patch. A changed create struct is a new major version: stored projects hold it."
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "description": "SPDX identifier: the package has its sources in it.",
+      "examples": ["GPL-3.0-only", "MIT"]
+    },
+    "url": { "type": "string", "format": "uri", "description": "Where the package is developed." },
+    "chips": {
+      "type": "array",
+      "items": { "enum": ["esp32", "esp32s3"] },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "The chips it is built for; absent: every one."
+    }
+  }
+}

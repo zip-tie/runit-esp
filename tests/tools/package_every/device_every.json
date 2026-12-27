@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 3,
+  "kind": "device-definition",
+  "id": "every",
+  "alias": "Every function",
+  "description": "A test device: see device_every.c.",
+  "category": "virtual",
+  "type_id": 21954,
+  "protocols": [
+    "i2c",
+    "spi",
+    "uart",
+    "gpio"
+  ],
+  "config": {
+    "struct": "every_cfg_t",
+    "size": 10,
+    "fields": [
+      {
+        "id": "i2c_bus",
+        "label": "I2C bus",
+        "type": "device",
+        "raw_type": "u8",
+        "offset": 0,
+        "size": 1,
+        "requires_contract": "I2C"
+      },
+      {
+        "id": "spi_bus",
+        "label": "SPI bus",
+        "type": "device",
+        "raw_type": "u8",
+        "offset": 1,
+        "size": 1,
+        "requires_contract": "SPI"
+      },
+      {
+        "id": "uart",
+        "label": "UART",
+        "type": "device",
+        "raw_type": "u8",
+        "offset": 2,
+        "size": 1,
+        "requires_contract": "UART"
+      },
+      {
+        "id": "other",
+        "label": "Other",
+        "type": "device",
+        "raw_type": "u8",
+        "offset": 3,
+        "size": 1
+      },
+      {
+        "id": "in",
+        "label": "Input",
+        "type": "pin",
+        "raw_type": "bytes",
+        "offset": 4,
+        "size": 2,
+        "pin_ref": true
+      },
+      {
+        "id": "out",
+        "label": "Output",
+        "type": "pin",
+        "raw_type": "bytes",
+        "offset": 6,
+        "size": 2,
+        "pin_ref": true
+      },
+      {
+        "id": "cs",
+        "label": "CS",
+        "type": "pin",
+        "raw_type": "bytes",
+        "offset": 8,
+        "size": 2,
+        "pin_ref": true
+      }
+    ]
+  },
+  "contracts": [
+    "DEVICE",
+    "IO"
+  ],
+  "commands": [
+    {
+      "id": "value",
+      "op": 0,
+      "symbol": "OWN_EVERY_OP_VALUE",
+      "label": "Value",
+      "description": "A number",
+      "read": {
+        "returns": {
+          "type": "i32",
+          "label": "Value"
+        }
+      }
+    }
+  ]
+}

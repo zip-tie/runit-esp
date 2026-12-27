@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 3,
+  "kind": "device-definition",
+  "id": "lm75",
+  "alias": "LM75 temperature sensor",
+  "description": "Temperature on I2C, -55 to 125 °C in steps of 0.5 °C, with an alarm.",
+  "category": "sensor",
+  "type_id": 17477,
+  "protocols": ["i2c"],
+  "tags": ["i2c", "sensor", "temperature"],
+  "datasheet": "https://www.ti.com/lit/ds/symlink/lm75b.pdf",
+  "bus": {
+    "type": "i2c",
+    "i2c": { "default_addr": 72, "address_range": { "min": 72, "max": 79 }, "address_pins": ["A0", "A1", "A2"], "max_speed_khz": 100 }
+  },
+  "config": {
+    "struct": "lm75_cfg_t",
+    "size": 6,
+    "fields": [
+      {
+        "id": "i2c_bus",
+        "label": "I2C bus",
+        "description": "The I2C bus the sensor is on",
+        "type": "device",
+        "raw_type": "u8",
+        "offset": 0,
+        "size": 1,
+        "default": 0,
+        "requires_contract": "I2C"
+      },
+      {
+        "id": "i2c_addr",
+        "label": "I2C address",
+        "description": "By the pins A0 to A2: 0x48 with all of them on GND",
+        "type": "number",
+        "raw_type": "u8",
+        "offset": 1,
+        "size": 1,
+        "min": 72,
+        "max": 79,
+        "default": 72
+      },
+      {
+        "id": "alarm_C",
+        "label": "Alarm",
+        "description": "An event is sent when the temperature reaches it",
+        "type": "number",
+        "raw_type": "i16",
+        "offset": 2,
+        "size": 2,
+        "unit": "°C",
+        "min": -55,
+        "max": 125,
+        "default": 60
+      },
+      {
+        "id": "period_ms",
+        "label": "Measure every",
+        "description": "How often the temperature is compared with the alarm",
+        "type": "number",
+        "raw_type": "u16",
+        "offset": 4,
+        "size": 2,
+        "unit": "ms",
+        "min": 100,
+        "max": 60000,
+        "default": 1000
+      }
+    ]
+  },
+  "contracts": ["DEVICE"],
+  "commands": [
+    {
+      "id": "temperature",
+      "op": 0,
+      "symbol": "OWN_LM75_OP_TEMPERATURE",
+      "label": "Temperature",
+      "description": "The temperature now",
+      "read": { "returns": { "type": "i32", "unit": "°C", "scale": 1000, "label": "Temperature" } }
+    }
+  ],
+  "events": [
+    {
+      "id": "hot",
+      "label": "Too hot",
+      "description": "The temperature reached the alarm; the value is the temperature in thousandths of a degree"
+    }
+  ],
+  "power_pins": [
+    { "name": "VS", "kind": "vcc", "voltage_mV": { "min": 3000, "max": 5500, "nominal": 3300 } },
+    { "name": "GND", "kind": "gnd" }
+  ]
+}

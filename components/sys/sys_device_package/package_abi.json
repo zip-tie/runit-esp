@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "rows": [
+    "sys_device_write",
+    "sys_device_read",
+    "sys_device_call",
+    "sys_device_require_op",
+    "sys_device_res_add",
+    "sys_device_self_suspended",
+    "sys_device_caller",
+    "sys_device_gen",
+    "sys_device_deliver",
+    "sys_event_publish",
+    "sys_device_event_subscribe_op",
+    "sys_event_unsubscribe",
+    "sys_device_timer_init",
+    "board_timer_start",
+    "board_timer_stop"
+  ],
+  "headers": {
+    "esp32s3": "ef8abba0424c3d830554871981a8eed1e0be020e8df81e2f1614547fca92e190",
+    "esp32": "ef8abba0424c3d830554871981a8eed1e0be020e8df81e2f1614547fca92e190"
+  }
+}
