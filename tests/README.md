@@ -63,7 +63,7 @@ A test that still passes when the logic is broken is worse than no test.
   `device-contract/` and `device-custom-block/`, so a `host_test/` there is never built into the firmware.
 - `tests/host/` is the harness: ESP-IDF and FreeRTOS on a PC, and `run.py`. Its own tests are in
   `tests/host/host_test/`.
-- `tests/qemu/` runs the real firmware image in Espressif's QEMU: the tasks' stacks, the heap, a restart
+- `tests/qemu/` runs the real firmware image in Espressif's QEMU: the tasks' stacks, a restart and, on request, the update
   ([qemu/README.md](qemu/README.md)). FIRST holds there but for real time: the emulator runs in it.
 - `tests/tools/` holds the tests of the descriptor tools and of the tool for packages, in Python:
   `python -m unittest discover -s tests/tools`. Each makes a small source tree of its own. The tests that build a package

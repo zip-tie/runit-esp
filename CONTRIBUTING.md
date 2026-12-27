@@ -13,6 +13,12 @@ ESP-IDF v6.1 is required. Configuration is in `config/`.
 - When a Kconfig default changes, the build picks up the new value at once. A value that someone set by hand stays.
 - Project records and the board's JSON have a flash partition of their own, so they do not wear out the small NVS records.
 
+## Packages
+
+Devices that are not built in are in `packages/`. After a firmware build for the ESP32-S3, the ESP32 and the simulated board
+(`tools/idf.sh -q`, `tools/idf.ps1 -Qemu`), `python tools/package/package.py kit` and then `python tools/package/package.py
+library` build them into `dist/library`, which runit-app brings with it (`npm run sync`). See `tools/package/README.md`.
+
 ## Module docs
 
 Every module has a `<module>.md` next to its code, for example `components/sys/wireless/sys_wifi/sys_wifi.md`. It describes the module's logic, flow and constraints: concepts only. It contains no API, no constants and no error codes.
@@ -32,6 +38,6 @@ module's `host_test/` folder. Read `tests/README.md` before writing one; the har
 `tests/host/README.md`. A change to a module's logic comes with tests that fail without it.
 
 The real ESP32-S3 image runs in Espressif's QEMU, with no board: `python tests/qemu/run.py`. It checks the tasks' stacks,
-the heap, a restart and the devices' drivers on simulated hardware. Run it after a change to a task, a stack size, the
-start sequence, a driver or memory that comes and goes; what it cannot check (radio, wires, time), the simulated hardware
+a restart and built-in drivers on simulated hardware. Run it after a change to a task, a stack size, the start sequence or
+a built-in driver, and with `--with-update` after a change to the firmware update; what it cannot check (radio, wires, time), the simulated hardware
 and how to install QEMU is in `tests/qemu/README.md`.

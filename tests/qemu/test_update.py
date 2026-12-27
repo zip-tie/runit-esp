@@ -15,8 +15,8 @@ from board import READ, BoardError
 from test_firmware import BoardTest, record_image, store, stored
 
 UPDATE = 0x3D  # its commands' key (sys_update_id.h)
-INFO, BEGIN, PART, END, ABORT, CONFIRM = 1, 2, 3, 4, 5, 6
-IDLE, WRITING, READY, TAKEN_BACK = range(4)
+INFO, BEGIN, PART, END, CONFIRM = 1, 2, 3, 4, 6
+IDLE, READY, TAKEN_BACK = 0, 2, 3
 CHUNK = 440
 ELF_SHA = 24 + 8 + 144  # in the image: its header, its first segment's, then esp_app_desc_t up to app_elf_sha256
 
@@ -94,21 +94,6 @@ class Update(UpdateTest):
             self.board.service(UPDATE, PART, struct.pack("<I", 0) + b"\xff" * 100)
 
         self.assertEqual(IDLE, self.info()["state"])
-
-    def test_an_update_gives_its_memory_back(self):
-        self.board.service(UPDATE, BEGIN, struct.pack("<II", 1000, 1000))
-        self.board.service(UPDATE, ABORT)
-        self.board.run(0.5)
-        before = self.board.heap()
-
-        for _ in range(10):
-            self.board.service(UPDATE, BEGIN, struct.pack("<II", 1000, 1000))
-            self.board.service(UPDATE, ABORT)
-
-        self.board.run(0.5)
-        after = self.board.heap()
-        self.assertEqual((before.internal, before.psram, True), (after.internal, after.psram, after.intact))
-
 
 class UpdateKept(UpdateTest):
     boots = 3

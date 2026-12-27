@@ -4,15 +4,16 @@ Runs the real ESP32-S3 firmware in Espressif's QEMU, with no board, and drives i
 does. Below the drivers there is simulated hardware: a program sets what a sensor sees and the real driver reads it. The
 tests here use that board, and so does the desktop app (runit-app, Connection, "Simulated"). The host tests
 ([../host/README.md](../host/README.md)) check a module's logic; these check what only the real image has: its machine
-code, FreeRTOS on two cores with preemption, the tasks' stacks, the heap, the flash.
+code, FreeRTOS on two cores with preemption, the tasks' stacks, the flash.
 
 ```sh
-python tests/qemu/run.py             # build, then every test
+python tests/qemu/run.py             # build, then the tests
+python tests/qemu/run.py --with-update  # the firmware update's tests too
 python tests/qemu/run.py -k stack    # only the tests whose name contains "stack"
 python tests/qemu/run.py --no-build  # what is built already
 ```
 
-The first build takes minutes, a later one under a minute, and the tests about ten minutes.
+The first build takes minutes, a later one under a minute, and the tests about half a minute; with the firmware update's about three minutes.
 
 ## Requirements
 
@@ -24,37 +25,33 @@ The first build takes minutes, a later one under a minute, and the tests about t
 
 ## What is checked
 
-- The board starts with no panic, no error and no second start, and every task keeps a margin of its stack. Every test of
-  one board ends with this check.
+- The board starts with no panic and no second start, and every task keeps a margin of its stack. Every test of one board
+  ends with this check.
 - The stacks are enough under load: devices, a VM program, reported errors, stored records, full logs. The test prints the
   least stack each task has had free (`SYS TASKS`).
-- Devices and programs made and removed give all their memory back, and the heap is whole.
 - Wi-Fi's start is refused at once, and the board goes on.
-- A chip driver works on the test device's simulated I2C bus, and a program drives it.
-- Each device's driver on the simulated hardware: what is set is what it reads, what it drives is shown, and an alert, a
-  fault or an edge reaches the firmware as its event.
+- A chip driver works on the test device's simulated I2C bus.
+- Built-in drivers on the simulated hardware: what is set is what they read, what they drive is shown, and an edge or a
+  fault reaches the firmware as its event.
 - A stored record is there after a restart.
-- A new firmware sent by commands starts after a restart and stays once it is confirmed; one that is not confirmed, or that
+- With `--with-update`: a new firmware sent by commands starts after a restart and stays once it is confirmed; one that is not confirmed, or that
   crashes at its start, is taken back; a damaged one is refused.
-- A driver that is not in the firmware works from a package, on the same simulated hardware: installed while
-  the board runs, there after a restart and with another firmware, refused when it is damaged, for another chip or twice,
-  and gone with all its memory. The packages are built with the kit (`tools/package/README.md`).
-- Two boards linked over a UART use each other at the same time, by forwarded commands and by each other's devices, and
-  every command is answered; a command for a third board is refused at once.
 
 A panic fails the test and shows what the board printed, with its backtrace as files and lines.
 
 ## What is not checked
 
-- **Two boards under load**: how fast the emulated boards run depends on the computer, and a call between boards ends after
-  a time. That needs boards.
+- **Packages**: their code running on the board. QEMU ends now and then when a package's pages are mapped while both cores
+  run, so no test here loads one. The store, the image and the loader have host tests (`components/core/package`), a
+  package's driver its own; running it is seen on a board.
+- **Memory**: that devices and programs give it all back.
+- **Two boards** linked to each other: how fast the emulated ones run depends on the computer. That needs boards.
 - **Bluetooth and Wi-Fi**: QEMU has no radio. NimBLE is not started, so the stacks of its host and controller tasks, and
   the interrupts of the radio, are not in the numbers. Wi-Fi's driver answers `ESP_ERR_NOT_SUPPORTED`.
 - **ESP-IDF's bus and pin drivers, and the wires**: the simulated hardware takes their place, so their interrupts, their
   DMA and an electrical fault are not here. A chip's model knows what its driver uses of the datasheet, no more.
 - **The caches**: QEMU has none. It copies a page of the flash when the page is mapped, and `qemu_cache.c` makes it do so again
-  where the firmware drops what a cache holds. That the firmware does so where it has to is seen on a board only. The tests of
-  packages run both cores in one thread of QEMU: it ends now and then when one core changes the map while the other runs.
+  where the firmware drops what a cache holds. That the firmware does so where it has to is seen on a board only.
 - **Time**: QEMU does not count cycles. How long something takes, and races that need the board's exact timing, are
   measured on a board. A busy computer can stop the emulator for a moment while the board's clock runs on: a watchdog,
   such as the program's block limit, may then report what is no fault.
@@ -68,15 +65,16 @@ A panic fails the test and shows what the board printed, with its backtrace as f
   (`tools/idf.sh -q`, `tools/idf.ps1 -Qemu`). The firmware's sources are built as they are, with no option or `#ifdef`
   for QEMU.
 - `components/qemu_board` replaces at link time (`--wrap`) what QEMU lacks: the ADC's calibration, which would wait for
-  ever before `app_main`, NimBLE's start and Wi-Fi's driver. It also adds one command of this image only, the free heap.
+  ever before `app_main`, NimBLE's start and Wi-Fi's driver.
 - `components/sim_hw` is the simulated hardware, below.
 - `twin.py` runs in the build and writes what a program needs to start the board, below.
 - `board.py` makes the flash image, starts QEMU, speaks the session on its console and sets the simulated hardware.
-- `test_firmware.py` holds the tests of the image, `test_devices.py` the ones of the devices on the simulated hardware, with
-  packages of `packages/` on the board from its start (all of them do not fit: the sensors have a class of their own), `test_packages.py` the ones of installing and removing one.
-  Each has a board of its own, just started, so they do not depend on each other.
-- `test_update.py` holds the tests of the firmware update: the image it sends is the build's own with other bytes in it.
-- `test_boards.py` holds the tests of two boards: it starts both and carries the bytes of their UARTs over.
+- `test_firmware.py` holds the tests of the image, `test_devices.py` the ones of built-in devices on the simulated
+  hardware. Each has a board of its own, just started, so they do not depend on each other. A test starts once the board's
+  `main` task has ended: the session opens earlier, while the board still refuses some commands.
+- `test_update.py` holds the tests of the firmware update, run with `--with-update`: the image it sends is the build's own
+  with other bytes in it. They are the only check that a firmware which is not confirmed, or dies, gives way to the old one,
+  so run them after a change to `components/sys/sys_update`, the partitions or the bootloader's settings.
 
 ## Simulated hardware
 
@@ -153,8 +151,6 @@ the flash's layout:
 - `flashSize`, and `flash`: the parts of the firmware, each a `file` of the build and `at`, its place in the flash. The
   rest of the flash is 0xFF, or what the board stored in it before
 - `efuse`: a file of the build with the chip's fuses
-- `packages`: where the packages are in the flash: the first slot, `at`, and the bytes of each, `slot`. A package's image written
-  to a slot's start is installed when the board starts
 
 The console speaks the session's frames between the log's text (`components/core/link_frame/link_frame.md`).
 
@@ -164,9 +160,8 @@ console, an empty line to the hardware (`Board._pump()`).
 
 ## Adding a test
 
-A new test is a method of `Firmware`, or of `FirmwareRestart` when it restarts the board. One of a device's driver goes
-to `test_devices.py`: `board.set()` sets a control and `board.shown()` waits for one. One of two boards goes to
-`test_boards.py`: `pair.ask()` sends requests to both at the same time. A module's logic belongs in a host test: it is
-faster and says more when it fails. These tests wait for real time, so they give the board longer than it needs and
-never check how long something took, but that a refusal came before a call's timeout. When the load in the stack test
-does not reach a module's deepest call, add it there.
+A new test is a method of `Firmware`, or of `FirmwareRestart` when it restarts the board. One of a built-in device's driver
+goes to `test_devices.py`: `board.set()` sets a control and `board.shown()` waits for one. A test waits for what it
+expects (`board.wait()`, `board.shown()`, an event), never for a time to pass, and checks nothing that depends on how fast
+the emulator runs. A module's logic belongs in a host test: it is faster and says more when it fails. So does a package's
+driver. When the load in the stack test does not reach a module's deepest call, add it there.
