@@ -49,7 +49,7 @@ class Packages(DeviceTest):
 
     def state(self, slot=SLOT):
         rows = self.board.service(PACKAGE, LIST, dir=READ)
-        self.assertEqual(8, rows[0])
+        self.assertEqual(16, rows[0])
         return next(row[1:] for row in struct.iter_unpack("<BBII", rows[1:]) if row[0] == slot)
 
     def make_ina(self):
@@ -189,7 +189,7 @@ class PackagesAndANewFirmware(Packages):
     def test_a_package_gets_the_addresses_of_the_new_firmware(self):
         self.install()
         flash = bytearray(Path(self.board._dir.name, "flash.bin").read_bytes())
-        at = 0x290000 + SLOT * 0x8000 + 0x4000
+        at = 0x690000 + SLOT * 0x10000 + 0x8000
         old = bytes(flash[at:at + 0x1000])
         self.board.close()
         build = Path(OTHER)

@@ -4,7 +4,7 @@ menu "sys_actions"
         string "NVS partition"
         default "runit"
         help
-          The project's NVS data partition (partitions.csv): its "actions"
+          The project's NVS data partition (partitions_<target>.csv): its "actions"
           namespace holds the stored records, one blob (the image) per record,
           key "a<id>" with the 32-bit ID as 8 hex digits, and its "board"
           namespace the profile's JSON (sys_board). app/runit makes it ready

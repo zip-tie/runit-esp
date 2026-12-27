@@ -261,8 +261,8 @@ class Board:
 
     # ---- Commands ------------------------------------------------------------------------------------------------
 
-    def service(self, key, op, args=b"", dir=WRITE):
-        return self.request(key, bytes([dir, op]) + args)
+    def service(self, key, op, args=b"", dir=WRITE, seconds=10):
+        return self.request(key, bytes([dir, op]) + args, seconds)
 
     def device(self, device, op, args=b"", dir=WRITE):
         """A device command; `op` is (contract << 8) | number."""

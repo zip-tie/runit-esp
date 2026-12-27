@@ -3,10 +3,7 @@
 # sdkconfig.defaults.esp32 and sdkconfig.defaults.esp32s3 (merged automatically by `idf.py set-target`).
 CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
 CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
-# 2 MB app partition (partitions.csv) so LVGL, NimBLE, Wi-Fi, MQTT and all device drivers fit on 4 MB (ESP32) and 8/16 MB (ESP32-S3) flash,
-# and the project's 512 KB NVS partition `runit` after it.
 CONFIG_PARTITION_TABLE_CUSTOM=y
-CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="config/partitions.csv"
 # NVS keeps a RAM index of every page and value: for the 512 KB `runit` partition it goes to PSRAM (both targets have it).
 CONFIG_NVS_ALLOCATE_CACHE_IN_SPIRAM=y
 CONFIG_COMPILER_OPTIMIZATION_DEBUG=y

@@ -2,15 +2,15 @@ menu "package"
 
     config PACKAGE_SLOTS
         int "Packages on the board"
-        default 8
+        default 16
         range 1 32
         help
           The most packages a board can have at once. The partition `packages`
-          (config/partitions.csv) has to hold as many slots.
+          (config/partitions_<target>.csv) may hold fewer slots: then those.
 
     config PACKAGE_SLOT_KB
         int "Flash of one package (KB)"
-        default 32
+        default 64
         range 8 256
         help
           Half of it is for the package as it came, half for its code and

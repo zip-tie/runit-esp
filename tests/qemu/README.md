@@ -35,6 +35,8 @@ The first build takes minutes, a later one under a minute, and the tests about a
 - Each device's driver on the simulated hardware: what is set is what it reads, what it drives is shown, and an alert, a
   fault or an edge reaches the firmware as its event.
 - A stored record is there after a restart.
+- A new firmware sent by commands starts after a restart and stays once it is confirmed; one that is not confirmed, or that
+  crashes at its start, is taken back; a damaged one is refused.
 - `--packages`: a driver that is not in the firmware works from a package, on the same simulated hardware: installed while
   the board runs, there after a restart and with another firmware, refused when it is damaged, for another chip or twice,
   and gone with all its memory. They need the kit (`tools/package/README.md`).
@@ -73,6 +75,7 @@ A panic fails the test and shows what the board printed, with its backtrace as f
 - `board.py` makes the flash image, starts QEMU, speaks the session on its console and sets the simulated hardware.
 - `test_firmware.py` holds the tests of the image, `test_devices.py` the ones of the devices on the simulated hardware.
   Each has a board of its own, just started, so they do not depend on each other.
+- `test_update.py` holds the tests of the firmware update: the image it sends is the build's own with other bytes in it.
 - `test_boards.py` holds the tests of two boards: it starts both and carries the bytes of their UARTs over.
 
 ## Simulated hardware

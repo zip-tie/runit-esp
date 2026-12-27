@@ -11,7 +11,7 @@ menu "sys_device"
 
     config SYS_DEVICE_TYPE_SETS
         int "Packages with device types"
-        default 8
+        default 16
         range 1 32
         help
           The most packages (components/core/package) whose device types can

@@ -29,6 +29,7 @@
 #include "sys_device_remote.h"
 #include "sys_session.h"
 #include "sys_system.h"
+#include "sys_update.h"
 #include "sys_watch.h"
 #include "vm_retain.h"
 
@@ -89,4 +90,5 @@ void runit_start(void) {
            (unsigned)board_mem_free_size(BOARD_MEM_INTERNAL),
            (unsigned)board_mem_largest_free(BOARD_MEM_INTERNAL),
            (unsigned)board_mem_free_size(BOARD_MEM_SPIRAM));
+  sys_update_settle(reachable);  // last: it waits while a new firmware shows that it works
 }

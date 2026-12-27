@@ -10,7 +10,7 @@
 #include "pkgtest.h"
 
 #define SLOT 1u
-#define BODY (SLOT * 32u * 1024u + 16u * 1024u)
+#define BODY (SLOT * 64u * 1024u + 32u * 1024u)
 
 static pt_image_t s_image;
 
@@ -154,11 +154,11 @@ void test_a_part_that_is_not_whole_words_is_refused(void) {
 void test_an_image_over_several_sectors_fills_its_half_and_no_more(void) {
   static const uint32_t words[64] = {[0] = PACKAGE_MAGIC, [63] = 0x12345678};
   TEST_ASSERT_NULL(package_store_begin(SLOT));
-  for (uint32_t at = 0; at < 16u * 1024u; at += sizeof(words)) {
+  for (uint32_t at = 0; at < 32u * 1024u; at += sizeof(words)) {
     TEST_ASSERT_NULL(package_store_write(SLOT, at, words, sizeof(words)));
   }
 
-  TEST_ASSERT_ERR_IS(ERR_PACKAGE_TOO_BIG, package_store_write(SLOT, 16u * 1024u, words, 4));
+  TEST_ASSERT_ERR_IS(ERR_PACKAGE_TOO_BIG, package_store_write(SLOT, 32u * 1024u, words, 4));
   TEST_ASSERT_EQUAL_MEMORY(words, pt_flash.bytes + BODY - sizeof(words), sizeof(words));
   TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFF, body()[0]);
 }

@@ -49,7 +49,7 @@ extern struct pt_set_s {
 } pt_set;
 
 /** @brief The flash in RAM. */
-#define PT_FLASH_SIZE (3u * 32u * 1024u)
+#define PT_FLASH_SIZE (3u * 64u * 1024u)
 extern struct pt_flash_s {
   uint8_t bytes[PT_FLASH_SIZE] __attribute__((aligned(16)));  /**< What is in it */
   uint8_t shown[PT_FLASH_SIZE] __attribute__((aligned(16)));  /**< What the windows show: old until a refresh */

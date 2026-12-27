@@ -8,6 +8,7 @@
   "alias": "Packages",
   "description": "Device types that are not in the firmware: installed into the board's flash and removed, with no new firmware.",
   "category": "system",
+  "ui": { "hidden": true },
   "commands": [
     {
       "id": "LIST",

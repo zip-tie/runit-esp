@@ -7989,6 +7989,106 @@
           "message": "Package in place {slot}"
         }
       ]
+    },
+    {
+      "id": 61,
+      "name": "UPDATE",
+      "symbol": "MODULE_ID_UPDATE",
+      "source_file": "components/sys/sys_update/errors/sys_update_errors.h",
+      "texts_file": "components/sys/sys_update/errors/errors_update.json",
+      "tags": [
+        {
+          "code": 1,
+          "tag": 3997697,
+          "name": "ERR_UPDATE_NONE",
+          "severity": 2,
+          "size": 0,
+          "fields": [],
+          "description": "no update was begun, or it failed",
+          "message": "No firmware update is under way",
+          "hint": "Start the update again."
+        },
+        {
+          "code": 2,
+          "tag": 3997698,
+          "name": "ERR_UPDATE_ORDER",
+          "severity": 2,
+          "size": 8,
+          "fields": [
+            {
+              "name": "at",
+              "type": "u32",
+              "offset": 0,
+              "size": 4
+            },
+            {
+              "name": "need",
+              "type": "u32",
+              "offset": 4,
+              "size": 4
+            }
+          ],
+          "description": "a part that is not the next one",
+          "message": "A part of the firmware came for byte {at}, the next one is {need}",
+          "hint": "Start the update again."
+        },
+        {
+          "code": 3,
+          "tag": 3997699,
+          "name": "ERR_UPDATE_NO_ROOM",
+          "severity": 2,
+          "size": 8,
+          "fields": [
+            {
+              "name": "size",
+              "type": "u32",
+              "offset": 0,
+              "size": 4
+            },
+            {
+              "name": "room",
+              "type": "u32",
+              "offset": 4,
+              "size": 4
+            }
+          ],
+          "message": "The firmware takes {size} and the board has room for {room}",
+          "hint": "Flash the board over USB: its flash may be laid out for an older firmware."
+        },
+        {
+          "code": 4,
+          "tag": 3997700,
+          "name": "ERR_UPDATE_BAD_IMAGE",
+          "severity": 2,
+          "size": 0,
+          "fields": [],
+          "description": "not whole, not packed as it has to be, or for another chip",
+          "message": "This is no whole firmware for this board",
+          "hint": "Take the firmware for this board's chip and send it again."
+        },
+        {
+          "code": 5,
+          "tag": 3997701,
+          "name": "ERR_UPDATE_BUSY",
+          "severity": 1,
+          "size": 0,
+          "fields": [],
+          "description": "another command works on the update",
+          "message": "Another command works on the update",
+          "hint": "Try again in a moment."
+        },
+        {
+          "code": 6,
+          "tag": 3997702,
+          "name": "ERR_UPDATE_UNSURE",
+          "severity": 2,
+          "size": 0,
+          "fields": [],
+          "description": "the running firmware is not confirmed yet",
+          "message": "The firmware that runs now is new and not confirmed yet",
+          "hint": "Wait until the board has run for half a minute, then update it again."
+        }
+      ]
     }
   ]
 }

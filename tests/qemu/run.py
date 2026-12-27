@@ -63,7 +63,7 @@ def main():
     qemu = find_qemu(args.qemu)
     if not qemu:
         sys.exit("QEMU not found: python $IDF_PATH/tools/idf_tools.py install qemu-xtensa, or give --qemu")
-    tests = ["test_firmware", "test_devices", "test_boards"]
+    tests = ["test_firmware", "test_update", "test_devices", "test_boards"]
     firmware = folder_of("")
     if args.packages:
         tests, (firmware, other) = ["test_packages"], [folder_of(without) for without in PACKAGED]

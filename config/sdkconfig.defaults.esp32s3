@@ -19,3 +19,6 @@ CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
 # The Bluetooth controller does not sleep between its events: each wake would set the radio up again in a critical section,
 # holding up every interrupt of core 0 (for up to 0.8 ms on the ESP32).
 # CONFIG_BT_CTRL_MODEM_SLEEP is not set
+# Two firmwares of 3 MB, the project's NVS and packages in 8 MB; a new firmware that does not start is taken back.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="config/partitions_esp32s3.csv"
