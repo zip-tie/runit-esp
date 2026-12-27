@@ -1,12 +1,14 @@
 <h1>LM75 temperature sensor</h1>
 
 <h2>Wiring</h2>
+<figure data-part></figure>
 <table>
-  <thead><tr><th>Sensor</th><th>Board</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
   <tbody>
-    <tr><td>VCC</td><td>3.3 V</td></tr>
-    <tr><td>GND</td><td>GND</td></tr>
-    <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr data-pin="VCC"><td>VCC</td><td>3.3 V</td></tr>
+    <tr data-pin="GND"><td>GND</td><td>GND</td></tr>
+    <tr data-pin="SDA SCL"><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr data-pin="OS"><td>OS</td><td>The device does not use it: leave free</td></tr>
     <tr><td>A0, A1, A2</td><td>GND, for the address 0x48</td></tr>
   </tbody>
 </table>
