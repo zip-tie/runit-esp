@@ -51,6 +51,9 @@
         "adc",
         "interrupt"
       ],
+      "pin_modes": [
+        { "pins": [34, 35, 36, 37, 38, 39], "modes": ["input", "adc", "interrupt"] }
+      ],
       "electrical": {
         "voltage_mV_min": 0,
         "voltage_mV_max": 3300,

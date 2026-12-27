@@ -57,6 +57,7 @@
         "size": 2,
         "offset": 1,
         "pin_ref": true,
+        "requires": "output_od",
         "description": "ESP32 output-capable GPIO pin used for SDA (e.g. GPIO 21)"
       },
       {
@@ -67,6 +68,7 @@
         "size": 2,
         "offset": 3,
         "pin_ref": true,
+        "requires": "output_od",
         "description": "ESP32 output-capable GPIO pin used for SCL (e.g. GPIO 22)"
       },
       {
