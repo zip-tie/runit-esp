@@ -1,16 +1,14 @@
 <h1>DAC53202 analog outputs</h1>
-<p>Two outputs that hold any voltage from 0 to 3.3 V. A PWM pin only switches fast between two levels: this is a steady voltage, for the
-reference of a motor driver, the speed input of a controller or an audio offset.</p>
 
 <h2>Wiring</h2>
 <table>
-  <thead><tr><th>Chip</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
   <tbody>
     <tr><td>VDD</td><td>3.3 V</td></tr>
     <tr><td>GND</td><td>GND</td></tr>
     <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
-    <tr><td>A0</td><td>GND, for the address 0x48</td></tr>
-    <tr><td>OUT0, OUT1</td><td>An input that takes a voltage</td></tr>
+    <tr><td>A0</td><td>Chooses the address: GND for 0x48</td></tr>
+    <tr><td>OUT0, OUT1</td><td>Outputs: to an input that takes a voltage</td></tr>
   </tbody>
 </table>
 <p class="note">An output gives a signal, not power: put no motor, lamp or relay on it.</p>

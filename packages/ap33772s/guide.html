@@ -1,15 +1,14 @@
 <h1>AP33772S USB-C power</h1>
-<p>Asks a USB-C charger for the voltage you want, from 5 to 20 V, instead of the usual 5 V. A phone or laptop charger becomes the supply of a
-robot, and its voltage and current can be read.</p>
 
 <h2>Wiring</h2>
 <table>
-  <thead><tr><th>Chip</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
   <tbody>
     <tr><td>USB-C socket</td><td>The charger, with a cable for its current</td></tr>
-    <tr><td>VOUT, GND</td><td>What you feed</td></tr>
+    <tr><td>VOUT</td><td>Output: the plus of what you feed</td></tr>
+    <tr><td>GND</td><td>The minus of what you feed, and GND of the board</td></tr>
     <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
-    <tr><td>INT</td><td>Optional: an input, for events</td></tr>
+    <tr><td>INT</td><td>Output of the chip, high while an event waits: to a pin of the ESP. Only for events</td></tr>
   </tbody>
 </table>
 <p class="warning">What hangs on the output gets the voltage you ask for. Check that everything on it takes 20 V before you ask for 20 V.</p>

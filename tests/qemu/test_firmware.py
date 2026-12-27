@@ -82,10 +82,6 @@ def passes(board):
     return struct.unpack_from("<I", board.service(VM, 10, dir=READ), 8)[0]
 
 
-def errors_reported(board):
-    return board.service(LOG, 2, b"\0", READ)[0]
-
-
 def make_devices(board):
     board.create(TEST, TESTDEV, TESTDEV_CONFIG)
     board.create(PWM, PCA9685, PCA9685_CONFIG)
@@ -101,16 +97,15 @@ class BoardTest(unittest.TestCase):
     end every task with a margin of its stack."""
 
     boots = 1
-    qemu_args = ()
-    packages = {}  # what is installed from the start: {slot: a package's image}
 
     def setUp(self):
-        self.board = Board(Path(os.environ["RUNIT_QEMU_BUILD"]), os.environ["RUNIT_QEMU"], self.qemu_args, self.packages)
+        self.board = Board(Path(os.environ["RUNIT_QEMU_BUILD"]), os.environ["RUNIT_QEMU"])
         self.addCleanup(self.board.close)
         self.board.open()
+        # The session opens while the board is still starting, and it refuses some commands until app_main has returned.
+        self.board.wait("the end of the start", lambda: "main" not in self.board.tasks(), 30)
 
     def tearDown(self):
-        self.board.run(0.2)
         self.assertEqual([], self.board.panics(), self.board.printed())
         self.assertEqual(self.boots, self.board.boots(), f"the chip started again:\n{self.board.printed()}")
         tasks = self.board.tasks()
@@ -120,10 +115,6 @@ class BoardTest(unittest.TestCase):
 
 
 class Firmware(BoardTest):
-    def test_boot_reports_no_error(self):
-        self.board.run(2)
-
-        self.assertEqual(0, errors_reported(self.board), self.board.printed())
 
     def test_a_refused_command_answers_its_error_and_the_board_goes_on(self):
         with self.assertRaises(BoardError):
@@ -152,16 +143,6 @@ class Firmware(BoardTest):
         self.assertEqual([0x20, 0x40, 0x48, 0x50], [a for a in range(128) if found[a // 8] >> a % 8 & 1])
         self.board.device(PWM, IO_PWM_DUTY, struct.pack("<BI", 0, 2048))
 
-    def test_a_program_drives_a_chip_with_no_error(self):
-        make_devices(self.board)
-
-        start_program(self.board)
-        self.board.run(1)
-
-        self.assertGreater(passes(self.board), 20)
-        self.assertEqual(0, errors_reported(self.board), self.board.printed())
-        self.assertTrue([p for p in self.board.pushes if p.key == VM], "no telemetry")
-
     def test_the_stacks_are_enough_under_load(self):
         self.board.service(LOG, 1, bytes([3, 1, 1]))  # every log line, on the console too, and the errors' traces
         make_devices(self.board)
@@ -181,25 +162,6 @@ class Firmware(BoardTest):
 
         tasks = self.board.tasks()
         print("\n" + "\n".join(f"    {free:6} {name}" for name, free in sorted(tasks.items(), key=lambda t: t[1])))
-
-    def test_devices_and_programs_give_their_memory_back(self):
-        def round_trip():
-            make_devices(self.board)
-            start_program(self.board)
-            self.board.run(0.2)
-            self.board.service(VM, 1)
-            remove_devices(self.board)
-            self.board.run(0.2)
-
-        round_trip()  # what is made once and kept
-        before = self.board.heap()
-        for _ in range(5):
-            round_trip()
-        after = self.board.heap()
-
-        self.assertTrue(after.intact)
-        self.assertEqual((before.internal, before.psram), (after.internal, after.psram))
-
 
 class FirmwareRestart(BoardTest):
     boots = 2

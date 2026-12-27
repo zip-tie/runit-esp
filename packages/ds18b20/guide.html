@@ -1,14 +1,13 @@
 <h1>DS18B20 temperature sensors</h1>
-<p>A thermometer the size of a transistor, also sold in a steel tube for water. Up to eight of them share one wire, each with an
-address of its own, so one pin measures a whole boiler.</p>
 
 <h2>Wiring</h2>
+<figure data-part></figure>
 <table>
-  <thead><tr><th>Sensor</th><th>Wire of the steel probe</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Wire of the steel probe</th><th>Goes to</th></tr></thead>
   <tbody>
-    <tr><td>VDD</td><td>Red</td><td>3.3 V</td></tr>
-    <tr><td>GND</td><td>Black</td><td>GND</td></tr>
-    <tr><td>DQ</td><td>Yellow or white</td><td>One pin of the ESP, for all the sensors</td></tr>
+    <tr data-pin="VDD"><td>VDD</td><td>Red</td><td>3.3 V</td></tr>
+    <tr data-pin="GND"><td>GND</td><td>Black</td><td>GND</td></tr>
+    <tr data-pin="DQ"><td>DQ</td><td>Yellow or white</td><td>Data both ways: one pin of the ESP for all the sensors</td></tr>
   </tbody>
 </table>
 <figure>

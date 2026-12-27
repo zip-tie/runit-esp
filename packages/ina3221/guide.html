@@ -1,48 +1,91 @@
 <h1>INA3221 current monitor</h1>
-<p>Measures the voltage and the current of three supplies at once, up to 26 V. Use it to see what a motor or a strip really draws, and
-to switch something off before a wire gets hot.</p>
 
 <h2>Wiring</h2>
+<figure data-part></figure>
 <table>
-  <thead><tr><th>Module</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
   <tbody>
-    <tr><td>VCC</td><td>3.3 V</td></tr>
-    <tr><td>GND</td><td>GND, the same one as the load's</td></tr>
-    <tr><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
-    <tr><td>1+</td><td>The plus of the supply</td></tr>
-    <tr><td>1−</td><td>The plus of the load</td></tr>
-    <tr><td>CRI, WRN</td><td>Optional: two inputs, for alerts</td></tr>
+    <tr data-pin="VCC"><td>VCC</td><td>3.3 V</td></tr>
+    <tr data-pin="GND"><td>GND</td><td>GND, the same one as the load's</td></tr>
+    <tr data-pin="SDA SCL"><td>SDA, SCL</td><td>The same pins of an I2C bus</td></tr>
+    <tr data-pin="1+ 2+ 3+"><td>1+ 2+ 3+</td><td>The plus of the supply</td></tr>
+    <tr data-pin="1− 2− 3−"><td>1− 2− 3−</td><td>The plus of the load</td></tr>
+    <tr data-pin="CRI WRN"><td>CRI, WRN</td><td>Outputs, only for alerts: each to a pin of the ESP</td></tr>
+    <tr data-pin="TC VAL VPU"><td>TC, VAL, VPU</td><td>The device does not use them: leave free</td></tr>
   </tbody>
 </table>
-<figure>
-  <svg viewBox="0 0 300 70">
-    <path class="part-core part-red" d="M62 24h58M180 24h58"/>
-    <path class="part-core part-black" d="M62 52h176"/>
-    <rect class="part-dark" x="6" y="14" width="56" height="46" rx="4"/>
-    <rect class="part-dark" x="120" y="10" width="60" height="28" rx="4"/>
-    <rect class="part-dark" x="238" y="14" width="56" height="46" rx="4"/>
-    <text class="part-print" x="34" y="41">Supply</text>
-    <text class="part-print" x="150" y="28">1+   1−</text>
-    <text class="part-print" x="266" y="41">Load</text>
+<p class="warning">Never put 1+ and 1− across a supply: that shorts it through the module.</p>
+
+<h2>Current</h2>
+<figure class="tool">
+  <svg viewBox="0 0 320 90">
+    <path class="part-core part-red" d="M62 30h66M192 30h66"/>
+    <path class="part-core part-black" d="M34 46v26h252V46"/>
+    <path class="flow" id="flow" d="M62 30h66M192 30h66M286 46v26H34V46"/>
+    <path class="outline" d="M6 14h56v32H6zM258 14h56v32h-56zM128 30h10M182 30h10M138 22h44v16h-44z"/>
+    <text class="label" x="34" y="34">Supply</text>
+    <text class="label" x="286" y="34">Load</text>
+    <text class="label" x="128" y="18">1+</text>
+    <text class="label" x="192" y="18">1−</text>
+    <text class="label" x="160" y="56" id="shunt">R100</text>
+    <text class="label" x="160" y="86">GND</text>
   </svg>
-  <figcaption>The current goes through the module. The minus goes straight from the load to the supply.</figcaption>
+  <div>
+    <button type="button" data-shunt="100" aria-pressed="true">R100</button>
+    <button type="button" data-shunt="10" aria-pressed="false">R010</button>
+    <input type="range" id="load" min="0" max="120" value="30" aria-label="Current of the load">
+    <output id="reads"></output>
+  </div>
+  <figcaption id="facts"></figcaption>
 </figure>
-<p class="warning">Never connect 1+ to the plus and 1− to the minus of a supply: that is a short circuit through the module.</p>
 
-<h2>First steps</h2>
+<h2>Setup</h2>
 <ol>
-  <li>Add an <strong>I2C bus</strong>, then the <strong>INA3221</strong> on it. Its address is 0x40 when A0 is on GND.</li>
-  <li>Set <strong>Shunt resistance</strong> to the one on the module: R100 is 100 mΩ, R010 is 10 mΩ. All the currents follow from it.</li>
-  <li>Put the block <strong>Power monitor: Read current</strong> into a program and switch the load on.</li>
+  <li>Add an I2C bus, then the INA3221 on it. The address is 0x40 with A0 on GND.</li>
+  <li>Set <strong>Shunt resistance</strong> to the one on the module: R100 is 100 mΩ, R010 is 10 mΩ.</li>
+  <li>Read it with the block <strong>Power monitor: Read current</strong>.</li>
 </ol>
+<p>With CRI or WRN wired, <strong>Set current alert</strong> gives a channel a limit. An event comes when the current goes over it, and
+again only after it has fallen.</p>
 
-<h2>Alerts</h2>
-<p>With CRI or WRN wired, the block <strong>Set current alert</strong> gives a channel a limit. The chip watches it by itself and an event
-comes when the current goes over it: once, and again only after it has fallen.</p>
-
-<h2>When it does not work</h2>
+<h2>Trouble</h2>
 <details><summary>The current is ten times too high or too low</summary><p>The shunt in the settings is not the one on the module.</p></details>
 <details><summary>The current has a minus</summary><p>The two wires of the channel are swapped. Swap them, or tick the channel in
 <strong>Reversed shunts</strong>.</p></details>
-<details><summary>The current stays at one value</summary><p>It is over the range: 163.8 mV on the shunt, so 1.6 A with 100 mΩ and 16 A
-with 10 mΩ.</p></details>
+<details><summary>The current stays at one value</summary><p>It is over the range: 1.6 A with R100, 16 A with R010.</p></details>
+
+<style>
+  .outline { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+</style>
+<script>
+  const RANGE_UV = 163800, STEP_UV = 40
+  const load = document.getElementById('load')
+  const buttons = [...document.querySelectorAll('[data-shunt]')]
+  const put = (id, text) => { document.getElementById(id).textContent = text }
+  const amps = (mA) => mA < 1000 ? `${mA.toFixed(mA < 10 ? 1 : 0)} mA` : `${(mA / 1000).toFixed(2)} A`
+  let mohm = 100
+
+  // The slider goes a fifth over the range: there the reading stays where the range ends.
+  const show = () => {
+    const range = RANGE_UV / mohm
+    const flowing = range * load.value / 100
+    const step = STEP_UV / mohm
+    const over = flowing > range
+    put('reads', amps(Math.floor(Math.min(flowing, range) / step) * step))
+    put('shunt', mohm === 100 ? 'R100' : 'R010')
+    put('facts', `${over ? 'Over the range of ' : 'Range '}${amps(range)}, step ${amps(step)}. `
+      + `On the shunt ${(Math.min(flowing * mohm, RANGE_UV) / 1000).toFixed(1)} mV, ${(flowing * flowing * mohm / 1e9).toFixed(2)} W.`)
+    document.getElementById('reads').style.color = over ? 'var(--color-red)' : ''
+    document.getElementById('flow').style.setProperty('--speed', flowing > 0 ? `${(0.25 / Math.max(flowing / range, 0.08)).toFixed(2)}s` : '0s')
+  }
+
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      mohm = Number(button.dataset.shunt)
+      for (const other of buttons) other.setAttribute('aria-pressed', other === button)
+      show()
+    })
+  }
+  load.addEventListener('input', show)
+  show()
+</script>

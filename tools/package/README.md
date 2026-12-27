@@ -18,6 +18,9 @@ python package.py show bme280/anna-bme280-1.0.0.runitpkg
 python package.py library drivers --out library
 ```
 
+With no folder, `library` builds those of `runit-esp/packages` into `dist/library`, which runit-app brings with it
+(`npm run sync`).
+
 `library` builds every package it finds in the folders and writes `library.json`: names, versions, sizes, what each one holds
 and which interfaces it needs. It refuses two packages with one name or one number.
 

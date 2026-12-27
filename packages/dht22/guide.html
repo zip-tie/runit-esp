@@ -1,15 +1,14 @@
 <h1>DHT22 temperature and humidity</h1>
-<p>The white grid that measures the air of a room: temperature to half a degree, humidity to a few percent. Good for a fan, a
-greenhouse or a dryer. It is slow: a new value comes every two seconds at best.</p>
 
 <h2>Wiring</h2>
+<figure data-part></figure>
 <table>
-  <thead><tr><th>Sensor, from the left</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
   <tbody>
-    <tr><td>1, VCC</td><td>3.3 V</td></tr>
-    <tr><td>2, DATA</td><td>A pin of the ESP</td></tr>
-    <tr><td>3</td><td>Nothing</td></tr>
-    <tr><td>4, GND</td><td>GND</td></tr>
+    <tr data-pin="VCC"><td>1, VCC</td><td>3.3 V</td></tr>
+    <tr data-pin="DATA"><td>2, DATA</td><td>A pin of the ESP: the board asks and the sensor answers on it</td></tr>
+    <tr data-pin="3"><td>3</td><td>Nothing</td></tr>
+    <tr data-pin="GND"><td>4, GND</td><td>GND</td></tr>
   </tbody>
 </table>
 <p class="note">The bare sensor needs a resistor of 4.7 to 10 kΩ from DATA to 3.3 V. On a small board with three pins it is there already.</p>

@@ -24,8 +24,6 @@ CLIENT = 0xF0
 SESSION_HELLO = 1
 # The modules' numbers, which are their router keys (<module>_id.h).
 SYS, ACTIONS, LOG, SESSION, DEVICE, VM, WIFI, STATS = 0x26, 0x28, 0x29, 0x2C, 0x2F, 0x34, 0x38, 0x3B
-HEAP = 0xE0  # components/qemu_board/qemu_heap.c
-SEND_MAX = 256  # bytes in one `send` line: the simulated hardware drops a longer one (sim_controls.c)
 NUDGE = 0.2  # seconds with nothing sent on a line of the board, after which it gets something empty
 
 # What ESP-IDF prints on the console, past the log, when the firmware dies.
@@ -37,15 +35,12 @@ class BoardError(Exception):
     """The board answered a command with an error, or did not answer."""
 
 
-def flash_image(build, twin, packages=None):
-    """The whole flash as the build would write it, with these packages installed ({slot: image}), the rest erased."""
+def flash_image(build, twin):
+    """The whole flash as the build would write it, the rest erased."""
     image = bytearray(b"\xff" * twin["flashSize"])
     for part in twin["flash"]:
         data = (build / part["file"]).read_bytes()
         image[part["at"]:part["at"] + len(data)] = data
-    for slot, data in (packages or {}).items():
-        at = twin["packages"]["at"] + slot * twin["packages"]["slot"]
-        image[at:at + len(data)] = data
     return image
 
 
@@ -80,15 +75,15 @@ def cobs_decode(code):
 class Board:
     """One emulated board, from its power on to close()."""
 
-    def __init__(self, build, qemu, more_args=(), packages=None):
+    def __init__(self, build, qemu):
         self._text, self.pushes, self.answers, self.hello = "", [], {}, None
         self._rest, self._seq, self.boot_id, self._told = b"", 0, None, {}
-        self.controls, self.sent, self.pictures, self._rows, self._sim_rest = {}, {}, {}, {}, b""
+        self.controls, self.pictures, self._rows, self._sim_rest = {}, {}, {}, b""
         self._build = build
         self._dir = tempfile.TemporaryDirectory(prefix="runit_qemu_", ignore_cleanup_errors=True)
         twin = json.loads((build / "twin.json").read_text(encoding="utf-8"))
         files = {"flash": Path(self._dir.name, "flash.bin"), "efuse": Path(self._dir.name, "efuse.bin")}
-        files["flash"].write_bytes(flash_image(build, twin, packages))
+        files["flash"].write_bytes(flash_image(build, twin))
         files["efuse"].write_bytes((build / twin["efuse"]).read_bytes())
         # QEMU connects to both lines, the console and the simulated hardware's, so no byte of the boot is lost.
         with (socket.create_server(("127.0.0.1", 0)) as server, socket.create_server(("127.0.0.1", 0)) as sim_server):
@@ -96,7 +91,7 @@ class Board:
             sim_server.settimeout(20)
             ports = {"console": server.getsockname()[1], "hardware": sim_server.getsockname()[1]}
             args = [arg.format(**files, **ports) for arg in twin["args"]]
-            self._qemu = subprocess.Popen([qemu, *args, *more_args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            self._qemu = subprocess.Popen([qemu, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                           stderr=subprocess.DEVNULL, bufsize=0)
             atexit.register(self._qemu.kill)  # a script that ends without close() leaves no emulator behind
             try:
@@ -205,7 +200,7 @@ class Board:
             elif told.get("gone"):
                 self.controls.pop(told["id"], None)
             elif "tx" in told:
-                self.sent[told["id"]] = self.sent.get(told["id"], b"") + bytes.fromhex(told["tx"])
+                continue  # what a UART sent: no test reads it
             elif "row" in told:
                 runs = struct.iter_unpack(">BH", bytes.fromhex(told["runs"]))
                 self._rows.setdefault(told["id"], {})[told["row"]] = [c for count, c in runs for _ in range(count)]
@@ -219,11 +214,6 @@ class Board:
     def set(self, control, value):
         """What the user sets: a sensor's voltage, a pin's level (`control` is "<device>.<key>")."""
         self._tell(self._sim_line, f"set {control} {value}\n".encode())
-
-    def send(self, control, data):
-        """Bytes into a serial line of the board."""
-        for at in range(0, len(data), SEND_MAX):
-            self._tell(self._sim_line, f"send {control} {data[at:at + SEND_MAX].hex()}\n".encode())
 
     def shown(self, control, value, within=0, seconds=5):
         """Waits until the board shows `value` on a control, or a value `within` it."""
@@ -298,10 +288,6 @@ class Board:
         """What the board's modules have counted since the start, by the counter's code."""
         rows = self.service(STATS, 1, dir=READ)
         return dict(struct.iter_unpack("<II", rows[1:]))
-
-    def heap(self):
-        internal, psram, intact = struct.unpack("<IIB", self.request(HEAP, bytes([READ, 0])))
-        return SimpleNamespace(internal=internal, psram=psram, intact=bool(intact))
 
     def boots(self):
         """How many times the chip started."""

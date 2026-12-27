@@ -203,15 +203,32 @@ Write only what the driver uses. A device that works through the pins of others 
 
 ## The guide
 
-`guide.html` is a part of a page, without `<html>` or `<body>`; the app gives it its look, light and dark. Allowed are `h1` to `h3`, `p`, lists,
-tables, `code`, `pre`, `strong`, `em`, `figure`, `img` (a picture in the folder), `details` with `summary`, links to `https`, and drawings in `svg` with the classes of the
-parts; a `text` in one is a `label` beside the parts or `part-print` on them. No styles, no scripts. `<p class="note">` and `<p class="warning">` stand out. Write for someone who holds the part for the first time:
+`guide.html` is a part of a page, without `<html>` or `<body>`, shown in the app in a sandboxed frame: with plain tags alone it
+looks as the app does, light and dark. It may have its own `<style>` and `<script>`. It loads nothing from anywhere (pictures are
+those of the folder), reaches nothing of the app and keeps nothing; a link goes to `https`. A form, a frame or a `<link>` is refused.
 
-1. what it is good for, in two sentences;
-2. the wiring, as a table;
-3. the first steps, until something is seen to work;
-4. each thing it can do;
-5. what to check when it does not work.
+What the app gives it:
+
+| Write | For |
+|---|---|
+| `<figure data-part></figure>` | the drawing of the part, from `part_<id>.json`, with the names of its pins |
+| `<tr data-pin="SDA SCL">` | lights those pins of the drawing while the pointer or the keyboard is on the row; the names are those on the drawing |
+| `<p class="note">`, `<p class="warning">` | what stands out |
+| `<figure>` with `<svg>`, the classes of the parts | a drawing; a `text` in it is a `label` beside the parts or `part-print` on them |
+| `<path class="flow" style="--speed:1s">` in a drawing | dashes that run along a wire; `0s` stands still |
+| `<figure class="tool">` with `button`, `input type="range"`, `output` | something to try; a pressed button has `aria-pressed="true"` |
+
+Keep it plain: no slogans, no boxes of big numbers, nothing the page says already (the summary, the facts, the datasheet's link).
+
+Colours of a style of your own are the theme's variables (`var(--accent)`, `var(--active)`, `var(--muted)`, `var(--divider)`,
+`var(--part-red)`), never numbers, so both themes work. Write for someone who holds the part for the first time:
+
+1. the wiring, as a table of pins, with the drawing of the part where there is one;
+2. the first steps, until something is seen to work;
+3. each thing it can do;
+4. what to check when it does not work.
+
+It starts with the wiring: what the part is good for is said by the summary of `runit-package.json`, above the guide.
 
 ## When the build stops
 
