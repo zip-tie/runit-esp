@@ -39,6 +39,17 @@ typedef enum {
   PACKAGE_CHIP_ESP32S3 = 2,
 } package_chip_e;
 
+/** @brief Bytes of a package's name, its end included. */
+#define PACKAGE_NAME_SIZE 32u
+
+/** @brief Which part of a package an image is. */
+//#ref-enum @alias Part of a package
+typedef enum {
+  PACKAGE_ROLE_DRIVER = 0,      //@alias Driver @description Its device types
+  PACKAGE_ROLE_SIMULATION = 1,  //@alias Simulation @description The models of its chips, for a simulated board only
+} package_role_e;
+//#end-ref-enum
+
 /** @brief The start of an image. */
 typedef struct __attribute__((packed)) {
   uint32_t magic;       /**< PACKAGE_MAGIC */
@@ -49,9 +60,13 @@ typedef struct __attribute__((packed)) {
   uint32_t code_size;   /**< Bytes of code; a multiple of 4 */
   uint32_t const_size;  /**< Bytes of constants; a multiple of 4 */
   uint32_t fixes;       /**< Number of fixes */
+  char name[PACKAGE_NAME_SIZE]; /**< "author/name", its rest zeros: what LIST tells */
+  uint16_t version[3];  /**< Major, minor, patch */
+  uint8_t role;         /**< package_role_e */
+  uint8_t reserved;     /**< 0 */
   uint32_t crc;         /**< crc32_ieee of the whole image, with this field 0 */
 } package_header_t;
-_Static_assert(sizeof(package_header_t) == 24, "image header");
+_Static_assert(sizeof(package_header_t) == 64, "image header");
 
 /** @brief A module the image works with: what it takes from its interface, and the entries it has for its linker set. */
 typedef struct __attribute__((packed)) {

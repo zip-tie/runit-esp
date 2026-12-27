@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "kind": "device-part",
+  "id": "lm75",
+  "device": "lm75",
+  "label": "Temperature sensor",
+  "size": { "w": 23, "h": 14 },
+  "pcb": "blue",
+  "drawing": [
+    { "is": "hole", "w": 2.6, "at": [[20.4, 2.6], [20.4, 11.4]] },
+    { "is": "chip", "w": 3.9, "h": 4.9, "legs": 4, "text": "LM75", "at": [[12, 7]] },
+    { "is": "resistor", "at": [[7, 3.6, 90], [7, 10.4, 90]] },
+    { "is": "capacitor", "at": [[16.6, 7, 90]] },
+    "<path class=\"part-trace\" d=\"M3 4.46h3M3 9.54h3\"/>"
+  ],
+  "connectors": [
+    { "id": "j", "shape": "pad", "side": "left", "x": 1.6, "y": 1.92, "dx": 0, "dy": 2.54, "pins": ["power.VS=VCC", "i2c_bus.sda", "i2c_bus.scl", "nc.OS", "power.GND"] }
+  ]
+}

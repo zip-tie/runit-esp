@@ -1,8 +1,8 @@
-# package: device types and block types that are not in the firmware
+# package: device types that are not in the firmware
 
 The firmware is put together from entries of linker sets: a device type, a block type, a command module. A package is
 such entries outside the firmware: the same source that could be a component, compiled on its own, with its descriptors.
-So a device or a block has one source, and whether it is built into the firmware or taken from the library is a choice
+So a device has one source, and whether it is built into the firmware or taken from the library is a choice
 of the build.
 
 This module has what the two sides share, the interfaces and the image, and the packages on the board: writing them into the
@@ -13,9 +13,9 @@ flash, loading and removing them. The tool that builds a package is `tools/packa
 A module that packages work with has an interface: the headers it opens to them, the functions and variables they may
 use, the linker set they add entries to, and a version. It is a component of its own next to the module and registers
 itself, so nothing here lists the modules. The core has one for errors, time, memory and a few functions of C; the
-devices have one with their registry's set. The VM will have one with the set of the block types.
+devices have one with their registry's set. The VM needs none: the block of a device type is data (vm_blocks.md).
 
-Each interface has its own version. A change of the VM then leaves the packages with sensors alone.
+Each interface has its own version, so a change of one leaves the packages that do not use it alone.
 
 What gets a place in an interface is a function that works on the state of the firmware, or a variable of it. A helper
 that only wraps such a call is compiled into the package, so it can change without breaking the ones that are out.
@@ -27,8 +27,12 @@ hold an address. An address is stored as an offset, and the list says what it is
 or which place of which interface. No name is in the image and nothing is looked up. When the addresses are put in, a
 call costs one instruction more than a near call in the firmware, as every far call does.
 
+The header also has the package's name and version, so a board can say what is on it, and the image's role: a driver, or the
+simulation of its chips. The interface of the simulated hardware is only in the firmware for QEMU, so a real board refuses the
+second kind as it refuses any interface it does not have. A simulated board takes both, each in a slot of its own.
+
 The entries for a module's set are the same records a component would add, one after another in the constants. One
-package can have several, for several modules: a device and its block.
+package can have several.
 
 Code and constants are apart because the chips read them through different windows on the flash. There is no writable
 data: a device keeps its state in its struct, a block in its state in the program.

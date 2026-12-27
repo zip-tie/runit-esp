@@ -9,18 +9,20 @@ import struct
 import zlib
 from collections import namedtuple
 
-HEADER = struct.Struct("<IBBBBIIII")
+HEADER = struct.Struct("<IBBBBIII32s3HBBI")
 USE = struct.Struct("<BBHII")
 MAGIC, FORMAT = 0x474B5052, 1
 CHIPS = {"esp32": 1, "esp32s3": 2}
 CODE, CONST, ROW = range(3)
+DRIVER, SIMULATION = range(2)  # package_role_e
+NAME_MAX = 31
 CRC_AT = HEADER.size - 4
 WORDS_MAX, ROWS_MAX, USES_MAX = 1 << 18, 1 << 9, 8
 ROW_SPAN = 0x1000  # what one row takes of the stand-in addresses of a link, so an offset from it is told from the next
 
 Fix = namedtuple("Fix", "word kind use row")
 Use = namedtuple("Use", "module version rows entries entries_size")
-Image = namedtuple("Image", "chip options uses code consts fixes")
+Image = namedtuple("Image", "chip options uses code consts fixes name version role")
 
 
 class ImageError(Exception):
@@ -110,7 +112,7 @@ def pack(image):
     words = [f.word | f.kind << 18 | f.use << 20 | f.row << 23 for f in image.fixes]
     body = b"".join(USE.pack(*use) for use in image.uses) + image.code + image.consts + struct.pack(f"<{len(words)}I", *words)
     out = bytearray(HEADER.pack(MAGIC, FORMAT, CHIPS[image.chip], len(image.uses), image.options, len(image.code),
-                                len(image.consts), len(words), 0) + body)
+                                len(image.consts), len(words), image.name.encode(), *image.version, image.role, 0, 0) + body)
     struct.pack_into("<I", out, CRC_AT, zlib.crc32(out))
     return bytes(out)
 
@@ -119,7 +121,8 @@ def unpack(data):
     """The Image in `data`, checked as a board does it."""
     if len(data) < HEADER.size:
         raise ImageError("shorter than an image's header")
-    magic, layout, chip, use_count, options, code_size, const_size, fix_count, crc = HEADER.unpack_from(data)
+    (magic, layout, chip, use_count, options, code_size, const_size, fix_count, name, *version, role, _,
+     crc) = HEADER.unpack_from(data)
     if magic != MAGIC or layout != FORMAT:
         raise ImageError("not a package's image of this format")
     code_at = HEADER.size + USE.size * use_count
@@ -144,7 +147,8 @@ def unpack(data):
                 (fix.kind == ROW and (fix.use >= use_count or fix.row >= uses[fix.use].rows)):
             raise ImageError("a fix points outside the image")
         fixes.append(fix)
-    return Image(names[chip], options, uses, data[code_at:const_at], data[const_at:fixes_at], fixes)
+    return Image(names[chip], options, uses, data[code_at:const_at], data[const_at:fixes_at], fixes,
+                 name.split(b"\0")[0].decode("ascii", "replace"), tuple(version), role)
 
 
 def place(image, code_at, const_at, row_address):

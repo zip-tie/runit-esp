@@ -105,8 +105,10 @@ The display's module is taken to be as its settings say, so a wrong mirroring, c
 place of the glass in the panel's RAM is.
 
 A device with no hardware of its own (a servo, a DC motor, a power mux) needs no model: it works on the pins of others.
-To add a chip, write its registers and its controls in `sim_chips.c` and put its type in the table there. How the app
-shows its controls is `components/sim_hw/descriptors/sim_<device type>.json` (`schemas/sim-device.schema.json`): the
+To add a chip, write its registers and its controls in a `sim_<device type>.c` of its own that ends with `SIM_MODEL_DEFINE`
+(`sim_i2c.h`): beside its driver when that comes in a package, which then brings it to the board as an image
+(`components/sim_package` has what such a model may use), else in `components/sim_hw`. How the app
+shows its controls is `sim_<device type>.json`, in the same package or in `components/sim_hw/descriptors` (`schemas/sim-device.schema.json`): the
 groups, in order, with their titles, and which controls are in each. It holds no unit, range or value: those the board
 says. A control in no group is shown after them, and a chip without the file has all its controls there. `sync` puts the
 files into the app's bundle, and a test here compares them with the controls the board has.

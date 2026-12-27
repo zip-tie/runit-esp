@@ -15,8 +15,14 @@
       "op": 1,
       "symbol": "PACKAGE_OP_LIST",
       "label": "Packages",
-      "description": "Every place for a package and what is in it.",
+      "description": "The places for packages and what is in them, from a place on, as many as fit.",
       "read": {
+        "args": {
+          "struct": "package_list_args_t",
+          "fields": [
+            { "id": "from", "label": "First place", "type": "integer", "raw_type": "u8", "size": 1, "offset": 0 }
+          ]
+        },
         "returns": {
           "struct": "package_slot_t",
           "array": true,
@@ -26,7 +32,12 @@
             { "id": "slot", "label": "Place", "type": "integer", "raw_type": "u8", "size": 1, "offset": 0 },
             { "id": "state", "label": "State", "type": "enum", "enum": "package_state_e", "raw_type": "u8", "size": 1, "offset": 1 },
             { "id": "size", "label": "Size", "type": "integer", "raw_type": "u32", "size": 4, "offset": 2, "unit": "B", "description": "Bytes of the package's image; 0 when none is there" },
-            { "id": "crc", "label": "CRC-32", "type": "integer", "raw_type": "u32", "size": 4, "offset": 6, "description": "Of the image: tells which package it is" }
+            { "id": "crc", "label": "CRC-32", "type": "integer", "raw_type": "u32", "size": 4, "offset": 6, "description": "Of the image: tells one build from another" },
+            { "id": "name", "label": "Package", "type": "string", "raw_type": "string", "size": 32, "offset": 10, "description": "author/name" },
+            { "id": "major", "label": "Major version", "type": "integer", "raw_type": "u16", "size": 2, "offset": 42 },
+            { "id": "minor", "label": "Minor version", "type": "integer", "raw_type": "u16", "size": 2, "offset": 44 },
+            { "id": "patch", "label": "Patch", "type": "integer", "raw_type": "u16", "size": 2, "offset": 46 },
+            { "id": "role", "label": "Part", "type": "enum", "enum": "package_role_e", "raw_type": "u8", "size": 1, "offset": 48 }
           ]
         }
       }

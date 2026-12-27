@@ -19,8 +19,8 @@
     "tags": { "type": "array", "items": { "type": "string" }, "uniqueItems": true, "description": "Extra words the palette search finds the block by." },
     "integration": {
       "type": "string",
-      "enum": ["core", "contract", "custom"],
-      "description": "core: the app interprets the block itself (see 'editor'). contract: variants run commands of the device contract in 'device.contract'. custom: the block owns its fields (and optionally a 'device.device_type')."
+      "enum": ["core", "contract", "custom", "device"],
+      "description": "core: the app interprets the block itself (see 'editor'). contract: variants run commands of the device contract in 'device.contract'. custom: the block owns its fields (and optionally a 'device.device_type'). device: variants run the own commands of the device type in 'device.device_type'; the board needs no code for the block (VM_BLK_DEVICE_OP runs every one), so it comes with its driver, also in a package. A read fills the outputs on every pass, a write is sent when a value changes, one with the activation 'enable-rising' once per enable."
     },
     "state_len": {
       "type": "integer",
@@ -94,6 +94,10 @@
     {
       "if": { "properties": { "integration": { "const": "contract" } } },
       "then": { "required": ["device", "variants"], "properties": { "device": { "required": ["contract"] } } }
+    },
+    {
+      "if": { "properties": { "integration": { "const": "device" } } },
+      "then": { "required": ["device", "variants"], "properties": { "device": { "required": ["device_type"] } } }
     },
     {
       "if": { "properties": { "integration": { "const": "core" } } },
@@ -312,6 +316,7 @@
         "alias": { "type": "string", "minLength": 1, "description": "Replaces the contract's alias in this variant. Without it the contract's alias is shown, and without that the argument's id." },
         "unit": { "type": "string", "description": "The unit the block shows and takes, when it is not the contract's (a drive in percent where the contract has steps)." },
         "scale": { "type": "number", "description": "The wire value is the shown value times scale (a drive in percent is sent as steps: scale 40.95). Without it the shown value is the wire value." },
+        "hold": { "type": "integer", "minimum": 1, "description": "For integration 'device': a value past this one, in wire units and either sign, is held to it and reported once (a speed past full is full speed). Without it the device refuses it." },
         "required": { "$ref": "#/$defs/valueSettings/properties/required" },
         "fixed": { "$ref": "#/$defs/valueSettings/properties/fixed" },
         "input": { "$ref": "#/$defs/inputMode" },
@@ -402,7 +407,7 @@
         "id": { "$ref": "#/$defs/identifier" },
         "alias": { "type": "string", "minLength": 1 },
         "description": { "type": "string", "minLength": 1 },
-        "op": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$", "description": "Id of a command of the contract in 'device.contract' (HBRIDGE: DRIVE), or of the device in 'device.device_type' (drv8962: current_limit). Its arguments become the variant's values and its results output pins. On the wire the operation is the u16 `(contract_id << 8) | op` of a contract command, or `0xFF00 | op` (SYS_DEVICE_CONTRACT_OWN) of a device's own command. A custom block's variant that runs a device command names it here and describes the command's arguments in 'args', not in 'fields'." },
+        "op": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$", "description": "Id of a command of the contract in 'device.contract' (HBRIDGE: DRIVE), or of the device in 'device.device_type' (drv8962: current_limit). Its arguments become the variant's values and its results output pins. On the wire the operation is the u16 `(contract_id << 8) | op` of a contract command, or `0xFF00 | op` (SYS_DEVICE_CONTRACT_OWN) of a device's own command. A variant that runs a device command names it here and describes the command's arguments in 'args', not in 'fields'." },
           "dir": {
             "type": "string",
             "enum": ["read", "write"],

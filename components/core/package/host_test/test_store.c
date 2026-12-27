@@ -55,6 +55,8 @@ void test_an_installed_package_is_connected_with_the_entries_in_its_place(void) 
   TEST_ASSERT_EQUAL_HEX32((uint32_t)(uintptr_t)(pt_flash.shown + BODY) + PT_CODE * 4u + 4u, body()[0]);
   TEST_ASSERT_EQUAL_HEX32(0x42300000 + BODY + 8u, body()[4]);
   const package_slot_t row = package_store_slot(SLOT);
+  TEST_ASSERT_EQUAL_STRING("anna/probe", row.name);
+  TEST_ASSERT_EQUAL_UINT16(300, row.version[2]);
   TEST_ASSERT_EQUAL_UINT8(PACKAGE_STATE_LOADED, row.state);
   TEST_ASSERT_EQUAL_UINT32(sizeof(s_image), row.size);
   TEST_ASSERT_EQUAL_HEX32(s_image.header.crc, row.crc);

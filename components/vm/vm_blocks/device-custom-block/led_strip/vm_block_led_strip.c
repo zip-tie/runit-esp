@@ -42,24 +42,24 @@ static const vm_dev_op_t k_ops[] = {
     VM_DEV_OP(OWN_LED_STRIP_OP_FILL, VM_DEV_ACT_CHANGE, VM_DEV_R_NONE, 6, VM_DEV_F_U16, VM_DEV_F_U16, RGBW_FIELDS),
     {.op = OWN_LED_STRIP_OP_LEVEL,
      .act = VM_DEV_ACT_CHANGE,
-     .result = VM_DEV_R_NONE,
+     .rtype = VM_DEV_R_NONE,
      .nfield = 5,
      .ftype = {VM_DEV_F_U16, RGBW_FIELDS},
      .scale = {10.0f},  // percent in the block, tenths on the wire
      .lim = {LED_STRIP_LEVEL_MAX}},
     {.op = OWN_LED_STRIP_OP_EFFECT,
      .act = VM_DEV_ACT_CHANGE,
-     .result = VM_DEV_R_NONE,
+     .rtype = VM_DEV_R_NONE,
      .nfield = 6,
      .ftype = {VM_DEV_F_U8, VM_DEV_F_I16, RGBW_FIELDS},
      .lim = {0, LED_STRIP_SPEED_MAX}},
     {.op = OWN_LED_STRIP_OP_BRIGHTNESS,
      .act = VM_DEV_ACT_CHANGE,
-     .result = VM_DEV_R_NONE,
+     .rtype = VM_DEV_R_NONE,
      .nfield = 1,
      .ftype = {VM_DEV_F_U8},
      .lim = {LED_STRIP_BRIGHTNESS_MAX}},
-    {.op = OWN_LED_STRIP_OP_OFF, .act = VM_DEV_ACT_EDGE, .result = VM_DEV_R_NONE, .nfield = 0},
+    {.op = OWN_LED_STRIP_OP_OFF, .act = VM_DEV_ACT_EDGE, .rtype = VM_DEV_R_NONE, .nfield = 0},
 };
 
 _Static_assert(sizeof(led_strip_fill_t) <= VM_DEV_ARGS_BYTES, "the longest value fits the engine's buffer");

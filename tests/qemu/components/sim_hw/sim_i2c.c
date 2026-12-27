@@ -67,6 +67,18 @@ void sim_i2c_device_gone(uint8_t id) {
   }
 }
 
+bool sim_i2c_models_used(const sim_model_t* models, uint32_t count) {
+  for (size_t i = 0; i < CHIPS_MAX; i++) {
+    if (s_chip[i].model >= models && s_chip[i].model < models + count) {
+      if (s_chip[i].device != SYS_DEVICE_ID_NONE) {
+        return true;
+      }
+      s_chip[i].model = NULL;
+    }
+  }
+  return false;
+}
+
 void sim_i2c_step(void) {
   for (size_t i = 0; i < CHIPS_MAX; i++) {
     if (s_chip[i].model != NULL && s_chip[i].device != SYS_DEVICE_ID_NONE && s_chip[i].model->step != NULL) {

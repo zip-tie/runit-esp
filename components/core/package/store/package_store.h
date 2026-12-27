@@ -8,6 +8,8 @@
 
 #include <stdint.h>
 
+#include "package.h"
+
 #include "package_errors.h"
 
 #ifdef __cplusplus
@@ -30,6 +32,9 @@ typedef struct __attribute__((packed)) {
   uint8_t state;  /**< package_state_e */
   uint32_t size;  /**< Bytes of the image; 0 when EMPTY or WRITING */
   uint32_t crc;   /**< Its CRC-32, which tells one image from another; 0 when EMPTY or WRITING */
+  char name[PACKAGE_NAME_SIZE];  /**< "author/name"; empty when EMPTY or WRITING */
+  uint16_t version[3];           /**< Major, minor, patch */
+  uint8_t role;                  /**< package_role_e */
 } package_slot_t;
 
 /**

@@ -49,7 +49,8 @@ void pt_seal(pt_image_t* image) {
 pt_image_t pt_image(void) {
   pt_image_t image = {
       .header = {.magic = PACKAGE_MAGIC, .format = PACKAGE_FORMAT, .chip = PACKAGE_CHIP_ESP32S3, .uses = 2,
-                 .options = PACKAGE_OPTIONS, .code_size = PT_CODE * 4u, .const_size = PT_CONSTS * 4u, .fixes = 3},
+                 .options = PACKAGE_OPTIONS, .code_size = PT_CODE * 4u, .const_size = PT_CONSTS * 4u, .fixes = 3,
+                 .name = "anna/probe", .version = {1, 20, 300}, .role = PACKAGE_ROLE_DRIVER},
       .uses = {{.module = PT_SET_MODULE, .version = 2, .rows = 0, .entries = 0, .entries_size = 8},
                {.module = PT_ROWS_MODULE, .version = 1, .rows = 2}},
       .code = {4, 4, 0xE7000036},

@@ -7,7 +7,7 @@
 ROUTER_READ(PACKAGE, OP_LIST) {
   const uint8_t slots = package_store_slots();
   ERR_TRY(cmd_append(out, &slots, sizeof(slots)));
-  for (uint8_t slot = 0; slot < slots; slot++) {
+  for (uint8_t slot = args->from; slot < slots && out->cap - out->len >= sizeof(package_slot_t); slot++) {
     const package_slot_t row = package_store_slot(slot);
     ERR_TRY(cmd_append(out, &row, sizeof(row)));
   }

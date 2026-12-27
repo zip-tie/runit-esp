@@ -83,4 +83,17 @@ class Device:
                 yield f"own op {op:#04x}: the driver has {sides[0]}, the descriptor {sides[1]}"
 
 
+class Model:
+    """The model of a simulated chip: SIM_MODEL_DEFINE in sim_<device>.c, for a device type of the package."""
+
+    name = "model"
+    set = "sim_models"
+    define = "SIM_MODEL_DEFINE"
+    ENTRY = struct.Struct("<HHIIII")  # sim_model_t
+
+    @classmethod
+    def read(cls, image, entries):
+        return [{"number": row[0]} for row in cls.ENTRY.iter_unpack(entries)]
+
+
 KINDS = (Device,)

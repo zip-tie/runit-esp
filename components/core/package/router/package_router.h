@@ -19,6 +19,11 @@ typedef struct __attribute__((packed)) {
   uint8_t slot;
 } package_slot_args_t;
 
+/** @brief The first slot LIST tells of. */
+typedef struct __attribute__((packed)) {
+  uint8_t from;
+} package_list_args_t;
+
 /** @brief The head of WRITE; the image's bytes follow. */
 typedef struct __attribute__((packed)) {
   uint8_t slot;
@@ -27,14 +32,14 @@ typedef struct __attribute__((packed)) {
 
 /**
  * @brief The table, once: X(P, OP_NAME, op code, key_t, value_t, flags) (cmd_table.h).
- * LIST    R  -> u8 slots, package_slot_t per slot
+ * LIST    R  the first slot -> u8 slots, package_slot_t per slot from there on, as many as fit
  * BEGIN   W  the slot
  * WRITE   W  the slot, the offset and the bytes, a multiple of 4
  * END     W  the slot
  * REMOVE  W  the slot
  */
 #define PACKAGE_OPERATIONS(X, P)                                  \
-  X(P, OP_LIST,   0x01, cmd_none_t, package_slot_t,       0)      \
+  X(P, OP_LIST,   0x01, package_list_args_t, package_slot_t, 0)   \
   X(P, OP_BEGIN,  0x02, cmd_none_t, package_slot_args_t,  0)      \
   X(P, OP_WRITE,  0x03, cmd_none_t, package_write_args_t, 0)      \
   X(P, OP_END,    0x04, cmd_none_t, package_slot_args_t,  0)      \

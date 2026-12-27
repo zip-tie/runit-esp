@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "$schema": "../../../../schemas/vm-block.schema.json",
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "dc_motor",
@@ -14,7 +14,7 @@
     "speed",
     "ramp"
   ],
-  "integration": "custom",
+  "integration": "device",
   "device": {
     "device_type": "dc_motor"
   },
@@ -75,6 +75,7 @@
           "alias": "Speed",
           "unit": "%",
           "scale": 10,
+          "hold": 1000,
           "required": true,
           "input": "optional",
           "accepts": [
@@ -149,6 +150,7 @@
       "id": "get_output",
       "alias": "Read speed",
       "op": "output",
+      "returns": { "output_x10": { "scale": 10, "unit": "%" } },
       "description": "Reads the speed the motor runs at now, in percent (where its ramp is).",
       "activation": {
         "kind": "enabled",

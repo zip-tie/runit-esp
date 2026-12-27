@@ -21,6 +21,7 @@ LIST, BEGIN, PART, END, REMOVE = 1, 2, 3, 4, 5
 EMPTY, WRITING, LOADED, REFUSED = range(4)
 SLOT, CHUNK = 2, 256
 INA_CONFIG = struct.pack("<B2s2sBH", 0x40, pin(INT), pin(INT_2), 0, 10)
+LM75, LM75_TEMPERATURE = 0x4445, 0xFF00
 FILE = os.environ.get("RUNIT_PACKAGE")
 OTHER = os.environ.get("RUNIT_QEMU_OTHER")  # the build with other addresses
 
@@ -48,9 +49,10 @@ class Packages(DeviceTest):
         self.board.service(PACKAGE, REMOVE, bytes([slot]))
 
     def state(self, slot=SLOT):
-        rows = self.board.service(PACKAGE, LIST, dir=READ)
+        """(state, size, CRC) of a slot."""
+        rows = self.board.service(PACKAGE, LIST, bytes([slot]), dir=READ)
         self.assertEqual(16, rows[0])
-        return next(row[1:] for row in struct.iter_unpack("<BBII", rows[1:]) if row[0] == slot)
+        return struct.unpack_from("<BII", rows, 2)
 
     def make_ina(self):
         self.make_chip(INA3221, INA_CONFIG)
@@ -71,7 +73,7 @@ class Packages(DeviceTest):
 
     def test_an_installed_driver_measures_and_warns(self):
         self.install()
-        self.assertEqual((LOADED, len(self.image), int.from_bytes(self.image[20:24], "little")), self.state())
+        self.assertEqual((LOADED, len(self.image), int.from_bytes(self.image[60:64], "little")), self.state())
         self.make_ina()
 
         self.measures(10000)
@@ -155,10 +157,30 @@ class Packages(DeviceTest):
 
         self.assertEqual(LOADED, self.state()[0])
 
-    def other_type(self):
+    def test_a_package_brings_its_chip_to_the_simulated_board(self):
+        self.install(self.other_type("simulated"), slot=SLOT + 1)
+        self.install(self.other_type())
+        rows = [self.board.service(PACKAGE, LIST, bytes([slot]), dir=READ)[1:50] for slot in (SLOT, SLOT + 1)]
+        self.assertEqual([(LOADED, "example/lm75", (1, 0, 0), role) for role in (0, 1)],
+                         [(row[1], row[10:42].split(b"\0")[0].decode(), struct.unpack("<3H", row[42:48]), row[48]) for row in rows])
+
+        self.make_chip(LM75, struct.pack("<BhH", 0x48, 30, 100))
+        for degrees in (21, -12, 29):
+            self.board.set("21.temperature", degrees * 1000)
+            self.settles(degrees * 1000, lambda: self.read(LM75_TEMPERATURE), 500)
+        self.board.set("21.temperature", 31000)
+        self.assertEqual(31000, self.event(0x8000 | LM75, 1))
+
+        with self.assertRaisesRegex(BoardError, "error record"):
+            self.uninstall(SLOT + 1)  # a chip of it is on the bus
+        self.remove_ina()
+        self.uninstall(SLOT + 1)
+        self.uninstall()
+
+    def other_type(self, chip="esp32s3"):
         """The LM75 of the library: another type, beside the INA3221."""
         with zipfile.ZipFile(Path(FILE).with_name("example-lm75-1.0.0.runitpkg")) as pack:
-            return pack.read("bin/esp32s3.bin")
+            return pack.read(f"bin/{chip}.bin")
 
 
 @unittest.skipUnless(FILE, "run.py --packages")

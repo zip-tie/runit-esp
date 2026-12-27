@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "$schema": "../../../../schemas/vm-block.schema.json",
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "tps55289",
@@ -8,7 +8,7 @@
   "category": "device",
   "order": 55,
   "tags": ["power", "regulator", "tps55289", "protection", "overcurrent", "hiccup", "discharge"],
-  "integration": "custom",
+  "integration": "device",
   "device": { "device_type": "tps55289" },
   "activation": {
     "kind": "enabled",

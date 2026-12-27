@@ -4,6 +4,7 @@ import re
 from _common import COMPONENTS_DIR, read, rel, sources
 from _structs import struct_sizes
 
+DEVICE_OP_BLOCK = "VM_BLK_DEVICE_OP"  # runs the blocks with `integration: device`
 BLOCK_TYPE_H = COMPONENTS_DIR / "vm" / "vm_core" / "block" / "vm_block.h"
 BLOCK_TYPE_RE = re.compile(r"VM_(DEVICE_BLOCK|BLOCK_TYPE)_DEFINE\s*\(\s*(VM_BLK_\w+)\s*,\s*(\d+)\s*,(.*?)\);", re.DOTALL)
 STATE_LEN_RE = re.compile(r"\.state_len\s*=\s*(?:sizeof\s*\(\s*(\w+)\s*\)|(\d+))")

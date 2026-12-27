@@ -116,7 +116,7 @@
       "properties": {
         "description": {
           "type": "string",
-          "description": "Co robi ta strona."
+          "description": "What this side does."
         },
         "args": {
           "type": "object",
@@ -256,7 +256,7 @@
             },
             "description": {
               "type": "string",
-              "description": "Opis zwracanego wyniku."
+              "description": "What the answer is."
             },
             "choices": {
               "type": "array",
@@ -295,7 +295,7 @@
             },
             "description": {
               "type": "string",
-              "description": "Opis zwracanego rekordu."
+              "description": "What the record is."
             },
             "fields": {
               "type": "array",
@@ -438,12 +438,12 @@
         "size": {
           "type": "integer",
           "minimum": 1,
-          "description": "Rozmiar pola w bajtach w strukturze C (opcjonalny, wyliczany z raw_type)."
+          "description": "Size of the field in the C struct, in bytes (optional: it follows from raw_type)."
         },
         "offset": {
           "type": "integer",
           "minimum": 0,
-          "description": "Offset bajtowy pola w strukturze C (opcjonalny, wyliczany sekwencyjnie)."
+          "description": "Where the field starts in the C struct, in bytes (optional: after the one before it)."
         },
         "bits": {
           "type": "array",

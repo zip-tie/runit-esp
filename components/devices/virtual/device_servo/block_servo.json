@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "$schema": "../../../../schemas/vm-block.schema.json",
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "servo",
@@ -8,7 +8,7 @@
   "category": "device",
   "order": 20,
   "tags": ["servo", "motion", "pwm"],
-  "integration": "custom",
+  "integration": "device",
   "device": { "device_type": "servo" },
   "activation": {
     "kind": "enabled",

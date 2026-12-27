@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "lm75",
+  "alias": "LM75",
+  "description": "Reads the temperature of an LM75 sensor.",
+  "category": "device",
+  "tags": ["temperature", "thermometer", "i2c"],
+  "integration": "device",
+  "device": { "device_type": "lm75" },
+  "activation": { "kind": "enabled", "text": "Reads on every pass while enabled; gate it with a periodic block to read less often." },
+  "header": { "subtitle": "{variant} {device}" },
+  "body": ["{device}"],
+  "variants": [
+    {
+      "id": "temperature",
+      "alias": "Temperature",
+      "description": "The temperature now, in degrees.",
+      "op": "temperature",
+      "returns": { "result": { "alias": "Temperature", "unit": "°C", "scale": 1000 } }
+    }
+  ]
+}

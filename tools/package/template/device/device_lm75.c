@@ -5,10 +5,7 @@
  * A driver is one type of device. It reaches the hardware through the contracts only (sys_i2c_*, sys_io_*, ...), and
  * everything it remembers is in its struct: a board can have several devices of the type. Registers: TI, LM75B, 7.6.
  */
-#include "sys_device_driver.h"
-#include "sys_device_timer.h"
-#include "sys_event.h"
-#include "sys_i2c_contract.h"
+#include "runit_package.h"
 
 /* The type ID comes from the package's name (`package.py new` writes it, `package.py build` checks it). */
 SYS_DEVICE_TYPE_DECLARE(LM75, 0x4445)

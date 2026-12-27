@@ -30,7 +30,7 @@ _Static_assert(sizeof(CONTRACT_SUPPLY_value_OP_SOURCE_t) == 1,
 /** @brief The POWER_SUPPLY operations the block runs: SOURCE select (CHANGE) and the SOURCE read (READ). */
 static const vm_dev_op_t k_ops[] = {
     VM_DEV_OP(CONTRACT_SUPPLY_OP_SOURCE, VM_DEV_ACT_CHANGE, VM_DEV_R_NONE, 1, VM_DEV_F_U8),
-    {.op = CONTRACT_SUPPLY_OP_SOURCE, .act = VM_DEV_ACT_READ, .result = VM_DEV_R_U8, .nfield = 0},
+    {.op = CONTRACT_SUPPLY_OP_SOURCE, .act = VM_DEV_ACT_READ, .rtype = VM_DEV_R_U8, .nfield = 0},
 };
 
 VM_DEVICE_BLOCK_DEFINE(VM_BLK_POWER_SUPPLY, 36, k_ops, 0);  // POWER_SUPPLY contract: a power mux

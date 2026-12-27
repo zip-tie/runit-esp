@@ -184,6 +184,9 @@ package_slot_t package_store_slot(uint8_t slot) {
     const uint64_t size = package_image_size(header);
     row.size = size > HALF ? 0 : (uint32_t)size;
     row.crc = header->crc;
+    memcpy(row.name, header->name, sizeof(row.name) - 1u);
+    memcpy(row.version, header->version, sizeof(row.version));
+    row.role = header->role;
   }
   return row;
 }

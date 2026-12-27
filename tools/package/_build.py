@@ -10,14 +10,17 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import _check
 import _image
 from _image import ImageError
-from _kinds import KINDS
+from _kinds import KINDS, Model
 
 MANIFEST = "runit-package.json"
 SUFFIX = ".runitpkg"
-KEPT = {".c", ".h", ".json", ".md", ".svg", ".png"}  # what of the folder goes into the package
+KEPT = {".c", ".h", ".json", ".md", ".html", ".svg", ".png", ".jpg", ".webp"}  # what of the folder goes into the package
 FILE_MAX = 1 << 20
+MODELS = "sim_*.c"  # an image of their own, for the simulated board
+SIMULATED = "simulated"  # its name among the chips of a kit
 
 COMPILE = [
     "-std=gnu23", "-Os", "-DNDEBUG", "-ffunction-sections", "-fdata-sections", "-fno-jump-tables",
@@ -73,16 +76,19 @@ def load(path, schema_path):
 
 
 def read_folder(folder, kit):
-    """(manifest, {kind: its descriptors}, sources) of a package's folder."""
+    """(manifest, {kind: its descriptors}, sources, the models' sources) of a package's folder."""
     if not (folder / MANIFEST).is_file():
         raise ImageError(f"{folder} has no {MANIFEST}: start one with `package.py new`")
     manifest = load(folder / MANIFEST, kit.root / "schemas" / "package.schema.json")
     told = {kind: [load(path, kit.root / "schemas" / kind.schema) for path in sorted(folder.glob(kind.descriptors))]
             for kind in KINDS}
-    sources = sorted(folder.glob("*.c"))
+    models = sorted(folder.glob(MODELS))
+    sources = sorted(set(folder.glob("*.c")) - set(models))
     if not sources:
         raise ImageError("no .c file")
-    return manifest, told, sources
+    if len(manifest["name"]) > _image.NAME_MAX:
+        raise ImageError(f"the name {manifest['name']} is over {_image.NAME_MAX} characters")
+    return manifest, told, sources, models
 
 
 # ---- one chip -----------------------------------------------------------------------------------------------------
@@ -114,9 +120,9 @@ def check_linked(elf, own):
                      "package. What the firmware gives is in kit.json, rows")
 
 
-def build_chip(chip, sources, kit, work):
-    """(the image's bytes, warnings) for `chip`."""
-    info, gcc = kit.chips[chip], kit.gcc(chip)
+def build_chip(chip, sources, kit, work, manifest):
+    """(the image's bytes, warnings) for `chip`: the driver, or for the simulated board the models."""
+    info, gcc, rows_of = kit.chips[chip], kit.gcc(chip), kit.rows_for(chip)
     flags = [*info["flags"], f"-specs={kit.root / info['specs']}"]
     includes = [f"-I{kit.root / d}" for d in info["include"]]
     objects, warnings, own, hot = [], [], set(), set()
@@ -129,7 +135,7 @@ def build_chip(chip, sources, kit, work):
         if errors:
             warnings.append(errors)
         elf = _image.Elf(out.read_bytes())
-        check_object(elf, source.name, kit.rows)
+        check_object(elf, source.name, rows_of)
         own.update(statics(elf, [name for name in elf.loaded() if name.startswith((".data", ".bss"))]))
         hot.update(name for name in elf.executable() if not name.startswith((".text", ".literal")))
         objects.append(out)
@@ -140,7 +146,7 @@ def build_chip(chip, sources, kit, work):
 
     def link(number):
         code_at, const_at, rows_at = PLACES[number]
-        rows = "\n".join(f"{name} = {_image.row_stand_in(rows_at, *place):#x};" for name, place in kit.rows.items())
+        rows = "\n".join(f"{name} = {_image.row_stand_in(rows_at, *place):#x};" for name, place in rows_of.items())
         script, out = work / f"{chip}.{number}.ld", work / f"{chip}.{number}.elf"
         script.write_text(SCRIPT.format(rows=rows, rom=rom, sets=sets, code=code_at, const=const_at,
                                         hot="".join(f" {name}" for name in sorted(hot))), encoding="utf-8")
@@ -172,7 +178,9 @@ def build_chip(chip, sources, kit, work):
             position[i] = len(uses)
             uses.append(_image.Use(face["module"], face["version"], needed, start if end > start else 0, end - start))
     fixes = [fix._replace(use=position[fix.use]) if fix.kind == _image.ROW else fix for fix in fixes]
-    data = _image.pack(_image.Image(chip, kit.options, uses, code, consts, fixes))
+    data = _image.pack(_image.Image(info["chip"], kit.options, uses, code, consts, fixes, manifest["name"],
+                                    tuple(int(n) for n in manifest["version"].split(".")),
+                                    _image.SIMULATION if chip == SIMULATED else _image.DRIVER))
 
     code_at, const_at, rows_at = PLACES[2]
     order = {face["module"]: i for i, face in enumerate(kit.interfaces)}
@@ -193,6 +201,19 @@ def held(image, kit):
         if kind and use.entries_size:
             for found in kind.read(image, image.consts[use.entries:use.entries + use.entries_size]):
                 yield kind, found
+
+
+def check_models(image, told, kit):
+    """Every model is for a device type of this package."""
+    modules = {face["module"]: face for face in kit.interfaces}
+    numbers = {kind.told(descriptor) for kind in KINDS for descriptor in told[kind]}
+    models = [model for use in image.uses if modules[use.module]["set"] == Model.set
+              for model in Model.read(image, image.consts[use.entries:use.entries + use.entries_size])]
+    if not models:
+        raise ImageError(f"{MODELS} has no {Model.define}")
+    for model in models:
+        if model["number"] not in numbers:
+            raise ImageError(f"{Model.define}({model['number']:#06x}, ...) is for no device type of this package")
 
 
 def check_descriptors(author, told, image, kit):
@@ -225,16 +246,23 @@ def check_descriptors(author, told, image, kit):
 def build(folder, kit, out_dir):
     """Builds the package of `folder`; (its path, its record, warnings)."""
     folder = Path(folder).resolve()
-    manifest, told, sources = read_folder(folder, kit)
-    chips = manifest.get("chips", sorted(kit.chips))
-    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(len(chips)) as pool:
-        done = dict(zip(chips, pool.map(lambda chip: build_chip(chip, sources, kit, Path(tmp)), chips)))
-    record = {"format": _image.FORMAT, "toolchain": kit.toolchain, "images": {}}
+    manifest, told, sources, models = read_folder(folder, kit)
+    held = _check.contents(folder, kit.root / "schemas", told[KINDS[0]], load)
+    chips = manifest.get("chips", sorted(set(kit.chips) - {SIMULATED}))
+    of = {chip: sources for chip in chips} | ({SIMULATED: models} if models else {})
+    if models and SIMULATED not in kit.chips:
+        raise ImageError(f"{models[0].name}: this kit was made without the simulated board")
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(len(of)) as pool:
+        done = dict(zip(of, pool.map(lambda chip: build_chip(chip, of[chip], kit, Path(tmp), manifest), of)))
+    record = {"format": _image.FORMAT, "toolchain": kit.toolchain, "contents": held, "images": {}}
     for chip, (data, _) in done.items():
         image = _image.unpack(data)
-        record["holds"] = check_descriptors(manifest["name"].split("/")[0], told, image, kit)
-        record["uses"] = [{"module": use.module, "version": use.version, "rows": use.rows} for use in image.uses]
-        record["images"][chip] = {"file": f"bin/{chip}.bin", "size": len(data), "code": len(image.code),
+        if chip == SIMULATED:
+            check_models(image, told, kit)
+        else:
+            record["holds"] = check_descriptors(manifest["name"].split("/")[0], told, image, kit)
+            record["uses"] = [{"module": use.module, "version": use.version, "rows": use.rows} for use in image.uses]
+        record["images"][chip] = {"chip": image.chip, "file": f"bin/{chip}.bin", "size": len(data), "code": len(image.code),
                                   "const": len(image.consts), "fixes": len(image.fixes),
                                   "sha256": hashlib.sha256(data).hexdigest()}
     files = {}
@@ -263,7 +291,7 @@ def read_package(path):
         manifest, record = json.loads(pack.read(MANIFEST)), json.loads(pack.read("build.json"))
         for chip, told in record["images"].items():
             data = pack.read(told["file"])
-            if hashlib.sha256(data).hexdigest() != told["sha256"] or _image.unpack(data).chip != chip:
+            if hashlib.sha256(data).hexdigest() != told["sha256"] or _image.unpack(data).chip != told["chip"]:
                 raise ImageError(f"{told['file']} is not the one that was built")
         return manifest, record, pack.namelist()
 
@@ -288,6 +316,7 @@ def library(folders, kit, out_dir):
             manifest = read_package(path)[0]
             rows.append({**{key: manifest[key] for key in ("name", "version", "license")}, "file": path.name,
                          "size": path.stat().st_size, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                         "summary": manifest.get("summary", ""), "tags": manifest.get("tags", []), "contents": record["contents"],
                          "holds": record["holds"], "uses": record["uses"],
                          "images": {chip: image["size"] for chip, image in record["images"].items()}})
     taken = {}

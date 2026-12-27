@@ -5,6 +5,7 @@ firmware) and the compiler; without them it is skipped.
 """
 import argparse
 import json
+import re
 import shutil
 import struct
 import sys
@@ -17,7 +18,9 @@ from unittest import mock
 ESP = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ESP / "tools" / "package"))
 
+import _api  # noqa: E402
 import _build  # noqa: E402
+import _check  # noqa: E402
 import _image  # noqa: E402
 import _kit  # noqa: E402
 import package  # noqa: E402
@@ -25,7 +28,7 @@ from _image import CODE, CONST, ROW, Fix, ImageError, Use  # noqa: E402
 from _kinds import Device  # noqa: E402
 
 FIRST, SECOND = (0x1000, 0x2000, 0x1000000), (0x11000, 0x22000, 0x5000000)
-DEVICES, CORE = 0x2F, 0x3C  # module numbers
+DEVICES, CORE, SIMULATION = 0x2F, 0x3C, 0xE1  # module numbers
 LOCAL = 2
 
 
@@ -48,7 +51,8 @@ def linked(at, plain=0xE7000036):
 
 def image():
     code, consts, fixes = _image.derive(linked(FIRST), linked(SECOND), FIRST, SECOND)
-    return _image.Image("esp32", 1, [Use(DEVICES, 1, 0, 0, 8), Use(CORE, 2, 6, 0, 0)], code, consts, fixes)
+    return _image.Image("esp32", 1, [Use(DEVICES, 1, 0, 0, 8), Use(CORE, 2, 6, 0, 0)], code, consts, fixes,
+                        "example/lamp", (1, 2, 3), _image.DRIVER)
 
 
 class TheImage(unittest.TestCase):
@@ -77,9 +81,10 @@ class TheImage(unittest.TestCase):
     def test_the_layout_is_the_one_of_package_h(self):
         data = _image.pack(image())
 
-        self.assertEqual((_image.HEADER.size, _image.USE.size), (24, 12))
+        self.assertEqual((_image.HEADER.size, _image.USE.size), (64, 12))
         self.assertEqual(data[:8], b"RPKG" + bytes([1, 1, 2, 1]))
-        self.assertEqual(data[24:36], bytes([DEVICES, 1, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0]))
+        self.assertEqual(data[20:58], b"example/lamp".ljust(32, b"\0") + struct.pack("<3H", 1, 2, 3))
+        self.assertEqual(data[64:76], bytes([DEVICES, 1, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0]))
         self.assertEqual(struct.unpack("<3I", data[-12:]), (0 | 1 << 18, 1 | 2 << 18 | 1 << 20 | 5 << 23, 4))
 
     def test_unpack_refuses_a_damaged_image(self):
@@ -92,7 +97,7 @@ class TheImage(unittest.TestCase):
 
     def test_unpack_refuses_a_cut_image(self):
         data = _image.pack(image())
-        for size in (0, 23, len(data) - 4):
+        for size in (0, 63, len(data) - 4):
             with self.subTest(size=size), self.assertRaises(ImageError):
                 _image.unpack(data[:size])
 
@@ -138,6 +143,132 @@ class ADevice(unittest.TestCase):
         for message, change in cases.items():
             with self.subTest(message):
                 self.assertIn(message, self.problems(**change))
+
+
+DEVICE = {"id": "lamp", "config": {"fields": [{"id": "i2c_bus"}, {"id": "pin[0]"}]}, "commands": [
+    {"id": "level", "op": 1, "write": {"args": {"fields": [{"id": "percent"}]}}, "read": {"returns": {"type": "u8"}}},
+    {"id": "off", "op": 2, "write": {}},
+    {"id": "all", "op": 3, "write": {"args": {"fields": [{"id": f"v{i}"} for i in range(7)]}}}]}
+
+
+class WhatIsBesideTheCode(unittest.TestCase):
+    """The rules a schema cannot say (_check.py)."""
+
+    def block(self, *variants, **change):
+        block = {"integration": "device", "device": {"device_type": "lamp"}, "variants": list(variants)}
+        return "; ".join(_check.block_problems({**block, **change}, {"lamp": DEVICE}))
+
+    def part(self, drawing="<path d=\"M0 0\"/>", pins=("power.GND", "i2c_bus.sda", "pin[0]", "nc.OS"), device="lamp"):
+        part = {"device": device, "drawing": [drawing, {"is": "chip"}], "connectors": [{"id": "j", "pins": list(pins)}]}
+        return "; ".join(_check.part_problems(part, {"lamp": DEVICE}))
+
+    def guide(self, text):
+        return "; ".join(_check.markup(text, _check.GUIDE_TAGS, _check.GUIDE_ATTRIBUTES, {"wires.png"}))
+
+    def test_a_block_that_fits_its_device_passes(self):
+        idle = {"id": "idle", "options": [{"value": 0, "alias": "Hold"}, {"value": 0xFF02, "alias": "Off"}]}
+
+        self.assertEqual(self.block({"id": "a", "op": "level", "dir": "write", "args": {"percent": {}}},
+                                    {"id": "b", "op": "level", "dir": "read", "returns": {"result": {}}},
+                                    {"id": "c", "op": "off"}, fields=[idle]), "")
+
+    def test_what_of_a_block_does_not_fit_is_named(self):
+        cases = {
+            "has to be \"device\"": ((), {"integration": "custom"}),
+            "is none of this package": ((), {"device": {"device_type": "servo"}}),
+            "op dim is no command": (({"id": "a", "op": "dim"},), {}),
+            "say with \"dir\"": (({"id": "a", "op": "level"},), {}),
+            "volume is no argument": (({"id": "a", "op": "level", "dir": "write", "args": {"volume": {}}},), {}),
+            "volume is no value": (({"id": "a", "op": "level", "dir": "read", "returns": {"volume": {}}},), {}),
+            "takes 7 values": (({"id": "a", "op": "all"},), {}),
+            "idle option Off": ((), {"fields": [{"id": "idle", "options": [{"value": 0xFF09, "alias": "Off"}]}]}),
+        }
+        for message, (variants, change) in cases.items():
+            with self.subTest(message):
+                self.assertIn(message, self.block(*variants, **change))
+
+    def test_a_drawing_holds_shapes_and_pins_of_the_device(self):
+        self.assertEqual(self.part(), "")
+        self.assertIn("is none of this package", self.part(device="servo"))
+        self.assertIn("mosi.x is no setting", self.part(pins=("mosi.x",)))
+        for drawing in ("<image href=\"https://a.b/c.png\"/>", "<script>1</script>", "<path onclick=\"x()\"/>",
+                        "<path style=\"fill:red\"/>"):
+            with self.subTest(drawing):
+                self.assertIn("is not allowed", self.part(drawing))
+
+    def test_a_guide_is_text_tables_and_pictures(self):
+        self.assertEqual(self.guide("<h1>Lamp</h1><p>A <a href=\"https://a.b\">lamp</a><br><img src=\"wires.png\" alt=\"\"></p>"), "")
+        cases = {"<script> is not allowed": "<script>1</script>", "style of <p> is not allowed": "<p style=\"x\">a</p>",
+                 "is not https": "<a href=\"javascript:x()\">a</a>", "other.png is not in the folder": "<img src=\"other.png\">",
+                 "<p> is not closed": "<p>a", "closes nothing": "<p>a</div>", "part of a page": "<!doctype html><p>a</p>"}
+        for message, text in cases.items():
+            with self.subTest(message):
+                self.assertIn(message, self.guide(text))
+
+
+class TheReference(unittest.TestCase):
+    HEADER = """/**
+ * @file lamp.h
+ */
+#pragma once
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ---- Inside ---- */
+
+/** @brief Not given. */
+void lamp_boot(void);
+
+/* ---- Lamps ---- */
+
+/** @brief Turns it on. */
+void lamp_on(uint8_t percent,
+             int fade);
+/** @brief Off is on with 0. */
+static inline void lamp_off(void) {
+  lamp_on(0, 0);
+}
+#define LAMP__REST 1
+/** @brief The ops. */
+#define LAMP_OPS(X) \\
+  X(ON)             \\
+  X(OFF)
+/** @brief Tries. */
+#define LAMP_TRY(call) \\
+  do { call; } while (0)
+extern const int lamp_most, lamp_least;
+#ifdef __cplusplus
+}
+#endif
+"""
+
+    def test_it_has_what_a_package_can_call_and_nothing_else(self):
+        text = _api.header(self.HEADER, {"lamp_on", "lamp_most"})
+
+        self.assertEqual(text, """/**
+ * @file lamp.h
+ */
+
+/* ---- Lamps ---- */
+
+/** @brief Turns it on. */
+void lamp_on(uint8_t percent,
+             int fade);
+
+/** @brief Off is on with 0. */
+void lamp_off(void);
+
+/** @brief The ops. */
+#define LAMP_OPS(X)
+  X(ON)
+  X(OFF)
+
+/** @brief Tries. */
+#define LAMP_TRY(call)
+
+extern const int lamp_most, lamp_least;""")
 
 
 class TheInterfaces(unittest.TestCase):
@@ -210,7 +341,8 @@ class APackage(unittest.TestCase):
         path, record, warnings = self.build(self.template())
 
         self.assertEqual((path.name, sorted(record["images"]), warnings),
-                         ("example-lm75-1.0.0.runitpkg", ["esp32", "esp32s3"], []))
+                         ("example-lm75-1.0.0.runitpkg", ["esp32", "esp32s3", "simulated"], []))
+        self.assertEqual(record["contents"], {"block": ["lm75"], "part": ["lm75"], "simulation": ["lm75"], "guide": ["guide.html"]})
         self.assertEqual([(entry["kind"], entry["number"]) for entry in record["holds"]], [("device", 0x4445)])
 
     def test_the_same_sources_give_the_same_file(self):
@@ -229,6 +361,30 @@ class APackage(unittest.TestCase):
         self.assertEqual((descriptor["type_id"], descriptor["datasheet"]),
                          (0x4137, "https://www.ti.com/lit/ds/symlink/lm75b.pdf"))
 
+    def test_the_model_is_an_image_for_the_simulated_board(self):
+        with zipfile.ZipFile(self.build(self.template())[0]) as pack:
+            driver, model = (_image.unpack(pack.read(f"bin/{name}.bin")) for name in ("esp32s3", "simulated"))
+
+        self.assertEqual((driver.role, model.role), (_image.DRIVER, _image.SIMULATION))
+        self.assertEqual((model.chip, model.name, model.version), ("esp32s3", "example/lm75", (1, 0, 0)))
+        self.assertIn(SIMULATION, [use.module for use in model.uses if use.entries_size])
+        self.assertNotIn(SIMULATION, [use.module for use in driver.uses])
+
+    def test_a_model_belongs_to_a_device_type_of_the_package(self):
+        folder = self.template()
+        source = folder / "sim_lm75.c"
+        source.write_text(source.read_text(encoding="utf-8").replace("0x4445", "0x4446"), encoding="utf-8")
+
+        with self.assertRaisesRegex(ImageError, "for no device type of this package"):
+            self.build(folder)
+
+    def test_a_driver_has_nothing_of_the_simulation(self):
+        folder = self.template(("static err_h set_config", "extern void sim_lock(void);\nstatic err_h set_config"),
+                               ("  c->hot = false;\n  return set_config(c, 0);", "  sim_lock();\n  return set_config(c, 0);"))
+
+        with self.assertRaisesRegex(ImageError, "not given to packages: sim_lock"):
+            self.build(folder)
+
     def test_a_package_can_hold_two_device_types(self):
         folder = self.template()
         for name in ("device_lm75.c", "device_lm75.json"):
@@ -246,11 +402,19 @@ class APackage(unittest.TestCase):
         path = self.build(ESP / "tests" / "tools" / "package_every")[0]
 
         names = {(face["module"], row): name for face in self.kit.interfaces for row, name in enumerate(face["rows"])}
+        given = set(self.kit.rows_for("esp32s3"))
+        self.assertEqual(given, set(self.kit.rows_for("esp32")))
         with zipfile.ZipFile(path) as pack:
             for chip in ("esp32", "esp32s3"):
                 made = _image.unpack(pack.read(f"bin/{chip}.bin"))
                 used = {names[made.uses[fix.use].module, fix.row] for fix in made.fixes if fix.kind == ROW}
-                self.assertEqual(set(names.values()) - used, set(), chip)
+                self.assertEqual(given - used, set(), chip)
+
+    def test_the_kit_says_everything_it_gives(self):
+        text = (self.kit.root / "API.md").read_text(encoding="utf-8")
+        inside = {"err__new", "__atomic_exchange_4", "board_timer_start", "board_timer_stop"}  # called by macros and wrappers
+
+        self.assertEqual({name for name in self.kit.rows if not re.search(rf"\b{name}\b", text)} - inside, set())
 
     def test_the_library_lists_every_driver_and_what_two_have_alike(self):
         folder = self.template()
@@ -282,7 +446,7 @@ class APackage(unittest.TestCase):
         }
         for message, swap in cases.items():
             with self.subTest(message):
-                folder = self.template(swap, ('#include "sys_event.h"', '#include <stdlib.h>\n#include "sys_event.h"'))
+                folder = self.template(swap)
                 with self.assertRaisesRegex(ImageError, message):
                     self.build(folder)
                 shutil.rmtree(folder)

@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../../schemas/vm-block.schema.json",
+  "$schema": "../../../../schemas/vm-block.schema.json",
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "drv8962",
@@ -8,7 +8,7 @@
   "category": "device",
   "order": 35,
   "tags": ["motor", "drv8962", "current limit", "fault", "driver"],
-  "integration": "custom",
+  "integration": "device",
   "device": { "device_type": "drv8962" },
   "activation": {
     "kind": "enabled",

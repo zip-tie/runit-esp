@@ -85,7 +85,7 @@ def show(args):
 def kit(args):
     if not (ESP / "components").is_dir():
         raise ImageError("a kit is made in runit-esp")
-    builds = args.build or [ESP / "build", ESP / "build_esp32"]
+    builds = args.build or [ESP / "build", ESP / "build_esp32", ESP / "build_qemu_esp32s3"]
     print(_kit.make(ESP, builds, args.out or KIT, args.accept))
 
 

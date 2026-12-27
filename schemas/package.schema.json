@@ -23,6 +23,8 @@
       "description": "SPDX identifier: the package has its sources in it.",
       "examples": ["GPL-3.0-only", "MIT"]
     },
+    "summary": { "type": "string", "maxLength": 120, "description": "What it is for, in one sentence: the library shows it." },
+    "tags": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9 -]*$" }, "uniqueItems": true, "description": "More words the search finds it by." },
     "url": { "type": "string", "format": "uri", "description": "Where the package is developed." },
     "chips": {
       "type": "array",

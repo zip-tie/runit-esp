@@ -15,12 +15,12 @@ The block palette: the block types the VM can run. The core knows no block. It l
   - values: MAP, RAMP (follows a target at a limited rate), RANDOM, CLOCK
   - messages: MQTT_SEND, MQTT_RECV, BLE_SEND and BLE_RECV, on one shared part (a value or folder to JSON and back; a send goes on each run, or on each change of the value); each names only its way
   - side effects: ACTION (queues a stored action), ON_EVENT, SHOW_SCREEN (shows a screen, or keeps an element of one shown or hidden while enabled)
-- Device blocks: one block per device contract (IO, HBRIDGE, power monitor, regulator, supply, USB-PD) and one per device type with its own ops (servo, motor driver, regulator, DC motor, LED strip), all running on one shared engine. LED_COLORS has a body of its own: it draws arrays of the program on an LED strip.
+- Device blocks: one block per device contract (IO, HBRIDGE, power monitor, regulator, supply, USB-PD) and one for the own ops of any device type, all running on one shared engine. The LED strip has a block of its own on it. LED_COLORS has a body of its own: it draws arrays of the program on an LED strip.
 - Each block registers itself with a fixed number. Logic blocks use the low numbers and device blocks the high ones. There is no central list, and numbers never change.
 - The pin shape and the state size are enforced at load, before the block's own check. Block bodies never check them again.
 - The body of a block is marked as hot (`VM_HOT`), so it lies in flash with the other code of a pass (`vm_core.md`). Its check at load is not.
 - Each block has a descriptor that is published to the app.
-- A block of one device type takes the op numbers and argument types from the table its driver publishes, so the two cannot differ.
+- The block for the own ops of any device type has no table: the app writes how the op runs into the block's state, from the descriptors of the device and of the block (`integration: device`). So the block of a device type is a descriptor next to its driver and no code, also in a package. A wrong one is refused at the load, or by the device, which checks the size and the range of every call.
 
 ## Device blocks
 

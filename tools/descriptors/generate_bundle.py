@@ -21,7 +21,7 @@ import gzip
 import json
 import subprocess
 
-from _blocks import block_numbers, state_lengths
+from _blocks import DEVICE_OP_BLOCK, block_numbers, state_lengths
 from _common import (BOARDS_DIR, BUNDLE, COMPONENTS_DIR, ROOT, SCHEMAS_DIR, fail, load_json, read, rel, render,
                      schema_ref, sim_sources, sources, write_text)
 
@@ -91,7 +91,8 @@ def with_block_type(source, document):
         fail(f"{rel(source)}: {', '.join(written)} come from the C definition: remove them")
     numbers, limit = block_numbers()
     lengths, problems = state_lengths()
-    macro = f"VM_BLK_{document['id'].upper()}"
+    own = document.get("integration") != "device"  # else the one block that runs every device type's own commands
+    macro = f"VM_BLK_{document['id'].upper()}" if own else DEVICE_OP_BLOCK
     if problems:
         fail("; ".join(problems))
     if macro not in numbers:

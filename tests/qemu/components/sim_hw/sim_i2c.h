@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include "errors.h"
+#include "linker_set.h"
 #include "sim.h"
 
 #define SIM_CHIP_CTLS 26u  // the most controls a chip has: the TCA6424A's 24 pins
@@ -37,6 +39,63 @@ struct sim_chip_s {
   sim_ctl_t* out[SIM_CHIP_CTLS];
   uint32_t state[4];         /**< The model's own */
 };
+
+/**
+ * @brief The model of a chip, for the device type whose driver talks to it: an entry of the linker set `sim_models`. One per
+ * source, which is sim_<device>.c.
+ */
+#define SIM_MODEL_DEFINE(type_id, attach_, write_, read_, step_)          \
+  LINKER_SET_ITEM(sim_models) static const sim_model_t sim__model = {     \
+      .type = (type_id), .attach = (attach_), .write = (write_), .read = (read_), .step = (step_)};
+
+/* ---- What several models need ---- */
+
+/** @brief A 16-bit value of a create struct, little-endian. */
+static inline uint16_t sim_cfg_u16(const uint8_t* cfg, size_t at) {
+  return (uint16_t)(cfg[at] | cfg[at + 1] << 8);
+}
+
+/** @brief Answers a 16-bit register, high byte first, as often as it is read on. */
+static inline void sim_read_be16(const uint16_t value, uint8_t* r, size_t n) {
+  for (size_t i = 0; i < n; i++) {
+    r[i] = (uint8_t)(i % 2 == 0 ? value >> 8 : value);
+  }
+}
+
+/** @brief A protection that a user trips: a switch for it, latched in the chip until its status is read. */
+typedef struct {
+  const char* key;
+  const char* name;
+  uint8_t bit;  /**< In the chip's status register */
+} sim_fault_t;
+
+/** @brief Shows the switches of a chip's faults from in[at] on. */
+static inline void sim_faults_show(sim_chip_t* c, const sim_fault_t* faults, size_t count, size_t at, sim_changed_f on_change) {
+  for (size_t i = 0; i < count; i++) {
+    c->in[at + i] = sim_ctl(c->device, faults[i].key, faults[i].name, &sim_switch, on_change, c);
+  }
+}
+
+/** @brief The status bits of the faults whose switch is on. */
+static inline uint8_t sim_faults_on(const sim_chip_t* c, const sim_fault_t* faults, size_t count, size_t at) {
+  uint8_t bits = 0;
+  for (size_t i = 0; i < count; i++) {
+    bits |= c->in[at + i]->value != 0 ? faults[i].bit : 0u;
+  }
+  return bits;
+}
+
+/* ---- The table of the models (sim_chips.c) ---- */
+
+/** @brief The most packages with models at once. */
+#define SIM_MODEL_SETS 16u
+
+/** @brief Adds the models of a package; `entries` stay where they are. */
+MUST_USE err_h sim_models_add(const void* entries, uint32_t size);
+/** @brief Takes them out again: refused while a device talks to one of their chips. */
+MUST_USE err_h sim_models_remove(const void* entries);
+/** @brief Whether a device talks to a chip of one of these models; chips with none are taken off the bus. Under the lock. */
+bool sim_i2c_models_used(const sim_model_t* models, uint32_t count);
 
 /** @brief The model for a device type; a register file that keeps what is written when the type is not known. */
 const sim_model_t* sim_model(uint16_t type);
