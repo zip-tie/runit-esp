@@ -12,7 +12,7 @@ python tests/qemu/run.py -k stack    # only the tests whose name contains "stack
 python tests/qemu/run.py --no-build  # what is built already
 ```
 
-The first build takes minutes, a later one under a minute, and the tests about a minute.
+The first build takes minutes, a later one under a minute, and the tests about ten minutes.
 
 ## Requirements
 

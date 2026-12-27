@@ -78,6 +78,13 @@ void sys_system_safe_state_get(uint8_t* reason, uint32_t* for_ms);
  */
 MUST_USE err_h sys_system_time_set(uint64_t unix_ms, uint8_t from);
 
+/**
+ * @brief Publishes STARTED once every command queued before this call has run: at boot, after the profile's and the
+ * project's records are queued. A client may be connected before them, and what it asked then is out of date.
+ * @return NULL, or the queue's error (nothing is published)
+ */
+MUST_USE err_h sys_system_tell_started(void);
+
 /** @brief Restarts the board RESTART_DELAY_MS from now, so the answer of the command that asks leaves first. */
 void sys_system_restart_later(void);
 

@@ -231,6 +231,20 @@ void sys_system_safe_state_get(uint8_t* reason, uint32_t* for_ms) {
 }
 
 /* ----------------------------------------------------------------------------
+ * The start
+ * ------------------------------------------------------------------------- */
+
+/** @brief The answer of the command behind the boot's records: they have run. */
+static err_h on_records_ran(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+  (void)ctx, (void)cmd, (void)status, (void)data, (void)len;
+  return SYS_EVENT_PUBLISH(SYS_EV_STARTED, SYS_DEVICE_ID_NONE, 0);
+}
+
+err_h sys_system_tell_started(void) {
+  return router_inject(CMD_REQUEST_READ(SYS, OP_PING), 0, on_records_ran, NULL);  // the queue runs in order
+}
+
+/* ----------------------------------------------------------------------------
  * Dead-man: the end of a session that has it on (sys_session.md "The dead-man") requests the safe state.
  * ------------------------------------------------------------------------- */
 

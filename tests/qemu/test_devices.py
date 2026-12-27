@@ -73,7 +73,9 @@ class DeviceTest(BoardTest):
 
     packages = library(sensors=False)
     # A change of the MMU's table by one core ends QEMU now and then when the other one runs in a thread of its own.
-    qemu_args = ("-accel", "tcg,thread=single")
+    # In one thread a core that waits for the other one uses up its whole turn, and the start waits at each of about 1000 reads
+    # of the flash: turns counted in instructions are short, and do not depend on the PC's load.
+    qemu_args = ("-accel", "tcg,thread=single", "-icount", "shift=4")
 
     def setUp(self):
         super().setUp()

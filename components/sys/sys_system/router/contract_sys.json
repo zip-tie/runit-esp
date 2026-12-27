@@ -236,6 +236,15 @@
       "label": "Safe state left",
       "description": "The board left its safe state: every device resumed. The channel is the reason it was in. The program stays stopped until VM EXEC starts it.",
       "notify": true
+    },
+    {
+      "id": "STARTED",
+      "event": 3,
+      "code": 2490371,
+      "symbol": "SYS_EV_STARTED",
+      "label": "Started",
+      "description": "The board has started: the devices of its profile and its project are there. A client that connected before asks again what the board has.",
+      "notify": true
     }
   ]
 }

@@ -82,6 +82,7 @@ void runit_start(void) {
   if (reachable) {
     err_report(sys_board_boot());          // the profile's devices, after the board's own: its frames name the GPIO's pins
     err_report(sys_board_boot_project());  // the stored project: settings (USB-PD, log, power) and project devices/start commands
+    err_report(sys_system_tell_started());
   } else {
     ESP_LOGE(TAG, "neither the console nor BLE is up: the profile and the project are not started");
   }
