@@ -1,12 +1,12 @@
 <h1>DC motor</h1>
-<p>Drives a motor with brushes as a person would: it speeds up and slows down gently, stops before it changes direction, and can notice when it is stuck.</p>
 
 <h2>Wiring</h2>
-<p>The motor never goes to the board itself. It goes to two outputs of a motor driver such as the DRV8962, and the driver is a device of its own.</p>
+<figure data-part></figure>
 <table>
-  <thead><tr><th>Motor</th><th>Goes to</th></tr></thead>
-  <tbody><tr><td>Both wires</td><td>The two outputs of one channel, either way round</td></tr></tbody>
+  <thead><tr><th>Wire</th><th>Goes to</th></tr></thead>
+  <tbody><tr data-pin="OUT0 OUT1"><td>Both wires</td><td>The two outputs of one channel, either way round</td></tr></tbody>
 </table>
+<p class="note">The motor never goes to the board itself. It goes to two outputs of a motor driver such as the DRV8962, and the driver is a device of its own.</p>
 
 <h2>First steps</h2>
 <ol>
@@ -16,13 +16,11 @@
   <li>Try the slider <strong>Speed</strong>. When forward is backward, change <strong>Reverse direction</strong>.</li>
 </ol>
 
-<h2>Making it run well</h2>
-<ul>
-  <li>It hums and does not start at low speeds: raise <strong>Start speed</strong> until it does.</li>
-  <li>A robot drifts to one side: lower <strong>Trim</strong> of the faster motor.</li>
-  <li>Gears clack at a change of direction: a longer <strong>Reverse pause</strong>.</li>
-</ul>
-
-<h2>Stuck</h2>
+<h2>Stall watch</h2>
 <p>When the driver measures current, set <strong>Stall current</strong> between what the motor takes running and what it takes held still. It then stops itself and sends the event
 <strong>Stall</strong>.</p>
+
+<h2>When it does not work</h2>
+<details><summary>It hums and does not start at low speeds</summary><p>Raise <strong>Start speed</strong> until it does.</p></details>
+<details><summary>A robot drifts to one side</summary><p>Lower <strong>Trim</strong> of the faster motor.</p></details>
+<details><summary>Gears clack at a change of direction</summary><p>Set a longer <strong>Reverse pause</strong>.</p></details>

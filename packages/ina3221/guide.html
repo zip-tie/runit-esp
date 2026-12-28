@@ -39,7 +39,7 @@
   <figcaption id="facts"></figcaption>
 </figure>
 
-<h2>Setup</h2>
+<h2>First steps</h2>
 <ol>
   <li>Add an I2C bus, then the INA3221 on it. The address is 0x40 with A0 on GND.</li>
   <li>Set <strong>Shunt resistance</strong> to the one on the module: R100 is 100 mΩ, R010 is 10 mΩ.</li>
@@ -48,7 +48,7 @@
 <p>With CRI or WRN wired, <strong>Set current alert</strong> gives a channel a limit. An event comes when the current goes over it, and
 again only after it has fallen.</p>
 
-<h2>Trouble</h2>
+<h2>When it does not work</h2>
 <details><summary>The current is ten times too high or too low</summary><p>The shunt in the settings is not the one on the module.</p></details>
 <details><summary>The current has a minus</summary><p>The two wires of the channel are swapped. Swap them, or tick the channel in
 <strong>Reversed shunts</strong>.</p></details>
@@ -75,7 +75,7 @@ again only after it has fallen.</p>
     put('shunt', mohm === 100 ? 'R100' : 'R010')
     put('facts', `${over ? 'Over the range of ' : 'Range '}${amps(range)}, step ${amps(step)}. `
       + `On the shunt ${(Math.min(flowing * mohm, RANGE_UV) / 1000).toFixed(1)} mV, ${(flowing * flowing * mohm / 1e9).toFixed(2)} W.`)
-    document.getElementById('reads').style.color = over ? 'var(--color-red)' : ''
+    document.getElementById('reads').style.color = over ? 'var(--error)' : ''
     document.getElementById('flow').style.setProperty('--speed', flowing > 0 ? `${(0.25 / Math.max(flowing / range, 0.08)).toFixed(2)}s` : '0s')
   }
 

@@ -1,13 +1,13 @@
 <h1>Servo</h1>
-<p>A hobby servo turns to an angle and holds it. One that turns all the way round (continuous) runs at a speed instead. Both take one signal wire.</p>
 
 <h2>Wiring</h2>
+<figure data-part></figure>
 <table>
-  <thead><tr><th>Servo</th><th>Goes to</th></tr></thead>
+  <thead><tr><th>Wire</th><th>Goes to</th></tr></thead>
   <tbody>
-    <tr><td>Brown or black</td><td>GND, the board's and the supply's together</td></tr>
-    <tr><td>Red</td><td>5 V of a supply that gives 1 A for each small servo</td></tr>
-    <tr><td>Orange, yellow or white</td><td>A pin with PWM, or a channel of a PCA9685</td></tr>
+    <tr data-pin="GND"><td>Brown or black</td><td>GND, the board's and the supply's together</td></tr>
+    <tr data-pin="VCC"><td>Red</td><td>5 V of a supply that gives 1 A for each small servo</td></tr>
+    <tr data-pin="PWM"><td>Orange, yellow or white</td><td>A pin with PWM, or a channel of a PCA9685</td></tr>
   </tbody>
 </table>
 <p class="warning">Do not feed servos from the 3.3 V pin, and more than one not from USB: the board restarts when they start.</p>

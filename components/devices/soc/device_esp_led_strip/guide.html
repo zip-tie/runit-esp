@@ -1,0 +1,30 @@
+<h1>LED strip</h1>
+
+<h2>Wiring</h2>
+<figure data-part></figure>
+<table>
+  <thead><tr><th>Pin</th><th>Goes to</th></tr></thead>
+  <tbody>
+    <tr data-pin="5V"><td>5V</td><td>5 V of a supply: up to 60 mA for each LED at full white</td></tr>
+    <tr data-pin="DIN"><td>DIN</td><td>A pin of the ESP itself, not of an expander</td></tr>
+    <tr data-pin="GND"><td>GND</td><td>GND, the board's and the supply's together</td></tr>
+  </tbody>
+</table>
+<p class="warning">Do not feed a long strip from the board: give it a 5 V supply of its own.</p>
+
+<h2>First steps</h2>
+<ol>
+  <li>Add the <strong>LED strip</strong>, choose its <strong>Data pin</strong> and say how many <strong>LEDs</strong> it has.</li>
+  <li>Leave <strong>Highest brightness</strong> low at first: it bounds the current.</li>
+  <li>Put the block <strong>LED strip</strong> into a program and choose <strong>Colour</strong>.</li>
+</ol>
+
+<h2>Effects</h2>
+<p>With <strong>Effect</strong> the strip blinks, breathes or runs a rainbow by itself: the program only starts it. The next colour or level ends it.</p>
+
+<h2>When it does not work</h2>
+<details><summary>Red and green are swapped</summary><p>Choose the other <strong>LED type</strong>: it says the order of the colours.</p></details>
+<details><summary>Only the first LEDs light</summary><p><strong>LEDs</strong> in the settings is lower than the strip has.</p></details>
+<details><summary>The colours flicker or are wrong</summary><p>The grounds are not connected, or the 3.3 V signal is too low for the strip: raise it to 5 V with a level
+shifter.</p></details>
+<details><summary>The device cannot be made</summary><p>An ESP32-S3 runs 2 strips, an ESP32 runs 4.</p></details>

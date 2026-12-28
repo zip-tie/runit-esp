@@ -221,12 +221,12 @@ What the app gives it:
 Keep it plain: no slogans, no boxes of big numbers, nothing the page says already (the summary, the facts, the datasheet's link).
 
 Colours of a style of your own are the theme's variables (`var(--accent)`, `var(--active)`, `var(--muted)`, `var(--divider)`,
-`var(--part-red)`), never numbers, so both themes work. Write for someone who holds the part for the first time:
+`var(--error)`, `var(--part-red)`), never numbers, so both themes work. Write for someone who holds the part for the first time:
 
-1. the wiring, as a table of pins, with the drawing of the part where there is one;
-2. the first steps, until something is seen to work;
+1. `Wiring`: the drawing of the part where there is one, then a table of its pins, then what to beware of;
+2. `First steps`, until something is seen to work;
 3. each thing it can do;
-4. what to check when it does not work.
+4. `When it does not work`: a `<details>` for each thing one sees, with what to do.
 
 It starts with the wiring: what the part is good for is said by the summary of `runit-package.json`, above the guide.
 
