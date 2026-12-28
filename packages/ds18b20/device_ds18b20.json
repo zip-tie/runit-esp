@@ -182,5 +182,8 @@
       "name": "GND",
       "kind": "gnd"
     }
-  ]
+  ],
+  "electrical": {
+    "max_current_mA": 1.5
+  }
 }

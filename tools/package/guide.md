@@ -166,6 +166,7 @@ it the chip cannot do in `lacks`. Contracts: `SENSOR` (above), `IO` (pins), `HBR
 - `commands`: one per op that is not LOCAL, with the same number and sides. `scale: 1000` on a value in thousandths shows degrees.
 - `events`: `id`, `label`, `description`.
 - `power_pins`: the supply with its voltages. The canvas warns of a wrong one.
+- `electrical.max_current_mA`: the most it draws, from its datasheet. The canvas adds the currents of a supply up; without it, it says the current is not known.
 
 ## The block
 

@@ -91,5 +91,8 @@
       "name": "GND",
       "kind": "gnd"
     }
-  ]
+  ],
+  "electrical": {
+    "max_current_mA": 15
+  }
 }

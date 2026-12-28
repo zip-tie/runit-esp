@@ -73,6 +73,7 @@
       }
     },
     "supplies": { "type": "object", "additionalProperties": { "$ref": "#/$defs/length" } },
+    "converted": { "type": "object", "additionalProperties": { "$ref": "#/$defs/length" }, "description": "The supplies of a board that a switching converter makes from its input, with the converter's output voltage, mV." },
     "needs": { "type": "array", "items": { "type": "string", "minLength": 1 } }
   },
   "$defs": {
