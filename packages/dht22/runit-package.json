@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "license": "GPL-3.0-only",
   "summary": "Temperature and humidity of a room on one wire.",
+  "url": "https://github.com/zip-tie/runit-esp",
   "tags": [
     "temperature",
     "humidity",

@@ -4,5 +4,6 @@
   "version": "1.0.0",
   "license": "GPL-3.0-only",
   "summary": "Voltage and current of three supplies, up to 26 V.",
+  "url": "https://github.com/zip-tie/runit-esp",
   "tags": ["current", "voltage", "power", "shunt", "sensor", "battery"]
 }

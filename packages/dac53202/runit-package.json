@@ -4,5 +4,6 @@
   "version": "1.0.0",
   "license": "GPL-3.0-only",
   "summary": "Two outputs that hold any voltage from 0 to 3.3 V.",
+  "url": "https://github.com/zip-tie/runit-esp",
   "tags": ["dac", "analog", "voltage", "output"]
 }

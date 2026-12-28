@@ -4,5 +4,6 @@
   "version": "1.0.0",
   "license": "GPL-3.0-only",
   "summary": "A USB-C charger as your supply, from 5 to 20 V.",
+  "url": "https://github.com/zip-tie/runit-esp",
   "tags": ["usb-c", "power delivery", "pd", "charger", "supply"]
 }

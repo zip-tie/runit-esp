@@ -19,7 +19,7 @@ simulated board a package can be tried before the hardware is on the desk.
 
 | File | What it is | Needed |
 |---|---|---|
-| `runit-package.json` | Name `author/name`, version, license, one sentence, search words | yes |
+| `runit-package.json` | Name `author/name`, version, license, one sentence, search words, the address of its repository (`url`) | yes |
 | `device_<id>.c` | The driver | yes |
 | `device_<id>.json` | Its descriptor: settings with their limits, commands, events, supply pins. The app makes its forms from it | yes |
 | `block_<id>.json` | The block for programs. Only data: the board runs every such block with one engine | no |

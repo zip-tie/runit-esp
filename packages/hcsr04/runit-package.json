@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "license": "GPL-3.0-only",
   "summary": "How far away something is, by ultrasound, from 2 cm to 4 m.",
+  "url": "https://github.com/zip-tie/runit-esp",
   "tags": [
     "distance",
     "ultrasonic",

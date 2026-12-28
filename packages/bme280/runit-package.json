@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "license": "GPL-3.0-only",
   "summary": "Temperature, humidity and air pressure of a room.",
+  "url": "https://github.com/zip-tie/runit-esp",
   "tags": [
     "temperature",
     "humidity",

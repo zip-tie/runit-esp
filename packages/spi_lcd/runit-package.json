@@ -4,5 +4,6 @@
   "version": "1.0.0",
   "license": "GPL-3.0-only",
   "summary": "Small colour screens with an ILI9341 or ST7789.",
+  "url": "https://github.com/zip-tie/runit-esp",
   "tags": ["screen", "tft", "lcd", "ili9341", "st7789", "display"]
 }

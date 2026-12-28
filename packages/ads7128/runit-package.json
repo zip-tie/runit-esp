@@ -4,5 +4,6 @@
   "version": "1.0.0",
   "license": "GPL-3.0-only",
   "summary": "Eight analog inputs on I2C, with events.",
+  "url": "https://github.com/zip-tie/runit-esp",
   "tags": ["adc", "analog", "voltage", "inputs", "potentiometer"]
 }

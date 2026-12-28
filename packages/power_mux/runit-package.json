@@ -4,5 +4,6 @@
   "version": "1.0.0",
   "license": "GPL-3.0-only",
   "summary": "Chooses which of two supplies feeds a load.",
+  "url": "https://github.com/zip-tie/runit-esp",
   "tags": ["supply", "switch", "ideal diode", "battery", "lm73100"]
 }
