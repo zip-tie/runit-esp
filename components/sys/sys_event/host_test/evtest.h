@@ -16,6 +16,7 @@
 #include "errtest.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "kconfig/sys_event.h"
 #include "sys_event.h"
 
 #include "host_freertos.h"
@@ -74,7 +75,8 @@ typedef struct {
   uint8_t data[SYS_EVENT_DATA_MAX];
 } delivery_t;
 
-#define LOG_MAX 128
+/** @brief Deliveries a test keeps: more than three times what a lane holds. */
+#define LOG_MAX (CONFIG_SYS_EVENT_DEVICE_QUEUE_BYTES / 8)
 
 static __attribute__((unused)) delivery_t s_log[LOG_MAX];
 static __attribute__((unused)) uint32_t s_logged;

@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_uuid.h"
+#include "kconfig/sys_ble.h"
 #include "sys_ble_internal.h"
 #include "utils.h"
 
@@ -16,10 +17,7 @@
 
 #define SCAN_DEFAULT_MS         3000u
 #define SCAN_MAX_MS             10000u
-#define SCAN_MAX_PEERS          16u
 #define SCAN_NAME_MAX           16u
-#define CENTRAL_CONN_TIMEOUT_MS 4000u
-#define CENTRAL_RECONNECT_MS    1000u
 #define UUID_CCCD               0x2902u
 #define CONN_SCAN_ITVL          0x0060u  // 60 ms
 #define CONN_SCAN_WINDOW        0x0010u  // 10 ms (fits between 15 ms concurrent peripheral events)
@@ -53,7 +51,7 @@ static struct {
   bool scanning;     // asked for: it runs, or waits for the end of a connect attempt
   uint16_t scan_ms;  // the length of the scan to start, 0: none waits
   uint8_t scan_count;
-  scan_peer_t scan_peers[SCAN_MAX_PEERS];
+  scan_peer_t scan_peers[CONFIG_SYS_BLE_SCAN_MAX];
 
   // Central link state (protected by g_ble_lock)
   uint8_t link;     // the number of the link, new with every close
@@ -139,7 +137,7 @@ static void scan_ended(void) {
 
 /**
  * @brief NimBLE's scan callback: records each board that advertises the board's service (strongest signal kept, one
- * entry per address, up to SCAN_MAX_PEERS); at the end of the scan the link is wanted again (reconnect).
+ * entry per address, up to CONFIG_SYS_BLE_SCAN_MAX); at the end of the scan the link is wanted again (reconnect).
  * @param[in] event The GAP event: a discovery or the end of the scan
  * @param[in] arg   Unused
  * @return 0.
@@ -161,7 +159,7 @@ static int scan_gap_event(struct ble_gap_event* event, void* arg) {
         break;
       }
     }
-    if (idx < 0 && has_adv_service(&fields, want) && s_cl.scan_count < SCAN_MAX_PEERS) {
+    if (idx < 0 && has_adv_service(&fields, want) && s_cl.scan_count < CONFIG_SYS_BLE_SCAN_MAX) {
       idx = s_cl.scan_count++;
       memset(&s_cl.scan_peers[idx], 0, sizeof(s_cl.scan_peers[idx]));
       s_cl.scan_peers[idx].addr_type = event->disc.addr.type;
@@ -235,10 +233,11 @@ err_h sys_ble_scan_start(uint16_t duration_ms) {
 err_h sys_ble_scan_read(cmd_out_t* out) {
   lock();
   const uint8_t hdr[2] = {s_cl.scanning ? 1u : 0u, s_cl.scan_count};
+  uint8_t row[8 + SCAN_NAME_MAX];
+  _Static_assert(sizeof(hdr) + CONFIG_SYS_BLE_SCAN_MAX * sizeof(row) <= CMD_DATA_MAX, "a scan's boards fit an answer");
   err_h err = cmd_append(out, hdr, sizeof(hdr));
   for (uint8_t i = 0; err == NULL && i < s_cl.scan_count; i++) {
     const scan_peer_t* p = &s_cl.scan_peers[i];
-    uint8_t row[8 + SCAN_NAME_MAX] = {0};
     row[0] = p->addr_type;
     memcpy(row + 1, p->addr, 6);
     row[7] = (uint8_t)p->rssi;
@@ -496,7 +495,7 @@ static void on_attempt_end(int status, uint16_t conn, uint8_t link) {
     s_cl.in_session = false;
     sys_ble_rx_init(&s_rx);
   }
-  reconnect_in(mine ? CENTRAL_RECONNECT_MS : 0);  // the link opened since has not been tried yet
+  reconnect_in(mine ? CONFIG_SYS_BLE_RECONNECT_MS : 0);  // the link opened since has not been tried yet
   unlock();
   sys_ble_wake();
   if (status == 0) {
@@ -543,7 +542,7 @@ static int central_gap_event(struct ble_gap_event* event, void* arg) {
           if (s_cl.tx != NULL) {
             link_txq_clear(s_cl.tx);
           }
-          reconnect_in(CENTRAL_RECONNECT_MS);
+          reconnect_in(CONFIG_SYS_BLE_RECONNECT_MS);
         }
         unlock();
         if (was_up && cb != NULL) {
@@ -738,14 +737,14 @@ void sys_ble_central_step(void) {
     for (uint16_t itvl = CONN_ITVL; itvl <= CONN_ITVL_MAX && rc == BLE_HS_HCI_ERR(BLE_ERR_CONN_REJ_RESOURCES); itvl++) {
       params.itvl_min = itvl;
       params.itvl_max = itvl;
-      rc = ble_gap_connect(own_addr_type, &target, CENTRAL_CONN_TIMEOUT_MS, &params, central_gap_event,
+      rc = ble_gap_connect(own_addr_type, &target, CONFIG_SYS_BLE_CONNECT_TIMEOUT_MS, &params, central_gap_event,
                            (void*)(uintptr_t)link);
     }
     lock();
     const bool stop = s_cl.link != link || s_cl.scan_ms != 0;  // closed, or a scan asked for, while it was starting
     if (rc != 0) {
       s_cl.connecting = false;
-      reconnect_in(CENTRAL_RECONNECT_MS);
+      reconnect_in(CONFIG_SYS_BLE_RECONNECT_MS);
     }
     unlock();
     if (rc != 0) {

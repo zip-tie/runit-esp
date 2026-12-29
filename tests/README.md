@@ -72,7 +72,8 @@ A test that still passes when the logic is broken is worse than no test.
 ## Targets and pointer sizes
 
 Every suite builds against the firmware's real `config/sdkconfig.<target>` and `config/runit.config`, so its limits are
-the board's. Add a `variants` entry to a manifest to run a suite for both targets. The board has 4-byte pointers and a
+the board's. A test takes a size or a time from its `CONFIG_` option, never as a number: it then holds for any value of
+the option. Add a `variants` entry to a manifest to run a suite for both targets. The board has 4-byte pointers and a
 PC 8-byte ones; code must work with both (AGENTS.md). On Linux, `run.py --m32` builds for 4-byte pointers.
 
 ## Review checklist

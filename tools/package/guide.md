@@ -241,6 +241,7 @@ It starts with the wiring: what the part is good for is said by the summary of `
 | `keeps something between calls` | A function of C with a memory (`rand`, `strtok`): `board_random_u32()`, `strtol` |
 | `the sources and the descriptors differ` | The lines below it name each difference |
 | `holds an address that is not on its own in a word` | A pointer in a packed struct: take the `packed` away |
+| `a place on a board has` | The driver is too big for a place in the flash: smaller tables and pictures, or fewer things in one package |
 | `does not fit its schema` | The path of the field and what it has to be |
 
 ## Before you send it to anyone

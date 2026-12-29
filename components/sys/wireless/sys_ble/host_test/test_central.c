@@ -9,6 +9,7 @@
 #include "fake_ble_stack.h"
 #include "fake_nimble.h"
 #include "host/ble_hs.h"
+#include "kconfig/sys_ble.h"
 #include "sys_ble.h"
 #include "sys_ble_internal.h"
 
@@ -138,13 +139,13 @@ void test_link_takes_the_shortest_interval_there_is_room_for(void) {
 
   g_peer.itvl_free = 0;  // the app left: the next connection is as fast as can be again
   fake_peer_disconnected();
-  host_ms(1010);
+  host_ms(CONFIG_SYS_BLE_RECONNECT_MS + 10u);
 
   TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
   TEST_ASSERT_EQUAL_UINT16(6, g_peer.params.itvl_max);
 }
 
-void test_link_with_no_room_at_any_interval_is_tried_again_after_a_second(void) {
+void test_link_with_no_room_at_any_interval_is_tried_again_later(void) {
   g_peer.itvl_free = 25;
   TEST_ASSERT_NULL(open_link());
   host_idle();
@@ -152,7 +153,7 @@ void test_link_with_no_room_at_any_interval_is_tried_again_after_a_second(void) 
   TEST_ASSERT_EQUAL_INT(0, g_peer.connect_calls);
 
   g_peer.itvl_free = 0;
-  host_ms(1010);
+  host_ms(CONFIG_SYS_BLE_RECONNECT_MS + 10u);
 
   TEST_ASSERT_EQUAL_INT(1, g_peer.connect_calls);
 }
@@ -168,24 +169,24 @@ void test_peer_without_the_service_is_let_go(void) {
   TEST_ASSERT_EQUAL_INT(0, s_heard.up);
 }
 
-void test_failed_connect_is_tried_again_after_a_second(void) {
+void test_failed_connect_is_tried_again_later(void) {
   TEST_ASSERT_NULL(open_link());
   host_idle();
   fake_peer_connect_failed();
 
-  host_ms(990);
+  host_ms(CONFIG_SYS_BLE_RECONNECT_MS - 10u);
   TEST_ASSERT_EQUAL_INT(1, g_peer.connect_calls);
   host_ms(20);
 
   TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
 }
 
-void test_connection_lost_before_it_is_told_of_is_tried_again_after_a_second(void) {
+void test_connection_lost_before_it_is_told_of_is_tried_again_later(void) {
   TEST_ASSERT_NULL(open_link());
   host_idle();
   fake_peer_lost_untold();
 
-  host_ms(990);
+  host_ms(CONFIG_SYS_BLE_RECONNECT_MS - 10u);
   TEST_ASSERT_EQUAL_INT(1, g_peer.connect_calls);
   host_ms(20);
   TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
@@ -199,7 +200,7 @@ void test_lost_link_is_told_and_made_again(void) {
   link_up();
 
   fake_peer_disconnected();
-  host_ms(1010);
+  host_ms(CONFIG_SYS_BLE_RECONNECT_MS + 10u);
 
   TEST_ASSERT_EQUAL_INT(1, s_heard.down);
   TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls);
@@ -286,7 +287,7 @@ void test_end_of_a_closed_link_does_not_end_the_next_ones_attempt(void) {
   host_idle();
 
   fake_peer_disconnected_of(first);
-  host_ms(2000);
+  host_ms(2 * CONFIG_SYS_BLE_RECONNECT_MS);
 
   TEST_ASSERT_EQUAL_INT(2, g_peer.connect_calls); /* the attempt is still on: no other one */
 }
@@ -456,7 +457,7 @@ void test_lost_link_drops_what_is_queued(void) {
 
   fake_peer_disconnected();
 
-  host_ms(1010);
+  host_ms(CONFIG_SYS_BLE_RECONNECT_MS + 10u);
   fake_peer_connected(CONN);
   host_idle();
   TEST_ASSERT_EQUAL_INT(0, g_peer.write_calls);

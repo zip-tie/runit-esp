@@ -372,6 +372,16 @@ class APackage(unittest.TestCase):
         self.assertIn(SIMULATION, [use.module for use in model.uses if use.entries_size])
         self.assertNotIn(SIMULATION, [use.module for use in driver.uses])
 
+    def test_an_image_fills_a_place_on_the_board_and_is_not_over_it(self):
+        folder = self.template()
+        size = self.build(folder)[1]["images"]["esp32s3"]["size"]
+
+        self.kit.chips["esp32s3"]["image_max"] = size
+        self.build(folder)
+        self.kit.chips["esp32s3"]["image_max"] = size - 4
+        with self.assertRaisesRegex(ImageError, f"for esp32s3 takes {size} B and a place on a board has {size - 4} B"):
+            self.build(folder)
+
     def test_a_model_belongs_to_a_device_type_of_the_package(self):
         folder = self.template()
         source = folder / "sim_lm75.c"

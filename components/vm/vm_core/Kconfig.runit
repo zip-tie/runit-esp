@@ -9,6 +9,13 @@ menu "VM Configuration"
                 FreeRTOS task priority for the VM execution supervisor: above the
                 render task (5) of its core, so a drawing never delays a pass.
 
+        config VM_EXEC_TASK_STACK
+            int "Supervisor task stack (bytes)"
+            default 6144
+            range 4096 16384
+            help
+                Every block of the program runs on it, and the device calls it makes.
+
         #@limit @alias Pass rate @unit Hz
         config VM_EXEC_PASS_HZ
             int "Passes per second"
@@ -58,9 +65,21 @@ menu "VM Configuration"
             bool "Log where the time of a pass goes"
             default n
             help
-                Times each phase of a pass and each block (a FOR counts its body) and logs, every 5 s, the
-                block and pass times and the slowest blocks. Costs two clock reads per block call. A pass
+                Times each phase of a pass and each block (a FOR counts its body) and logs, every
+                VM_PASS_PROFILE_PERIOD_S, the block and pass times and the slowest blocks. Costs two clock reads per block call. A pass
                 held by pause / scan / block mode counts the wait too.
+
+        config VM_PASS_PROFILE_PERIOD_S
+            int "Time between the logs of VM_PASS_PROFILE (s)"
+            default 5
+            range 1 60
+
+        config VM_PASS_PROFILE_BLOCKS
+            int "Blocks VM_PASS_PROFILE times"
+            default 64
+            range 1 1024
+            help
+                The first ones of the program; each takes 13 bytes of RAM. The others count in the pass only.
 
     endmenu
 
@@ -164,6 +183,7 @@ menu "VM Configuration"
         config VM_SUB_MAX_SUBSCRIBERS
             int "Maximum subscribed object IDs"
             default 128
+            range 1 255
             help
                 Maximum count of object IDs that can be subscribed to simultaneously.
                 A subscribe packet with more IDs is refused.

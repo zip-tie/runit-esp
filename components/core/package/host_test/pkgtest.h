@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "kconfig/package.h"
 #include "package.h"
 #include "package_flash.h"
 
@@ -48,8 +49,12 @@ extern struct pt_set_s {
   bool refuse_add, refuse_remove;
 } pt_set;
 
-/** @brief The flash in RAM. */
-#define PT_FLASH_SIZE (3u * 64u * 1024u)
+/** @brief Bytes of a slot, and of each of its halves. */
+#define PT_SLOT_SIZE (CONFIG_PACKAGE_SLOT_KB * 1024u)
+#define PT_HALF      (PT_SLOT_SIZE / 2u)
+/** @brief The flash in RAM, and the slots it has room for. */
+#define PT_SLOTS      3u
+#define PT_FLASH_SIZE (PT_SLOTS * PT_SLOT_SIZE)
 extern struct pt_flash_s {
   uint8_t bytes[PT_FLASH_SIZE] __attribute__((aligned(16)));  /**< What is in it */
   uint8_t shown[PT_FLASH_SIZE] __attribute__((aligned(16)));  /**< What the windows show: old until a refresh */

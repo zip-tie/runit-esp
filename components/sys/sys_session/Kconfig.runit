@@ -18,4 +18,11 @@ menu "sys_session"
           matrix (DATA_MATRIX_PORTS). At most the modules in a row of PEERS
           (SYS_SESSION_INFO_MODULES).
 
+    config SYS_SESSION_HELLO_MS
+        int "Time between hellos of a session not open (ms)"
+        default 1000
+        range 100 10000
+        help
+          The peer may have started after this board, or a hello was lost.
+
 endmenu

@@ -12,6 +12,7 @@
 #include "errors_esp.h"
 #include "errors_id.h"
 #include "esp_mac.h"
+#include "kconfig/runit.h"
 #include "kconfig/sys_mqtt.h"
 #include "kconfig/sys_session.h"
 #include "kconfig/sys_system.h"
@@ -127,7 +128,7 @@ static const sys_session_sub_t k_board_subs[] = {
 
 /**
  * @brief A session of the board's own and its dead-man: the default (a safety one when there is a time), or, on BLE
- * with no default, BLE_SILENCE_MS with no safety, only to notice when the app is gone (runit.md "The app's BLE link").
+ * with no default, CONFIG_RUNIT_BLE_SILENCE_MS with no safety, only to notice when the app is gone (runit.md "The app's BLE link").
  */
 typedef struct {
   uint8_t provider;      /**< RUNIT_PROVIDER_* */
@@ -138,10 +139,9 @@ typedef struct {
 } session_row_t;
 
 /** @brief Default dead-man timeout and safety flags for built-in sessions. */
-#define BLE_SILENCE_MS 5000u  /**< The app pings at a third of it (sys_session.md "The dead-man") */
 #define DEADMAN_MS     CONFIG_SYS_SYSTEM_DEADMAN_DEFAULT_MS
 #define DEADMAN_FLAGS  (DEADMAN_MS > 0 ? SYS_SESSION_SAFETY : 0u)
-#define BLE_DEADMAN_MS (DEADMAN_MS > 0 ? DEADMAN_MS : BLE_SILENCE_MS)
+#define BLE_DEADMAN_MS (DEADMAN_MS > 0 ? DEADMAN_MS : CONFIG_RUNIT_BLE_SILENCE_MS)
 
 /** @brief The board's own sessions. */
 static const session_row_t k_console_session = {RUNIT_PROVIDER_CONSOLE, k_console_subs, ARRAY_LEN(k_console_subs),

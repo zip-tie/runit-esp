@@ -12,8 +12,6 @@
 #include "sys_mqtt_codec.h"
 #include "utils.h"
 
-/** @brief Wait for the TX mutex [ms]. */
-#define SYS_MQTT_MUTEX_TIMEOUT_MS 1000u
 /** @brief Continuation bit of a Remaining Length byte. */
 #define SYS_MQTT_RL_CONT_BIT 0x80u
 /** @brief Most bytes of a Remaining Length field. */
@@ -24,14 +22,14 @@
 #define SYS_MQTT_UNSUBACK_LEN 4u
 
 /**
- * @brief Takes the TX mutex, waiting up to SYS_MQTT_MUTEX_TIMEOUT_MS. The caller gives it back with xSemaphoreGive.
+ * @brief Takes the TX mutex, waiting up to CONFIG_SYS_MQTT_LOCK_TIMEOUT_MS. The caller gives it back with xSemaphoreGive.
  * @param self The client.
  * @return NULL, or ERR_MQTT_MUTEX_TIMEOUT when it is not taken in time.
  */
 static err_h lock_tx(sys_mqtt_client_t *self)
 {
-    if (xSemaphoreTake(self->mutex, MSEC(SYS_MQTT_MUTEX_TIMEOUT_MS)) != pdTRUE) {
-        return ERR_NEW(ERR_MQTT_MUTEX_TIMEOUT, .wait_ms = SYS_MQTT_MUTEX_TIMEOUT_MS);
+    if (xSemaphoreTake(self->mutex, MSEC(CONFIG_SYS_MQTT_LOCK_TIMEOUT_MS)) != pdTRUE) {
+        return ERR_NEW(ERR_MQTT_MUTEX_TIMEOUT, .wait_ms = CONFIG_SYS_MQTT_LOCK_TIMEOUT_MS);
     }
     return NULL;
 }

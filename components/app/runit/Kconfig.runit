@@ -1,0 +1,11 @@
+menu "runit"
+
+    config RUNIT_BLE_SILENCE_MS
+        int "Silence after which the app on Bluetooth is gone (ms)"
+        default 5000
+        range 1000 60000
+        help
+          The dead-man's time of the BLE session when SYS_SYSTEM_DEADMAN_DEFAULT_MS is 0: it ends the session, with no safe
+          state. The app pings at a third of it.
+
+endmenu

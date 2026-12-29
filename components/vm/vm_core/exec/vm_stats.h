@@ -9,7 +9,7 @@
 
 /*
  * Pass statistics: the count and the time of the last completed pass (STATUS), and, with CONFIG_VM_PASS_PROFILE,
- * a log of where the time of the passes went (the phases, the slowest blocks), once per VM_PROFILE_WINDOW_MS.
+ * a log of where the time of the passes went (the phases, the slowest blocks), once per CONFIG_VM_PASS_PROFILE_PERIOD_S.
  */
 
 /**

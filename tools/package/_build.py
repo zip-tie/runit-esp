@@ -188,6 +188,9 @@ def build_chip(chip, sources, kit, work, manifest):
                           lambda module, row: _image.row_stand_in(rows_at, order[module], row))
     if placed != (_image.padded(third.body(".code")), _image.padded(third.body(".const"))):
         raise ImageError("the image put at another address is not what the linker makes for it: a fault of this tool")
+    if len(data) > info["image_max"]:
+        raise ImageError(f"the image for {chip} takes {len(data)} B and a place on a board has {info['image_max']} B: "
+                         f"code {len(code)}, constants {len(consts)}, {len(fixes)} addresses of 4 B")
     return data, warnings
 
 

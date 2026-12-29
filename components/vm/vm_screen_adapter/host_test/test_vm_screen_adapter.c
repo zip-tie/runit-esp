@@ -46,8 +46,12 @@ vm_pass_t g_vm_pass = 1u;
 
 #define OBJ_IDS 256u
 static void* s_registry[OBJ_IDS];
-static uint32_t s_mem[40][(VM_OBJ_MEM_HEAD_SIZE + 80u) / 4u];
-static uint16_t s_slot_id[40];
+/** @brief Objects a test can have: one for each binding, and a few more. */
+#define SLOTS (CONFIG_VM_SCREEN_BINDS_MAX + 8u)
+/** @brief Bytes of an object: a text longer than a label takes. */
+#define OBJ_BYTES (CONFIG_SYS_SCREEN_TEXT_MAX + 16u)
+static uint32_t s_mem[SLOTS][(VM_OBJ_MEM_HEAD_SIZE + OBJ_BYTES) / 4u + 1u];
+static uint16_t s_slot_id[SLOTS];
 
 static void obj_put(uint32_t slot, uint16_t id, uint8_t type, const void* data, uint16_t size) {
   if (s_slot_id[slot] != 0u) {
@@ -84,17 +88,17 @@ typedef struct {
   uint8_t id;
   uint8_t prop;
   uint32_t len;
-  uint8_t data[80];
+  uint8_t data[CONFIG_SYS_SCREEN_TEXT_MAX];
 } set_t;
 
-static set_t s_sets[64];
+static set_t s_sets[2u * CONFIG_VM_SCREEN_BINDS_MAX];
 static int s_set_n;
 static bool s_set_fails;
 static uint8_t s_running_board;
 
 err_h sys_screen_set(uint8_t id, uint8_t prop, const void* data, uint32_t len) {
   ERR_CHECK(!s_set_fails, ERR_SCREEN_NO_OBJECT, .id = id);
-  set_t* s = &s_sets[s_set_n++ % 64];
+  set_t* s = &s_sets[s_set_n++ % (int)ARRAY_LEN(s_sets)];
   *s = (set_t){.board = s_running_board, .id = id, .prop = prop, .len = len};
   memcpy(s->data, data, len);
   return NULL;
@@ -104,7 +108,7 @@ ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
 
 static const set_t* last_set(void) {
   TEST_ASSERT_TRUE(s_set_n > 0);
-  return &s_sets[(s_set_n - 1) % 64];
+  return &s_sets[(s_set_n - 1) % (int)ARRAY_LEN(s_sets)];
 }
 
 static int16_t i16_at(const set_t* s, uint32_t off) {
@@ -129,7 +133,7 @@ typedef struct {
   void* ctx;
 } call_t;
 
-static call_t s_calls[64];
+static call_t s_calls[2u * CONFIG_VM_SCREEN_BINDS_MAX];
 static int s_call_first;
 static int s_call_n;
 static bool s_refuse;

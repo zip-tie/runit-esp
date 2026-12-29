@@ -36,10 +36,8 @@ void vm_exec_reset_stats(void) {
 /** @brief Log tag for pass profiling (matches supervisor tag). */
 static const char* TAG = "vm_exec";
 
-/** @brief Profiling window interval, tracked block limit and top-N slowest count. */
-#define VM_PROFILE_WINDOW_MS  5000
-#define VM_PROFILE_MAX_BLOCKS 64
-#define VM_PROFILE_TOP        4
+/** @brief The slowest blocks a log names. */
+#define VM_PROFILE_TOP 4
 
 /** @brief Single-writer pass profiling accumulators (VM task only, no lock required). */
 static struct {
@@ -55,10 +53,10 @@ static struct {
   uint32_t ph_sum[VM_PH_COUNT];          /**< Sum of phase durations in window (us) */
   uint32_t ph_max[VM_PH_COUNT];          /**< Max phase duration in window (us) */
   uint32_t blocks_min;                   /**< Min blocks-phase duration in window (us; 0 = none) */
-  uint32_t blk_sum[VM_PROFILE_MAX_BLOCKS]; /**< Sum of durations per block (us) */
-  uint32_t blk_max[VM_PROFILE_MAX_BLOCKS]; /**< Max duration per block (us) */
-  uint32_t blk_runs[VM_PROFILE_MAX_BLOCKS];/**< Invocation count per block */
-  uint8_t blk_type[VM_PROFILE_MAX_BLOCKS]; /**< Block type ID per block */
+  uint32_t blk_sum[CONFIG_VM_PASS_PROFILE_BLOCKS]; /**< Sum of durations per block (us) */
+  uint32_t blk_max[CONFIG_VM_PASS_PROFILE_BLOCKS]; /**< Max duration per block (us) */
+  uint32_t blk_runs[CONFIG_VM_PASS_PROFILE_BLOCKS];/**< Invocation count per block */
+  uint8_t blk_type[CONFIG_VM_PASS_PROFILE_BLOCKS]; /**< Block type ID per block */
 } s_prof;
 
 void vm_stats_pass_begin(uint64_t t0_us) {
@@ -77,7 +75,7 @@ void vm_stats_phase_end(vm_phase_e phase) {
 }
 
 void vm_stats_block(uint16_t idx, uint8_t type, uint32_t us) {
-  if (idx >= VM_PROFILE_MAX_BLOCKS) return;
+  if (idx >= CONFIG_VM_PASS_PROFILE_BLOCKS) return;
   s_prof.blk_sum[idx] += us;
   if (us > s_prof.blk_max[idx]) s_prof.blk_max[idx] = us;
   s_prof.blk_runs[idx]++;
@@ -97,9 +95,9 @@ static void log_window(void) {
 
   char top[VM_PROFILE_TOP * 34 + 1];
   size_t used = 0;
-  bool taken[VM_PROFILE_MAX_BLOCKS] = {0};
+  bool taken[CONFIG_VM_PASS_PROFILE_BLOCKS] = {0};
   const uint16_t cnt = g_vm_store.reg[VM_REG_BLK].count;
-  const uint16_t block_cnt = cnt < VM_PROFILE_MAX_BLOCKS ? cnt : VM_PROFILE_MAX_BLOCKS;
+  const uint16_t block_cnt = cnt < CONFIG_VM_PASS_PROFILE_BLOCKS ? cnt : CONFIG_VM_PASS_PROFILE_BLOCKS;
   top[0] = '\0';
   for (int rank = 0; rank < VM_PROFILE_TOP; rank++) {
     int best = -1;
@@ -117,7 +115,7 @@ static void log_window(void) {
 }
 
 /**
- * @brief Accumulates pass duration and logs + resets counters once VM_PROFILE_WINDOW_MS has elapsed.
+ * @brief Accumulates pass duration and logs + resets counters once CONFIG_VM_PASS_PROFILE_PERIOD_S has elapsed.
  * @param[in] dur_us Completed pass duration in microseconds.
  */
 static void profile_pass(uint32_t dur_us) {
@@ -126,7 +124,7 @@ static void profile_pass(uint32_t dur_us) {
   s_prof.win_passes++;
   s_prof.win_sum += dur_us;
   if (dur_us > s_prof.win_max) s_prof.win_max = dur_us;
-  if (now_us - s_prof.win_start_us < (uint64_t)VM_PROFILE_WINDOW_MS * 1000u) return;
+  if (now_us - s_prof.win_start_us < CONFIG_VM_PASS_PROFILE_PERIOD_S * 1000000ull) return;
   log_window();
   s_prof.win_start_us = now_us;
   s_prof.win_passes = 0;

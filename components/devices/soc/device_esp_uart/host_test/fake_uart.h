@@ -9,10 +9,13 @@
 
 #include "driver/uart.h"
 
+/** @brief Room on a line: more than the longest TX queue that an option allows. */
+#define FAKE_UART_LINE 40960u
+
 typedef struct {
   bool installed;
   QueueHandle_t events;
-  uint8_t line[8192];  /**< What went on the line, in order */
+  uint8_t line[FAKE_UART_LINE];  /**< What went on the line, in order */
   uint32_t line_len;
   uint32_t writes;     /**< Calls that put bytes on the line */
   uint32_t fifo;       /**< Free bytes of the TX FIFO: refilled by uart_wait_tx_done */

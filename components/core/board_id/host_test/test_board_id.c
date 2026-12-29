@@ -11,6 +11,7 @@
 #include "cmd.h"
 #include "esp_app_desc.h"
 #include "fake_nvs.h"
+#include "kconfig/board_id.h"
 #include "nvs_store.h"
 
 #include "host_platform.h"
@@ -77,7 +78,7 @@ static void assert_refused(uint8_t id, const char* name) {
 void test_board_id_with_nothing_kept_is_the_default_id_and_name(void) {
   boot();
 
-  assert_identity(0x00, "runit"); /* CONFIG_BOARD_ID_DEFAULT, CONFIG_BOARD_NAME_DEFAULT */
+  assert_identity(CONFIG_BOARD_ID_DEFAULT, CONFIG_BOARD_NAME_DEFAULT);
   TEST_ASSERT_FALSE(board_id_pending());
 }
 
@@ -97,7 +98,7 @@ void test_board_id_kept_with_another_size_is_ignored(void) {
 
   boot();
 
-  assert_identity(0x00, "runit");
+  assert_identity(CONFIG_BOARD_ID_DEFAULT, CONFIG_BOARD_NAME_DEFAULT);
 }
 
 void test_board_id_kept_that_is_no_boards_id_leaves_the_default_id_and_the_name(void) {
@@ -106,7 +107,7 @@ void test_board_id_kept_that_is_no_boards_id_leaves_the_default_id_and_the_name(
 
   boot();
 
-  assert_identity(0x00, "lab");
+  assert_identity(CONFIG_BOARD_ID_DEFAULT, "lab");
 }
 
 void test_board_id_kept_name_that_is_no_name_leaves_the_default_name_and_the_id(void) {
@@ -116,7 +117,7 @@ void test_board_id_kept_name_that_is_no_name_leaves_the_default_name_and_the_id(
 
   boot();
 
-  assert_identity(9, "runit");
+  assert_identity(9, CONFIG_BOARD_NAME_DEFAULT);
 }
 
 void test_board_id_kept_empty_name_leaves_the_default_name(void) {
@@ -125,7 +126,7 @@ void test_board_id_kept_empty_name_leaves_the_default_name(void) {
 
   boot();
 
-  assert_identity(9, "runit");
+  assert_identity(9, CONFIG_BOARD_NAME_DEFAULT);
 }
 
 void test_board_id_boot_after_a_save_takes_the_saved_pair(void) {
@@ -147,7 +148,7 @@ void test_board_id_init_gives_the_stores_error_and_keeps_the_defaults(void) {
 
   TEST_ASSERT_EQUAL_HEX32(ERR_ESP_ERR, err_tag(e));
   err_free(e);
-  assert_identity(0x00, "runit");
+  assert_identity(CONFIG_BOARD_ID_DEFAULT, CONFIG_BOARD_NAME_DEFAULT);
 }
 
 void test_board_id_init_gives_the_error_of_the_namespaces_open(void) {
@@ -157,7 +158,7 @@ void test_board_id_init_gives_the_error_of_the_namespaces_open(void) {
 
   TEST_ASSERT_EQUAL_HEX32(ERR_ESP_ERR, err_tag(e));
   err_free(e);
-  assert_identity(0x00, "runit");
+  assert_identity(CONFIG_BOARD_ID_DEFAULT, CONFIG_BOARD_NAME_DEFAULT);
 }
 
 void test_board_id_init_sets_the_defaults_again_over_a_pair_taken_before(void) {
@@ -169,7 +170,7 @@ void test_board_id_init_sets_the_defaults_again_over_a_pair_taken_before(void) {
 
   boot();
 
-  assert_identity(0x00, "runit");
+  assert_identity(CONFIG_BOARD_ID_DEFAULT, CONFIG_BOARD_NAME_DEFAULT);
   TEST_ASSERT_FALSE(board_id_pending());
 }
 
@@ -208,7 +209,7 @@ void test_board_id_save_keeps_the_pair_and_uses_it_only_once_applied(void) {
   TEST_ASSERT_NULL(board_id_save(0x21, "next"));
 
   assert_kept(0x21, "next");
-  assert_identity(0x00, "runit"); /* the answer still leaves under the old id */
+  assert_identity(CONFIG_BOARD_ID_DEFAULT, CONFIG_BOARD_NAME_DEFAULT); /* the answer still leaves under the old id */
   TEST_ASSERT_TRUE(board_id_pending());
   board_id_apply();
   assert_identity(0x21, "next");
@@ -220,9 +221,9 @@ void test_board_id_save_with_an_empty_name_keeps_the_default_name(void) {
 
   TEST_ASSERT_NULL(board_id_save(0x21, ""));
 
-  assert_kept(0x21, "runit");
+  assert_kept(0x21, CONFIG_BOARD_NAME_DEFAULT);
   board_id_apply();
-  assert_identity(0x21, "runit");
+  assert_identity(0x21, CONFIG_BOARD_NAME_DEFAULT);
 }
 
 void test_board_id_save_of_a_new_name_only_is_pending(void) {
@@ -246,7 +247,7 @@ void test_board_id_save_of_a_new_id_only_is_pending(void) {
 void test_board_id_save_of_the_same_pair_is_not_pending(void) {
   boot();
 
-  TEST_ASSERT_NULL(board_id_save(0x00, "runit"));
+  TEST_ASSERT_NULL(board_id_save(CONFIG_BOARD_ID_DEFAULT, CONFIG_BOARD_NAME_DEFAULT));
 
   TEST_ASSERT_FALSE(board_id_pending());
 }

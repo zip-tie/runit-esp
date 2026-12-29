@@ -117,15 +117,15 @@ void test_a_peer_that_left_ends_nothing_by_silence(void) {
 
 /* ---- the hello of a session not open ----------------------------------------------------------------------------- */
 
-void test_a_session_not_open_says_hello_every_second(void) {
+void test_a_session_not_open_says_hello_again_and_again(void) {
   mk_line(3, SYS_DATA_PROVIDER_STATE_FRAMED);
   TEST_ASSERT_NULL(sys_session_attach(3, 150, 0, NULL, 0));
-  host_ms(990);
+  host_ms(CONFIG_SYS_SESSION_HELLO_MS - 10u);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
   host_ms(20);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   assert_hello_out(0, 3, 0, 0);
-  host_ms(1000);
+  host_ms(CONFIG_SYS_SESSION_HELLO_MS);
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
   assert_hello_out(1, 3, 0, 0);
   TEST_ASSERT_EQUAL_UINT32(0, s_sess_events.count);  // its dead-man runs only when open
@@ -136,10 +136,10 @@ void test_a_half_open_session_repeats_the_hello_that_names_its_peer(void) {
   TEST_ASSERT_NULL(sys_session_attach(3, 150, SYS_SESSION_SAFETY, NULL, 0));
   say_hello(3, PEER, (sys_session_hello_t){.boot_id = 7});  // the peer has not this board's hello
   tprov_logged = 0;
-  host_ms(1010);
+  host_ms(CONFIG_SYS_SESSION_HELLO_MS + 10u);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);  // a lost answer is said again
   assert_hello_out(0, 3, 7, 0);
-  host_ms(1000);
+  host_ms(CONFIG_SYS_SESSION_HELLO_MS);
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);
   assert_hello_out(1, 3, 7, 0);
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
@@ -151,16 +151,16 @@ void test_a_session_ended_by_silence_names_no_peer(void) {
   host_ms(160);
   TEST_ASSERT_EQUAL_UINT8(0, info_of(3).open);
   tprov_logged = 0;
-  host_ms(1010);
+  host_ms(CONFIG_SYS_SESSION_HELLO_MS + 10u);
   assert_hello_out(0, 3, 0, 0);  // so a peer still open hears that this side ended
 }
 
-void test_the_hello_s_second_counts_from_the_last_hello(void) {
+void test_the_time_to_the_next_hello_counts_from_the_last_hello(void) {
   mk_line(3, SYS_DATA_PROVIDER_STATE_FRAMED);
   TEST_ASSERT_NULL(sys_session_attach(3, 0, 0, NULL, 0));
-  host_ms(1010);
+  host_ms(CONFIG_SYS_SESSION_HELLO_MS + 10u);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
-  host_ms(980);
+  host_ms(CONFIG_SYS_SESSION_HELLO_MS - 20u);
   TEST_ASSERT_EQUAL_UINT32(1, tprov_logged);
   host_ms(20);
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);

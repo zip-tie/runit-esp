@@ -34,8 +34,8 @@ build found out (sizes, checksums, what it holds, which interfaces it uses).
 ## The kit
 
 The other commands work with a kit: the headers the interfaces open, their helpers compiled for each chip, the list of what
-the firmware gives. `package.py kit` makes it in `dist/package-kit` from the firmware built for both chips and for the simulated board
-(`tools/idf`, `-Qemu`). It can be
+the firmware gives, and how big an image a board takes (`build` stops at a bigger one). `package.py kit` makes it in
+`dist/package-kit` from the firmware built for both chips and for the simulated board (`tools/idf`, `-Qemu`). It can be
 copied anywhere: this tool and the template are in it, and nothing of the firmware's sources or of ESP-IDF.
 
 It stops when the headers an interface opens have changed. When packages built before still work, run it with `--accept`; when

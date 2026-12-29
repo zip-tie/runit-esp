@@ -10,6 +10,7 @@
 #include "data_matrix.h"
 #include "errors_id.h"
 #include "esp_mac.h"
+#include "kconfig/data_matrix.h"
 #include "kconfig/sys_session.h"
 #include "provider_ble.h"
 #include "router_id.h"
@@ -44,7 +45,7 @@ static const sys_session_sub_t* s_rows; /* the boards' sub-ports */
 static uint32_t s_row_count;
 
 /* The data matrix is the real one, so a link to a port that is not there fails as on the board. */
-static data_matrix_port_t s_ports[64];
+static data_matrix_port_t s_ports[CONFIG_DATA_MATRIX_PORTS];
 static uint32_t s_port_count;
 
 static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {

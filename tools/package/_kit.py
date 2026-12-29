@@ -245,6 +245,9 @@ def make(esp, builds, out, accept=False):
         ld = firmware.idf / "components" / "esp_rom" / firmware.chip / "ld" / f"{firmware.chip}.rom.libgcc.ld"
         chips[chip] = {
             "chip": firmware.chip,
+            # Half of a place in the flash (package_store.c): the board takes no bigger image.
+            "image_max": macro((firmware.config / "kconfig" / "package.h").read_text(encoding="utf-8"),
+                               "CONFIG_PACKAGE_SLOT_KB") * 1024 // 2,
             "flags": firmware.flags,
             # The firmware's order, with the folders that only hold one the headers were reached through.
             "include": [firmware.home(root).as_posix() for root in firmware.roots

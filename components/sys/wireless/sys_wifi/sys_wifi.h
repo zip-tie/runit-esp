@@ -20,9 +20,6 @@
 /** @brief The most bytes of an IPv4 address as text, its NUL included. */
 #define SYS_WIFI_IP_MAX 16u
 
-/** @brief The most networks a scan keeps: the strongest, one per SSID. */
-#define SYS_WIFI_SCAN_MAX 12u
-
 /** @brief A network a scan found (packed: the SCAN_RESULTS answer is an array of these). */
 typedef struct __attribute__((packed)) sys_wifi_ap {
     char ssid[SYS_WIFI_SSID_MAX]; /**< NUL-padded; hidden networks are left out */
@@ -110,7 +107,7 @@ err_h sys_wifi_scan(void);
 bool sys_wifi_is_scanning(void);
 
 /**
- * @brief The networks the last scan found, strongest first, at most `max` (SYS_WIFI_SCAN_MAX are kept).
+ * @brief The networks the last scan found, strongest first, at most `max` (CONFIG_SYS_WIFI_SCAN_MAX are kept).
  * @param[out] aps Receives the networks, up to `max` entries.
  * @param      max Number of entries `aps` can hold.
  * @return How many were written.

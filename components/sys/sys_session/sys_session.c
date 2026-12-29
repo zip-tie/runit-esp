@@ -21,7 +21,6 @@
 
 ERR_MODULE_DEFINE(MODULE_ID_SESSION, ERR_SYS_SESSION_MAP)
 
-#define HELLO_RETRY_MS 1000u  // a session not open says hello again this often
 #define PROVIDER_MAX   0x7Fu  // a provider's id in a session's port name (DATA_MATRIX_PORT_SESSION | provider)
 
 _Static_assert(SYS_SESSION_DEADMAN_MAX_MS <= UINT16_MAX, "a session's dead-man in 16 bits");
@@ -615,7 +614,7 @@ static void on_tick(void* arg) {
         end = silent || down;
         ping = s->deadman_ms > 0 && !end && now - s->ping_ms >= s->deadman_ms / 3u;
       } else if (s->used) {
-        hello = now - s->ping_ms >= HELLO_RETRY_MS;  // the peer on it may have started after this board
+        hello = now - s->ping_ms >= CONFIG_SYS_SESSION_HELLO_MS;  // the peer on it may have started after this board
       }
       if (ping || hello) {
         s->ping_ms = now;

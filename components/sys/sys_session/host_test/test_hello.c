@@ -285,7 +285,7 @@ void test_of_two_half_open_sessions_with_one_id_the_second_is_refused(void) {
   assert_id_taken();
   TEST_ASSERT_EQUAL_UINT8(0, info_of(4).open);
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
-  host_ms(1010);
+  host_ms(CONFIG_SYS_SESSION_HELLO_MS + 10u);
   assert_hello_out(0, 4, 0, 0);  // and it is not named any more
 }
 

@@ -11,6 +11,7 @@
 #include "esp_attr.h"
 #include "esp_system.h"
 #include "kconfig/sys_actions.h"
+#include "kconfig/sys_board.h"
 #include "router_queue.h"
 #include "sys_actions.h"
 #include "sys_actions_router.h"
@@ -29,8 +30,6 @@ static nvs_store_json_t s_json;
 #define HOLD_PROJECT 3u
 /** @brief Crashes in a row from which the Wi-Fi and MQTT records are held back too. */
 #define HOLD_ALL 6u
-/** @brief A start that lasts this long is a good one: the crashes before it no longer count. */
-#define STABLE_MS 30000u
 /** @brief Marks s_crashes as written by this firmware: the memory holds anything after a power-on. */
 #define CRASHES_MAGIC 0xB007C0DEu
 
@@ -49,7 +48,7 @@ static void on_stable(void* ctx) {
   s_crashes.count = 0;
 }
 
-/** @brief Runs on_stable once, STABLE_MS after the guard. */
+/** @brief Runs on_stable once, CONFIG_SYS_BOARD_STABLE_S after the guard. */
 static board_timer_t s_stable = BOARD_TIMER(on_stable, NULL);
 
 /** @brief Whether the last start ended in a crash, not in a restart someone asked for or a power-on. */
@@ -73,7 +72,7 @@ err_h sys_board_boot_guard(void) {
   s_held = !crashed() ? 0u : before < UINT8_MAX ? before + 1u : before;
   s_crashes.magic = CRASHES_MAGIC;
   s_crashes.count = s_held;
-  board_timer_once(&s_stable, STABLE_MS);
+  board_timer_once(&s_stable, CONFIG_SYS_BOARD_STABLE_S * 1000u);
   ERR_CHECK(s_held < HOLD_PROJECT, ERR_BOARD_BOOT_LOOP, .resets = (uint8_t)s_held);
   return NULL;
 }
