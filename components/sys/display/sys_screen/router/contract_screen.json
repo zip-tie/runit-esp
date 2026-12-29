@@ -83,7 +83,7 @@
       "op": 4,
       "symbol": "SCREEN_OP_SET",
       "label": "Set property",
-      "description": "Set a property of a screen or a widget: x, y, width and height (every widget), text (a label), value (a bar, an arc, a LED's brightness, a chart's next point), range (a bar, an arc, a chart), a chart's points, colours of the text, the background, a border and the indicator (a bar's or an arc's filled part, a LED's light, a chart's line), the text's font (a text's colour and font are inherited inside). The value is the rest of the frame, packed, little-endian; empty (0 bytes) resets width, height, colours or font back to the engine's default.",
+      "description": "Set a property of a screen or a widget: x, y, width and height (every widget), text (a label), value (a bar, an arc, a LED's brightness), range (a bar, an arc, a chart), a chart's sample, points, time shown, fitting scale and axes, colours of the text, the background, a border and the indicator (a bar's or an arc's filled part, a LED's light, a chart's line), the text's font (a text's colour and font are inherited inside). The value is the rest of the frame, packed, little-endian; empty (0 bytes) resets width, height, colours or font back to the engine's default.",
       "write": {
         "args": {
           "struct": "sys_screen_set_t",
@@ -114,7 +114,7 @@
               "type": "string",
               "raw_type": "bytes",
               "offset": 2,
-              "description": "X, Y, WIDTH, HEIGHT: i16; TEXT: UTF-8 bytes without the NUL; VALUE: i32; RANGE: i32 min, i32 max; POINTS: u16; a colour: u32 0xRRGGBB; FONT: u8 sys_screen_font_e; VISIBLE: u8, 0 hidden, 1 shown. Empty (0 bytes) resets WIDTH, HEIGHT, colours or FONT."
+              "description": "X, Y, WIDTH, HEIGHT: i16; TEXT: UTF-8 bytes without the NUL; VALUE: i32; RANGE: i32 min, i32 max; SAMPLE: f32; POINTS and SPAN: u16; FIT and AXES: u8; a colour: u32 0xRRGGBB; FONT: u8 sys_screen_font_e; VISIBLE: u8, 0 hidden, 1 shown. Empty (0 bytes) resets WIDTH, HEIGHT, colours or FONT."
             }
           ]
         }

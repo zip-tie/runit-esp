@@ -9,8 +9,8 @@
 /** @brief The largest colour, 0xRRGGBB */
 #define COLOR_MAX 0xFFFFFFu
 
-/** @brief The bytes the engine takes from its pool for a chart's point (an i32) */
-#define POINT_BYTES 4u
+/** @brief The bytes the engine takes from its pool for a chart's point: its value (an f32) and its height (an i32) */
+#define POINT_BYTES 8u
 
 /** @brief A property's bit in a type's set of properties */
 #define P(name) (1u << SYS_SCREEN_PROP_##name)
@@ -29,8 +29,8 @@ const uint32_t sys_screen_type_props[SYS_SCREEN_TYPE_LAST + 1] = {
     [SYS_SCREEN_TYPE_BAR]       = P_WIDGET | P(VALUE) | P(RANGE) | P(BG_COLOR) | P(INDICATOR_COLOR),
     [SYS_SCREEN_TYPE_ARC]       = P_WIDGET | P(VALUE) | P(RANGE) | P(BG_COLOR) | P(INDICATOR_COLOR),
     [SYS_SCREEN_TYPE_LED]       = P_WIDGET | P(VALUE) | P(INDICATOR_COLOR),
-    [SYS_SCREEN_TYPE_CHART]     = P_WIDGET | P(VALUE) | P(RANGE) | P(POINTS) | P(BG_COLOR) | P(BORDER_COLOR) |
-                                  P(INDICATOR_COLOR),
+    [SYS_SCREEN_TYPE_CHART]     = P_WIDGET | P(SAMPLE) | P(RANGE) | P(POINTS) | P(SPAN) | P(FIT) | P(AXES) |
+                                  P(BG_COLOR) | P(BORDER_COLOR) | P(INDICATOR_COLOR),
 };
 
 /**
@@ -54,6 +54,10 @@ const sys_screen_prop_def_t sys_screen_props[SYS_SCREEN_PROP_LAST + 1] = {
     [SYS_SCREEN_PROP_RADIUS]          = {.size = 2u, .reset = true, .max = SYS_SCREEN_RADIUS_ROUND},
     [SYS_SCREEN_PROP_BORDER_WIDTH]    = {.size = 2u, .reset = true, .max = INT16_MAX},
     [SYS_SCREEN_PROP_VISIBLE]         = {.size = 1u, .max = 1u},
+    [SYS_SCREEN_PROP_SAMPLE]          = {.size = 4u, .real = true},
+    [SYS_SCREEN_PROP_SPAN]            = {.size = 2u},
+    [SYS_SCREEN_PROP_FIT]             = {.size = 1u, .max = 1u},
+    [SYS_SCREEN_PROP_AXES]            = {.size = 1u, .max = 1u},
 };
 
 bool sys_screen_prop_size(uint8_t prop, uint8_t *out)
@@ -63,4 +67,9 @@ bool sys_screen_prop_size(uint8_t prop, uint8_t *out)
     }
     *out = sys_screen_props[prop].size;
     return true;
+}
+
+bool sys_screen_prop_is_float(uint8_t prop)
+{
+    return prop <= SYS_SCREEN_PROP_LAST && sys_screen_props[prop].real;
 }

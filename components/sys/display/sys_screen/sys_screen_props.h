@@ -15,6 +15,7 @@
 /** @brief What a property takes: its value's size, its reset, its most, its pool */
 typedef struct {
     uint8_t size;             /**< Value bytes: 0 for a text (up to CONFIG_SYS_SCREEN_TEXT_MAX), 1/2/4/8 for numbers */
+    bool real;                /**< The number is an f32 */
     bool reset;               /**< 0 bytes resets it back to the engine's default (or inherited) */
     uint8_t pool;             /**< The pool's bytes the engine takes per unit of the number (a chart's points) */
     uint32_t max;             /**< The largest value of a number (its len bytes, unsigned); 0: any (the engine clamps) */

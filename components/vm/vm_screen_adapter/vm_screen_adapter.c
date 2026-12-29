@@ -175,6 +175,12 @@ static bool bind_encode(const bind_t *b, uint8_t *out, uint32_t *len) {
   if (!vm_text_number(type, data, &x) || x < -2147483648.0 || x >= 4294967296.0) {
     return false;
   }
+  if (sys_screen_prop_is_float(b->prop)) {
+    const float f = (float)x;
+    memcpy(out, &f, sizeof f);
+    *len = sizeof f;
+    return true;
+  }
   const int64_t n = (int64_t)(x < 0.0 ? x - 0.5 : x + 0.5);
   for (uint32_t i = 0u; i < size; i++) {
     out[i] = (uint8_t)((uint64_t)n >> (8u * i));

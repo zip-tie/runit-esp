@@ -7,6 +7,8 @@ LVGL screens and widgets created at run time on the render adapter. Each object 
 - Screens and widgets share one static table of IDs. Objects live in the render adapter's pool, and this module allocates nothing itself. The pool alone decides how much fits, so there is no separate screen limit.
 - Each object has exactly one parent. A screen has none. A widget's parent is an existing object. Parents are always created before their children, so the tree has no cycles.
 - Types: screen, container, label, bar, arc (a gauge), LED, chart (the last values as a line).
+- A chart either takes each value as its next point, or shows a set time: then it takes its points itself, evenly from a timer, and a value holds until the next. So the time is right however often the program writes, and a hidden chart goes on. Its scale is its range or fits the values shown, in round numbers, and its axes have texts if wanted. A changed time or number of points starts it anew.
+- A chart keeps its values with their fractions; every other value on a screen is a whole number.
 - Properties are single scalar values (position and size are separate X, Y, width and height), plus text, colours, font, range, points, corner radius, border width and whether the widget is shown. A type supports a fixed set of properties. A value with zero length resets the property to its default or inherited value.
 - A hidden widget keeps its values and its place, and hides everything inside it. A screen cannot be hidden: another one is shown instead.
 - Shapes (rounded rectangles, circles) are containers with a radius and a border. Symbols are just text.

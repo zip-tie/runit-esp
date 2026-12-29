@@ -464,13 +464,13 @@ void test_every_widget_is_shown_or_hidden_but_not_a_screen(void) {
   TEST_ASSERT_EQUAL_INT(6, s_set_n);
 }
 
-void test_the_arc_the_led_and_the_chart_show_a_value_in_their_colour(void) {
+void test_the_arc_and_the_led_take_a_value_the_chart_a_sample_all_a_colour(void) {
   make_gauges();
   TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_TYPE_CHART, s_objs[3].type);
   const uint8_t value[] = {0xF6, 0xFF, 0xFF, 0xFF};
   const uint8_t red[] = {0x00, 0x00, 0xFF, 0x00};
   for (uint8_t id = 2; id <= 4; id++) {
-    TEST_ASSERT_NULL(sys_screen_set(id, SYS_SCREEN_PROP_VALUE, value, sizeof value));
+    TEST_ASSERT_NULL(sys_screen_set(id, id == 4 ? SYS_SCREEN_PROP_SAMPLE : SYS_SCREEN_PROP_VALUE, value, sizeof value));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(value, s_set_data, sizeof value);
     TEST_ASSERT_NULL(sys_screen_set(id, SYS_SCREEN_PROP_INDICATOR_COLOR, red, sizeof red));
     TEST_ASSERT_NULL(sys_screen_set(id, SYS_SCREEN_PROP_INDICATOR_COLOR, NULL, 0));
@@ -486,6 +486,8 @@ void test_the_arc_the_led_and_the_chart_show_a_value_in_their_colour(void) {
       {3, SYS_SCREEN_PROP_BG_COLOR},
       {2, SYS_SCREEN_PROP_BORDER_COLOR},
       {4, SYS_SCREEN_PROP_TEXT_COLOR},
+      {4, SYS_SCREEN_PROP_VALUE},
+      {2, SYS_SCREEN_PROP_SAMPLE},
   };
   for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
     TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(bad[i].id, bad[i].prop, red, sizeof red));
@@ -519,13 +521,25 @@ void test_a_charts_points_ask_the_pool_for_theirs(void) {
   make_gauges();
   const uint8_t points[] = {0x2C, 0x01};
   TEST_ASSERT_NULL(sys_screen_set(4, SYS_SCREEN_PROP_POINTS, points, sizeof points));
-  TEST_ASSERT_EQUAL_UINT32(300u * 4u, s_pool_need);
+  TEST_ASSERT_EQUAL_UINT32(300u * 8u, s_pool_need);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(points, s_set_data, sizeof points);
   s_pool_full = true;
   TEST_ASSERT_ERR_IS(ERR_RENDER_POOL_BELOW_RESERVE, sys_screen_set(4, SYS_SCREEN_PROP_POINTS, points, sizeof points));
   s_pool_full = false;
   TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(2, SYS_SCREEN_PROP_POINTS, points, sizeof points));
   TEST_ASSERT_EQUAL_INT(1, s_set_n);
+}
+
+void test_a_chart_has_a_time_a_fitting_scale_and_axes(void) {
+  make_gauges();
+  const uint8_t minute[] = {60, 0}, on = 1, two = 2;
+  TEST_ASSERT_NULL(sys_screen_set(4, SYS_SCREEN_PROP_SPAN, minute, sizeof minute));
+  TEST_ASSERT_NULL(sys_screen_set(4, SYS_SCREEN_PROP_FIT, &on, 1));
+  TEST_ASSERT_NULL(sys_screen_set(4, SYS_SCREEN_PROP_AXES, &on, 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_VALUE, sys_screen_set(4, SYS_SCREEN_PROP_FIT, &two, 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_VALUE, sys_screen_set(4, SYS_SCREEN_PROP_AXES, &two, 1));
+  TEST_ASSERT_ERR_IS(ERR_SCREEN_PROP_UNKNOWN, sys_screen_set(2, SYS_SCREEN_PROP_SPAN, minute, sizeof minute));
+  TEST_ASSERT_EQUAL_INT(3, s_set_n);
 }
 
 void test_a_containers_corners_and_border(void) {

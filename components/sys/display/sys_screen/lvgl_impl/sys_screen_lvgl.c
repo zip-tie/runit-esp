@@ -5,6 +5,7 @@
  *        gets a callback on LV_EVENT_DELETE with its ID as the event's user data, which frees its slot. Called
  *        only under the render lock. Not tested on the host.
  */
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -12,6 +13,7 @@
 #include "lvgl.h"
 
 #include "sys_screen.h"
+#include "sys_screen_chart.h"
 #include "sys_screen_interface.h"
 
 /**
@@ -306,25 +308,227 @@ static bool led_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t l
     }
 }
 
+/* ---- a chart ---- */
+
+/** @brief The chart's own heights: LVGL's points are whole numbers, so a value is its part of the scale in these */
+#define CHART_HEIGHT 10000
+/** @brief The font of the texts at its axes, and the room between a text and the lines */
+#define CHART_FONT (&lv_font_montserrat_12)
+#define CHART_GAP  4
+/** @brief The narrowest content with a text in the middle of the time axis too */
+#define CHART_WIDE 140
+
+/** @brief What a chart is beside LVGL's: its user data, in LVGL's pool as long as the chart */
+typedef struct {
+    sys_screen_ring_t ring;
+    sys_screen_scale_t scale;
+    int32_t range[2];
+    float now;          /**< The last value, NAN before the first */
+    lv_timer_t *timer;  /**< Takes the points while a time is shown, else NULL */
+    uint16_t span_s;
+    bool fit;
+    bool axes;
+} chart_t;
+
+/** @brief The parts there is room for: each about two lines of its text high */
+static uint8_t chart_parts(lv_obj_t *obj)
+{
+    const int32_t n = lv_obj_get_content_height(obj) / (2 * lv_font_get_line_height(CHART_FONT));
+    return (uint8_t)LV_CLAMP(2, n, 5);
+}
+
+/** @brief Makes room for the axes' texts at the left and below (the theme's room again without them). */
+static void chart_pad(lv_obj_t *obj, const chart_t *c)
+{
+    if (!c->axes) {
+        lv_obj_remove_local_style_prop(obj, LV_STYLE_PAD_LEFT, LV_PART_MAIN);
+        lv_obj_remove_local_style_prop(obj, LV_STYLE_PAD_BOTTOM, LV_PART_MAIN);
+        return;
+    }
+    int32_t widest = 0;
+    for (uint8_t i = 0u; i <= c->scale.parts; i++) {
+        char text[SYS_SCREEN_CHART_TEXT];
+        sys_screen_scale_text(&c->scale, i, text);
+        widest = LV_MAX(widest, lv_text_get_width(text, (uint32_t)strlen(text), CHART_FONT, 0));
+    }
+    const int32_t line = lv_font_get_line_height(CHART_FONT);
+    const int32_t left = widest + 2 * CHART_GAP, below = c->span_s != 0u ? line + CHART_GAP : line / 2 + CHART_GAP;
+    if (lv_obj_get_style_pad_left(obj, LV_PART_MAIN) != left) {
+        lv_obj_set_style_pad_left(obj, left, LV_PART_MAIN);
+    }
+    if (lv_obj_get_style_pad_bottom(obj, LV_PART_MAIN) != below) {
+        lv_obj_set_style_pad_bottom(obj, below, LV_PART_MAIN);
+    }
+}
+
+/** @brief The scale as the points and the settings are now, every point at its height in it, and the lines across. */
+static void chart_scale(lv_obj_t *obj, chart_t *c)
+{
+    if (!c->fit || !sys_screen_scale_fit(&c->ring, chart_parts(obj), &c->scale)) {
+        c->scale = (sys_screen_scale_t){(float)c->range[0], (float)c->range[1], c->axes ? 4u : 2u};
+    }
+    const float high = c->scale.max - c->scale.min;
+    lv_chart_series_t *series = lv_chart_get_series_next(obj, NULL);
+    int32_t *y = lv_chart_get_series_y_array(obj, series);
+    for (uint16_t i = 0u; i < c->ring.count; i++) {
+        const float v = c->ring.at[i];
+        const float part = high > 0.0f ? (v - c->scale.min) / high : 0.0f;
+        /* A value past a fixed range is held just outside, where the chart cuts it off */
+        y[i] = isfinite(v) ? (int32_t)(LV_CLAMP(-1.0f, part, 2.0f) * CHART_HEIGHT) : LV_CHART_POINT_NONE;
+    }
+    lv_chart_set_x_start_point(obj, series, c->ring.head);
+    lv_chart_set_div_line_count(obj, c->scale.parts + 1u, 5u);
+    chart_pad(obj, c);
+    lv_chart_refresh(obj);
+}
+
+static void chart_add(lv_obj_t *obj, chart_t *c, float value)
+{
+    sys_screen_ring_add(&c->ring, value);
+    chart_scale(obj, c);
+}
+
+/** @brief The timer of a chart that shows a time: the value now is its next point. */
+static void on_chart_step(lv_timer_t *timer)
+{
+    lv_obj_t *obj = lv_timer_get_user_data(timer);
+    chart_t *c = lv_obj_get_user_data(obj);
+    if (isfinite(c->now)) {
+        chart_add(obj, c, c->now);
+    }
+}
+
+/** @brief Starts anew, with a timer when a time is shown: the points there are were as far apart as before. */
+static void chart_restart(lv_obj_t *obj, chart_t *c)
+{
+    sys_screen_ring_clear(&c->ring);
+    if (c->timer != NULL) {
+        lv_timer_delete(c->timer);
+        c->timer = NULL;
+    }
+    /* A time's line has no dots: its points are when the chart looked, not when a value came */
+    if (c->span_s != 0u) {
+        c->timer = lv_timer_create(on_chart_step, sys_screen_chart_step_ms(c->span_s, c->ring.count), obj);
+        lv_obj_set_style_size(obj, 0, 0, LV_PART_INDICATOR);
+    } else {
+        lv_obj_remove_local_style_prop(obj, LV_STYLE_WIDTH, LV_PART_INDICATOR);
+        lv_obj_remove_local_style_prop(obj, LV_STYLE_HEIGHT, LV_PART_INDICATOR);
+    }
+    chart_scale(obj, c);
+}
+
+/** @brief Gives the chart `count` places for points, empty ones; nothing changes when the pool has no room. */
+static void chart_points(lv_obj_t *obj, chart_t *c, uint16_t count)
+{
+    count = count == 0u ? 1u : count;
+    if (count == c->ring.count) {
+        return;
+    }
+    float *at = lv_malloc(count * sizeof(*at));
+    if (at == NULL) {
+        return;
+    }
+    lv_free(c->ring.at);
+    c->ring = (sys_screen_ring_t){.at = at, .count = count};
+    lv_chart_set_point_count(obj, count);
+    chart_restart(obj, c);
+}
+
+/** @brief LV_EVENT_DELETE of a chart: what it is beside LVGL's goes. */
+static void on_chart_delete(lv_event_t *e)
+{
+    chart_t *c = lv_event_get_user_data(e);
+    if (c->timer != NULL) {
+        lv_timer_delete(c->timer);
+    }
+    lv_free(c->ring.at);
+    lv_free(c);
+}
+
+/** @brief LV_EVENT_SIZE_CHANGED of a chart: another height has room for other parts. */
+static void on_chart_size(lv_event_t *e)
+{
+    chart_scale(lv_event_get_target(e), lv_event_get_user_data(e));
+}
+
+/** @brief A text of an axis, `align`ed in the box from (x1, y1) as wide as `w`. */
+static void axis_text(lv_layer_t *layer, lv_obj_t *obj, const char *text, int32_t x1, int32_t y1, int32_t w, lv_text_align_t align)
+{
+    lv_draw_label_dsc_t dsc;
+    lv_draw_label_dsc_init(&dsc);
+    dsc.font = CHART_FONT;
+    dsc.color = lv_obj_get_style_text_color(obj, LV_PART_MAIN);
+    dsc.opa = LV_OPA_70;
+    dsc.align = align;
+    dsc.text = text;
+    dsc.text_local = 1;
+    const lv_area_t box = {x1, y1, x1 + w - 1, y1 + lv_font_get_line_height(CHART_FONT) - 1};
+    lv_draw_label(layer, &dsc, &box);
+}
+
+/** @brief LV_EVENT_DRAW_POST of a chart: the texts at its axes. */
+static void on_chart_draw(lv_event_t *e)
+{
+    lv_obj_t *obj = lv_event_get_target(e);
+    const chart_t *c = lv_event_get_user_data(e);
+    if (!c->axes) {
+        return;
+    }
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t outer, in;
+    lv_obj_get_coords(obj, &outer);
+    lv_obj_get_content_coords(obj, &in);
+    const int32_t line = lv_font_get_line_height(CHART_FONT), w = lv_area_get_width(&in), h = lv_area_get_height(&in);
+    char text[SYS_SCREEN_CHART_TEXT];
+    for (uint8_t i = 0u; i <= c->scale.parts; i++) {
+        sys_screen_scale_text(&c->scale, i, text);
+        axis_text(layer, obj, text, outer.x1, in.y2 - h * i / c->scale.parts - line / 2, in.x1 - outer.x1 - CHART_GAP, LV_TEXT_ALIGN_RIGHT);
+    }
+    if (c->span_s == 0u) {
+        return;
+    }
+    const int32_t y = in.y2 + CHART_GAP / 2;
+    sys_screen_ago_text((float)c->span_s, text);
+    axis_text(layer, obj, text, in.x1, y, w, LV_TEXT_ALIGN_LEFT);
+    if (w >= CHART_WIDE) {
+        sys_screen_ago_text((float)c->span_s / 2.0f, text);
+        axis_text(layer, obj, text, in.x1, y, w, LV_TEXT_ALIGN_CENTER);
+    }
+    sys_screen_ago_text(0.0f, text);
+    axis_text(layer, obj, text, in.x1, y, w, LV_TEXT_ALIGN_RIGHT);
+}
+
 /**
- * @brief A line chart with its one series, in the theme's primary.
+ * @brief A line chart with its one series, in the theme's primary, and what it is beside LVGL's.
  * @param parent The parent's object
- * @return The chart, NULL when none was made (or its series)
+ * @return The chart, NULL when none was made (or something of it)
  */
 static lv_obj_t *chart_create(lv_obj_t *parent)
 {
-    lv_obj_t *obj = lv_chart_create(parent);
-    if (obj != NULL &&
-        lv_chart_add_series(obj, lv_theme_get_color_primary(obj), LV_CHART_AXIS_PRIMARY_Y) == NULL) {
-        lv_obj_delete(obj);
-        obj = NULL;
+    chart_t *c = lv_malloc_zeroed(sizeof(*c));
+    float *at = lv_malloc(SYS_SCREEN_CHART_POINTS * sizeof(*at));
+    lv_obj_t *obj = c != NULL && at != NULL ? lv_chart_create(parent) : NULL;
+    if (obj == NULL || lv_chart_add_series(obj, lv_theme_get_color_primary(obj), LV_CHART_AXIS_PRIMARY_Y) == NULL) {
+        if (obj != NULL) {
+            lv_obj_delete(obj);
+        }
+        lv_free(at);
+        lv_free(c);
+        return NULL;
     }
+    *c = (chart_t){.ring = {.at = at, .count = SYS_SCREEN_CHART_POINTS}, .range = {0, 100}, .now = NAN};
+    lv_obj_set_user_data(obj, c);
+    lv_obj_add_event_cb(obj, on_chart_delete, LV_EVENT_DELETE, c);
+    lv_obj_add_event_cb(obj, on_chart_size, LV_EVENT_SIZE_CHANGED, c);
+    lv_obj_add_event_cb(obj, on_chart_draw, LV_EVENT_DRAW_POST, c);
+    lv_chart_set_point_count(obj, SYS_SCREEN_CHART_POINTS);
+    lv_chart_set_axis_range(obj, LV_CHART_AXIS_PRIMARY_Y, 0, CHART_HEIGHT);
+    chart_restart(obj, c);
     return obj;
 }
 
 /**
- * @brief A chart's own: VALUE (its next point), RANGE (the primary Y axis), POINTS, INDICATOR_COLOR (its line;
- * empty: the theme's primary).
+ * @brief A chart's own: SAMPLE, RANGE, POINTS, SPAN, FIT, AXES, INDICATOR_COLOR (its line; empty: the theme's primary).
  * @param obj The chart
  * @param prop sys_screen_prop_e
  * @param data The value, little-endian
@@ -333,23 +537,44 @@ static lv_obj_t *chart_create(lv_obj_t *parent)
  */
 static bool chart_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
 {
-    lv_chart_series_t *series = lv_chart_get_series_next(obj, NULL);
+    chart_t *c = lv_obj_get_user_data(obj);
     switch (prop) {
-    case SYS_SCREEN_PROP_VALUE:
-        lv_chart_set_next_value(obj, series, le32(data));
+    case SYS_SCREEN_PROP_SAMPLE: {
+        float value;
+        memcpy(&value, data, sizeof(value));
+        c->now = value;
+        if (c->span_s == 0u) {
+            chart_add(obj, c, value);
+        }
         return true;
+    }
     case SYS_SCREEN_PROP_RANGE:
-        lv_chart_set_axis_range(obj, LV_CHART_AXIS_PRIMARY_Y, le32(data), le32(data + 4));
-        return true;
+        c->range[0] = le32(data);
+        c->range[1] = le32(data + 4);
+        break;
     case SYS_SCREEN_PROP_POINTS:
-        lv_chart_set_point_count(obj, (uint16_t)le16(data));
+        chart_points(obj, c, (uint16_t)le16(data));
         return true;
+    case SYS_SCREEN_PROP_SPAN:
+        if (c->span_s != (uint16_t)le16(data)) {
+            c->span_s = (uint16_t)le16(data);
+            chart_restart(obj, c);
+        }
+        return true;
+    case SYS_SCREEN_PROP_FIT:
+        c->fit = data[0] != 0u;
+        break;
+    case SYS_SCREEN_PROP_AXES:
+        c->axes = data[0] != 0u;
+        break;
     case SYS_SCREEN_PROP_INDICATOR_COLOR:
-        lv_chart_set_series_color(obj, series, color_or_primary(obj, data, len));
+        lv_chart_set_series_color(obj, lv_chart_get_series_next(obj, NULL), color_or_primary(obj, data, len));
         return true;
     default:
         return false;
     }
+    chart_scale(obj, c);
+    return true;
 }
 
 /** @brief The types by sys_screen_type_e (a screen and a container have only the shared properties) */

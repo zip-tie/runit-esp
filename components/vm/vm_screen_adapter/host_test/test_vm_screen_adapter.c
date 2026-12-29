@@ -468,6 +468,16 @@ void test_an_element_a_float_rounded_and_scalar_geometry(void) {
   TEST_ASSERT_EQUAL_INT16(-8, i16_at(&s_sets[3], 0u));
 }
 
+void test_a_charts_sample_keeps_its_fraction(void) {
+  obj_f(0u, 10u, 24.4f);
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_SAMPLE, VM_SCREEN_MODE_LATEST));
+  pass();
+  float sent;
+  TEST_ASSERT_EQUAL_UINT32(sizeof sent, last_set()->len);
+  memcpy(&sent, last_set()->data, sizeof sent);
+  TEST_ASSERT_EQUAL_FLOAT(24.4f, sent);
+}
+
 void test_a_text_whole_a_long_one_cut_between_characters(void) {
   obj_str(0u, 10u, "RUN");
   TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_TEXT, VM_SCREEN_MODE_LATEST));

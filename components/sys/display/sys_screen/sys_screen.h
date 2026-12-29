@@ -43,21 +43,25 @@ typedef enum sys_screen_prop_e {
     SYS_SCREEN_PROP_WIDTH           = 3,  //@alias Width @description i16 w (or empty to reset): px; every widget
     SYS_SCREEN_PROP_HEIGHT          = 4,  //@alias Height @description i16 h (or empty to reset): px; every widget
     SYS_SCREEN_PROP_TEXT            = 5,  //@alias Text @description UTF-8 bytes, no NUL, up to CONFIG_SYS_SCREEN_TEXT_MAX; a label
-    SYS_SCREEN_PROP_VALUE           = 6,  //@alias Value @description i32: a bar's and an arc's in their range (the engine clamps), a LED's brightness 0..255 (the engine clamps to its dimmest), a chart's next point
+    SYS_SCREEN_PROP_VALUE           = 6,  //@alias Value @description i32: a bar's and an arc's in their range (the engine clamps), a LED's brightness 0..255 (the engine clamps to its dimmest)
     SYS_SCREEN_PROP_TEXT_COLOR      = 7,  //@alias Text colour @description u32 0xRRGGBB (or empty to reset), inherited; a screen, a container, a label
     SYS_SCREEN_PROP_BG_COLOR        = 8,  //@alias Background @description u32 0xRRGGBB (or empty to reset), opaque; a screen, a container, a label, a chart, a bar's and an arc's track
     SYS_SCREEN_PROP_BORDER_COLOR    = 9,  //@alias Border colour @description u32 0xRRGGBB (or empty to reset); a container, a chart
     SYS_SCREEN_PROP_INDICATOR_COLOR = 10, //@alias Indicator colour @description u32 0xRRGGBB (or empty to reset): a bar's and an arc's filled part, a LED's light, a chart's line
     SYS_SCREEN_PROP_FONT            = 11, //@alias Font @description u8 sys_screen_font_e (or empty to reset), inherited; a screen, a container, a label
-    SYS_SCREEN_PROP_RANGE           = 12, //@alias Range @description i32 min, i32 max: a bar's and an arc's value, a chart's height; 0..100 until set
-    SYS_SCREEN_PROP_POINTS          = 13, //@alias Points @description u16, the points a chart shows (0 is 1); 10 until set; each takes 4 bytes of the pool
+    SYS_SCREEN_PROP_RANGE           = 12, //@alias Range @description i32 min, i32 max: a bar's and an arc's value, a chart's height while its scale does not fit the values; 0..100 until set
+    SYS_SCREEN_PROP_POINTS          = 13, //@alias Points @description u16, the points a chart shows (0 is 1); 10 until set; each takes 8 bytes of the pool
     SYS_SCREEN_PROP_RADIUS          = 14, //@alias Radius @description i16 px of the corners (or empty to reset), 0 .. SYS_SCREEN_RADIUS_ROUND; a container
     SYS_SCREEN_PROP_BORDER_WIDTH    = 15, //@alias Border width @description i16 px (or empty to reset), not negative; a container
     SYS_SCREEN_PROP_VISIBLE         = 16, //@alias Visible @description u8: 1 shown (until set), 0 hidden with everything inside it; every widget
+    SYS_SCREEN_PROP_SAMPLE          = 17, //@alias Sample @description f32: a chart's value now, its next point; with a time shown the chart takes its points itself, and the value holds until the next
+    SYS_SCREEN_PROP_SPAN            = 18, //@alias Time shown @description u16 s: the time a chart shows, its points as far apart in time; 0 (until set): a point for each value
+    SYS_SCREEN_PROP_FIT             = 19, //@alias Fit the scale @description u8: 1 a chart's scale fits the values it shows, in round numbers; 0 (until set) it is its range
+    SYS_SCREEN_PROP_AXES            = 20, //@alias Axes @description u8: 1 a chart has its values at the left and, with a time shown, the time below; 0 (until set) lines alone
 } sys_screen_prop_e;
 
 /** @brief The last member of sys_screen_prop_e: the properties are 1 .. this */
-#define SYS_SCREEN_PROP_LAST SYS_SCREEN_PROP_VISIBLE
+#define SYS_SCREEN_PROP_LAST SYS_SCREEN_PROP_AXES
 
 /**
  * @brief The SYS_SCREEN_PROP_RADIUS value that rounds the corners fully: a circle when the width and the
@@ -110,6 +114,13 @@ typedef struct {
  * @return false when `prop` is no sys_screen_prop_e
  */
 bool sys_screen_prop_size(uint8_t prop, uint8_t *out);
+
+/**
+ * @brief Whether property `prop`'s number is an f32 (4 bytes); every other number is whole.
+ * @param prop sys_screen_prop_e
+ * @return true for an f32; false for the others and for no sys_screen_prop_e
+ */
+bool sys_screen_prop_is_float(uint8_t prop);
 
 /**
  * @brief Makes object `id` of `type` and puts it in the table: an empty screen (SYS_SCREEN_TYPE_SCREEN, no parent) or a
