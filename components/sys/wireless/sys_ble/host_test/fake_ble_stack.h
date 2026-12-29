@@ -14,6 +14,8 @@ typedef struct {
   int add_calls;
   int delete_calls;
   int terminate_calls;
+  uint16_t terminated;       /**< The connection of the last terminate */
+  int hide_calls;            /**< Times the advertising was stopped for a client */
   int notify_calls;
   int notify_nomem_once;
   int notify_rc;             /**< What a notification gives; 0: taken */

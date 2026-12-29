@@ -47,14 +47,14 @@ void setUp(void) {
   host_idle();
   g_fble.add_calls = 0;
   host_reports_start();
-  sys_ble_on_connect(1, 100);
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 100));
   host_idle();
 }
 
 void tearDown(void) {
   g_fble.on_notify = NULL;
   host_ms(5); /* a busy BLE task sleeps a tick between its rounds */
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(g_ble.conn);
   host_idle();
   TEST_ASSERT_NULL(sys_ble_service_remove(SVC));
   sys_ble_apply();
@@ -192,11 +192,11 @@ void test_send_names_a_characteristic_that_cannot_send(void) {
 }
 
 void test_send_without_a_client_drops_the_item(void) {
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(g_ble.conn);
 
   TEST_ASSERT_NULL(send(FRAMED, 'a', 4, 0, 0));
 
-  sys_ble_on_connect(2, 100);
+  TEST_ASSERT_TRUE(sys_ble_on_connect(2, 100));
   subscribe(FRAMED);
   TEST_ASSERT_EQUAL_INT(0, g_fble.notify_calls);
 }
@@ -205,9 +205,9 @@ void test_disconnect_drops_what_is_queued(void) {
   TEST_ASSERT_NULL(send(FRAMED, 'a', 4, 0, 0));
   TEST_ASSERT_NULL(send(FRAMED, 'X', 4, CMD_SEND_URGENT, 0));
 
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(g_ble.conn);
 
-  sys_ble_on_connect(2, 100);
+  TEST_ASSERT_TRUE(sys_ble_on_connect(2, 100));
   subscribe(FRAMED);
   TEST_ASSERT_EQUAL_INT(0, g_fble.notify_calls);
 }
@@ -430,9 +430,9 @@ void test_rest_of_an_item_is_not_for_the_next_client(void) {
   stop_after_a_packet();
   const int before = g_fble.notify_calls;
 
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(g_ble.conn);
   host_ms(10); /* a new connection takes longer */
-  sys_ble_on_connect(1, 23); /* the same handle */
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 23)); /* the same handle */
   subscribe(FRAMED);
   g_fble.notify_nomem_once = 0;
   host_ms(20);

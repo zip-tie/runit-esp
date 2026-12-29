@@ -61,7 +61,7 @@ typedef struct {
   uint16_t mtu;
   board_deadline_t apply;  // armed: an apply is pending
   bool apply_retry;        // the pending apply tries again what failed: its errors are reported already
-  board_deadline_t mute;   // armed: connected and the client has written nothing yet; due, the BLE task drops it
+  bool client;             // the connected central wrote or subscribed: until then another one may take its place
 } ble_t;
 
 /** @brief The registry's state (sys_ble.c). Guarded by g_ble_lock. */
@@ -253,15 +253,27 @@ MUST_USE err_h sys_ble_scan_read(cmd_out_t* out);
 /* sys_ble.c: NimBLE's events (host task) */
 
 /**
- * @brief A client connected: records the connection, its MTU, and the first-write window (the board drops a client
- * that writes nothing in time). Tells the hooks it is up.
+ * @brief A central connected: records the connection and its MTU, and tells the hooks it is up. One that was connected
+ * and never wrote or subscribed is dropped for it.
  * @param[in] conn The connection handle
  * @param[in] mtu  The MTU of the link
+ * @return false when the board has a client: the new connection is to be ended.
  */
-void sys_ble_on_connect(uint16_t conn, uint16_t mtu);
+bool sys_ble_on_connect(uint16_t conn, uint16_t mtu);
 
-/** @brief The client left: drops its subscriptions, buffers and half-joined frames; tells the hooks it is down. */
-void sys_ble_on_disconnect(void);
+/**
+ * @brief A central left: drops its subscriptions, buffers and half-joined frames, tells the hooks it is down, and lets
+ * a pending table change go at once. Nothing when it is not the one recorded.
+ * @param[in] conn The connection handle
+ */
+void sys_ble_on_disconnect(uint16_t conn);
+
+/**
+ * @brief Whether a connection is the recorded one: what another one does (it is being ended) does not count.
+ * @param[in] conn The connection handle
+ * @return true when it is.
+ */
+bool sys_ble_is_conn(uint16_t conn);
 
 /**
  * @brief The MTU of the link changed.
@@ -270,14 +282,16 @@ void sys_ble_on_disconnect(void);
 void sys_ble_on_mtu(uint16_t mtu);
 
 /**
- * @brief A client subscribed to, or unsubscribed from, a characteristic's notifications or indications.
+ * @brief The central subscribed to, or unsubscribed from, a characteristic's notifications or indications. A
+ * subscription makes it the client.
  * @param[in] val_handle  The characteristic's value handle
  * @param[in] subscribed  true when the client takes its notifications or indications now
  */
 void sys_ble_on_subscribe(uint16_t val_handle, bool subscribed);
 
 /**
- * @brief A peer's write: its bytes go to the characteristic's hook (a framed one is joined first). Runs on the host task.
+ * @brief The central's write: it is the client from here, and its bytes go to the characteristic's hook (a framed one is
+ * joined first). Runs on the host task.
  * @param[in] uuid The characteristic; it may be gone
  * @param[in] data The written bytes
  * @param[in] len  Their length
@@ -295,8 +309,7 @@ int sys_ble_on_write(uint16_t uuid, const uint8_t* data, uint32_t len);
 uint32_t sys_ble_char_name(uint16_t uuid, char* out, uint32_t cap);
 
 /**
- * @brief The BLE task's loop: applies the staged table, drops a silent client, sends the queued items and steps the
- * central link. Never returns.
+ * @brief The BLE task's loop: applies the staged table, sends the queued items and steps the central link. Never returns.
  * @param[in] arg Unused
  */
 void sys_ble_task(void* arg);
@@ -367,6 +380,9 @@ int sys_ble_stack_notify(uint16_t conn, uint16_t val_handle, const uint8_t* data
  * @return NimBLE's return code.
  */
 int sys_ble_stack_terminate(uint16_t conn);
+
+/** @brief Stops the advertising, when it runs: the board has its client. A disconnect starts it again. */
+void sys_ble_stack_hide(void);
 
 /**
  * @brief Returns ERR_NO_MEM from the calling function (wrapped by ERR_BLE_UUID) when `cond` is false.

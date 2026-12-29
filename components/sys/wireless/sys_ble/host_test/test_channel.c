@@ -36,13 +36,13 @@ void setUp(void) {
   sys_ble_apply();
   host_idle();
   TEST_ASSERT_NULL(sys_ble_channel_open(ID, CHR));
-  sys_ble_on_connect(1, 23); /* 20 bytes in a packet */
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 23)); /* 20 bytes in a packet */
   host_idle();
 }
 
 void tearDown(void) {
   sys_ble_channel_close(ID);
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(g_ble.conn);
   TEST_ASSERT_NULL(sys_ble_service_remove(SVC));
   sys_ble_apply();
   host_idle();
@@ -94,9 +94,9 @@ void test_a_message_nobody_listens_for_is_not_kept(void) {
   TEST_ASSERT_ERR_IS(ERR_BLE_NO_CLIENT, send(4));
   subscribe();
   TEST_ASSERT_EQUAL_INT(0, g_fble.notify_calls);
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(g_ble.conn);
   TEST_ASSERT_ERR_IS(ERR_BLE_NO_CLIENT, send(4));
-  sys_ble_on_connect(1, 23);
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 23));
 }
 
 void test_the_last_message_is_read_once_by_each_reader(void) {

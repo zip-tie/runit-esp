@@ -36,7 +36,7 @@ void setUp(void) {
 }
 
 void tearDown(void) {
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(g_ble.conn);
   g_fble.add_refused = g_fble.delete_refused = 0;
   err_free(sys_ble_service_remove(SVC_A));
   err_free(sys_ble_service_remove(SVC_B));
@@ -58,7 +58,7 @@ static void apply(void) {
 
 /** @brief Whether a client gets what is sent on a characteristic: its service is live with it. */
 static bool reaches_a_client(uint16_t uuid) {
-  sys_ble_on_connect(1, 100);
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 100));
   uint16_t handle = 0;
   for (const ble_svc_t* s = g_ble.services; s != NULL; s = s->next) {
     for (const ble_char_t* c = s->chars; c != NULL; c = c->next) {
@@ -69,7 +69,7 @@ static bool reaches_a_client(uint16_t uuid) {
   const int before = g_fble.notify_calls;
   TEST_ASSERT_NULL(sys_ble_send(uuid, (cmd_in_t){(const uint8_t*)"x", 1}, (cmd_in_t){0}, 0, 0));
   host_idle();
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(g_ble.conn);
   return g_fble.notify_calls == before + 1;
 }
 
@@ -107,6 +107,20 @@ void test_characteristic_removed_while_its_service_is_added_goes_with_the_next_a
   TEST_ASSERT_EQUAL_INT(2, g_fble.add_calls);
   TEST_ASSERT_EQUAL_HEX16(CHR_B, g_ble.services->chars->uuid);
   TEST_ASSERT_NULL(g_ble.services->chars->next);
+}
+
+/* ---- a client that leaves for the new table ------------------------------------------------------------------------ */
+
+void test_disconnect_puts_a_pending_table_live_at_once(void) {
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 100));
+  make(SVC_A, CHR_A);
+  sys_ble_apply();
+  host_ms(CONFIG_SYS_BLE_APPLY_DELAY_MS / 2);
+  TEST_ASSERT_EQUAL_INT(0, g_fble.add_calls); /* the answer goes out first */
+
+  sys_ble_on_disconnect(1);
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(1, g_fble.add_calls);
 }
 
 /* ---- a service NimBLE refuses ------------------------------------------------------------------------------------ */

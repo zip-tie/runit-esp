@@ -615,13 +615,9 @@ void sys_ble_task(void* arg) {
   while (true) {
     lock();
     const TickType_t apply = board_deadline_left(&g_ble.apply);
-    const TickType_t mute = board_deadline_left(&g_ble.mute);
     unlock();
     const TickType_t central = sys_ble_central_wait();
-    TickType_t wait = apply < mute ? apply : mute;
-    if (central < wait) {
-      wait = central;
-    }
+    TickType_t wait = apply < central ? apply : central;
     if (held && wait > MSEC(HELD_RETRY_MS)) {
       wait = MSEC(HELD_RETRY_MS);
     }
@@ -633,14 +629,8 @@ void sys_ble_task(void* arg) {
       g_ble.apply_retry = true;
       board_deadline_arm(&g_ble.apply, CONFIG_SYS_BLE_APPLY_RETRY_MS);
     }
-    // A central that connected and wrote nothing: no client of the board (the PC's Bluetooth reconnecting on its own
-    // for an app that is gone). Dropped, so the board advertises and the app finds it (sys_ble.md, Flow).
-    const bool drop = board_deadline_take(&g_ble.mute);
     unlock();
     free_dead();
-    if (drop) {
-      sys_ble_disconnect();
-    }
 
     sys_ble_central_step();
 
@@ -678,6 +668,22 @@ uint32_t sys_ble_rx_packet(ble_rx_t* rx, uint16_t uuid, const uint8_t* data, uin
   return got == LINK_FRAME_READY ? rx->frame.len : 0;
 }
 
+/** @brief The connected central uses the board: it is the client, and nobody else is let in. */
+static void make_client(void) {
+  lock();
+  const bool now = g_ble.connected && !g_ble.client;
+  g_ble.client = g_ble.connected;
+  unlock();
+  if (now) {
+    sys_ble_stack_hide();
+  }
+}
+
+bool sys_ble_is_conn(uint16_t conn) {
+  U_MUTEX_GUARD(g_ble_lock);
+  return g_ble.connected && g_ble.conn == conn;
+}
+
 int sys_ble_on_write(uint16_t uuid, const uint8_t* data, uint32_t len) {
   U_MUTEX_GUARD(g_ble_calls);  // until the end: what is taken out of the table meanwhile is freed after it (free_dead)
   lock();
@@ -693,9 +699,7 @@ int sys_ble_on_write(uint16_t uuid, const uint8_t* data, uint32_t len) {
   if (cb != NULL && len > 0) {
     cb(ctx, data, len);
   }
-  lock();
-  board_deadline_cancel(&g_ble.mute);
-  unlock();
+  make_client();
   return cb != NULL ? 0 : BLE_ATT_ERR_WRITE_NOT_PERMITTED;
 }
 
@@ -710,21 +714,37 @@ uint32_t sys_ble_char_name(uint16_t uuid, char* out, uint32_t cap) {
   return n;
 }
 
-void sys_ble_on_connect(uint16_t conn, uint16_t mtu) {
+bool sys_ble_on_connect(uint16_t conn, uint16_t mtu) {
+  lock();
+  const bool taken = g_ble.connected && g_ble.client;
+  const bool idle = g_ble.connected && !g_ble.client;
+  const uint16_t before = g_ble.conn;
+  unlock();
+  if (taken) {
+    return false;
+  }
+  if (idle) {
+    sys_ble_on_disconnect(before);
+    (void)sys_ble_stack_terminate(before);  // gone by itself meanwhile: nothing to do
+  }
   lock();
   g_ble.connected = true;
+  g_ble.client = false;
   g_ble.conn = conn;
   g_ble.mtu = mtu;
-  board_deadline_arm(&g_ble.mute, CONFIG_SYS_BLE_FIRST_WRITE_MS);
   unlock();
-  wake();  // the BLE task waits for the first write from now
   tell_hooks();
+  return true;
 }
 
-void sys_ble_on_disconnect(void) {
+void sys_ble_on_disconnect(uint16_t conn) {
   lock();
+  if (!g_ble.connected || g_ble.conn != conn) {
+    unlock();
+    return;  // one that was refused, or that made room for the central connected now
+  }
   g_ble.connected = false;
-  board_deadline_cancel(&g_ble.mute);
+  g_ble.client = false;
   g_ble.conn = 0;
   g_ble.mtu = BLE_ATT_MTU_DFLT;
   ble_svc_t* s;
@@ -740,7 +760,15 @@ void sys_ble_on_disconnect(void) {
       }
     }
   }
+  // No answer has to go out before a table change any more: a client that comes back finds the new table.
+  const bool apply = g_ble.apply.armed && !g_ble.apply_retry;
+  if (apply) {
+    board_deadline_arm(&g_ble.apply, 0);
+  }
   unlock();
+  if (apply) {
+    wake();
+  }
   tell_hooks();
 }
 
@@ -750,15 +778,22 @@ void sys_ble_on_mtu(uint16_t mtu) {
 }
 
 void sys_ble_on_subscribe(uint16_t val_handle, bool subscribed) {
+  bool found = false;
   lock();
   ble_svc_t* s;
   LL_FOREACH(g_ble.services, s) {
     ble_char_t* c;
     LL_FOREACH(s->chars, c) {
-      c->subscribed = c->val_handle == val_handle ? subscribed : c->subscribed;
+      if (c->val_handle == val_handle) {
+        c->subscribed = subscribed;
+        found = true;
+      }
     }
   }
   unlock();
+  if (found && subscribed) {  // not NimBLE's own (Service Changed): a PC's Bluetooth takes that one for no app
+    make_client();
+  }
   wake();
 }
 

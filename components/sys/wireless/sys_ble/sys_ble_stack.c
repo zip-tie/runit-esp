@@ -67,21 +67,32 @@ static void adv_start(void) {
   if (rc == 0) {
     rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &params, gap_event, NULL);
   }
-  if (rc != 0 && rc != BLE_HS_EALREADY) {
-    err_report(ERR_NEW(ERR_BLE_ADV, .rc = rc));  // the board is invisible until the next restart of advertising
-  }
-  // A client may connect while another task gets here (on_identity). It is one client at a time: on_connect notes it,
-  // then stops the advertising; here it is started, then looked at. So one of the two sees the other.
   lock();
   const bool connected = g_ble.connected;
+  const bool client = g_ble.client;
   unlock();
-  if (connected) {
+  // Every connection taken: a central that made room for another one is still leaving. Its end comes here again.
+  const bool full = rc == BLE_HS_ENOMEM && connected;
+  if (rc != 0 && rc != BLE_HS_EALREADY && !full) {
+    err_report(ERR_NEW(ERR_BLE_ADV, .rc = rc));  // the board is invisible until the next restart of advertising
+  }
+  // The central may become the client while another task gets here (on_identity). It is one client at a time: that is
+  // noted, then the advertising is stopped (sys_ble_stack_hide); here it is started, then looked at. So one of the two
+  // sees the other.
+  if (client) {
+    sys_ble_stack_hide();
+  }
+}
+
+void sys_ble_stack_hide(void) {
+  if (ble_gap_adv_active()) {
     (void)ble_gap_adv_stop();
   }
 }
 
 /**
- * @brief A client connected: records it in the registry and asks for the connection parameters only. The MTU exchange
+ * @brief A central connected: records it in the registry, keeps the board visible until it is the client (sys_ble.md,
+ * Flow), and asks for the connection parameters only. The MTU exchange
  * (a GATT client's), the PHY and the packet length are the central's: a request from here collides with its own and
  * can leave a procedure unanswered, and the link drops at 40 s (sys_ble.md).
  * @param[in] conn The connection handle
@@ -89,10 +100,11 @@ static void adv_start(void) {
 static void on_connect(uint16_t conn) {
   // A client that starts the MTU exchange at once can finish it before this event: the link's MTU now.
   const uint16_t mtu = ble_att_mtu(conn);
-  sys_ble_on_connect(conn, mtu != 0 ? mtu : BLE_ATT_MTU_DFLT);
-  if (ble_gap_adv_active()) {
-    (void)ble_gap_adv_stop();  // started again meanwhile (adv_start)
+  if (!sys_ble_on_connect(conn, mtu != 0 ? mtu : BLE_ATT_MTU_DFLT)) {
+    (void)sys_ble_stack_terminate(conn);  // it came as the other one became the client
+    return;
   }
+  adv_start();
   const struct ble_gap_upd_params upd = {
       .itvl_min = CONN_ITVL_UNITS,
       .itvl_max = CONN_ITVL_UNITS,
@@ -124,18 +136,22 @@ static int gap_event(struct ble_gap_event* event, void* arg) {
       return 0;
     case BLE_GAP_EVENT_DISCONNECT:
       ESP_LOGI(TAG, "disconnected (reason 0x%x)", event->disconnect.reason);
-      sys_ble_on_disconnect();
+      sys_ble_on_disconnect(event->disconnect.conn.conn_handle);
       adv_start();
       return 0;
     case BLE_GAP_EVENT_ADV_COMPLETE:
       adv_start();
       return 0;
     case BLE_GAP_EVENT_SUBSCRIBE:
-      sys_ble_on_subscribe(event->subscribe.attr_handle, event->subscribe.cur_notify || event->subscribe.cur_indicate);
+      if (sys_ble_is_conn(event->subscribe.conn_handle)) {
+        sys_ble_on_subscribe(event->subscribe.attr_handle, event->subscribe.cur_notify || event->subscribe.cur_indicate);
+      }
       return 0;
     case BLE_GAP_EVENT_MTU:
       ESP_LOGI(TAG, "MTU %u", event->mtu.value);
-      sys_ble_on_mtu(event->mtu.value);
+      if (sys_ble_is_conn(event->mtu.conn_handle)) {
+        sys_ble_on_mtu(event->mtu.value);
+      }
       return 0;
     default:
       return 0;
@@ -148,15 +164,15 @@ static int gap_event(struct ble_gap_event* event, void* arg) {
 
 /**
  * @brief GATT access to a characteristic: a peer's write goes to its hook (sys_ble_on_write); reads are refused.
- * @param[in] conn  The connection handle (unused)
+ * @param[in] conn  The connection handle
  * @param[in] attr  The attribute handle (unused)
  * @param[in] ctxt  NimBLE's access context
  * @param[in] arg   The characteristic's UUID: it can be removed while this runs
  * @return 0, or the ATT error code.
  */
 static int chr_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt* ctxt, void* arg) {
-  (void)conn, (void)attr;
-  if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
+  (void)attr;
+  if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR || !sys_ble_is_conn(conn)) {
     return BLE_ATT_ERR_UNLIKELY;
   }
   const uint16_t len = OS_MBUF_PKTLEN(ctxt->om);

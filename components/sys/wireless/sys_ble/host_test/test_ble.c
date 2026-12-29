@@ -1,7 +1,7 @@
 /**
  * @file test_ble.c
  * @brief Host tests of sys_ble (sys_ble.c, router/sys_ble_router.c): staged GATT table and locking, frames
- *        dropped on the way in, hooks and peer writes, TX framing/fragmentation and ENOMEM retry, mute-client timeout,
+ *        dropped on the way in, hooks and peer writes, TX framing/fragmentation and ENOMEM retry, who is the client,
  *        and MODULE_ID_BLE router ops.
  */
 #include <string.h>
@@ -72,13 +72,13 @@ static ble_char_t* find_live_char(uint16_t uuid) {
 
 void setUp(void) {
   ensure_started();
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(g_ble.conn);
   host_idle();
   fake_ble_reset();
 }
 
 void tearDown(void) {
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(g_ble.conn);
   host_idle();
 }
 
@@ -150,11 +150,11 @@ void test_disconnect_drops_a_half_joined_frame(void) {
   TEST_ASSERT_NULL(sys_ble_hook(0x2A00, on_rx, &spy, NULL));
   const uint8_t first[] = {LINK_PACKET_FIRST, 'A'};
   const uint8_t last[] = {LINK_PACKET_LAST | 1u, 'B'};
-  sys_ble_on_connect(1, 23);
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 23));
   TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(0x2A00, first, sizeof first));
 
-  sys_ble_on_disconnect();
-  sys_ble_on_connect(1, 23);
+  sys_ble_on_disconnect(g_ble.conn);
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 23));
   TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(0x2A00, last, sizeof last));
   TEST_ASSERT_EQUAL_INT(0, spy.rx_calls);
 
@@ -165,7 +165,7 @@ void test_disconnect_drops_a_half_joined_frame(void) {
   TEST_ASSERT_NULL(sys_ble_hook(0x2A00, NULL, &spy, NULL));
 }
 
-void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
+void test_hooks_rx_tx_fragmentation_and_router(void) {
   hook_spy_t spy = {0};
   int other_ctx = 0;
   bool framed = false;
@@ -177,7 +177,7 @@ void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
   TEST_ASSERT_ERR_IS(ERR_BLE_NOT_FOUND, sys_ble_hook(0x2FFF, on_rx, &spy, NULL));
 
   /* Connect -> hook hears UP; status reflects connected + MTU. */
-  sys_ble_on_connect(1, 23);
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 23));
   TEST_ASSERT_EQUAL_INT(1, spy.up_calls);
   sys_ble_on_mtu(27);
 
@@ -190,7 +190,7 @@ void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
   TEST_ASSERT_EQUAL_UINT8(1, st.connected);
   TEST_ASSERT_EQUAL_UINT16(27, st.mtu);
 
-  /* Peer writes a framed packet -> delivered to hook and clears mute window. */
+  /* Peer writes a framed packet -> delivered to hook. */
   ble_char_t* ch = find_live_char(0x2A00);
   TEST_ASSERT_NOT_NULL(ch);
   const uint8_t pkt[] = {LINK_PACKET_FIRST | LINK_PACKET_LAST, 0xDE, 0xAD};
@@ -225,12 +225,63 @@ void test_hooks_rx_tx_fragmentation_mute_timeout_and_router(void) {
   TEST_ASSERT_EQUAL_UINT8(1, buf[0]);
   TEST_ASSERT_EQUAL_UINT8(0, buf[1]);
 
-  /* Silent client that never writes gets terminated after CONFIG_SYS_BLE_FIRST_WRITE_MS. */
-  sys_ble_on_disconnect();
+  sys_ble_on_disconnect(1);
   TEST_ASSERT_EQUAL_INT(1, spy.down_calls);
-  sys_ble_on_connect(2, 23);
-  host_ms(CONFIG_SYS_BLE_FIRST_WRITE_MS + 50u);
-  TEST_ASSERT_EQUAL_INT(1, g_fble.terminate_calls);
 
   TEST_ASSERT_NULL(sys_ble_hook(0x2A00, NULL, &spy, NULL));
+}
+
+/* ---- who is the client -------------------------------------------------------------------------------------------- */
+
+void test_a_central_that_only_looks_around_stays_and_the_board_stays_visible(void) {
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 23));
+  sys_ble_on_subscribe(8, true);  // NimBLE's own Service Changed: a PC's Bluetooth takes it for no app
+  host_ms(60000u);
+  TEST_ASSERT_TRUE(sys_ble_is_conn(1));
+  TEST_ASSERT_EQUAL_INT(0, g_fble.terminate_calls);
+  TEST_ASSERT_EQUAL_INT(0, g_fble.hide_calls);
+}
+
+void test_a_new_central_takes_the_place_of_one_that_only_looks_around(void) {
+  hook_spy_t spy = {0};
+  TEST_ASSERT_NULL(sys_ble_hook(0x2A00, on_rx, &spy, NULL));
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 23));
+  TEST_ASSERT_TRUE(sys_ble_on_connect(2, 100));
+  TEST_ASSERT_EQUAL_INT(1, g_fble.terminate_calls);
+  TEST_ASSERT_EQUAL_UINT16(1, g_fble.terminated);
+  TEST_ASSERT_EQUAL_INT(2, spy.up_calls);
+  TEST_ASSERT_EQUAL_INT(1, spy.down_calls);
+
+  sys_ble_on_disconnect(1);  // NimBLE tells of the first one's end only now
+  TEST_ASSERT_TRUE(sys_ble_is_conn(2));
+  TEST_ASSERT_EQUAL_INT(1, spy.down_calls);
+  TEST_ASSERT_NULL(sys_ble_hook(0x2A00, NULL, &spy, NULL));
+}
+
+/** @brief Connection 1 is the client: the board hid once, and a second central is refused. */
+static void check_client(void) {
+  TEST_ASSERT_EQUAL_INT(1, g_fble.hide_calls);
+  TEST_ASSERT_FALSE(sys_ble_on_connect(2, 23));
+  TEST_ASSERT_TRUE(sys_ble_is_conn(1));
+  sys_ble_on_disconnect(2);
+  TEST_ASSERT_TRUE(sys_ble_is_conn(1));
+  TEST_ASSERT_EQUAL_INT(0, g_fble.terminate_calls);
+}
+
+void test_a_central_that_writes_is_the_client(void) {
+  hook_spy_t spy = {0};
+  TEST_ASSERT_NULL(sys_ble_hook(0x2A00, on_rx, &spy, NULL));
+  const uint8_t pkt[] = {LINK_PACKET_FIRST | LINK_PACKET_LAST, 'A'};
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 23));
+  TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(0x2A00, pkt, sizeof pkt));
+  TEST_ASSERT_EQUAL_INT(0, sys_ble_on_write(0x2A00, pkt, sizeof pkt));
+  check_client();
+  TEST_ASSERT_NULL(sys_ble_hook(0x2A00, NULL, &spy, NULL));
+}
+
+void test_a_central_that_subscribes_is_the_client(void) {
+  TEST_ASSERT_TRUE(sys_ble_on_connect(1, 23));
+  find_live_char(0x2A00)->val_handle = 40;
+  sys_ble_on_subscribe(40, true);
+  check_client();
 }

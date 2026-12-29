@@ -86,7 +86,11 @@ int sys_ble_stack_notify(uint16_t conn, uint16_t val_handle, const uint8_t* data
 }
 
 int sys_ble_stack_terminate(uint16_t conn) {
-  (void)conn;
+  g_fble.terminated = conn;
   g_fble.terminate_calls++;
   return 0;
+}
+
+void sys_ble_stack_hide(void) {
+  g_fble.hide_calls++;
 }
