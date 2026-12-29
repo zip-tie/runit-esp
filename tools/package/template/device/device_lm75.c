@@ -66,11 +66,12 @@ static err_h set_config(lm75_t* c, uint8_t config) {
 
 /** @brief The contract's op: the last reading, or the error that says why there is none. */
 OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE) {
-  return sys_sensor_answer(&c->temperature, 1, c->id, args->channel, out);
+  return sys_sensor_answer(&c->temperature, 1, c->id, args->channel, value);
 }
 
 OP_DECLARE_READ(OWN_LM75, OP_ALARM) {
-  return CMD_REPLY(OWN_LM75, OP_ALARM, c->alarm_mC);
+  *value = c->alarm_mC;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(OWN_LM75, OP_ALARM) {

@@ -143,7 +143,9 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_LEVEL) {
 /** @brief CONTRACT_IO OP_LEVEL (read): returns true when duty >= 50% (allowed while suspended). */
 OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
-  return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = c->duty[args->pin] >= IO_PWM_DUTY_MAX / 2);
+  value->pin = args->pin;
+  value->level = c->duty[args->pin] >= IO_PWM_DUTY_MAX / 2;
+  return NULL;
 }
 
 /** @brief CONTRACT_IO OP_TOGGLE (write): flips between 0% and 100% PWM duty based on current half-scale threshold. */

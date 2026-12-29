@@ -24,7 +24,8 @@ static err_h fail_if(const tdisp_t* c) {
 
 OP_DECLARE_READ(CONTRACT_DISPLAY, OP_BACKLIGHT) {
   ERR_TRY(fail_if(c));
-  return CMD_REPLY(CONTRACT_DISPLAY, OP_BACKLIGHT, .brightness_duty = tdisp_seen[c->id].brightness_duty);
+  value->brightness_duty = tdisp_seen[c->id].brightness_duty;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_BACKLIGHT) {
@@ -36,7 +37,8 @@ OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_BACKLIGHT) {
 
 OP_DECLARE_READ(CONTRACT_DISPLAY, OP_ORIENTATION) {
   ERR_TRY(fail_if(c));
-  return CMD_REPLY(CONTRACT_DISPLAY, OP_ORIENTATION, .orientation = tdisp_seen[c->id].orientation);
+  value->orientation = tdisp_seen[c->id].orientation;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_ORIENTATION) {

@@ -7,14 +7,13 @@
 #include "sys_log.h"
 
 ROUTER_READ(LOG, OP_CONFIG) {
-  sys_log_cfg_t cfg;
-  sys_log_get(&cfg);
-  return cmd_reply(out, &cfg, sizeof(cfg));
+  sys_log_get(value);
+  return NULL;
 }
 
 ROUTER_SETTER(LOG, OP_CONFIG, sys_log_set)
 
-ROUTER_READ(LOG, OP_ERRORS) {
+ROUTER_READ_OUT(LOG, OP_ERRORS) {
   uint8_t reply[1 + ERR_RECORD_MAX];
   uint32_t total = 0;
   const uint32_t len = sys_log_error_get(args->index, reply + 1, &total);

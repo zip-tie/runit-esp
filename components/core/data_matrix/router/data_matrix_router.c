@@ -14,7 +14,7 @@ ROUTER_WRITE(DATA_MATRIX, OP_DISCONNECT) {
 }
 
 // LIST: u8 links, then the links, written straight into the answer.
-ROUTER_READ(DATA_MATRIX, OP_LIST) {
+ROUTER_READ_OUT(DATA_MATRIX, OP_LIST) {
   ERR_CHECK(out->cap >= 1, ERR_CMD_OUT_FULL, .need = 1, .cap = (uint16_t)out->cap);
   const uint32_t room = (out->cap - 1) / sizeof(data_matrix_link_t);
   const uint32_t n = data_matrix_links((data_matrix_link_t*)(void*)(out->data + 1), room);

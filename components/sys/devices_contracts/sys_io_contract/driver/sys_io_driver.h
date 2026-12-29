@@ -7,7 +7,7 @@
  * A device with pins keeps one sys_io_pins_t and calls sys_io_pins_check_free() before every write of the contract
  * (the registry has refused it already while the device is suspended): it lets the write through on a pin that is not
  * locked and on one the caller of the op locked, so the owner of a pin uses it with the contract's ordinary ops. A
- * read handler calls sys_io_pins_check() and answers with CMD_REPLY (sys_device_driver.h).
+ * read handler calls sys_io_pins_check() and fills `value` (OP_DECLARE_READ, sys_device_driver.h).
  *
  * A device that uses another device's pin (a chip's RST or OE, an alert line) calls sys_io_claim*() from its create()
  * (its slot locked). A zeroed sys_io_claim_t is an unused pin (the registry allocates the device zeroed). The take
@@ -99,10 +99,12 @@ MUST_USE err_h sys_io_pins_unlock(sys_io_pins_t* s, uint8_t dev, uint8_t pin);
  */
 #define SYS_IO_PINS_HANDLERS                                             \
   OP_DECLARE_READ(CONTRACT_IO, OP_AVAILABLE) {                           \
-    return CMD_REPLY(CONTRACT_IO, OP_AVAILABLE, c->pins.available);      \
+    *value = c->pins.available;                                          \
+    return NULL;                                                         \
   }                                                                      \
   OP_DECLARE_READ(CONTRACT_IO, OP_LOCKED) {                              \
-    return CMD_REPLY(CONTRACT_IO, OP_LOCKED, c->pins.locked);            \
+    *value = c->pins.locked;                                             \
+    return NULL;                                                         \
   }                                                                      \
   OP_DECLARE_WRITE(CONTRACT_IO, OP_LOCK) {                               \
     return sys_io_pins_lock(&c->pins, c->id, args->pin);                 \
@@ -166,13 +168,13 @@ MUST_USE err_h sys_io_read_voltages(void* ctx, const sys_io_pins_t* s, uint8_t d
  *        static const sys_device_op_t k_ops[] = {..., OP_ENTRY_R(CONTRACT_IO, OP_LEVELS)};
  */
 #define SYS_IO_LEVELS_HANDLER                                                                   \
-  OP_DECLARE_READ(CONTRACT_IO, OP_LEVELS) {                                                     \
+  OP_DECLARE_READ_OUT(CONTRACT_IO, OP_LEVELS) {                                                 \
     return sys_io_read_levels(c, &c->pins, c->id, CONTRACT_IO_r_OP_LEVEL, args->pins, out);     \
   }
 
 /** @brief The VOLTAGES read handler, built on the device's own VOLTAGE read (see SYS_IO_LEVELS_HANDLER). */
 #define SYS_IO_VOLTAGES_HANDLER                                                                \
-  OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGES) {                                                   \
+  OP_DECLARE_READ_OUT(CONTRACT_IO, OP_VOLTAGES) {                                               \
     return sys_io_read_voltages(c, &c->pins, c->id, CONTRACT_IO_r_OP_VOLTAGE, args->pins, out); \
   }
 

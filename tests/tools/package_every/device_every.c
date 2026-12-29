@@ -67,7 +67,8 @@ OP_DECLARE_READ(OWN_EVERY, OP_VALUE) {
   if (strncmp(c->text, "zero", 4) == 0 || memcmp(c->text, c->frame, c->count) == 0) {
     memmove(c->text + 1, c->text, c->count & 7u);
   }
-  return CMD_REPLY(OWN_EVERY, OP_VALUE, (int32_t)scaled);
+  *value = (int32_t)scaled;
+  return NULL;
 }
 
 /** @brief A clock chip, a display with a frame, a device behind another one. */
@@ -116,7 +117,9 @@ OP_DECLARE_ON_EVENT {
 
 OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
-  return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = 1);
+  value->pin = args->pin;
+  value->level = 1;
+  return NULL;
 }
 
 SYS_IO_PINS_HANDLERS

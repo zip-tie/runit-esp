@@ -1,7 +1,7 @@
 /**
  * @file test_ina3221.c
- * @brief Host tests of the INA3221 (device_ina3221.md): the limit registers of a normal and of a reversed shunt, the
- *        pin a reversed channel takes for itself, and the alerts latched while suspended.
+ * @brief Host tests of the INA3221 (device_ina3221.md): its readings, the limit registers of a normal and of a
+ *        reversed shunt, the pin a reversed channel takes for itself, and the alerts latched while suspended.
  */
 #include "host_err.h"
 #include "iotest.h"
@@ -17,6 +17,8 @@
 /** @brief The chip's registers the tests look at (16 bits, big-endian). */
 #define REG_CONFIG    0x00u
 #define REG_SHUNT_1   0x01u
+#define REG_BUS_1     0x02u
+#define REG_SHUNT_2   0x03u
 #define REG_WARNING_1 0x08u
 #define REG_WARNING_2 0x0Au
 #define REG_MASK      0x0Fu
@@ -74,6 +76,28 @@ static uint16_t reg(uint8_t r) {
 static void set_reg(uint8_t r, uint16_t v) {
   ti2c_regs[r * 2] = (uint8_t)(v >> 8);
   ti2c_regs[r * 2 + 1] = (uint8_t)v;
+}
+
+void test_a_channel_reads_its_voltage_current_and_power(void) {
+  mk_ina(0x02);
+  set_reg(REG_BUS_1, 1500u << 3);    // 1500 steps of 8 mV
+  set_reg(REG_SHUNT_1, 1250u << 3);  // 1250 steps of 40 uV over 10 mOhm
+  set_reg(REG_SHUNT_2, 1250u << 3);
+  int32_t mV, mA, mW, reversed_mA;
+  TEST_ASSERT_NULL(SYS_DEVICE_GET(INA, CONTRACT_PMON, OP_VOLTAGE, &mV, .channel = 0));
+  TEST_ASSERT_NULL(SYS_DEVICE_GET(INA, CONTRACT_PMON, OP_CURRENT, &mA, .channel = 0));
+  TEST_ASSERT_NULL(SYS_DEVICE_GET(INA, CONTRACT_PMON, OP_POWER, &mW, .channel = 0));
+  TEST_ASSERT_NULL(SYS_DEVICE_GET(INA, CONTRACT_PMON, OP_CURRENT, &reversed_mA, .channel = 1));
+  TEST_ASSERT_EQUAL_INT32(12000, mV);
+  TEST_ASSERT_EQUAL_INT32(5000, mA);
+  TEST_ASSERT_EQUAL_INT32(60000, mW);
+  TEST_ASSERT_EQUAL_INT32(-5000, reversed_mA);
+}
+
+void test_a_read_of_a_channel_the_chip_does_not_have_is_refused(void) {
+  mk_ina(0);
+  int32_t mA;
+  TEST_ASSERT_ERR_ROOT(ERR_POWER_BAD_CHANNEL, SYS_DEVICE_GET(INA, CONTRACT_PMON, OP_CURRENT, &mA, .channel = 3));
 }
 
 void test_the_limit_of_a_normal_and_of_a_reversed_shunt(void) {

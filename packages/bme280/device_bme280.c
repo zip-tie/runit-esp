@@ -161,7 +161,7 @@ OP_DECLARE_WRITE(OWN_BME280, OP_TICK) {
 }
 
 OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE) {
-  return sys_sensor_answer(c->reading, CHANNELS, c->id, args->channel, out);
+  return sys_sensor_answer(c->reading, CHANNELS, c->id, args->channel, value);
 }
 
 /** @brief The chip as after its supply came, its calibration read again. */

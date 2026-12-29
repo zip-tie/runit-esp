@@ -16,7 +16,7 @@
  * a half bridge: the 12 bits of IO_PWM_DUTY_MAX, so the driver loses no resolution between the contract and the PWM.
  * A full bridge brakes below 20 (0.5 %).
  *
- * A contract only: the calls are SYS_DEVICE_SET / SYS_DEVICE_GET, the answers CMD_REPLY.
+ * A contract only: the calls are SYS_DEVICE_SET / SYS_DEVICE_GET.
  *
  * @usage ERR_TRY(SYS_DEVICE_SET(bridge, CONTRACT_HBRIDGE, OP_DRIVE, .channel = 0, .drive = -2048));
  *        ERR_TRY(SYS_DEVICE_SET(bridge, CONTRACT_HBRIDGE, OP_BRAKE, .channel = 0));

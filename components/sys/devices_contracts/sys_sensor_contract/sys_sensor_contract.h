@@ -15,7 +15,7 @@
  * @usage sys_sensor_reading_t reading[CHANNELS];   // in the device's struct
  *        c->reading[0] = (sys_sensor_reading_t){.value = mC, .state = SYS_SENSOR_OK};
  *        OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE) {
- *          return sys_sensor_answer(c->reading, CHANNELS, c->id, args->channel, out);
+ *          return sys_sensor_answer(c->reading, CHANNELS, c->id, args->channel, value);
  *        }
  *        int32_t value; ERR_TRY(SYS_DEVICE_GET(sensor, CONTRACT_SENSOR, OP_VALUE, &value, .channel = 0));
  */
@@ -67,18 +67,19 @@ typedef struct {
  * @param[in]  count    How many channels there are
  * @param[in]  id       The sensor's device ID, for the errors
  * @param[in]  channel  The channel asked for
- * @param[out] out      The answer
+ * @param[out] value    The channel's value
  * @return ERR_SENSOR_BAD_CHANNEL, ERR_SENSOR_NO_VALUE, ERR_SENSOR_NO_ANSWER, ERR_SENSOR_BAD_DATA or ERR_SENSOR_OUT_OF_RANGE
  */
 static inline MUST_USE err_h sys_sensor_answer(const sys_sensor_reading_t* readings, uint8_t count, uint8_t id, uint8_t channel,
-                                               cmd_out_t* out) {
+                                               int32_t* value) {
   ERR_CHECK(channel < count, ERR_SENSOR_BAD_CHANNEL, .id = id, .channel = channel, .count = count);
   const sys_sensor_reading_t* r = &readings[channel];
   ERR_CHECK(r->state != SYS_SENSOR_NOT_YET, ERR_SENSOR_NO_VALUE, .id = id, .channel = channel);
   ERR_CHECK(r->state != SYS_SENSOR_BAD_DATA, ERR_SENSOR_BAD_DATA, .id = id, .channel = channel);
   ERR_CHECK(r->state != SYS_SENSOR_OUT_OF_RANGE, ERR_SENSOR_OUT_OF_RANGE, .id = id, .channel = channel);
   ERR_CHECK(r->state == SYS_SENSOR_OK, ERR_SENSOR_NO_ANSWER, .id = id, .channel = channel);
-  return cmd_reply(out, &r->value, sizeof(r->value));
+  *value = r->value;
+  return NULL;
 }
 
 #ifdef __cplusplus

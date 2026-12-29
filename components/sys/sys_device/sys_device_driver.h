@@ -9,7 +9,7 @@
  *   SYS_DEVICE_TYPE_DECLARE(PCA9685, 0x0041)     // its type ID, once: PCA9685_TYPE
  *   typedef struct { ... } pca_t;                // its struct
  *   #define SYS_DEVICE_CTX pca_t                 // every handler's body sees it as `c`
- *   OP_DECLARE_WRITE(CONTRACT_IO, OP_LEVEL) { ... }  // the handlers: c, args, out
+ *   OP_DECLARE_WRITE(CONTRACT_IO, OP_LEVEL) { ... }  // the handlers: c, args, value or out
  *   static err_h create(uint8_t id, pca_t* c, const pca9685_cfg_t* cfg) { ... }
  *   static const sys_device_op_t k_ops[] = {OP_ENTRY(CONTRACT_IO, OP_LEVEL), ...};
  *   SYS_DEVICE_TYPE_DEFINE(PCA9685, pca9685_cfg_t, create, suspend, resume, k_ops)
@@ -32,23 +32,29 @@ extern "C" {
 /* Writes a cmd_f of an op (CMD_HANDLER, cmd_table.h): parses the payload (exactly sizeof(args_t) bytes, else
  * ERR_CMD_BAD_LEN) and runs the body that follows. The body sees `c` (the driver's struct, SYS_DEVICE_CTX*), `args`
  * (const args_t*) and `out`, and need not use any of them. `in` is the payload only: the registry strips the op. A
- * driver writes OP_DECLARE_READ / OP_DECLARE_WRITE. */
+ * driver writes OP_DECLARE_READ / OP_DECLARE_READ_OUT / OP_DECLARE_WRITE. */
 /** @brief Writes the cmd_f `fn` of an op with payload type `args_t`; the body sees the driver's struct as `c`. */
 #define SYS_DEVICE__HANDLER(fn, args_t) CMD_HANDLER(fn, SYS_DEVICE_CTX, args_t)
 
 /* The handlers and op-table rows of op OP_NAME of the table with prefix P, a contract's or the device's own
  * (OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET), OP_ENTRY_R(CONTRACT_PD, OP_LIMITS),
- * OP_DECLARE_READ(OWN_DC_MOTOR, OP_OUTPUT)): OP_DECLARE_READ / OP_DECLARE_WRITE write the side's cmd_f (the read
- * parses the key, the write the value), OP_ENTRY lists both sides, OP_ENTRY_R / OP_ENTRY_W one. Every row takes the
+ * OP_DECLARE_READ(OWN_DC_MOTOR, OP_OUTPUT)): OP_DECLARE_READ / OP_DECLARE_WRITE write the side's cmd_f (the
+ * read parses the key, the write the value), OP_ENTRY lists both sides, OP_ENTRY_R / OP_ENTRY_W one. Every row takes the
  * op's flags from its table (SYS_DEVICE_OP_ALWAYS, SYS_DEVICE_OP_LOCAL): a driver can't leave them out.
+ * The body of OP_DECLARE_READ fills `value`, the op's value_t, and sends nothing itself:
+ *   OP_DECLARE_READ(CONTRACT_PMON, OP_CURRENT) { return chip_read_current_mA(c, args->channel, value); }
+ * OP_DECLARE_READ_OUT is the read whose answer is not one value_t: it writes `out` itself (cmd_reply, cmd_append).
  * OP_DECLARE_WRITE_TAIL is the write of an op marked SYS_DEVICE_OP_TAIL (cmd_table.h, CMD_HANDLER_TAIL): its body
  * sees `args` (the head, the op's value_t, in place), `tail` and `tail_len`. The table says which of the two an op
  * takes, and the other one fails to compile:
  *   OP_DECLARE_WRITE_TAIL(CONTRACT_I2C, OP_RAW) { return raw_write(c, args->addr, args->reg, tail, tail_len); } */
 /** @brief Table row helper: the row's `.flags` taken from the op's flags P_FLAGS_<name> of table P. */
 #define SYS_DEVICE__ROW_FLAGS(P, name) .flags = P##_FLAGS_##name
-/** @brief Declares the read handler of op `name` of table P: its key type is P_key_<name>_t. */
-#define OP_DECLARE_READ(P, name)    SYS_DEVICE__HANDLER(P##_r_##name, P##_key_##name##_t)
+/** @brief Declares the read handler of op `name` of table P: its key type is P_key_<name>_t, and its body fills `value`. */
+#define OP_DECLARE_READ(P, name) \
+  CMD_HANDLER_VALUE(P##_r_##name, SYS_DEVICE_CTX, P##_key_##name##_t, P##_value_##name##_t)
+/** @brief Declares the read handler of op `name` of table P that writes its answer to `out` itself. */
+#define OP_DECLARE_READ_OUT(P, name) SYS_DEVICE__HANDLER(P##_r_##name, P##_key_##name##_t)
 /** @brief Declares the write handler of op `name` of table P: its value type is P_value_<name>_t (no tail). */
 #define OP_DECLARE_WRITE(P, name)                                                                                  \
   _Static_assert((P##_FLAGS_##name & SYS_DEVICE_OP_TAIL) == 0, #P " " #name " has a tail: OP_DECLARE_WRITE_TAIL"); \
@@ -64,10 +70,6 @@ extern "C" {
 #define OP_ENTRY_R(P, name) {.op = P##_##name, .read = P##_r_##name, SYS_DEVICE__ROW_FLAGS(P, name)}
 /** @brief Table row of op `name` of table P with the write side only. */
 #define OP_ENTRY_W(P, name) {.op = P##_##name, .write = P##_w_##name, SYS_DEVICE__ROW_FLAGS(P, name)}
-
-/* A read handler answers with CMD_REPLY (cmd_table.h), its value from the table:
- *   return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = mV);
- *   return CMD_REPLY(CONTRACT_IO, OP_LOCKED, c->pins.locked); */
 
 /**
  * @brief A device type's own events: one table P_EVENTS(X, P) of rows X(P, NAME, code, flags, { payload }) in the

@@ -16,9 +16,7 @@ ROUTER_WRITE(RENDER, OP_RESET)
 
 ROUTER_READ(RENDER, OP_ROTATION)
 {
-    sys_render_rotation_t r;
-    ERR_TRY(sys_render_get_rotation(&r.rotation));
-    return cmd_reply(out, &r, sizeof(r));
+    return sys_render_get_rotation(&value->rotation);
 }
 
 ROUTER_WRITE(RENDER, OP_ROTATION)

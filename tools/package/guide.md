@@ -44,7 +44,8 @@ is ever renamed. The settings' struct is stored too: another layout is a new maj
 4. The settings, a packed struct, byte for byte as `config.fields` of the descriptor.
 5. The device, a struct with everything it remembers. `#define SYS_DEVICE_CTX that_struct`.
 6. The handlers: `OP_DECLARE_READ(OWN_NAME, OP_X) { ... }`, `OP_DECLARE_WRITE(...)`. Inside, `c` is the device and `args` the key or
-   the value. A read ends with `return CMD_REPLY(OWN_NAME, OP_X, value)`.
+   the value. A read fills `*value` (`value->field` of a struct) and returns `NULL`. One whose answer is not one value (rows, data)
+   writes `out` itself: `OP_DECLARE_READ_OUT(...)`.
 7. `suspend` (the safe state: outputs off), `resume` (back to work), `create` (checks the settings, takes what it needs).
 8. `k_ops`, the table of the handlers, and `SYS_DEVICE_TYPE_DEFINE(NAME, cfg_t, create, suspend, resume, k_ops)`.
 
@@ -147,7 +148,7 @@ and a value is in thousandths of the channel's unit. The answer is the last read
 ```c
 sys_sensor_reading_t reading[2];                                                   // in the struct
 c->reading[0] = (sys_sensor_reading_t){.value = mC, .state = SYS_SENSOR_OK};       // or .state = SYS_SENSOR_NO_ANSWER, _BAD_DATA, _OUT_OF_RANGE
-OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE) { return sys_sensor_answer(c->reading, 2, c->id, args->channel, out); }
+OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE) { return sys_sensor_answer(c->reading, 2, c->id, args->channel, value); }
 ```
 
 ### Being a device of a known kind

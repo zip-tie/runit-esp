@@ -30,18 +30,16 @@ ROUTER_WRITE(ACTIONS, OP_COMMIT) {
   return sys_actions_record_commit(args->crc32);
 }
 
-ROUTER_READ(ACTIONS, OP_READ) {
+ROUTER_READ_OUT(ACTIONS, OP_READ) {
   return sys_actions_read(args->id, args->offset, out->data, out->cap, &out->len);
 }
 
 ROUTER_READ(ACTIONS, OP_INFO) {
-  sys_actions_info_t info;
-  ERR_TRY(sys_actions_info(args->id, &info));
-  return cmd_reply(out, &info, sizeof(info));
+  return sys_actions_info(args->id, value);
 }
 
 // u16 total, then the IDs: as many as the answer holds, at most LIST_MAX.
-ROUTER_READ(ACTIONS, OP_LIST) {
+ROUTER_READ_OUT(ACTIONS, OP_LIST) {
   ERR_CHECK(out->cap >= sizeof(uint16_t) + sizeof(uint32_t), ERR_CMD_OUT_FULL,
             .need = sizeof(uint16_t) + sizeof(uint32_t), .cap = (uint16_t)out->cap);
   uint32_t ids[LIST_MAX];

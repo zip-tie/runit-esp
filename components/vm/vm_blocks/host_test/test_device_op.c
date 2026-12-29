@@ -29,7 +29,11 @@ typedef struct {
 } tprobe_t;
 #define SYS_DEVICE_CTX tprobe_t
 OP_DECLARE_READ(OWN_TPROBE, OP_READING) {
-  return CMD_REPLY(OWN_TPROBE, OP_READING, .mC = -1500, .ok = *args, .ratio = 0.25f, .count = 4000000000u);
+  value->mC = -1500;
+  value->ok = *args;
+  value->ratio = 0.25f;
+  value->count = 4000000000u;
+  return NULL;
 }
 OP_DECLARE_WRITE(OWN_TPROBE, OP_GAIN) {
   s_probe.gain = *args;

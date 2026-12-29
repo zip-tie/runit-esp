@@ -18,7 +18,7 @@ typedef struct {
 
 #define SYS_DEVICE_CTX tpd_t
 
-OP_DECLARE_READ(CONTRACT_PD, OP_OPTIONS) {
+OP_DECLARE_READ_OUT(CONTRACT_PD, OP_OPTIONS) {
   tpd_reads++;
   return cmd_append(out, tpd_options, tpd_answer_len);
 }

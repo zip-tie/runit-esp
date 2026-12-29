@@ -397,7 +397,8 @@ OP_DECLARE_WRITE(OWN_TPS55289, OP_PROTECTION) {
 
 /** @brief OWN_TPS55289 OP_PROTECTION (read): returns the stored protection settings. */
 OP_DECLARE_READ(OWN_TPS55289, OP_PROTECTION) {
-  return cmd_reply(out, &c->prot, sizeof(c->prot));
+  *value = c->prot;
+  return NULL;
 }
 
 /**

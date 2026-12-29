@@ -236,7 +236,7 @@ OP_DECLARE_WRITE(CONTRACT_I2C, OP_XFER) {
  * @param out The reply buffer.
  * @return NULL, ERR_BAD_ARG for a zero length, ERR_CMD_OUT_FULL when the reply does not fit, or a transfer error.
  */
-OP_DECLARE_READ(CONTRACT_I2C, OP_RAW) {
+OP_DECLARE_READ_OUT(CONTRACT_I2C, OP_RAW) {
   const i2c_raw_t head = {.addr = args->addr, .reg = args->reg};
   const uint32_t need = sizeof(head) + args->len;
   ERR_CHECK(args->len > 0, ERR_BAD_ARG);
@@ -266,34 +266,34 @@ OP_DECLARE_WRITE_TAIL(CONTRACT_I2C, OP_RAW) {
  * @brief CONTRACT_I2C OP_PROBE (read): checks whether a target I2C address acks on the bus.
  * @param c The controller.
  * @param args The address.
- * @return CMD_REPLY with 1 when it acks, 0 when not; or the range or bus error.
+ * @return NULL with 1 when it acks, 0 when not; or the range or bus error.
  */
 OP_DECLARE_READ(CONTRACT_I2C, OP_PROBE) {
   ERR_CHECK(args->addr <= SYS_I2C_ADDR_MAX, ERR_I2C_BAD_DEV_CFG, .bus = c->id, .addr = args->addr);
   err_h err = probe(c, args->addr);
   const bool absent = err_drop(&err, ERR_I2C_DEV_NOT_FOUND);  // an answer, not a failure
   ERR_TRY(err);
-  return CMD_REPLY(CONTRACT_I2C, OP_PROBE, !absent);
+  *value = !absent;
+  return NULL;
 }
 
 /**
  * @brief CONTRACT_I2C OP_SCAN (read, NOLOCK): scans addresses 0x08..0x77 without the device lock, so chip transfers
  * interleave between probes. Removes wait until in-flight scans finish.
  * @param c The controller.
- * @param out The reply buffer.
- * @return CMD_REPLY with the bitmap of the addresses that ack, or a stuck-bus or driver error.
+ * @param value The answer.
+ * @return NULL with the bitmap of the addresses that ack, or a stuck-bus or driver error.
  */
 OP_DECLARE_READ(CONTRACT_I2C, OP_SCAN) {
-  i2c_scan_t res = {{0}};
   for (uint8_t addr = SYS_I2C_SCAN_ADDR_FIRST; addr <= SYS_I2C_SCAN_ADDR_LAST; addr++) {
     err_h err = probe(c, addr);
     if (err_drop(&err, ERR_I2C_DEV_NOT_FOUND)) {
       continue;
     }
     ERR_TRY(err);  // a stuck bus or a driver failure: the rest of the scan would fail too
-    res.found[addr / 32] |= 1u << (addr % 32);
+    value->found[addr / 32] |= 1u << (addr % 32);
   }
-  return cmd_reply(out, &res, sizeof(res));
+  return NULL;
 }
 
 /**

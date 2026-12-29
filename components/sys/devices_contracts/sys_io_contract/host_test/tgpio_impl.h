@@ -39,17 +39,16 @@ static err_h failing(const tgpio_t* c, uint8_t pin) {
   return pin < 8u && (c->cfg.failing & (1u << pin)) != 0u ? ERR_NEW(ERR_T_LOW, .a = pin) : NULL;
 }
 
-OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
+OP_DECLARE_READ_OUT(CONTRACT_IO, OP_LEVEL) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   ERR_TRY(failing(c, args->pin));
   const tgpio_pin_t* p = pin_state(c, args->pin);
   ERR_CHECK(p->mode != TGPIO_UNSET, ERR_IO_PIN_UNCONFIGURED, .id = c->id, .pin = args->pin);
   ERR_CHECK(p->mode <= SYS_IO_MODE_OUTPUT_OPEN_DRAIN_PULLUP, ERR_IO_WRONG_MODE, .id = c->id, .pin = args->pin,
             .mode = p->mode);
-  if (args->pin < 8u && (c->cfg.short_level & (1u << args->pin)) != 0u) {
-    return cmd_reply(out, &args->pin, 1);
-  }
-  return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = p->level);
+  const io_level_args_t answer = {.pin = args->pin, .level = p->level};
+  const bool cut = args->pin < 8u && (c->cfg.short_level & (1u << args->pin)) != 0u;
+  return cmd_reply(out, &answer, cut ? 1u : sizeof answer);
 }
 
 OP_DECLARE_WRITE(CONTRACT_IO, OP_LEVEL) {
@@ -97,7 +96,9 @@ OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGE) {
   const tgpio_pin_t* p = pin_state(c, args->pin);
   ERR_CHECK(p->mode != TGPIO_UNSET, ERR_IO_PIN_UNCONFIGURED, .id = c->id, .pin = args->pin);
   ERR_CHECK(p->mode == SYS_IO_MODE_ADC, ERR_IO_WRONG_MODE, .id = c->id, .pin = args->pin, .mode = p->mode);
-  return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = p->mV);
+  value->pin = args->pin;
+  value->voltage_mV = p->mV;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_IO, OP_VOLTAGE) {
@@ -122,8 +123,10 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_PWM_FREQ) {
 #ifndef TGPIO_FIXED
 OP_DECLARE_READ(CONTRACT_IO, OP_FAST_DRIVE) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
-  return CMD_REPLY(CONTRACT_IO, OP_FAST_DRIVE, .set_low = tgpio_fast_half ? NULL : tgpio_fast_low,
-                   .set_high = tgpio_fast_high, .ctx = c);
+  value->set_low = tgpio_fast_half ? NULL : tgpio_fast_low;
+  value->set_high = tgpio_fast_high;
+  value->ctx = c;
+  return NULL;
 }
 #endif
 
@@ -131,7 +134,9 @@ OP_DECLARE_READ(CONTRACT_IO, OP_FAST_DRIVE) {
 OP_DECLARE_READ(CONTRACT_IO, OP_PULSE) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   const bool high = tgpio_pulse == NULL || tgpio_pulse(args->pin, args);
-  return CMD_REPLY(CONTRACT_IO, OP_PULSE, .pin = args->pin, .level = high);
+  value->pin = args->pin;
+  value->level = high;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_IO, OP_EDGES) {
@@ -142,11 +147,13 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_EDGES) {
 #endif
 
 OP_DECLARE_READ(CONTRACT_IO, OP_AVAILABLE) {
-  return CMD_REPLY(CONTRACT_IO, OP_AVAILABLE, c->pins.available);
+  *value = c->pins.available;
+  return NULL;
 }
 
 OP_DECLARE_READ(CONTRACT_IO, OP_LOCKED) {
-  return CMD_REPLY(CONTRACT_IO, OP_LOCKED, c->pins.locked);
+  *value = c->pins.locked;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_IO, OP_LOCK) {

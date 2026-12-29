@@ -97,13 +97,13 @@ static void note_where(void) {
 ROUTER_READ(QT, OP_ECHO) {
   (void)c;
   note_where();
-  return CMD_REPLY(QT, OP_ECHO, (uint16_t)(*args * 0x100u + 1u));
+  *value = (uint16_t)(*args * 0x100u + 1u);
+  return NULL;
 }
 
 ROUTER_READ(QT, OP_FAIL) {
   (void)c;
   (void)args;
-  (void)out;
   note_where();
   return ERR_NEW(ERR_FULL, .max = 7);
 }
@@ -155,7 +155,7 @@ ROUTER_WRITE(QT, OP_STEP) {
   return NULL;
 }
 
-ROUTER_READ(QT, OP_BIG) {
+ROUTER_READ_OUT(QT, OP_BIG) {
   (void)c;
   (void)args;
   note_where();

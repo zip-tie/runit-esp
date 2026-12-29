@@ -194,7 +194,8 @@ OP_DECLARE_WRITE(OWN_SERVO, OP_TARGET) {
 
 /** @brief OWN_SERVO OP_PULSE (read): returns the last driven pulse width in us, or 0 while suspended. */
 OP_DECLARE_READ(OWN_SERVO, OP_PULSE) {
-  return CMD_REPLY(OWN_SERVO, OP_PULSE, sys_device_self_suspended() ? 0 : c->pulse_us);
+  *value = sys_device_self_suspended() ? 0 : c->pulse_us;
+  return NULL;
 }
 
 /** @brief OWN_SERVO OP_RELEASE (write): stops driving pulses so the servo goes limp. */

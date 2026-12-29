@@ -115,7 +115,7 @@ OP_DECLARE_WRITE(OWN_DS18B20, OP_TICK) {
 }
 
 OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE) {
-  return sys_sensor_answer(c->reading, c->count, c->id, args->channel, out);
+  return sys_sensor_answer(c->reading, c->count, c->id, args->channel, value);
 }
 
 /** @brief Looks for the sensors again and forgets the readings. */

@@ -46,11 +46,12 @@ ROUTER_SETTER(TA, OP_PSU, set_psu)
 /** @brief The level of a channel: channel * 0x100 + 1. */
 ROUTER_READ(TA, OP_LEVEL) {
   s_ctx_seen = c;
-  return CMD_REPLY(TA, OP_LEVEL, (uint16_t)(*args * 0x100u + 1u));
+  *value = (uint16_t)(*args * 0x100u + 1u);
+  return NULL;
 }
 
 /** @brief Writes part of an answer, then fails. */
-ROUTER_READ(TA, OP_FAIL) {
+ROUTER_READ_OUT(TA, OP_FAIL) {
   ERR_TRY(cmd_reply(out, "xy", 2));
   return ERR_NEW(ERR_BAD_ARG);
 }
@@ -72,7 +73,8 @@ ROUTER_MODULE_REGISTER(0xF0, ta_router)
 #define TB_OPERATIONS(X, P) X(P, OP_ID, 0x01, cmd_none_t, uint8_t, 0)
 CMD_TABLE_DECLARE(TB)
 ROUTER_READ(TB, OP_ID) {
-  return CMD_REPLY(TB, OP_ID, 0xB0);
+  *value = 0xB0;
+  return NULL;
 }
 static const router_op_t k_tb_ops[] = {ROUTER_ENTRY_R(TB, OP_ID)};
 ROUTER_MODULE(static tb_router, k_tb_ops)

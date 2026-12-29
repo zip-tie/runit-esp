@@ -29,7 +29,7 @@ static uint32_t s_val_len;
 static bool s_val_fail;
 static uint32_t s_val_reads;
 
-ROUTER_READ(WT, OP_VAL) {
+ROUTER_READ_OUT(WT, OP_VAL) {
   (void)c, (void)args;
   s_val_reads++;
   if (s_val_fail) {
@@ -43,14 +43,14 @@ ROUTER_WRITE(WT, OP_VAL) {
   return NULL;
 }
 
-ROUTER_READ(WT, OP_HUGE) {
+ROUTER_READ_OUT(WT, OP_HUGE) {
   (void)c, (void)args;
   memset(out->data, 0x55, CMD_DATA_MAX);
   out->len = CMD_DATA_MAX;
   return NULL;
 }
 
-ROUTER_READ(WT, OP_MAX) {
+ROUTER_READ_OUT(WT, OP_MAX) {
   (void)c, (void)args;
   const uint32_t n = CMD_DATA_MAX - SYS_WATCH_ENTRY_HEAD;
   memset(out->data, 0x66, n);

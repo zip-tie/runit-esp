@@ -248,7 +248,9 @@ OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
   if (!sys_device_self_suspended()) {
     ERR_TRY(sync_inputs(c));
   }
-  return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = (c->cached_inputs & (1UL << args->pin)) != 0);
+  value->pin = args->pin;
+  value->level = (c->cached_inputs & (1UL << args->pin)) != 0;
+  return NULL;
 }
 
 /** @brief CONTRACT_IO OP_LEVELS (read): samples all requested pins in a single input-port read. */
@@ -257,7 +259,9 @@ OP_DECLARE_READ(CONTRACT_IO, OP_LEVELS) {
   if (!sys_device_self_suspended()) {
     ERR_TRY(sync_inputs(c));
   }
-  return CMD_REPLY(CONTRACT_IO, OP_LEVELS, .read = args->pins, .high = c->cached_inputs & args->pins);
+  value->read = args->pins;
+  value->high = c->cached_inputs & args->pins;
+  return NULL;
 }
 
 /** @brief CONTRACT_IO OP_TOGGLE (write): flips the pin's output latch. */

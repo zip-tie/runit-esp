@@ -17,7 +17,9 @@ typedef struct {
 #define SYS_DEVICE_CTX tplain_t
 
 OP_DECLARE_READ(TC, OP_LEVEL) {
-  return CMD_REPLY(TC, OP_LEVEL, .ch = args->ch, .v = TPLAIN_LEVEL);
+  value->ch = args->ch;
+  value->v = TPLAIN_LEVEL;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(TC, OP_ALWAYS) {

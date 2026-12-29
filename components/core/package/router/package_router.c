@@ -4,7 +4,7 @@
  */
 #include "package_router.h"
 
-ROUTER_READ(PACKAGE, OP_LIST) {
+ROUTER_READ_OUT(PACKAGE, OP_LIST) {
   const uint8_t slots = package_store_slots();
   ERR_TRY(cmd_append(out, &slots, sizeof(slots)));
   for (uint8_t slot = args->from; slot < slots && out->cap - out->len >= sizeof(package_slot_t); slot++) {

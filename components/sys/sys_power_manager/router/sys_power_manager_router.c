@@ -25,7 +25,7 @@ ROUTER_WRITE(PWRM, OP_STOP) {
 }
 
 /* MATRIX: rows of its value, as many as the board has (1 + rails), both ways. */
-ROUTER_READ(PWRM, OP_MATRIX) {
+ROUTER_READ_OUT(PWRM, OP_MATRIX) {
   PWRM_value_OP_MATRIX_t rows[1 + CONFIG_SYS_POWER_MANAGER_MAX_CONSUMERS];
   uint8_t count = 0;
   ERR_TRY(sys_power_manager_get_matrix(rows, (uint8_t)(sizeof(rows) / sizeof(rows[0])), &count));

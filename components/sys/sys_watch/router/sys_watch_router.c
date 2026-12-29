@@ -21,7 +21,7 @@ ROUTER_WRITE(WATCH, OP_REMOVE) {
   return sys_watch_remove(router_origin_or(CMD_SRC_NONE), args->id);  // no watch is owned by NONE
 }
 
-ROUTER_READ(WATCH, OP_LIST) {
+ROUTER_READ_OUT(WATCH, OP_LIST) {
   const uint8_t none = 0;
   ERR_TRY(cmd_append(out, &none, sizeof(none)));
   // Straight into the answer: a row is packed, so any place of it will do.

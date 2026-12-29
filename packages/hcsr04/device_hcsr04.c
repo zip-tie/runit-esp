@@ -60,7 +60,7 @@ OP_DECLARE_WRITE(OWN_HCSR04, OP_TICK) {
 }
 
 OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE) {
-  return sys_sensor_answer(&c->reading, 1, c->id, args->channel, out);
+  return sys_sensor_answer(&c->reading, 1, c->id, args->channel, value);
 }
 
 /** @brief Forgets the reading. */

@@ -8,7 +8,7 @@
  *     AP33772S).
  *   - PD     (0x07xx, sys_power_usb_pd_contract.h): a USB-PD sink: the charger's offers, the profile asked for (AP33772S).
  *   - SUPPLY (0x08xx, sys_power_supply_contract.h): a power mux, two switched sources into one load (power_mux).
- * A caller uses the ops with SYS_DEVICE_SET / SYS_DEVICE_GET (sys_device.h); a driver answers with CMD_REPLY. Only a
+ * A caller uses the ops with SYS_DEVICE_SET / SYS_DEVICE_GET (sys_device.h); a driver answers with OP_DECLARE_READ. Only a
  * call with logic of its own has a function here. This header holds what they share: the errors and the mW helper.
  */
 #pragma once

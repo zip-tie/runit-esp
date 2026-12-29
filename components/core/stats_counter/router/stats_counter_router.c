@@ -4,7 +4,7 @@
  */
 #include "stats_counter_router.h"
 
-ROUTER_READ(STATS, OP_LIST) {
+ROUTER_READ_OUT(STATS, OP_LIST) {
   ERR_CHECK(out->cap >= 1, ERR_CMD_OUT_FULL, .need = 1, .cap = (uint16_t)out->cap);
   const uint32_t room = (out->cap - 1u) / sizeof(stats_counter_row_t);
   const uint32_t total = stats_counter_list((stats_counter_row_t*)(void*)(out->data + 1), room);

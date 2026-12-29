@@ -381,7 +381,9 @@ OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGE) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   uint16_t code = 0;
   ERR_TRY(chip_read_code(c, args->pin, &code));
-  return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = code_to_mV(c, code));
+  value->pin = args->pin;
+  value->voltage_mV = code_to_mV(c, code);
+  return NULL;
 }
 
 // Every channel is an analog input: ADC is the one mode.

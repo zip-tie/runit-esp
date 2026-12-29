@@ -8,22 +8,18 @@
 
 ROUTER_READ(WIFI, OP_STATUS)
 {
-  sys_wifi_status_t st;
-  memset(&st, 0, sizeof(st));
-  st.state = (uint8_t)sys_wifi_get_state();
-  st.last_error = sys_wifi_get_last_error();
-  ERR_TRY(sys_wifi_get_ip(st.ip, sizeof(st.ip)));
-  ERR_TRY(sys_wifi_get_ssid(st.ssid, sizeof(st.ssid)));
-  st.scanning = sys_wifi_is_scanning() ? 1u : 0u;
-  return cmd_reply(out, &st, sizeof(st));
+  value->state = (uint8_t)sys_wifi_get_state();
+  value->last_error = sys_wifi_get_last_error();
+  ERR_TRY(sys_wifi_get_ip(value->ip, sizeof(value->ip)));
+  ERR_TRY(sys_wifi_get_ssid(value->ssid, sizeof(value->ssid)));
+  value->scanning = sys_wifi_is_scanning() ? 1u : 0u;
+  return NULL;
 }
 
 ROUTER_READ(WIFI, OP_CONFIG)
 {
-  sys_wifi_config_t cfg;
-  memset(&cfg, 0, sizeof(cfg));
-  ERR_TRY(sys_wifi_get_ssid(cfg.ssid, sizeof(cfg.ssid)));
-  return cmd_reply(out, &cfg, sizeof(cfg));
+  ERR_TRY(sys_wifi_get_ssid(value->ssid, sizeof(value->ssid)));
+  return NULL;
 }
 
 ROUTER_WRITE(WIFI, OP_CONFIG)
@@ -49,7 +45,7 @@ ROUTER_WRITE(WIFI, OP_SCAN)
   return sys_wifi_scan();
 }
 
-ROUTER_READ(WIFI, OP_SCAN_RESULTS)
+ROUTER_READ_OUT(WIFI, OP_SCAN_RESULTS)
 {
   // Straight into the answer: a network is packed, so any place of it will do, and one answer has room for them all.
   _Static_assert(SYS_WIFI_SCAN_MAX * sizeof(sys_wifi_ap_t) <= CMD_DATA_MAX, "a scan's networks fit an answer");

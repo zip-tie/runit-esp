@@ -110,8 +110,8 @@ typedef struct __attribute__((packed)) {
 /**
  * @brief The contract, once: X(P, OP_NAME, op number, key_t, value_t, flags). Sides: ATTACH W, DETACH W, XFER W,
  * PROBE R, SCAN R, RECOVER W, RAW R and W. RAW's value is its head: the data follows it (TAIL), so a bus writes its
- * write as OP_DECLARE_WRITE_TAIL(CONTRACT_I2C, OP_RAW), with at least 1 byte of tail, and its read answers the head and the data, not
- * CMD_REPLY.
+ * write as OP_DECLARE_WRITE_TAIL(CONTRACT_I2C, OP_RAW), with at least 1 byte of tail, and its
+ * read, which answers the head and the data, as OP_DECLARE_READ_OUT.
  */
 #define CONTRACT_I2C_OPERATIONS(X, P)                                                                                   \
   X(P, OP_ATTACH,  0x00, cmd_none_t,      i2c_attach_args_t, SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_LOCAL)       \

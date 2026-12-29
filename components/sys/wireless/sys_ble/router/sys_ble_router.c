@@ -9,7 +9,7 @@
 
 ROUTER_GETTER(BLE, OP_STATUS, sys_ble_status)
 
-ROUTER_READ(BLE, OP_LIST) {
+ROUTER_READ_OUT(BLE, OP_LIST) {
   return sys_ble_list(out);
 }
 
@@ -17,7 +17,7 @@ ROUTER_WRITE(BLE, OP_SCAN) {
   return sys_ble_scan_start(args->duration_ms);
 }
 
-ROUTER_READ(BLE, OP_SCAN_RESULTS) {
+ROUTER_READ_OUT(BLE, OP_SCAN_RESULTS) {
   return sys_ble_scan_read(out);
 }
 

@@ -24,14 +24,13 @@ SYS_DEVICE_TYPE_DECLARE(TREND_DISP, 0x7F61)
 #define SYS_DEVICE_CTX tdisp_t
 
 OP_DECLARE_READ(CONTRACT_DISPLAY, OP_GEOMETRY) {
-  (void)c, (void)args;
-  return cmd_reply(out, &tdisp_geom, sizeof tdisp_geom);
+  *value = tdisp_geom;
+  return NULL;
 }
 
 OP_DECLARE_READ(CONTRACT_DISPLAY, OP_ORIENTATION) {
-  (void)c, (void)args;
-  const display_orientation_args_t a = {.orientation = tdisp_orient};
-  return cmd_reply(out, &a, sizeof a);
+  value->orientation = tdisp_orient;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_ORIENTATION) {

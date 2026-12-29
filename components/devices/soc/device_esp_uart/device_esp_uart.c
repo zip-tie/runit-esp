@@ -302,22 +302,26 @@ static err_h send(port_t* c, cmd_in_t frame, cmd_in_t body, uint16_t wait_ms, ui
 /**
  * @brief CONTRACT_UART OP_INFO (read): the port's mode, baud rate, parity and stop bits.
  * @param c The port.
- * @param out The reply buffer.
- * @return The cmd_reply result.
+ * @param value The answer.
+ * @return NULL.
  */
 OP_DECLARE_READ(CONTRACT_UART, OP_INFO) {
-  const sys_uart_info_t info = {.mode = c->mode, .baud = c->baud, .parity = c->parity, .stop_bits = c->stop_bits};
-  return cmd_reply(out, &info, sizeof(info));
+  value->mode = c->mode;
+  value->baud = c->baud;
+  value->parity = c->parity;
+  value->stop_bits = c->stop_bits;
+  return NULL;
 }
 
 /**
  * @brief CONTRACT_UART OP_BAUD (read): the current baud rate.
  * @param c The port.
- * @param out The reply buffer.
- * @return The cmd_reply result.
+ * @param value The answer.
+ * @return NULL.
  */
 OP_DECLARE_READ(CONTRACT_UART, OP_BAUD) {
-  return cmd_reply(out, &c->baud, sizeof(c->baud));
+  *value = c->baud;
+  return NULL;
 }
 
 /**
@@ -405,7 +409,7 @@ static err_h read_one(port_t* c, cmd_in_t tx, uint16_t wait_ms, cmd_out_t* out) 
  * @param out The reply buffer.
  * @return The read_one() result.
  */
-OP_DECLARE_READ(CONTRACT_UART, OP_RECEIVE) {
+OP_DECLARE_READ_OUT(CONTRACT_UART, OP_RECEIVE) {
   return read_one(c, (cmd_in_t){0}, args->wait_ms, out);
 }
 

@@ -1,7 +1,7 @@
 /**
  * @file test_cmd.c
  * @brief The command contract (cmd.md): the frame header as bytes, its type byte, the answer helpers, the handlers
- *        CMD_HANDLER and CMD_HANDLER_TAIL write, and a table of ops.
+ *        CMD_HANDLER, CMD_HANDLER_VALUE and CMD_HANDLER_TAIL write, and a table of ops.
  */
 #include <string.h>
 
@@ -269,6 +269,86 @@ void test_cmd_handler_of_no_args_takes_an_empty_payload_only(void) {
   TEST_ASSERT_EQUAL_UINT32(1, ctx.calls);
 }
 
+#define NO_VALUE 0xEEu /**< The pin twice leaves its value alone for */
+#define BAD_PIN  0xFFu /**< The pin twice refuses, after it wrote its value */
+
+/** @brief Answers twice the pin, but for the two pins above. */
+CMD_HANDLER_VALUE(twice, ctx_t, byte_t, uint32_t) {
+  c->calls++;
+  if (args->level == NO_VALUE) {
+    return NULL;
+  }
+  *value = args->level * 2u;
+  ERR_CHECK(args->level != BAD_PIN, ERR_BAD_ARG);
+  return NULL;
+}
+
+static err_h call_twice(ctx_t* ctx, uint8_t pin, cmd_out_t* out) {
+  return twice(ctx, (cmd_in_t){.data = &pin, .len = 1}, out);
+}
+
+void test_cmd_handler_value_answers_what_its_body_put_in_the_value(void) {
+  ctx_t ctx = {0};
+  uint8_t buf[8];
+  cmd_out_t out = {.data = buf, .cap = sizeof buf};
+  static const uint8_t want[] = {0x90, 0x01, 0x00, 0x00}; /* 200 * 2 */
+
+  TEST_ASSERT_NULL(call_twice(&ctx, 200, &out));
+
+  TEST_ASSERT_EQUAL_UINT32(sizeof want, out.len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, buf, sizeof want);
+}
+
+void test_cmd_handler_value_answers_zero_when_its_body_left_the_value_alone(void) {
+  ctx_t ctx = {0};
+  uint8_t buf[] = {0xAA, 0xAA, 0xAA, 0xAA};
+  cmd_out_t out = {.data = buf, .cap = sizeof buf};
+  static const uint8_t want[4] = {0};
+
+  TEST_ASSERT_NULL(call_twice(&ctx, NO_VALUE, &out));
+
+  TEST_ASSERT_EQUAL_UINT32(sizeof want, out.len);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(want, buf, sizeof want);
+}
+
+void test_cmd_handler_value_answers_nothing_when_its_body_fails(void) {
+  ctx_t ctx = {0};
+  uint8_t buf[] = {0xAA, 0xAA, 0xAA, 0xAA};
+  cmd_out_t out = {.data = buf, .cap = sizeof buf};
+
+  err_h e = call_twice(&ctx, BAD_PIN, &out);
+
+  TEST_ASSERT_EQUAL_HEX32(ERR_BAD_ARG, err_tag(e));
+  err_free(e);
+  TEST_ASSERT_EQUAL_UINT32(0, out.len);
+  TEST_ASSERT_EACH_EQUAL_HEX8(0xAA, buf, sizeof buf);
+}
+
+void test_cmd_handler_value_of_a_payload_of_another_size_runs_no_body(void) {
+  ctx_t ctx = {0};
+  uint8_t buf[4];
+  cmd_out_t out = {.data = buf, .cap = sizeof buf};
+  const uint8_t two[2] = {0};
+
+  err_h e = twice(&ctx, (cmd_in_t){.data = two, .len = sizeof two}, &out);
+
+  TEST_ASSERT_EQUAL_HEX32(ERR_CMD_BAD_LEN, err_tag(e));
+  err_free(e);
+  TEST_ASSERT_EQUAL_UINT32(0, ctx.calls);
+}
+
+void test_cmd_handler_value_that_does_not_fit_the_answer_is_out_full(void) {
+  ctx_t ctx = {0};
+  uint8_t buf[3];
+  cmd_out_t out = {.data = buf, .cap = sizeof buf};
+
+  err_h e = call_twice(&ctx, 1, &out);
+
+  TEST_ASSERT_EQUAL_HEX32(ERR_CMD_OUT_FULL, err_tag(e));
+  err_free(e);
+  TEST_ASSERT_EQUAL_UINT32(0, out.len);
+}
+
 typedef struct __attribute__((packed)) {
   uint8_t addr;
   uint8_t reg;
@@ -342,8 +422,10 @@ typedef struct __attribute__((packed)) {
 CMD_TABLE_DECLARE(TT)
 #define MODULE_ID_TT 0x55
 
-static err_h read_psu(cmd_out_t* out) {
-  return CMD_REPLY(TT, OP_PSU, .mv = 0x1234, .on = 1);
+CMD_HANDLER_VALUE(read_psu, void, TT_key_OP_PSU_t, TT_value_OP_PSU_t) {
+  value->mv = 0x1234;
+  value->on = 1;
+  return NULL;
 }
 
 void test_cmd_table_declares_the_codes_and_types_of_its_ops(void) {
@@ -355,12 +437,12 @@ void test_cmd_table_declares_the_codes_and_types_of_its_ops(void) {
   TEST_ASSERT_EQUAL_size_t(2, sizeof(TT_value_OP_LEVEL_t));
 }
 
-void test_cmd_reply_of_a_table_writes_its_value_type_from_the_fields(void) {
+void test_cmd_handler_value_of_a_table_op_answers_its_packed_value(void) {
   uint8_t buf[8];
   cmd_out_t out = {.data = buf, .cap = sizeof buf};
   static const uint8_t want[] = {0x34, 0x12, 0x01};
 
-  TEST_ASSERT_NULL(read_psu(&out));
+  TEST_ASSERT_NULL(read_psu(NULL, (cmd_in_t){0}, &out));
 
   TEST_ASSERT_EQUAL_UINT32(3, out.len);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(want, buf, sizeof want);

@@ -24,7 +24,8 @@
 _Static_assert(sizeof(((sys_system_task_t*)0)->name) == CONFIG_FREERTOS_MAX_TASK_NAME_LEN, "a task's name");
 
 ROUTER_READ(SYS, OP_PING) {
-  return CMD_REPLY(SYS, OP_PING, (uint32_t)pdTICKS_TO_MS(xTaskGetTickCount()));
+  *value = (uint32_t)pdTICKS_TO_MS(xTaskGetTickCount());
+  return NULL;
 }
 
 ROUTER_WRITE(SYS, OP_STOP) {
@@ -41,7 +42,8 @@ ROUTER_WRITE(SYS, OP_RESTART) {
 ROUTER_READ(SYS, OP_DEADMAN) {
   uint8_t peer;
   ERR_TRY(router_origin_peer(&peer));
-  return CMD_REPLY(SYS, OP_DEADMAN, .timeout_ms = sys_session_deadman_get(peer));
+  value->timeout_ms = sys_session_deadman_get(peer);
+  return NULL;
 }
 
 // A command with no session (a provider's command binding) has no silence the dead-man could notice: refused.
@@ -63,7 +65,8 @@ ROUTER_WRITE(SYS, OP_BYE) {
 }
 
 ROUTER_READ(SYS, OP_TIME) {
-  return CMD_REPLY(SYS, OP_TIME, .unix_ms = board_time_unix_ms());
+  value->unix_ms = board_time_unix_ms();
+  return NULL;
 }
 
 ROUTER_WRITE(SYS, OP_TIME) {
@@ -74,7 +77,9 @@ ROUTER_READ(SYS, OP_SAFE) {
   uint8_t reason;
   uint32_t for_ms;
   sys_system_safe_state_get(&reason, &for_ms);
-  return CMD_REPLY(SYS, OP_SAFE, .reason = reason, .for_ms = for_ms);
+  value->reason = reason;
+  value->for_ms = for_ms;
+  return NULL;
 }
 
 ROUTER_WRITE(SYS, OP_SAFE_LEAVE) {
@@ -105,7 +110,7 @@ static err_h reply_tasks(const TaskStatus_t* all, uint32_t n, cmd_out_t* out) {
 
 // Every task: its name, the least stack it has had free and its priority, to see the margin of the deepest call chains
 // on the board. The list is made in PSRAM: it is longer than any other frame of a router task's stack.
-ROUTER_READ(SYS, OP_TASKS) {
+ROUTER_READ_OUT(SYS, OP_TASKS) {
   const uint32_t room = (uint32_t)uxTaskGetNumberOfTasks() + TASKS_SPARE;
   const uint32_t bytes = room * (uint32_t)sizeof(TaskStatus_t);
   TaskStatus_t* all = board_mem_alloc(bytes, BOARD_MEM_SPIRAM);

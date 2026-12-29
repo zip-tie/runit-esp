@@ -10,7 +10,9 @@
 ROUTER_READ(POLICY, OP_POLICY) {
   sys_device_error_policy_t p;
   ERR_CHECK(sys_device_policy_get(args->id, &p), ERR_DEV_NOT_FOUND, .id = args->id);
-  return CMD_REPLY(POLICY, OP_POLICY, .id = args->id, .policy = p);
+  value->id = args->id;
+  value->policy = p;
+  return NULL;
 }
 
 ROUTER_WRITE(POLICY, OP_POLICY) {

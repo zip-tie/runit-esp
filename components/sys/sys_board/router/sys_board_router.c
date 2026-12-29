@@ -17,11 +17,11 @@ ROUTER_WRITE(BOARD, OP_JSON_ERASE) {
 }
 
 ROUTER_READ(BOARD, OP_JSON_INFO) {
-  const nvs_store_json_info_t info = nvs_store_json_info(sys_board_json());
-  return cmd_reply(out, &info, sizeof(info));
+  *value = nvs_store_json_info(sys_board_json());
+  return NULL;
 }
 
-ROUTER_READ(BOARD, OP_JSON_READ) {
+ROUTER_READ_OUT(BOARD, OP_JSON_READ) {
   return nvs_store_json_get(sys_board_json(), args->chunk, out->data, out->cap, &out->len);
 }
 

@@ -443,29 +443,32 @@ static void size_now(const lcd_t *c, uint16_t *w, uint16_t *h)
  * and the largest flush in bytes.
  * @param c    Driver context
  * @param args Unused
- * @param[out] out Reply: width, height, format, flush_max
- * @return The reply from CMD_REPLY
+ * @param[out] value width, height, format, flush_max
+ * @return NULL
  */
 OP_DECLARE_READ(CONTRACT_DISPLAY, OP_GEOMETRY)
 {
     uint16_t w;
     uint16_t h;
     size_now(c, &w, &h);
-    return CMD_REPLY(CONTRACT_DISPLAY, OP_GEOMETRY, .width = w, .height = h,
-                     .format = SYS_DISPLAY_FORMAT_RGB565_SWAPPED,
-                     .flush_max = LCD_FLUSH_MAX);
+    value->width = w;
+    value->height = h;
+    value->format = SYS_DISPLAY_FORMAT_RGB565_SWAPPED;
+    value->flush_max = LCD_FLUSH_MAX;
+    return NULL;
 }
 
 /**
  * @brief ORIENTATION read: the current orientation.
  * @param c    Driver context
  * @param args Unused
- * @param[out] out Reply: orientation
- * @return The reply from CMD_REPLY
+ * @param[out] value orientation
+ * @return NULL
  */
 OP_DECLARE_READ(CONTRACT_DISPLAY, OP_ORIENTATION)
 {
-    return CMD_REPLY(CONTRACT_DISPLAY, OP_ORIENTATION, .orientation = c->orientation);
+    value->orientation = c->orientation;
+    return NULL;
 }
 
 /**
@@ -492,12 +495,13 @@ OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_ORIENTATION)
  * @brief BACKLIGHT read: the brightness set by the user, not inverted for SYS_DISPLAY_FLAG_BL_ACTIVE_LOW.
  * @param c    Driver context
  * @param args Unused
- * @param[out] out Reply: brightness_duty
- * @return The reply from CMD_REPLY
+ * @param[out] value brightness_duty
+ * @return NULL
  */
 OP_DECLARE_READ(CONTRACT_DISPLAY, OP_BACKLIGHT)
 {
-    return CMD_REPLY(CONTRACT_DISPLAY, OP_BACKLIGHT, .brightness_duty = c->brightness);
+    value->brightness_duty = c->brightness;
+    return NULL;
 }
 
 /**
@@ -550,8 +554,8 @@ static uint8_t health_of(uint8_t mode)
  * in progress has ended.
  * @param c    Driver context
  * @param args Unused
- * @param[out] out Reply: health and power_mode
- * @return The reply from CMD_REPLY, the bus error of the RDDPM read, or the error of flush_end
+ * @param[out] value health and power_mode
+ * @return NULL, the bus error of the RDDPM read, or the error of flush_end
  */
 OP_DECLARE_READ(CONTRACT_DISPLAY, OP_HEALTH)
 {
@@ -562,7 +566,9 @@ OP_DECLARE_READ(CONTRACT_DISPLAY, OP_HEALTH)
         ERR_TRY(read_power_mode(c, &mode));
         health = health_of(mode);
     }
-    return CMD_REPLY(CONTRACT_DISPLAY, OP_HEALTH, .health = health, .power_mode = mode);
+    value->health = health;
+    value->power_mode = mode;
+    return NULL;
 }
 
 /**

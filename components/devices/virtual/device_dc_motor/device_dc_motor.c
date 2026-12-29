@@ -367,20 +367,22 @@ OP_DECLARE_WRITE(OWN_DC_MOTOR, OP_SPEED) {
 /**
  * @brief OWN_DC_MOTOR OP_SPEED (read): returns the current target speed (x10), as it was written.
  * @param c The motor.
- * @return The CMD_REPLY with the speed.
+ * @return NULL with the speed.
  */
 OP_DECLARE_READ(OWN_DC_MOTOR, OP_SPEED) {
-  return CMD_REPLY(OWN_DC_MOTOR, OP_SPEED, .speed_x10 = c->target_x10);
+  value->speed_x10 = c->target_x10;
+  return NULL;
 }
 
 /**
  * @brief OWN_DC_MOTOR OP_OUTPUT (read): returns where the ramp is now, the signed output in tenths of a percent. The
  * drive sent to the bridge follows from it (see motor_apply).
  * @param c The motor.
- * @return The CMD_REPLY with the output.
+ * @return NULL with the output.
  */
 OP_DECLARE_READ(OWN_DC_MOTOR, OP_OUTPUT) {
-  return CMD_REPLY(OWN_DC_MOTOR, OP_OUTPUT, c->out / X10_TO_FULL);
+  *value = c->out / X10_TO_FULL;
+  return NULL;
 }
 
 /**
@@ -414,11 +416,12 @@ OP_DECLARE_WRITE(OWN_DC_MOTOR, OP_COAST) {
 /**
  * @brief OWN_DC_MOTOR OP_SETTINGS (read): returns the current runtime settings.
  * @param c The motor.
- * @param out The reply buffer.
- * @return The cmd_reply result.
+ * @param value The answer.
+ * @return NULL.
  */
 OP_DECLARE_READ(OWN_DC_MOTOR, OP_SETTINGS) {
-  return cmd_reply(out, &c->cfg.settings, sizeof(c->cfg.settings));
+  *value = c->cfg.settings;
+  return NULL;
 }
 
 /**
@@ -439,21 +442,20 @@ OP_DECLARE_WRITE(OWN_DC_MOTOR, OP_SETTINGS) {
 /**
  * @brief OWN_DC_MOTOR OP_CURRENT (read): the bridge's motor current in mA. Allowed while suspended.
  * @param c The motor.
- * @return The CMD_REPLY with the current, or the bridge's error.
+ * @return NULL with the current, or the bridge's error.
  */
 OP_DECLARE_READ(OWN_DC_MOTOR, OP_CURRENT) {
-  int32_t mA = 0;
-  ERR_TRY(bridge_current(c, &mA));
-  return CMD_REPLY(OWN_DC_MOTOR, OP_CURRENT, mA);
+  return bridge_current(c, value);
 }
 
 /**
  * @brief OWN_DC_MOTOR OP_STALLED (read): whether stall detection latched.
  * @param c The motor.
- * @return The CMD_REPLY with 1 when latched, else 0.
+ * @return NULL with 1 when latched, else 0.
  */
 OP_DECLARE_READ(OWN_DC_MOTOR, OP_STALLED) {
-  return CMD_REPLY(OWN_DC_MOTOR, OP_STALLED, c->stalled ? 1 : 0);
+  *value = c->stalled ? 1 : 0;
+  return NULL;
 }
 
 /**

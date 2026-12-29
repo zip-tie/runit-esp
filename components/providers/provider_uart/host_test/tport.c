@@ -17,8 +17,10 @@ typedef struct {
 sys_uart_rx_hook_t g_tport_hook;
 
 OP_DECLARE_READ(CONTRACT_UART, OP_INFO) {
-  const sys_uart_info_t info = {.mode = c->mode, .baud = 115200, .stop_bits = 1};
-  return cmd_reply(out, &info, sizeof(info));
+  value->mode = c->mode;
+  value->baud = 115200;
+  value->stop_bits = 1;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_UART, OP_RX_HOOK) {

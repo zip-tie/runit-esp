@@ -65,15 +65,19 @@ static const sys_power_usb_pd_option_t k_pd_opts[] = {
 };
 
 OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
-  return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = c->pin_level[args->pin & 3u]);
+  value->pin = args->pin;
+  value->level = c->pin_level[args->pin & 3u];
+  return NULL;
 }
 
 OP_DECLARE_READ(CONTRACT_PMON, OP_VOLTAGE) {
-  return CMD_REPLY(CONTRACT_PMON, OP_VOLTAGE, c->ch_mV[args->channel & 1u]);
+  *value = c->ch_mV[args->channel & 1u];
+  return NULL;
 }
 
 OP_DECLARE_READ(CONTRACT_PMON, OP_CURRENT) {
-  return CMD_REPLY(CONTRACT_PMON, OP_CURRENT, c->ch_mA[args->channel & 1u]);
+  *value = c->ch_mA[args->channel & 1u];
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_PMON, OP_ALERT) {
@@ -101,7 +105,7 @@ OP_DECLARE_WRITE(CONTRACT_VREG, OP_CURRENT) {
   return NULL;
 }
 
-OP_DECLARE_READ(CONTRACT_PD, OP_OPTIONS) {
+OP_DECLARE_READ_OUT(CONTRACT_PD, OP_OPTIONS) {
   return cmd_reply(out, k_pd_opts, sizeof k_pd_opts);
 }
 

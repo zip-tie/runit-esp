@@ -432,13 +432,15 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_LEVEL) {
  * @brief CONTRACT_IO OP_LEVEL (read): samples any configured digital pin, locked pins included.
  * @param c The device.
  * @param args The pin.
- * @return CMD_REPLY with the level, or the pin check error, or ERR_IO_PIN_UNCONFIGURED, or ERR_IO_WRONG_MODE.
+ * @return NULL with the level, or the pin check error, or ERR_IO_PIN_UNCONFIGURED, or ERR_IO_WRONG_MODE.
  */
 OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
   ERR_TRY(pin_in_mode(c, args->pin, is_digital, &p));
-  return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = gpio_get_level((gpio_num_t)args->pin) != 0);
+  value->pin = args->pin;
+  value->level = gpio_get_level((gpio_num_t)args->pin) != 0;
+  return NULL;
 }
 
 /**
@@ -457,21 +459,23 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_TOGGLE) {
  * digital output pin the caller owns or that is free.
  * @param c The device.
  * @param args The pin.
- * @return CMD_REPLY with the setters and their context, or an error (the pin check, or the pin is not a digital output).
+ * @return NULL with the setters and their context, or an error (the pin check, or the pin is not a digital output).
  */
 OP_DECLARE_READ(CONTRACT_IO, OP_FAST_DRIVE) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
   ERR_TRY(pin_in_mode(c, args->pin, is_digital_output, &p));
-  return CMD_REPLY(CONTRACT_IO, OP_FAST_DRIVE, .set_low = esp_gpio_fast_low, .set_high = esp_gpio_fast_high,
-                   .ctx = (void*)(uintptr_t)args->pin);
+  value->set_low = esp_gpio_fast_low;
+  value->set_high = esp_gpio_fast_high;
+  value->ctx = (void*)(uintptr_t)args->pin;
+  return NULL;
 }
 
 /**
  * @brief CONTRACT_IO OP_PULSE (read, LOCAL): one exact pulse on a digital output, and the pin's level at a set time.
  * @param c The device.
  * @param args The pin, the level and the times.
- * @return CMD_REPLY with the level, or ERR_BAD_ARG, ERR_RANGE, the pin check error, or the pin is not a digital output.
+ * @return NULL with the level, or ERR_BAD_ARG, ERR_RANGE, the pin check error, or the pin is not a digital output.
  */
 OP_DECLARE_READ(CONTRACT_IO, OP_PULSE) {
   ERR_CHECK(args->level <= 1, ERR_BAD_ARG);
@@ -482,21 +486,25 @@ OP_DECLARE_READ(CONTRACT_IO, OP_PULSE) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
   ERR_TRY(pin_in_mode(c, args->pin, is_digital_output, &p));
-  return CMD_REPLY(CONTRACT_IO, OP_PULSE, .pin = args->pin, .level = esp_gpio_pulse(args->pin, args));
+  value->pin = args->pin;
+  value->level = esp_gpio_pulse(args->pin, args);
+  return NULL;
 }
 
 /**
  * @brief CONTRACT_IO OP_VOLTAGE (read): returns the ADC task's latest filtered voltage reading of an ADC pin, in mV.
  * @param c The device.
  * @param args The pin.
- * @return CMD_REPLY with the voltage, or the pin check error, or ERR_IO_WRONG_MODE, or ERR_IO_PIN_UNCONFIGURED.
+ * @return NULL with the voltage, or the pin check error, or ERR_IO_WRONG_MODE, or ERR_IO_PIN_UNCONFIGURED.
  */
 OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGE) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   esp_gpio_pin_t* p;
   U_MUTEX_GUARD(gpio_mutex);
   ERR_TRY(pin_in_mode(c, args->pin, is_adc, &p));
-  return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = p->hw.adc.last_mV);
+  value->pin = args->pin;
+  value->voltage_mV = p->hw.adc.last_mV;
+  return NULL;
 }
 
 /* ---- Pin interrupts ---- */

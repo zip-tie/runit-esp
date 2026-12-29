@@ -47,8 +47,8 @@ const sys_device_op_t* sys_device_type_op(const sys_device_slot_view_t* device, 
 }
 
 /* ----------------------------------------------------------------------------
- * The registry's ops: written like a driver's (OP_DECLARE_READ / OP_DECLARE_WRITE, a sys_device_op_t table), but their ctx is the
- * device's ID, and the slot's lock is held.
+ * The registry's ops: written like a driver's (OP_DECLARE_READ / OP_DECLARE_WRITE, a sys_device_op_t table), but their
+ * ctx is the device's ID, and the slot's lock is held.
  * ------------------------------------------------------------------------- */
 
 #define SYS_DEVICE_CTX void  // not a struct: the ID as a number
@@ -155,8 +155,9 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_REMOVE) {
 OP_DECLARE_READ(CONTRACT_SYS_DEVICE, OP_INFO) {
   const uint8_t id = CTX_ID;
   const sys_device_slot_view_t device = sys_device_slot_view(id);
-  const sys_device_info_t info = {.type_id = sys_device_type_id(device.type), .suspended = device.suspended};
-  return cmd_reply(out, &info, sizeof(info));
+  value->type_id = sys_device_type_id(device.type);
+  value->suspended = device.suspended;
+  return NULL;
 }
 
 // LIST: a row per device that exists (a snapshot, slot by slot).
@@ -202,7 +203,7 @@ static err_h append_op(const sys_device_op_t* row, cmd_out_t* out) {
  * @param[out] out  The list of rows
  * @return NULL, or the error of an append
  */
-OP_DECLARE_READ(CONTRACT_SYS_DEVICE, OP_OPS) {
+OP_DECLARE_READ_OUT(CONTRACT_SYS_DEVICE, OP_OPS) {
   const uint8_t id = CTX_ID;
   const sys_device_slot_view_t device = sys_device_slot_view(id);
   for (uint32_t i = 0; i < ARRAY_LEN(k_registry_ops); i++) {

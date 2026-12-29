@@ -11,9 +11,9 @@
 #include "sys_session_internal.h"
 
 ROUTER_READ(SESSION, OP_ID) {
-  SESSION_value_OP_ID_t id = {.board_id = board_id()};
-  board_name(id.name);
-  return cmd_append(out, &id, sizeof(id));
+  value->board_id = board_id();
+  board_name(value->name);
+  return NULL;
 }
 
 ROUTER_WRITE(SESSION, OP_ID) {
@@ -21,7 +21,7 @@ ROUTER_WRITE(SESSION, OP_ID) {
 }
 
 // PEERS: u8 count, then rows of its value, one per session.
-ROUTER_READ(SESSION, OP_PEERS) {
+ROUTER_READ_OUT(SESSION, OP_PEERS) {
   SESSION_value_OP_PEERS_t list[CONFIG_SYS_SESSION_MAX];
   const uint8_t count = sys_session_list(list);
   ERR_TRY(cmd_append(out, &count, sizeof(count)));

@@ -38,14 +38,6 @@ typedef struct __attribute__((packed)) {
   enum { P##_OPERATIONS(CMD__TABLE_CODE, P) }; \
   P##_OPERATIONS(CMD__TABLE_TYPES, P)
 
-/**
- * @brief The answer of a read handler of op OP_NAME of table P: its value_t built from the fields given (or the value
- * itself, for a scalar), written to the handler's `out`.
- * @usage return CMD_REPLY(PWRM, OP_STATUS, .input_mV = mv, .limit_mW = limit);
- */
-#define CMD_REPLY(P, name, ...) \
-  cmd_reply(out, &(const P##_value_##name##_t){__VA_ARGS__}, sizeof(P##_value_##name##_t))
-
 /** @brief A request's bytes before its args: [key][dir][op]. */
 #define CMD_REQUEST_HEAD 3u
 
@@ -73,7 +65,7 @@ typedef struct __attribute__((packed)) {
 
 /**
  * @brief Writes a cmd_f whose payload is exactly one args_t (cmd_none_t: nothing), the handler of every fixed frame: a
- * module's op (ROUTER_READ / ROUTER_WRITE) and a device's (OP_DECLARE_READ / OP_DECLARE_WRITE). `in` is the payload
+ * module's op (ROUTER_READ* / ROUTER_WRITE) and a device's (OP_DECLARE_READ* / OP_DECLARE_WRITE). `in` is the payload
  * only. The body that follows sees `c` (the handler's ctx as ctx_t*; void for none), `args` (a copy, aligned) and `out`,
  * and need not use any of them. ERR_CMD_BAD_LEN{got, need} for a payload of another size.
  * @usage CMD_HANDLER(get_level, pca_t, io_pin_args_t) { return reply_level(c, args->pin, out); }
@@ -89,6 +81,21 @@ typedef struct __attribute__((packed)) {
     return fn##_body(ctx, &args, out);                                                                            \
   }                                                                                                               \
   static err_h fn##_body(ctx_t* c CMD_UNUSED, const args_t* args CMD_UNUSED, cmd_out_t* out CMD_UNUSED)
+
+/**
+ * @brief Writes a cmd_f that answers exactly one value_t: CMD_HANDLER with the answer sent for the body. The body that
+ * follows sees `c`, `args` and `value` (value_t*, aligned and zeroed), and fills `*value`; it does not see `out`. With
+ * NULL returned the value is the answer; with an error nothing is answered.
+ * @usage CMD_HANDLER_VALUE(get_mV, ina_t, uint8_t, int32_t) { return chip_read_mV(c, *args, value); }
+ */
+#define CMD_HANDLER_VALUE(fn, ctx_t, args_t, value_t)                                                   \
+  static err_h fn##_value(ctx_t* c, const args_t* args, value_t* value);                                \
+  CMD_HANDLER(fn, ctx_t, args_t) {                                                                      \
+    value_t value = {};                                                                                 \
+    ERR_TRY(fn##_value(c, args, &value));                                                               \
+    return cmd_reply(out, &value, sizeof(value));                                                       \
+  }                                                                                                     \
+  static err_h fn##_value(ctx_t* c CMD_UNUSED, const args_t* args CMD_UNUSED, value_t* value)
 
 /**
  * @brief Writes a cmd_f whose payload is a head of a fixed size and then bytes of any number (the tail): the one

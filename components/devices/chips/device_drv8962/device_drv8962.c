@@ -468,12 +468,11 @@ OP_DECLARE_WRITE(CONTRACT_HBRIDGE, OP_COAST) {
  */
 OP_DECLARE_READ(CONTRACT_HBRIDGE, OP_CURRENT) {
   ERR_TRY(check_channel(c, args->channel));
-  int32_t mA = 0;
-  ERR_TRY(read_current_mA(c, args->channel, &mA));
-  if (!sys_device_self_suspended() && over_limit(c, mA)) {
+  ERR_TRY(read_current_mA(c, args->channel, value));
+  if (!sys_device_self_suspended() && over_limit(c, *value)) {
     ERR_TRY(latch_overcurrent(c, args->channel));
   }
-  return CMD_REPLY(CONTRACT_HBRIDGE, OP_CURRENT, mA);
+  return NULL;
 }
 
 /* ---- POWER_MONITOR: a channel with every IPROPI pin of its half bridges ---- */
@@ -485,9 +484,7 @@ OP_DECLARE_READ(CONTRACT_PMON, OP_CURRENT) {
     sensed = has_pin(c, PIN_IPROPI1 + b);
   }
   ERR_CHECK(sensed, ERR_POWER_BAD_CHANNEL, .id = c->id, .channel = args->channel);
-  int32_t mA = 0;
-  ERR_TRY(read_current_mA(c, args->channel, &mA));
-  return CMD_REPLY(CONTRACT_PMON, OP_CURRENT, mA);
+  return read_current_mA(c, args->channel, value);
 }
 
 /**
@@ -532,13 +529,17 @@ OP_DECLARE_WRITE(OWN_DRV8962, OP_CLEAR_FAULT) {
 /** @brief OWN_DRV8962 OP_FAULT (read): returns whether `channel` has a latched fault and its reason. */
 OP_DECLARE_READ(OWN_DRV8962, OP_FAULT) {
   ERR_TRY(check_channel(c, args->channel));
-  return CMD_REPLY(OWN_DRV8962, OP_FAULT, .fault = c->ch[args->channel].fault, .reason = c->ch[args->channel].reason);
+  value->fault = c->ch[args->channel].fault;
+  value->reason = c->ch[args->channel].reason;
+  return NULL;
 }
 
 /** @brief OWN_DRV8962 OP_SETTINGS (read): returns live topology, current limit and turn_off_at_ocp flags. */
 OP_DECLARE_READ(OWN_DRV8962, OP_SETTINGS) {
-  return CMD_REPLY(OWN_DRV8962, OP_SETTINGS, .topology = c->topology, .current_limit_mA = c->current_limit_mA,
-                   .turn_off_at_ocp = c->turn_off_at_ocp);
+  value->topology = c->topology;
+  value->current_limit_mA = c->current_limit_mA;
+  value->turn_off_at_ocp = c->turn_off_at_ocp;
+  return NULL;
 }
 
 /**

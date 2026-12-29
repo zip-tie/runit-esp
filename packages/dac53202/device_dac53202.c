@@ -100,13 +100,15 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_VOLTAGE) {
  * @brief CONTRACT_IO OP_VOLTAGE read: the voltage last set, from its code (the 10-bit rounding shows); 0 when off.
  * @param c    Driver context
  * @param args Pin (channel)
- * @param[out] out Reply: pin and voltage_mV
- * @return The reply from CMD_REPLY, or a pin error
+ * @param[out] value pin and voltage_mV
+ * @return NULL, or a pin error
  ******************************************************************************/
 OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGE) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   const int32_t mV = (int32_t)(((uint32_t)c->code[args->pin] * DAC53202_VREF_MV + CODE_MAX / 2) / CODE_MAX);
-  return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = mV);
+  value->pin = args->pin;
+  value->voltage_mV = mV;
+  return NULL;
 }
 
 /*******************************************************************************

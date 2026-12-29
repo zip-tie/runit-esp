@@ -231,20 +231,18 @@ ROUTER_READ(VM, OP_STATUS) {
   const bool loaded = vm_loader_state() == VM_LOAD_OPEN;
   const bool ready = loaded && incomplete == NULL;
   if (incomplete) err_free(incomplete);
-  return CMD_REPLY(VM, OP_STATUS,
-                   .mode = (uint8_t)run.mode,
-                   .load_state = (uint8_t)vm_loader_state(),
-                   .ready = ready,
-                   .fault_latched = fault.latched,
-                   .fault_device = fault.device_id,
-                   .slowdown = vm_clock_slowdown(),
-                   .pass_count = vm_exec_pass_count(),
-                   .last_pass_us = vm_exec_last_pass_us(),
-                   .arena_used = vm_loader_used(),
-                   // Parked before a block: that one. In block mode between two passes no pass has started: the next
-                   // NEXT runs block 0.
-                   .next_block = run.waiting ? run.next_block
-                                 : (run.mode == VM_RUN_BLOCK && !run.scan_active) ? 0 : UINT16_MAX);
+  value->mode = (uint8_t)run.mode;
+  value->load_state = (uint8_t)vm_loader_state();
+  value->ready = ready;
+  value->fault_latched = fault.latched;
+  value->fault_device = fault.device_id;
+  value->slowdown = vm_clock_slowdown();
+  value->pass_count = vm_exec_pass_count();
+  value->last_pass_us = vm_exec_last_pass_us();
+  value->arena_used = vm_loader_used();
+  // Parked before a block: that one. In block mode between two passes no pass has started: the next NEXT runs block 0.
+  value->next_block = run.waiting ? run.next_block : (run.mode == VM_RUN_BLOCK && !run.scan_active) ? 0 : UINT16_MAX;
+  return NULL;
 }
 
 /**

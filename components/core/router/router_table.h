@@ -7,7 +7,7 @@
  *        CMD_TABLE_DECLARE(PWRM)
  *        ROUTER_GETTER(PWRM, OP_PSU, sys_power_manager_get_psu)
  *        ROUTER_SETTER(PWRM, OP_PSU, sys_power_manager_set_psu)
- *        ROUTER_READ(PWRM, OP_MATRIX) { ... }  // a handler with logic of its own
+ *        ROUTER_READ_OUT(PWRM, OP_MATRIX) { ... }  // a handler with logic of its own
  *        static const router_op_t k_ops[] = {ROUTER_ENTRY(PWRM, OP_PSU), ROUTER_ENTRY_R(PWRM, OP_MATRIX), ...};
  *        ROUTER_MODULE(sys_power_manager_router, k_ops)
  */
@@ -21,9 +21,12 @@
 extern "C" {
 #endif
 
-/** @brief The read handler of op OP_NAME: its body sees `args` (the key, P_key_OP_NAME_t) and `out` (and `c`, the ctx: NULL
- * from the root). */
-#define ROUTER_READ(P, name) CMD_HANDLER(P##_r_##name, void, P##_key_##name##_t)
+/** @brief The read handler of op OP_NAME: its body sees `args` (the key, P_key_OP_NAME_t) and fills `value`
+ * (P_value_OP_NAME_t), which is the answer (and sees `c`, the ctx: NULL from the root). */
+#define ROUTER_READ(P, name) CMD_HANDLER_VALUE(P##_r_##name, void, P##_key_##name##_t, P##_value_##name##_t)
+
+/** @brief ROUTER_READ of an op whose answer is not one value (rows, data): its body sees `args` and writes `out` itself. */
+#define ROUTER_READ_OUT(P, name) CMD_HANDLER(P##_r_##name, void, P##_key_##name##_t)
 
 /** @brief The write handler of op OP_NAME: its body sees `args` (the value, P_value_OP_NAME_t) and `out`. */
 #define ROUTER_WRITE(P, name) CMD_HANDLER(P##_w_##name, void, P##_value_##name##_t)
@@ -40,11 +43,9 @@ extern "C" {
  * @brief The read of op OP_NAME as the module's getter `err_h get(P_value_OP_NAME_t* out)`: no key, the value answered.
  * @usage ROUTER_GETTER(PWRM, OP_STATUS, sys_power_manager_get_status)
  */
-#define ROUTER_GETTER(P, name, get)                 \
-  ROUTER_READ(P, name) {                            \
-    P##_value_##name##_t value_;                    \
-    ERR_TRY(get(&value_));                          \
-    return cmd_reply(out, &value_, sizeof(value_)); \
+#define ROUTER_GETTER(P, name, get) \
+  ROUTER_READ(P, name) {            \
+    return get(value);              \
   }
 
 /**

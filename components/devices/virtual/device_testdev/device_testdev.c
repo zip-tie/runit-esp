@@ -421,7 +421,9 @@ OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   const tpin_t* p;
   ERR_TRY(pin_mode_is(c, args->pin, is_digital, &p));
-  return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = p->level);
+  value->pin = args->pin;
+  value->level = p->level;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_IO, OP_TOGGLE) {
@@ -472,7 +474,9 @@ OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGE) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
   const tpin_t* p;
   ERR_TRY(pin_mode_is(c, args->pin, is_analog, &p));
-  return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = p->mV);
+  value->pin = args->pin;
+  value->voltage_mV = p->mV;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_IO, OP_VOLTAGE) {
@@ -600,19 +604,19 @@ OP_DECLARE_WRITE(CONTRACT_I2C, OP_XFER) {
 OP_DECLARE_READ(CONTRACT_I2C, OP_PROBE) {
   ERR_TRY(check_addr(c, args->addr));
   ERR_CHECK(!c->stuck, ERR_I2C_BUS_STUCK, .bus = c->id, .addr = args->addr);
-  return CMD_REPLY(CONTRACT_I2C, OP_PROBE, chip_at(c, args->addr) != NULL);
+  *value = chip_at(c, args->addr) != NULL;
+  return NULL;
 }
 
 // NOLOCK: reads the chips without the lock, as a real scan reads the bus; FAKE_I2C in between shows in the next scan.
 OP_DECLARE_READ(CONTRACT_I2C, OP_SCAN) {
   ERR_CHECK(!c->stuck, ERR_I2C_BUS_STUCK, .bus = c->id, .addr = 0);
-  i2c_scan_t res = {{0}};
   for (uint8_t addr = SYS_I2C_SCAN_ADDR_FIRST; addr <= SYS_I2C_SCAN_ADDR_LAST; addr++) {
     if (chip_at(c, addr) != NULL) {
-      res.found[addr / 32] |= 1u << (addr % 32);
+      value->found[addr / 32] |= 1u << (addr % 32);
     }
   }
-  return cmd_reply(out, &res, sizeof(res));
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_I2C, OP_RECOVER) {
@@ -633,7 +637,7 @@ static err_h raw_check(const testdev_t* c, uint8_t addr) {
   return NULL;
 }
 
-OP_DECLARE_READ(CONTRACT_I2C, OP_RAW) {
+OP_DECLARE_READ_OUT(CONTRACT_I2C, OP_RAW) {
   const i2c_raw_t head = {.addr = args->addr, .reg = args->reg};
   const uint32_t need = sizeof(head) + args->len;
   ERR_CHECK(args->len > 0, ERR_BAD_ARG);
@@ -696,18 +700,21 @@ static err_h channel_set_mA(testdev_t* c, uint8_t channel, int32_t mA) {
 
 OP_DECLARE_READ(CONTRACT_PMON, OP_VOLTAGE) {
   ERR_TRY(check_channel(c, args->channel));
-  return CMD_REPLY(CONTRACT_PMON, OP_VOLTAGE, c->ch[args->channel].mV);
+  *value = c->ch[args->channel].mV;
+  return NULL;
 }
 
 OP_DECLARE_READ(CONTRACT_PMON, OP_CURRENT) {
   ERR_TRY(check_channel(c, args->channel));
-  return CMD_REPLY(CONTRACT_PMON, OP_CURRENT, c->ch[args->channel].mA);
+  *value = c->ch[args->channel].mA;
+  return NULL;
 }
 
 OP_DECLARE_READ(CONTRACT_PMON, OP_POWER) {
   ERR_TRY(check_channel(c, args->channel));
   const int64_t mW = (int64_t)c->ch[args->channel].mV * c->ch[args->channel].mA / 1000;
-  return CMD_REPLY(CONTRACT_PMON, OP_POWER, (int32_t)mW);
+  *value = (int32_t)mW;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_PMON, OP_ALERT) {
@@ -764,7 +771,8 @@ OP_DECLARE_WRITE(CONTRACT_HBRIDGE, OP_COAST) {
 
 OP_DECLARE_READ(CONTRACT_HBRIDGE, OP_CURRENT) {
   ERR_TRY(check_drive_channel(c, args->channel));
-  return CMD_REPLY(CONTRACT_HBRIDGE, OP_CURRENT, c->ch[args->channel].mA);
+  *value = c->ch[args->channel].mA;
+  return NULL;
 }
 
 /* ----------------------------------------------------------------------------
@@ -804,10 +812,12 @@ OP_DECLARE_WRITE(CONTRACT_PD, OP_SETTINGS) {
 }
 
 OP_DECLARE_READ(CONTRACT_PD, OP_SETTINGS) {
-  return CMD_REPLY(CONTRACT_PD, OP_SETTINGS, .voltage_mV = c->pd.voltage_mV, .current_mA = c->pd.current_mA);
+  value->voltage_mV = c->pd.voltage_mV;
+  value->current_mA = c->pd.current_mA;
+  return NULL;
 }
 
-OP_DECLARE_READ(CONTRACT_PD, OP_OPTIONS) {
+OP_DECLARE_READ_OUT(CONTRACT_PD, OP_OPTIONS) {
   return cmd_reply(out, k_pd_options, sizeof(k_pd_options));
 }
 
@@ -819,7 +829,9 @@ OP_DECLARE_READ(CONTRACT_PD, OP_LIMITS) {
       top = &k_pd_options[i];
     }
   }
-  return CMD_REPLY(CONTRACT_PD, OP_LIMITS, .voltage_mV = top->max_mV, .current_mA = top->max_mA);
+  value->voltage_mV = top->max_mV;
+  value->current_mA = top->max_mA;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_SUPPLY, OP_SOURCE) {
@@ -830,7 +842,8 @@ OP_DECLARE_WRITE(CONTRACT_SUPPLY, OP_SOURCE) {
 }
 
 OP_DECLARE_READ(CONTRACT_SUPPLY, OP_SOURCE) {
-  return CMD_REPLY(CONTRACT_SUPPLY, OP_SOURCE, c->source);
+  value->source = c->source;
+  return NULL;
 }
 
 /* ----------------------------------------------------------------------------
@@ -926,13 +939,16 @@ static err_h rx_pop(testdev_t* c, cmd_out_t* out) {
 }
 
 OP_DECLARE_READ(CONTRACT_UART, OP_INFO) {
-  const sys_uart_info_t info = {
-      .mode = c->cfg.uart_mode, .baud = c->baud, .parity = SYS_UART_PARITY_NONE, .stop_bits = 1};
-  return cmd_reply(out, &info, sizeof(info));
+  value->mode = c->cfg.uart_mode;
+  value->baud = c->baud;
+  value->parity = SYS_UART_PARITY_NONE;
+  value->stop_bits = 1;
+  return NULL;
 }
 
 OP_DECLARE_READ(CONTRACT_UART, OP_BAUD) {
-  return CMD_REPLY(CONTRACT_UART, OP_BAUD, c->baud);
+  *value = c->baud;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(CONTRACT_UART, OP_BAUD) {
@@ -958,7 +974,7 @@ OP_DECLARE_WRITE(CONTRACT_UART, OP_SEND_FRAME) {
   return tx_out(c, whole.data, whole.len, args->wait_ms);
 }
 
-OP_DECLARE_READ(CONTRACT_UART, OP_RECEIVE) {
+OP_DECLARE_READ_OUT(CONTRACT_UART, OP_RECEIVE) {
   ERR_CHECK(args->wait_ms <= SYS_UART_WAIT_MAX_MS, ERR_BAD_ARG);
   ERR_CHECK(!has_reader(c), ERR_UART_IN_USE, .port = c->id, .owner = c->reader);
   return rx_pop(c, out);
@@ -1047,8 +1063,10 @@ static err_h unlisten(void* arg) {
 
 OP_DECLARE_READ(OWN_TESTDEV, OP_FAKE_PIN) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
-  return CMD_REPLY(OWN_TESTDEV, OP_FAKE_PIN, .pin = args->pin, .level = c->pin[args->pin].level,
-                   .voltage_mV = c->pin[args->pin].mV);
+  value->pin = args->pin;
+  value->level = c->pin[args->pin].level;
+  value->voltage_mV = c->pin[args->pin].mV;
+  return NULL;
 }
 
 // The outside changes: a level an input reads (or an output is shorted to), a voltage an ADC pin reads.
@@ -1080,8 +1098,10 @@ OP_DECLARE_WRITE(OWN_TESTDEV, OP_FAKE_I2C) {
 
 OP_DECLARE_READ(OWN_TESTDEV, OP_FAKE_CHANNEL) {
   ERR_TRY(check_channel(c, args->channel));
-  return CMD_REPLY(OWN_TESTDEV, OP_FAKE_CHANNEL, .channel = args->channel, .voltage_mV = c->ch[args->channel].mV,
-                   .current_mA = c->ch[args->channel].mA);
+  value->channel = args->channel;
+  value->voltage_mV = c->ch[args->channel].mV;
+  value->current_mA = c->ch[args->channel].mA;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(OWN_TESTDEV, OP_FAKE_CHANNEL) {
@@ -1158,15 +1178,18 @@ OP_DECLARE_WRITE(OWN_TESTDEV, OP_LISTEN) {
 }
 
 OP_DECLARE_READ(OWN_TESTDEV, OP_HEARD) {
-  return cmd_reply(out, &c->heard, sizeof(c->heard));
+  *value = c->heard;
+  return NULL;
 }
 
 OP_DECLARE_READ(OWN_TESTDEV, OP_VREG) {
-  return cmd_reply(out, &c->vreg, sizeof(c->vreg));
+  *value = c->vreg;
+  return NULL;
 }
 
 OP_DECLARE_READ(OWN_TESTDEV, OP_LOOPBACK) {
-  return CMD_REPLY(OWN_TESTDEV, OP_LOOPBACK, .loopback = c->loopback);
+  value->loopback = c->loopback;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(OWN_TESTDEV, OP_LOOPBACK) {

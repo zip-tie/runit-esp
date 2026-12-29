@@ -8,32 +8,28 @@
 
 ROUTER_READ(MQTT, OP_STATUS)
 {
-  sys_mqtt_status_t st;
-  memset(&st, 0, sizeof(st));
-  st.online = sys_mqtt_link_is_online() ? 1u : 0u;
+  value->online = sys_mqtt_link_is_online() ? 1u : 0u;
   uint16_t port = 0u;
-  ERR_TRY(sys_mqtt_link_get_broker(st.broker_host, sizeof(st.broker_host), &port));
-  st.broker_port = port;
+  ERR_TRY(sys_mqtt_link_get_broker(value->broker_host, sizeof(value->broker_host), &port));
+  value->broker_port = port;
   sys_mqtt_client_state_t state = SYS_MQTT_STATE_DISCONNECTED;
-  ERR_TRY(sys_mqtt_link_get_session(&state, st.client_id, sizeof(st.client_id)));
-  st.client_state = (uint8_t)state;
-  st.enabled = sys_mqtt_link_is_enabled() ? 1u : 0u;
+  ERR_TRY(sys_mqtt_link_get_session(&state, value->client_id, sizeof(value->client_id)));
+  value->client_state = (uint8_t)state;
+  value->enabled = sys_mqtt_link_is_enabled() ? 1u : 0u;
 
-  return cmd_reply(out, &st, sizeof(st));
+  return NULL;
 }
 
 ROUTER_READ(MQTT, OP_CONFIG)
 {
-  sys_mqtt_config_t cfg;
-  memset(&cfg, 0, sizeof(cfg));
   uint16_t port = 0u;
-  ERR_TRY(sys_mqtt_link_get_broker(cfg.broker_host, sizeof(cfg.broker_host), &port));
-  cfg.broker_port = port;
+  ERR_TRY(sys_mqtt_link_get_broker(value->broker_host, sizeof(value->broker_host), &port));
+  value->broker_port = port;
   uint16_t keepalive = 0u;
-  ERR_TRY(sys_mqtt_link_get_login(cfg.username, sizeof(cfg.username), &keepalive));
-  cfg.keepalive_sec = keepalive;
+  ERR_TRY(sys_mqtt_link_get_login(value->username, sizeof(value->username), &keepalive));
+  value->keepalive_sec = keepalive;
 
-  return cmd_reply(out, &cfg, sizeof(cfg));
+  return NULL;
 }
 
 ROUTER_WRITE(MQTT, OP_CONFIG)

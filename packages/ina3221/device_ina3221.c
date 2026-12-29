@@ -218,17 +218,13 @@ static err_h check_channel(const ina_t* c, uint8_t ch) {
 /** @brief CONTRACT_PMON OP_VOLTAGE (read): returns bus voltage in mV for the channel. */
 OP_DECLARE_READ(CONTRACT_PMON, OP_VOLTAGE) {
   ERR_TRY(check_channel(c, args->channel));
-  int32_t mV;
-  ERR_TRY(chip_read_bus_mV(c, args->channel, &mV));
-  return CMD_REPLY(CONTRACT_PMON, OP_VOLTAGE, mV);
+  return chip_read_bus_mV(c, args->channel, value);
 }
 
 /** @brief CONTRACT_PMON OP_CURRENT (read): returns signed channel current in mA. */
 OP_DECLARE_READ(CONTRACT_PMON, OP_CURRENT) {
   ERR_TRY(check_channel(c, args->channel));
-  int32_t mA;
-  ERR_TRY(chip_read_current_mA(c, args->channel, &mA));
-  return CMD_REPLY(CONTRACT_PMON, OP_CURRENT, mA);
+  return chip_read_current_mA(c, args->channel, value);
 }
 
 /** @brief CONTRACT_PMON OP_POWER (read): returns channel power in mW computed in 64 bits. */
@@ -237,7 +233,8 @@ OP_DECLARE_READ(CONTRACT_PMON, OP_POWER) {
   int32_t mV, mA;
   ERR_TRY(chip_read_bus_mV(c, args->channel, &mV));
   ERR_TRY(chip_read_current_mA(c, args->channel, &mA));
-  return CMD_REPLY(CONTRACT_PMON, OP_POWER, sys_power_mW(mV, mA));
+  *value = sys_power_mW(mV, mA);
+  return NULL;
 }
 
 /**

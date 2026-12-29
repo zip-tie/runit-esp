@@ -95,11 +95,12 @@ OP_DECLARE_WRITE(CONTRACT_SUPPLY, OP_SOURCE) {
  * @brief CONTRACT_SUPPLY OP_SOURCE read: the source on now.
  * @param c    Driver context
  * @param args Unused
- * @param[out] out Reply: source
- * @return The reply from CMD_REPLY
+ * @param[out] value source
+ * @return NULL
  */
 OP_DECLARE_READ(CONTRACT_SUPPLY, OP_SOURCE) {
-  return CMD_REPLY(CONTRACT_SUPPLY, OP_SOURCE, .source = c->source);
+  value->source = c->source;
+  return NULL;
 }
 
 /*******************************************************************************

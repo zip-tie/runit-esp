@@ -41,7 +41,9 @@ static err_h release(void* arg) {
 
 OP_DECLARE_READ(TC, OP_LEVEL) {
   see(c, 0, args->ch);
-  return CMD_REPLY(TC, OP_LEVEL, .ch = args->ch, .v = c->level[args->ch & 1u]);
+  value->ch = args->ch;
+  value->v = c->level[args->ch & 1u];
+  return NULL;
 }
 
 OP_DECLARE_WRITE(TC, OP_LEVEL) {
@@ -85,11 +87,13 @@ OP_DECLARE_WRITE(TC, OP_CALL) {
 }
 
 OP_DECLARE_READ(TC, OP_DIRECT) {
-  return CMD_REPLY(TC, OP_DIRECT, .v = c->id);
+  value->v = c->id;
+  return NULL;
 }
 
 OP_DECLARE_READ(TI, OP_SET) {
-  return CMD_REPLY(TI, OP_SET, .v = c->ti);
+  value->v = c->ti;
+  return NULL;
 }
 
 OP_DECLARE_WRITE(TI, OP_SET) {

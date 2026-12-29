@@ -203,7 +203,8 @@ OP_DECLARE_WRITE(OWN_LED_STRIP, OP_EFFECT) {
 
 /** @brief OWN_LED_STRIP OP_BRIGHTNESS (read): percent of the strip's highest brightness. */
 OP_DECLARE_READ(OWN_LED_STRIP, OP_BRIGHTNESS) {
-  return CMD_REPLY(OWN_LED_STRIP, OP_BRIGHTNESS, c->brightness);
+  *value = c->brightness;
+  return NULL;
 }
 
 /** @brief OWN_LED_STRIP OP_BRIGHTNESS (write): dims everything, what is shown now too. */

@@ -309,11 +309,13 @@ OP_DECLARE_WRITE(CONTRACT_PD, OP_SETTINGS) {
  * @brief CONTRACT_PD OP_SETTINGS read: the last request the charger took (a refused one is not kept).
  * @param c    Driver context
  * @param args Unused
- * @param[out] out Reply: voltage_mV and current_mA
- * @return The reply from CMD_REPLY
+ * @param[out] value voltage_mV and current_mA
+ * @return NULL
  */
 OP_DECLARE_READ(CONTRACT_PD, OP_SETTINGS) {
-  return CMD_REPLY(CONTRACT_PD, OP_SETTINGS, .voltage_mV = c->last_voltage_mV, .current_mA = c->last_current_mA);
+  value->voltage_mV = c->last_voltage_mV;
+  value->current_mA = c->last_current_mA;
+  return NULL;
 }
 
 /**
@@ -323,7 +325,7 @@ OP_DECLARE_READ(CONTRACT_PD, OP_SETTINGS) {
  * @param[out] out Reply: the array of options
  * @return NULL on success, else the I2C error
  */
-OP_DECLARE_READ(CONTRACT_PD, OP_OPTIONS) {
+OP_DECLARE_READ_OUT(CONTRACT_PD, OP_OPTIONS) {
   ERR_TRY(read_pdos(c));
   sys_power_usb_pd_option_t options[PDO_COUNT];
   uint32_t count = 0;
@@ -337,7 +339,7 @@ OP_DECLARE_READ(CONTRACT_PD, OP_OPTIONS) {
  * @brief CONTRACT_PD OP_LIMITS read: the highest-voltage offer and its maximum current.
  * @param c    Driver context
  * @param args Unused
- * @param[out] out Reply: voltage_mV and current_mA
+ * @param[out] value voltage_mV and current_mA
  * @return NULL on success, else the I2C error
  */
 OP_DECLARE_READ(CONTRACT_PD, OP_LIMITS) {
@@ -349,7 +351,9 @@ OP_DECLARE_READ(CONTRACT_PD, OP_LIMITS) {
       limits = (sys_power_usb_pd_limits_t){.voltage_mV = o.max_mV, .current_mA = o.max_mA};
     }
   }
-  return CMD_REPLY(CONTRACT_PD, OP_LIMITS, .voltage_mV = limits.voltage_mV, .current_mA = limits.current_mA);
+  value->voltage_mV = limits.voltage_mV;
+  value->current_mA = limits.current_mA;
+  return NULL;
 }
 
 /* ---- POWER_MONITOR: the output, channel 0 ---- */
@@ -376,39 +380,42 @@ static err_h read_output(ap_t* c, uint8_t channel, int32_t* mV, int32_t* mA) {
  * @brief CONTRACT_PMON OP_VOLTAGE read: the output voltage.
  * @param c    Driver context
  * @param args Channel
- * @param[out] out Reply: voltage in mV
- * @return The reply from CMD_REPLY, or the error of read_output
+ * @param[out] value voltage in mV
+ * @return NULL, or the error of read_output
  */
 OP_DECLARE_READ(CONTRACT_PMON, OP_VOLTAGE) {
   int32_t mV, mA;
   ERR_TRY(read_output(c, args->channel, &mV, &mA));
-  return CMD_REPLY(CONTRACT_PMON, OP_VOLTAGE, mV);
+  *value = mV;
+  return NULL;
 }
 
 /**
  * @brief CONTRACT_PMON OP_CURRENT read: the output current.
  * @param c    Driver context
  * @param args Channel
- * @param[out] out Reply: current in mA
- * @return The reply from CMD_REPLY, or the error of read_output
+ * @param[out] value current in mA
+ * @return NULL, or the error of read_output
  */
 OP_DECLARE_READ(CONTRACT_PMON, OP_CURRENT) {
   int32_t mV, mA;
   ERR_TRY(read_output(c, args->channel, &mV, &mA));
-  return CMD_REPLY(CONTRACT_PMON, OP_CURRENT, mA);
+  *value = mA;
+  return NULL;
 }
 
 /**
  * @brief CONTRACT_PMON OP_POWER read: the output power, from voltage and current.
  * @param c    Driver context
  * @param args Channel
- * @param[out] out Reply: power in mW
- * @return The reply from CMD_REPLY, or the error of read_output
+ * @param[out] value power in mW
+ * @return NULL, or the error of read_output
  */
 OP_DECLARE_READ(CONTRACT_PMON, OP_POWER) {
   int32_t mV, mA;
   ERR_TRY(read_output(c, args->channel, &mV, &mA));
-  return CMD_REPLY(CONTRACT_PMON, OP_POWER, sys_power_mW(mV, mA));
+  *value = sys_power_mW(mV, mA);
+  return NULL;
 }
 
 /* ---- INT ---- */
