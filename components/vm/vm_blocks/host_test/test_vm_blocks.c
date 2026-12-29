@@ -1158,6 +1158,24 @@ void test_timer_on_delay_turns_on_after_its_preset_and_off_with_its_input(void) 
   TEST_ASSERT_EQUAL_UINT32(0, vmh_get_u32(et, 0));
 }
 
+void test_timer_goes_on_counting_when_its_preset_is_changed(void) {
+  vmh_prog_t p;
+  uint16_t en, q, et;
+  prog_timer(&p, VM_TIMER_TON, 60000, &en, &q, &et);
+  vmh_start_scan(&p);
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  vmh_passes(3);
+  TEST_ASSERT_EQUAL_UINT32(20, vmh_get_u32(et, 0));
+
+  const uint32_t pt = 40;
+  TEST_ASSERT_NULL(vmh_patch(0, offsetof(vm_block_timer_data_t, pt), &pt, NULL, sizeof pt));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(30, vmh_get_u32(et, 0));
+  TEST_ASSERT_FALSE(vmh_get_b(q));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(q));
+}
+
 void test_timer_off_delay_holds_on_for_its_preset_after_the_input_falls(void) {
   vmh_prog_t p;
   uint16_t en, q, et;
@@ -1278,6 +1296,22 @@ void test_periodic_ticks_at_once_then_every_period(void) {
   TEST_ASSERT_TRUE(seen[6]);
   TEST_ASSERT_EQUAL_UINT32(3, ticks);
   TEST_ASSERT_EQUAL_UINT32(0, host_reports_with(ERR_VM_PERIODIC_OVERRUN));
+}
+
+void test_periodic_with_a_shorter_period_does_not_wait_for_the_rest_of_the_old_one(void) {
+  vmh_prog_t p;
+  const uint16_t tick = prog_periodic(&p, 60000);
+  vmh_start_scan(&p);
+  vmh_passes(2);
+
+  const uint32_t period = 20;
+  TEST_ASSERT_NULL(vmh_patch(0, offsetof(vm_block_periodic_data_t, period), &period, NULL, sizeof period));
+  vmh_passes(2);
+  TEST_ASSERT_FALSE(vmh_get_b(tick));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(tick));
+  vmh_passes(2);
+  TEST_ASSERT_TRUE(vmh_get_b(tick));
 }
 
 void test_periodic_shorter_than_a_pass_drops_ticks_and_reports_once(void) {

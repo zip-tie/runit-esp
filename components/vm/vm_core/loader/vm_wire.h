@@ -164,6 +164,17 @@ typedef struct __packed {
 } vm_wire_block_t;
 _Static_assert(sizeof(vm_wire_block_t) == 14, "ADD_BLOCK fixed part");
 
+/**
+ * @brief The fixed part of a PATCH_BLOCK record: which bytes of a loaded block's custom data change.
+ * Then follow the new bytes and a mask of as many bytes: a bit of the custom data changes where the mask has a 1.
+ */
+typedef struct __packed {
+  uint16_t blk_id;  /**< Block registry ID */
+  uint16_t offset;  /**< First byte of the custom data that changes */
+  uint16_t len;     /**< Bytes of the new data, and of the mask after it */
+} vm_wire_patch_t;
+_Static_assert(sizeof(vm_wire_patch_t) == 6, "PATCH_BLOCK fixed part");
+
 // ===========================================================================
 // SUBSCRIBE, EXEC, SPEED, STATUS
 // ===========================================================================

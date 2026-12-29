@@ -49,6 +49,20 @@ static void blk_clock(vm_block_h b) {
 }
 VM_BLOCK_TYPE_DEFINE(T_CLOCK, 62, .run = blk_clock, .min_q = 1, .max_q = 1);
 
+/** Adds the low 7 bits of its state to its output on every pass; the top bit is its own: it ran. 127 is refused. */
+static void blk_step(vm_block_h b) {
+  uint8_t* state = vm_block_get_custom_data(b);
+  float sum = 0.0f;
+  memcpy(&sum, vm_block_get_outputs(b)[0]->payload, sizeof sum);
+  sum += (float)(*state & 0x7Fu);
+  *state |= 0x80u;
+  (void)vm_block_check(b, VM_OBJ_SET_SCALAR(sum, vm_block_get_outputs(b)[0]));
+}
+static bool step_ok(vm_block_h b) {
+  return (*(const uint8_t*)vm_block_get_custom_data(b) & 0x7Fu) != 127u;
+}
+VM_BLOCK_TYPE_DEFINE(T_STEP, 63, .run = blk_step, .check = step_ok, .min_q = 1, .max_q = 1, .state_len = 1);
+
 static uint32_t s_action;
 err_h sys_actions_request(uint32_t id, bool urgent) {
   (void)urgent;
@@ -263,6 +277,117 @@ void test_block_mode_runs_one_block_per_next(void) {
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_NEXT));
   host_ms(VMH_NOTICE_MS);
   TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(c, 0));
+}
+
+/* ---- parameters of the running program -------------------------------------------------------------------------- */
+
+static const uint8_t k_step_bits = 0x7Fu;
+
+/** Blocks that add 1 on every pass, each to a value of its own. */
+static void prog_steps(vmh_prog_t* p, uint16_t* sums, uint16_t n) {
+  static const uint8_t k_one = 1;
+  vmh_init(p);
+  for (uint16_t i = 0; i < n; i++) {
+    sums[i] = vmh_f(p, 0.0f);
+    const vmh_blk_t b = {.type = T_STEP, .nout = 1, .out = {sums[i]}, .state = &k_one, .state_len = 1};
+    vmh_block(p, &b);
+  }
+}
+
+static uint8_t step_state(uint16_t blk) {
+  return *(const uint8_t*)vm_block_get_custom_data(vm_block_get_by_id(blk));
+}
+
+void test_a_patch_changes_a_parameter_of_the_running_program_and_leaves_what_the_block_keeps(void) {
+  vmh_prog_t p;
+  uint16_t sum;
+  prog_steps(&p, &sum, 1);
+  vmh_start_scan(&p);
+  vmh_pass();
+  const uint32_t passes = vm_exec_pass_count();
+
+  const uint8_t five = 5;
+  TEST_ASSERT_NULL(vmh_patch(0, 0, &five, &k_step_bits, 1));
+
+  TEST_ASSERT_EQUAL_HEX8(0x85, step_state(0));
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(sum, 0));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(6.0f, vmh_get_f(sum, 0));
+  TEST_ASSERT_EQUAL_UINT32(passes + 1u, vm_exec_pass_count());
+}
+
+void test_a_patch_the_block_refuses_changes_nothing_and_the_program_goes_on(void) {
+  vmh_prog_t p;
+  uint16_t sum;
+  prog_steps(&p, &sum, 1);
+  vmh_start_scan(&p);
+  vmh_pass();
+
+  const uint8_t bad[2] = {127, 0};
+  TEST_ASSERT_EQUAL_UINT32(ERR_VM_BLK_BAD_SHAPE, vmh_tag(vmh_patch(0, 0, bad, NULL, 1)));
+  TEST_ASSERT_EQUAL_UINT32(ERR_RANGE, vmh_tag(vmh_patch(0, 0, bad, NULL, 2)));
+  TEST_ASSERT_EQUAL_UINT32(ERR_RANGE, vmh_tag(vmh_patch(0, 0xFFFF, bad, NULL, 1)));
+  TEST_ASSERT_EQUAL_UINT32(ERR_RANGE, vmh_tag(vmh_patch(0, 0, bad, NULL, 0)));
+  TEST_ASSERT_EQUAL_UINT32(ERR_VM_REG_OOB, vmh_tag(vmh_patch(1, 0, bad, NULL, 1)));
+  const vm_wire_patch_t cut = {.blk_id = 0, .offset = 0, .len = 1};
+  TEST_ASSERT_EQUAL_UINT32(ERR_CMD_BAD_LEN, vmh_tag(vmh_op(VM_OP_PATCH_BLOCK, &cut, sizeof cut)));
+
+  TEST_ASSERT_EQUAL_HEX8(0x81, step_state(0));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(2.0f, vmh_get_f(sum, 0));
+}
+
+void test_a_patch_is_taken_while_the_program_waits_between_two_blocks(void) {
+  vmh_prog_t p;
+  uint16_t sums[2];
+  prog_steps(&p, sums, 2);
+  TEST_ASSERT_NULL(vmh_load(&p));
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_BLOCK_MODE));
+  host_ms(VMH_NOTICE_MS);
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_NEXT));
+  host_ms(VMH_NOTICE_MS);
+  TEST_ASSERT_EQUAL_UINT16(1, vmh_status().next_block);
+
+  const uint8_t nine = 9;
+  TEST_ASSERT_NULL(vmh_patch(1, 0, &nine, &k_step_bits, 1));
+
+  TEST_ASSERT_EQUAL_UINT8(VM_RUN_BLOCK, vmh_status().mode);
+  TEST_ASSERT_EQUAL_UINT16(1, vmh_status().next_block);
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_NEXT));
+  host_ms(VMH_NOTICE_MS);
+  TEST_ASSERT_EQUAL_FLOAT(9.0f, vmh_get_f(sums[1], 0));
+}
+
+void test_a_held_program_runs_no_block_until_it_is_released_and_loses_no_step(void) {
+  vmh_prog_t p;
+  uint16_t sum;
+  prog_steps(&p, &sum, 1);
+  vmh_start_scan(&p);
+
+  TEST_ASSERT_NULL(vm_exec_hold());
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_ONCE));
+  host_ms(5 * VMH_NOTICE_MS);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, vmh_get_f(sum, 0));
+  vm_exec_release();
+  host_ms(VMH_NOTICE_MS);
+
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(sum, 0));
+  TEST_ASSERT_EQUAL_UINT8(VM_RUN_FROZEN, vmh_status().mode);
+}
+
+void test_a_program_held_by_one_is_neither_held_nor_replaced_by_another(void) {
+  vmh_prog_t p;
+  uint16_t sum;
+  prog_steps(&p, &sum, 1);
+  vmh_start_scan(&p);
+
+  TEST_ASSERT_NULL(vm_exec_hold());
+  TEST_ASSERT_EQUAL_UINT32(ERR_VM_EXEC_BUSY, vmh_tag(vm_exec_hold()));
+  TEST_ASSERT_EQUAL_UINT32(ERR_VM_EXEC_BUSY, vmh_tag(vmh_op(VM_OP_RESET, NULL, 0)));
+  vm_exec_release();
+
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(sum, 0));
 }
 
 /* ---- enables, ENO, errors -------------------------------------------------------------------------------------- */

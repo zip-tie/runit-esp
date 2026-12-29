@@ -179,6 +179,15 @@ ROUTER_WRITE_TAIL(VM, OP_ADD_BLOCK) {
   return load_result(add_block(args, tail, tail_len), VM_OP_ADD_BLOCK);
 }
 
+// No load op: a refused patch changes nothing, and the program stays.
+ROUTER_WRITE_TAIL(VM, OP_PATCH_BLOCK) {
+  vm_cursor_t cur = {.data = tail, .len = tail_len};
+  const uint8_t *data = NULL, *mask = NULL;
+  ERR_TRY(vm_cursor_take(&cur, &data, args->len));
+  ERR_TRY(vm_cursor_take(&cur, &mask, args->len));
+  return vm_loader_patch_block(args->blk_id, args->offset, data, mask, args->len);
+}
+
 // The list is the sender's: its session gets the telemetry. n = 0 clears its own list; more than
 // CONFIG_VM_SUB_MAX_SUBSCRIBERS is ERR_RANGE and changes nothing.
 ROUTER_WRITE_TAIL(VM, OP_SUBSCRIBE) {
@@ -293,6 +302,7 @@ static const router_op_t k_ops[] = {
     ROUTER_ENTRY_W(VM, OP_EXEC),
     ROUTER_ENTRY_W(VM, OP_SPEED),
     ROUTER_ENTRY_R(VM, OP_STATUS),
+    ROUTER_ENTRY_W(VM, OP_PATCH_BLOCK),
 };
 
 ROUTER_MODULE(vm_router, k_ops)

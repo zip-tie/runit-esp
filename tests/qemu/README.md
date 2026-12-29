@@ -34,7 +34,7 @@ The first build takes minutes, a later one under a minute, and the tests about h
 - Built-in drivers on the simulated hardware: what is set is what they read, what they drive is shown, and an edge or a
   fault reaches the firmware as its event.
 - The block of a device type's own operations: a motor's and a servo's blocks drive their pins, and do what they are set to
-  when they are disabled.
+  when they are disabled. A block's parameter changes while the program runs.
 - A stored record is there after a restart.
 - With `--with-update`: a new firmware sent by commands starts after a restart and stays once it is confirmed; one that is not confirmed, or that
   crashes at its start, is taken back; a damaged one is refused.

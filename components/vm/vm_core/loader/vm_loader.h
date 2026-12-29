@@ -100,6 +100,21 @@ MUST_USE err_h vm_loader_add_accessor(uint16_t acc_id, uint16_t root_obj_id, uin
 MUST_USE err_h vm_loader_add_block(uint16_t blk_id, const vm_block_cfg_t* cfg);
 
 /**
+ * @brief Changes bits of a loaded block's custom data (its parameters) in any run mode, between two passes: the pass
+ * that runs ends first, none is cut short. What the block keeps at run time in the same bytes stays, as the mask leaves
+ * it out. In RAM only.
+ * @param blk_id Block registry index.
+ * @param offset First byte of the custom data.
+ * @param data   The new bytes.
+ * @param mask   A 1 for each bit that changes, @p len bytes.
+ * @param len    Bytes of @p data and of @p mask, at least 1.
+ * @return NULL on success; else nothing changed: ERR_VM_REG_OOB (no such block), ERR_RANGE (past the custom data),
+ *         ERR_VM_BLK_BAD_SHAPE (the block's type refuses the result), ERR_NO_MEM or the error of vm_exec_hold.
+ */
+MUST_USE err_h vm_loader_patch_block(uint16_t blk_id, uint16_t offset, const uint8_t* data, const uint8_t* mask,
+                                     uint16_t len);
+
+/**
  * @brief Returns the current loader lifecycle state.
  * @return VM_LOAD_EMPTY or VM_LOAD_OPEN.
  */

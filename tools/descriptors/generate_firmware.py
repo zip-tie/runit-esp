@@ -398,6 +398,7 @@ def build_firmware() -> dict:
         "vm_wire_idx_ref_t": parse_struct("vm_wire_idx_ref_t"),
         "vm_wire_obj_t": parse_struct("vm_wire_obj_t"),
         "vm_wire_open_t": parse_struct("vm_wire_open_t"),
+        "vm_wire_patch_t": parse_struct("vm_wire_patch_t"),
         "vm_wire_sub_t": parse_struct("vm_wire_sub_t"),
     }
 

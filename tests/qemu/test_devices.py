@@ -218,9 +218,16 @@ class Blocks(DeviceTest):
             self.board.service(VM, 6, block)
         self.board.service(VM, 8, bytes([5]))
 
-    def test_a_disabled_block_stops_its_motor_and_releases_its_servo(self):
+    def make_motor(self):
+        """A motor with no ramps on the half bridge of pin 10."""
         self.make_half_bridges()
         self.board.create(self.MOTOR, DC_MOTOR, struct.pack("<8Bb5H", CHIP, 0, 1, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 500))
+
+    def patch(self, block, offset, data):
+        self.board.service(VM, 11, struct.pack("<3H", block, offset, len(data)) + data + b"\xff" * len(data))
+
+    def test_a_disabled_block_stops_its_motor_and_releases_its_servo(self):
+        self.make_motor()
         self.board.create(self.SERVO, SERVO, pin(6) + struct.pack("<3B6H", 0, 0, 0, 0, 180, 90, 500, 2500, 0))
         self.start(self.setting(self.SLOW, self.MOTOR, MOTOR_SPEED, 250, MOTOR_STOP),
                    self.setting(self.FAST, self.MOTOR, MOTOR_SPEED, 500, MOTOR_STOP),
@@ -236,3 +243,19 @@ class Blocks(DeviceTest):
 
         self.enable()
         self.board.shown("0.duty_10", 0)
+
+    def test_a_parameter_changes_while_the_program_runs(self):
+        self.make_motor()
+        self.start(self.setting(0, self.MOTOR, MOTOR_SPEED, 250, MOTOR_STOP))
+        self.enable(0)
+        self.board.shown("0.duty_10", 250, within=5)
+        value, device = 8, 0  # their places in the block's state
+
+        for speed in (500, 750, 1000, 400):
+            self.patch(0, value, struct.pack("<i", speed))
+            self.board.shown("0.duty_10", speed, within=5)
+        with self.assertRaisesRegex(BoardError, "error record"):
+            self.patch(0, device, struct.pack("<H", 0x7FFF))  # no such device can be
+
+        self.patch(0, value, struct.pack("<i", 600))  # the program and its block are as they were
+        self.board.shown("0.duty_10", 600, within=5)

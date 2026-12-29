@@ -154,6 +154,17 @@ MUST_USE err_h vm_exec_program_lock(vm_run_mode_e* out_previous);
  */
 void vm_exec_program_unlock(vm_run_mode_e mode);
 
+/**
+ * @brief Keeps every block from running until vm_exec_release, in any run mode: the pass that runs ends first (it is
+ * not cut short), or is parked before a block. For a short change of the program in place; the mode stays.
+ * @return NULL with the program held, ERR_VM_EXEC_SELF_BARRIER when called by the task that runs a pass, or
+ *         ERR_VM_EXEC_BUSY when the pass did not end within CONFIG_VM_EXEC_LOCK_TIMEOUT_MS.
+ */
+MUST_USE err_h vm_exec_hold(void);
+
+/** @brief Lets the blocks run again after vm_exec_hold. */
+void vm_exec_release(void);
+
 /** @brief Resets executor state, event queues, overrides, and statistics. */
 void vm_exec_reset(void);
 
