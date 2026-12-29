@@ -23,9 +23,10 @@ extern "C" {
  * Mapping:
  *   - Single scalar (U8/U32/I32/F/B): JSON number or true/false (non-finite float -> null).
  *   - Text (VM_OBJ_STR): JSON escaped string "..." up to payload_size or the first NUL byte.
- *   - Scalar array (count > 1, non-STR): JSON array [v0,v1,...].
+ *   - Scalar array (count > 1, or made of a JSON array; non-STR): JSON array [v0,v1,...].
  *   - Pointer container (VM_OBJ_PTR):
- *       * If any non-NULL child carries a name tag: JSON object {"tag":val,...} (NULL slots omitted).
+ *       * Made of a JSON array: JSON array [val0,val1,...] (NULL slots as null; a single NULL slot is an empty array: []).
+ *       * Else if any non-NULL child carries a name tag: JSON object {"tag":val,...} (NULL slots omitted).
  *       * Otherwise (untagged children): JSON array [val0,val1,...] (NULL slots as null).
  *       * All-NULL container: "{}".
  *
@@ -45,7 +46,9 @@ MUST_USE err_h vm_obj_to_json(vm_obj_h obj, char* out, size_t max_len, size_t* o
  *                          (keys longer than VM_OBJ_NAME_MAX fail with ERR_VM_OBJ_NAME_TOO_LONG).
  *                          An empty object {} becomes a 1-slot NULL VM_OBJ_PTR.
  *   - JSON array [...]  -> compact VM_OBJ_I32 / VM_OBJ_F / VM_OBJ_B array when all elements are homogeneous scalars,
- *                          otherwise a dynamic VM_OBJ_PTR container of untagged children.
+ *                          otherwise a dynamic VM_OBJ_PTR container of untagged children. The object is marked as a list
+ *                          (vm_obj_head_t.f.list), so [5] stays an array and is not the value 5. An empty array [] becomes
+ *                          a 1-slot NULL VM_OBJ_PTR, the same as [null].
  *   - JSON string "..." -> dynamic VM_OBJ_STR (NUL-terminated, unescaped UTF-8).
  *   - JSON number       -> dynamic VM_OBJ_I32 (exact int32 literal) or VM_OBJ_F (float / exponent / out of int32).
  *   - JSON boolean      -> dynamic VM_OBJ_B (1 or 0).

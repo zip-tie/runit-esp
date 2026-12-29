@@ -58,7 +58,7 @@ typedef enum vm_obj_t_e {
 #define VM_OBJ_F_RETENTIVE     (1u << 4)  //@alias Retained @description Retained after restart
 #define VM_OBJ_F_DYNAMIC       (1u << 5)  //@alias Heap object @description Heap object
 #define VM_OBJ_F_USR_PROTECTED (1u << 6)  //@alias User-protected @description User runtime writes refused
-// Bits 1, 2 and 7 are not used: sent as 0, ignored when read (bit 7 of the head is every_write, the board's own).
+// Bits 1, 2 and 7 are not used: sent as 0, ignored when read (bits 1 and 7 of the head are the board's own: list, every_write).
 
 /** @brief Bytes of the object head on the wire: the head is four bytes there too, but in an explicit layout
  * (vm_wire_head_t, vm_wire.h), not as the compiler lays out vm_obj_head_t. */
@@ -79,7 +79,9 @@ typedef struct __attribute__((aligned(4))) vm_obj_head_t {
   } d;
   struct {
     uint8_t mutable       : 1;  /**< VM_OBJ_F_MUTABLE */
-    uint8_t _unused       : 2;  /**< Bits 1-2: not used, sent as 0 */
+    uint8_t list          : 1;  /**< The board's, never on the wire: made of a JSON list, so it goes out as one, also with
+                                     one item or none (vm_obj_json.h) */
+    uint8_t _unused       : 1;  /**< Bit 2: not used, sent as 0 */
     uint8_t tagged        : 1;  /**< VM_OBJ_F_TAGGED: named by the board */
     uint8_t retentive     : 1;  /**< VM_OBJ_F_RETENTIVE */
     uint8_t dynamic       : 1;  /**< VM_OBJ_F_DYNAMIC: a heap object */

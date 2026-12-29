@@ -157,7 +157,7 @@ static err_h write_obj_rec(json_writer_t* w, vm_obj_h obj, uint8_t depth) {
   const uint16_t count = vm_obj_get_items_cnt(obj);
   if (type != VM_OBJ_PTR) {
     const uint8_t width = vm_type_width(type);
-    if (count == 1u) {
+    if (count == 1u && !obj->head.f.list) {
       return writer_scalar_elem(w, type, obj->payload);
     }
     ERR_TRY(writer_putc(w, '['));
@@ -170,7 +170,7 @@ static err_h write_obj_rec(json_writer_t* w, vm_obj_h obj, uint8_t depth) {
     return writer_putc(w, ']');
   }
 
-  /* VM_OBJ_PTR: emit a JSON object when children are tagged, else a JSON array (all-NULL -> "{}"). */
+  /* VM_OBJ_PTR: a list is a JSON array; else an object when children are tagged, an array when not (all-NULL -> "{}"). */
   const vm_obj_h* kids = (const vm_obj_h*)obj->payload;
   bool any_child = false;
   bool any_tagged = false;
@@ -184,11 +184,11 @@ static err_h write_obj_rec(json_writer_t* w, vm_obj_h obj, uint8_t depth) {
     }
   }
 
-  if (!any_child) {
-    return writer_puts(w, "{}", 2u);
+  if (!any_child && (!obj->head.f.list || count == 1u)) {
+    return writer_puts(w, obj->head.f.list ? "[]" : "{}", 2u);
   }
 
-  if (any_tagged) {
+  if (any_tagged && !obj->head.f.list) {
     ERR_TRY(writer_putc(w, '{'));
     bool first = true;
     for (uint16_t i = 0u; i < count; i++) {
@@ -638,6 +638,7 @@ static err_h parse_items(json_cursor_t* p, const char* name, uint8_t name_len, v
   /* A VM object is never empty: {} and [] get one NULL slot. */
   vm_obj_h box = NULL;
   ERR_TRY(vm_obj_dyn_new(&box, type, items.count > 0u ? items.count : 1u, name, name_len));
+  box->head.f.list = !keyed;
 
   p->cur++;  // the opening bracket
   err_h e = type == VM_OBJ_PTR ? fill_items(p, keyed, box, items.count) : fill_scalars(p, box, items.count);

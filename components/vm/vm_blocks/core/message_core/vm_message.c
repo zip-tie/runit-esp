@@ -78,7 +78,7 @@ static size_t format_scalar_or_text(const vm_obj_payload_t* p, char* out, size_t
     }
     case VM_OBJ_B: {
       uint8_t v = *(const uint8_t*)p->ptr;
-      n = snprintf(out, max_len, "%u", v != 0u ? 1u : 0u);
+      n = snprintf(out, max_len, "%s", v != 0u ? "true" : "false");
       break;
     }
     default:
