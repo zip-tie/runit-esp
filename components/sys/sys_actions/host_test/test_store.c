@@ -218,6 +218,12 @@ void test_wrong_firmware_version_and_corrupt_blob(void) {
   uint32_t got = 0;
   TEST_ASSERT_NULL(sys_actions_read(id, 0, buf, sizeof buf, &got));
   TEST_ASSERT_EQUAL_UINT32(sizeof k_one, got);
+  sys_actions_info_t info = {0};
+  TEST_ASSERT_NULL(sys_actions_info(id, &info));
+  TEST_ASSERT_EQUAL_UINT8(0, info.runs);
+  TEST_ASSERT_NULL(sys_actions_set(id, k_one, sizeof k_one));
+  TEST_ASSERT_NULL(sys_actions_info(id, &info));
+  TEST_ASSERT_EQUAL_UINT8(1, info.runs);
 
   /* Corrupt blob <= 2 bytes fails load with ERR_ACTION_BAD_FRAME. */
   const uint8_t tiny[2] = {1, 0};

@@ -163,7 +163,7 @@
       "op": 8,
       "symbol": "ACTIONS_OP_INFO",
       "label": "Read the action's metadata",
-      "description": "Returns the size, the number of stored frames and the CRC-32 of the given record.",
+      "description": "Returns the size, the number of stored frames and the CRC-32 of the given record, and whether this firmware runs it.",
       "read": {
         "args": {
           "struct": "sys_actions_id_args_t",
@@ -206,6 +206,14 @@
               "raw_type": "u32",
               "size": 4,
               "offset": 4
+            },
+            {
+              "id": "runs",
+              "label": "Runs on this firmware",
+              "type": "boolean",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 8
             }
           ]
         }

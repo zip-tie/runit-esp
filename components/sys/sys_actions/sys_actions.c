@@ -156,12 +156,13 @@ static err_h not_found_is(err_h err, uint32_t id) {
  * @brief Reads a stored image into a heap buffer with `extra` trailing scratch bytes (caller frees `*out`).
  * @param[in]  id       Record ID.
  * @param[in]  extra    Extra bytes allocated past the image (e.g., CMD_DATA_MAX for replay scratch).
- * @param[in]  runnable true when the image will be run or copied (enforces SYS_ACTIONS_FIRMWARE_VERSION).
+ * @param[out] version  The version it was stored with; NULL when the image will be run or copied, which takes this
+ *                      firmware's only (SYS_ACTIONS_FIRMWARE_VERSION).
  * @param[out] out      Allocated image buffer (version header stripped).
  * @param[out] len      Image length in bytes.
  * @return NULL on success, ERR_ACTION_NOT_FOUND, ERR_ACTION_FIRMWARE, ERR_ACTION_BAD_FRAME, or ERR_NO_MEM.
  */
-static err_h load(uint32_t id, uint32_t extra, bool runnable, uint8_t** out, uint32_t* len) {
+static err_h load(uint32_t id, uint32_t extra, uint16_t* version, uint8_t** out, uint32_t* len) {
   ERR_TRY(check_id(id));
   char key[KEY_LEN];
   key_of(id, key);
@@ -171,10 +172,12 @@ static err_h load(uint32_t id, uint32_t extra, bool runnable, uint8_t** out, uin
   uint8_t* blob = malloc(*len + extra);
   ERR_CHECK(blob != NULL, ERR_NO_MEM, .size = (uint32_t)(*len + extra));
   err_h err = nvs_store_get(s_nvs, key, blob, len);
-  uint16_t version = 0;
-  memcpy(&version, blob, VER_BYTES);
-  if (err == NULL && runnable && version != SYS_ACTIONS_FIRMWARE_VERSION) {
-    err = ERR_NEW(ERR_ACTION_FIRMWARE, .id = id, .got = version, .want = SYS_ACTIONS_FIRMWARE_VERSION);
+  uint16_t stored = 0;
+  memcpy(&stored, blob, VER_BYTES);
+  if (version != NULL) {
+    *version = stored;
+  } else if (err == NULL && stored != SYS_ACTIONS_FIRMWARE_VERSION) {
+    err = ERR_NEW(ERR_ACTION_FIRMWARE, .id = id, .got = stored, .want = SYS_ACTIONS_FIRMWARE_VERSION);
   }
   if (err != NULL) {
     free(blob);
@@ -190,14 +193,15 @@ static err_h load(uint32_t id, uint32_t extra, bool runnable, uint8_t** out, uin
  * @brief Calls load() and validates frame boundaries, freeing `*blob` on failure.
  * @param[in]  id       Record ID.
  * @param[in]  extra    Extra trailing bytes to allocate.
- * @param[in]  runnable true to require matching SYS_ACTIONS_FIRMWARE_VERSION.
+ * @param[out] version  As load() takes it: NULL to require SYS_ACTIONS_FIRMWARE_VERSION.
  * @param[out] blob     Allocated image buffer.
  * @param[out] len      Image length in bytes.
  * @param[out] count    Number of frames in the image.
  * @return NULL on success, or load/framing error.
  */
-static err_h load_checked(uint32_t id, uint32_t extra, bool runnable, uint8_t** blob, uint32_t* len, uint16_t* count) {
-  ERR_TRY(load(id, extra, runnable, blob, len));
+static err_h load_checked(uint32_t id, uint32_t extra, uint16_t* version, uint8_t** blob, uint32_t* len,
+                          uint16_t* count) {
+  ERR_TRY(load(id, extra, version, blob, len));
   err_h err = frames_check(*blob, *len, count);
   if (err != NULL) {
     free(*blob);
@@ -297,7 +301,7 @@ err_h sys_actions_run(uint32_t id, bool keep_going) {
   uint8_t* blob;
   uint32_t len;
   uint16_t count;
-  ERR_TRY(load_checked(id, CMD_DATA_MAX, true, &blob, &len, &count));
+  ERR_TRY(load_checked(id, CMD_DATA_MAX, NULL, &blob, &len, &count));
   s_depth++;
   err_h err = replay(id, blob, count, blob + len, keep_going);
   s_depth--;
@@ -416,7 +420,7 @@ void sys_actions_abort(void) {
 static bool stored_equal(uint32_t id, const uint8_t* image, size_t size) {
   uint8_t* old;
   uint32_t have;
-  err_h err = load(id, 0, true, &old, &have);
+  err_h err = load(id, 0, NULL, &old, &have);
   if (err != NULL) {
     err_free(err);
     return false;
@@ -439,7 +443,7 @@ err_h sys_actions_set(uint32_t id, const uint8_t* image, uint16_t len) {
 err_h sys_actions_copy(uint32_t from, uint32_t to) {
   uint8_t* blob;
   uint32_t len;
-  ERR_TRY(load(from, 0, true, &blob, &len));
+  ERR_TRY(load(from, 0, NULL, &blob, &len));
   err_h err = sys_actions_set(to, blob, (uint16_t)len);
   free(blob);
   return err;
@@ -449,11 +453,12 @@ err_h sys_actions_info(uint32_t id, sys_actions_info_t* out) {
   ERR_CHECK(out != NULL, ERR_BAD_ARG);
   uint8_t* blob;
   uint32_t len;
-  uint16_t count;
-  ERR_TRY(load_checked(id, 0, false, &blob, &len, &count));
+  uint16_t count, version;
+  ERR_TRY(load_checked(id, 0, &version, &blob, &len, &count));
   out->bytes = (uint16_t)len;
   out->count = count;
   out->crc32 = crc32_ieee(0, blob, len);
+  out->runs = version == SYS_ACTIONS_FIRMWARE_VERSION ? 1 : 0;
   free(blob);
   return NULL;
 }
@@ -462,7 +467,8 @@ err_h sys_actions_read(uint32_t id, uint16_t offset, uint8_t* buf, uint32_t cap,
   ERR_CHECK(buf != NULL && len != NULL, ERR_BAD_ARG);
   uint8_t* blob;
   uint32_t size;
-  ERR_TRY(load(id, 0, false, &blob, &size));
+  uint16_t version;
+  ERR_TRY(load(id, 0, &version, &blob, &size));
   err_h err = NULL;
   if (offset > size) {
     err = ERR_NEW(ERR_BAD_OFFSET, .got = offset, .want = size);
@@ -478,8 +484,8 @@ err_h sys_actions_dump(uint32_t id, sys_actions_frame_f fn, void* ctx) {
   ERR_CHECK(fn != NULL, ERR_BAD_ARG);
   uint8_t* blob;
   uint32_t len;
-  uint16_t count;
-  ERR_TRY(load_checked(id, 0, false, &blob, &len, &count));
+  uint16_t count, version;
+  ERR_TRY(load_checked(id, 0, &version, &blob, &len, &count));
   err_h err = NULL;
   const uint8_t* img = blob;
   for (uint16_t i = 0; i < count && err == NULL; i++) {

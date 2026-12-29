@@ -100,6 +100,7 @@ typedef struct __attribute__((packed)) {
   uint16_t bytes;  /**< Image size in bytes */
   uint16_t count;  /**< Frame count */
   uint32_t crc32;  /**< CRC-32 of image */
+  uint8_t runs;    /**< 1: this firmware runs it; 0: another version stored it (ERR_ACTION_FIRMWARE) */
 } sys_actions_info_t;
 
 /**
@@ -182,9 +183,9 @@ MUST_USE err_h sys_actions_copy(uint32_t from, uint32_t to);
 void sys_actions_abort(void);
 
 /**
- * @brief Reads size, frame count and CRC of a stored record
+ * @brief Reads size, frame count and CRC of a stored record, and whether this firmware runs it
  * @param[in]  id  The record's ID
- * @param[out] out Size, frame count, CRC-32
+ * @param[out] out Size, frame count, CRC-32, whether it runs
  * @return ERR_ACTION_NOT_FOUND, or the error of the read
  */
 MUST_USE err_h sys_actions_info(uint32_t id, sys_actions_info_t* out);

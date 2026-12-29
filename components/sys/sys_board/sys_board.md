@@ -25,5 +25,5 @@ The board's profile, kept on the board: a record of frames that create its buses
 
 ## Constraints
 
-- A profile stored by another firmware version does not run. It must be written again.
+- A profile stored by another firmware version does not run. The app sees it when it connects and writes the profile again.
 - The JSON is written by erasing and appending from offset 0. The app then confirms the write by comparing the length and CRC.

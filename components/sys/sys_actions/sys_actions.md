@@ -7,7 +7,7 @@ The store of everything the board keeps as commands. A record is a list of route
 - The class in the ID tells the kinds of record apart: user actions, settings of system modules, install and default commands of devices, the project and the board profile. System IDs are fixed. The client picks all other IDs.
 - Settings are records too. A module's write applies a value live and stores nothing. Persistence means the app stores that write frame as a record.
 - Nothing replays by itself. A record runs only when a client, the VM or a module calls RUN. After a reset the board is in its default state.
-- Every record is stored with the firmware version that wrote it. A record from another version is never run, but it can still be read, so the app can see what the board holds. The version is bumped by hand when a stored frame changes its meaning.
+- Every record is stored with the firmware version that wrote it. A record from another version is never run, but it can still be read, so the app can see what the board holds. INFO says whether the record runs on this firmware. The version is bumped by hand when a stored frame changes its meaning.
 - Onboard actions (resume, suspend or reset all devices, restart the board) are written again at every boot, and only if they differ.
 
 ## Flow
