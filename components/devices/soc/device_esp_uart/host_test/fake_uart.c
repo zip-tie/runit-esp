@@ -25,7 +25,8 @@ void fake_uart_clear(uart_port_t port) {
   u->behind = false;
 }
 
-void fake_uart_hears(uart_port_t port, const uint8_t* data, uint32_t len) {
+/** @brief The driver has `len` bytes more, and its event says whether the line paused after them. */
+static void hears(uart_port_t port, const uint8_t* data, uint32_t len, bool pause) {
   fake_uart_t* u = &g_uart[port];
   if (u->in_len + len > sizeof u->in) {
     host_fail("fake UART: the test sends more than the driver holds");
@@ -33,9 +34,17 @@ void fake_uart_hears(uart_port_t port, const uint8_t* data, uint32_t len) {
   memcpy(u->in + u->in_len, data, len);
   u->in_len += len;
   if (u->events != NULL) {
-    const uart_event_t e = {.type = UART_DATA, .size = len, .timeout_flag = true};
+    const uart_event_t e = {.type = UART_DATA, .size = len, .timeout_flag = pause};
     (void)xQueueSend(u->events, &e, 0);
   }
+}
+
+void fake_uart_hears(uart_port_t port, const uint8_t* data, uint32_t len) {
+  hears(port, data, len, true);
+}
+
+void fake_uart_hears_no_pause(uart_port_t port, const uint8_t* data, uint32_t len) {
+  hears(port, data, len, false);
 }
 
 void fake_uart_overflows(uart_port_t port) {

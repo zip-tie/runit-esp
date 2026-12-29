@@ -27,10 +27,12 @@
 SYS_DEVICE_TYPE_DECLARE(ESP_UART, 0x004D)
 
 #define RX_TIMEOUT_SYMS  2u    // TOUT after ~2 idle symbols: a RAW message ends at a pause
+#define RX_FULL          16    // bytes in the 128 B FIFO that raise the interrupt: 1.2 ms of room at 921600
 #define RX_FLOW_THRESH   100u  // RTS asserted at this fill of the 128 B FIFO
 #define RX_CHUNK         128u
 #define TX_SLICE_WAIT_MS 50u   // a write waits in slices, so a REMOVE never waits on 1200 baud or CTS
 #define RX_POLL_MS       100u  // the RX task looks at `stopping` at least this often: a REMOVE waits for it no longer
+#define RX_SILENT_POLLS  2u    // so many with no event end a RAW message: longer than RX_FULL bytes take at SYS_UART_BAUD_MIN
 #define PIN_COUNT        4u    // tx, rx, rts, cts
 
 /** @brief CREATE config: 16 B, packed. */
@@ -197,7 +199,9 @@ static void feed_raw(port_t* c, const uint8_t* buf, uint32_t n, uint32_t* len, u
 
 /**
  * @brief The RX task: takes the driver's events and assembles the bytes into messages. On a FIFO overflow or a full buffer it
- * flushes, and a FRAMED port skips to where a frame can start; the same when the FIFO had to be put right (uart_fifo.h). Ends when `stopping` is set, giving `exited`.
+ * flushes, and a FRAMED port skips to where a frame can start; the same when the FIFO had to be put right (uart_fifo.h).
+ * The driver drops an event that its queue has no room for, never the bytes: a RAW message whose pause was dropped ends when
+ * the line stays silent. Ends when `stopping` is set, giving `exited`.
  * @param arg The port (port_t*).
  */
 static void rx_task(void* arg) {
@@ -207,6 +211,7 @@ static void rx_task(void* arg) {
   link_frame_rx_t frame;  // a FRAMED port: the frame being joined
   link_frame_rx_init(&frame, LINK_FRAME_STREAM, c->buf->rx.data, sizeof(c->buf->rx.data));
   uint32_t seq = c->flush_seq;
+  uint32_t silent = 0;  // polls in a row with no event
   uart_event_t ev;
   while (!c->stopping) {
     if (uart_fifo_repair(c->uart)) {
@@ -214,8 +219,13 @@ static void rx_task(void* arg) {
       link_frame_rx_skip(&frame);
     }
     if (xQueueReceive(c->events, &ev, MSEC(RX_POLL_MS)) != pdTRUE) {
+      if (c->mode == SYS_UART_MODE_RAW && ++silent >= RX_SILENT_POLLS) {
+        deliver(c, len, &seq);
+        len = 0;
+      }
       continue;
     }
+    silent = 0;
     if (seq != c->flush_seq) {
       seq = c->flush_seq;
       len = 0;
@@ -665,6 +675,8 @@ static err_h create(uint8_t id, port_t* c, const esp_uart_cfg_t* cfg) {
                                    gpio_of(cfg->pins[3]))
                     : rc;
   rc = rc == ESP_OK ? uart_set_rx_timeout(c->uart, RX_TIMEOUT_SYMS) : rc;
+  // ESP-IDF's 120 leaves 87 us at 921600: an interrupt held up longer loses bytes.
+  rc = rc == ESP_OK ? uart_set_rx_full_threshold(c->uart, RX_FULL) : rc;
   ERR_CHECK(rc == ESP_OK, ERR_UART_INIT, .port = id);
   (void)uart_set_always_rx_timeout(c->uart, true);
 

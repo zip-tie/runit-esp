@@ -100,6 +100,7 @@ esp_err_t __real_uart_param_config(uart_port_t port, const uart_config_t* cfg);
 esp_err_t __real__uart_set_pin6(uart_port_t port, int tx, int rx, int rts, int cts, int dtr, int dsr);
 esp_err_t __real_uart_set_rx_timeout(uart_port_t port, const uint8_t symbols);
 void __real_uart_set_always_rx_timeout(uart_port_t port, bool on);
+esp_err_t __real_uart_set_rx_full_threshold(uart_port_t port, int threshold);
 int __real_uart_tx_chars(uart_port_t port, const char* data, uint32_t len);
 esp_err_t __real_uart_wait_tx_done(uart_port_t port, uint32_t ticks);
 int __real_uart_read_bytes(uart_port_t port, void* buf, uint32_t len, uint32_t ticks);
@@ -227,6 +228,10 @@ void __wrap_uart_set_always_rx_timeout(uart_port_t port, bool on) {
   if (port == CONSOLE) {
     __real_uart_set_always_rx_timeout(port, on);
   }
+}
+
+esp_err_t __wrap_uart_set_rx_full_threshold(uart_port_t port, int threshold) {
+  return port == CONSOLE ? __real_uart_set_rx_full_threshold(port, threshold) : ESP_OK;
 }
 
 esp_err_t __wrap_uart_set_baudrate(uart_port_t port, uint32_t baud) {

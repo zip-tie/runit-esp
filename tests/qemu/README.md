@@ -32,7 +32,7 @@ The first build takes minutes, a later one under a minute, and the tests about h
 - Wi-Fi's start is refused at once, and the board goes on.
 - A chip driver works on the test device's simulated I2C bus.
 - Built-in drivers on the simulated hardware: what is set is what they read, what they drive is shown, and an edge or a
-  fault reaches the firmware as its event.
+  fault reaches the firmware as its event. A UART port hears what it sends when its line leads back to it.
 - The block of a device type's own operations: a motor's and a servo's blocks drive their pins, and do what they are set to
   when they are disabled. A block's parameter changes while the program runs.
 - A stored record is there after a restart.

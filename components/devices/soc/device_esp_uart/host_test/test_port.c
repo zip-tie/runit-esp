@@ -234,6 +234,41 @@ void test_raw_port_gives_what_came_before_a_pause_and_full_messages(void) {
   TEST_ASSERT_EQUAL_UINT32(3, receive());
 }
 
+void test_raw_message_whose_pause_was_not_told_ends_when_the_line_stays_silent(void) {
+  make_port(SYS_UART_MODE_RAW);
+
+  fake_uart_hears_no_pause(UART, (const uint8_t*)"abc", 3);
+  host_ms(5);
+  TEST_ASSERT_EQUAL_UINT32(0, receive());
+  host_ms(300);
+
+  TEST_ASSERT_EQUAL_UINT32(3, receive());
+  TEST_ASSERT_EQUAL_MEMORY("abc", s_msg, 3);
+}
+
+void test_raw_message_on_the_slowest_line_stays_whole(void) {
+  make_port(SYS_UART_MODE_RAW);
+  const uint32_t bits = 12; /* of a byte with a parity bit and two stop bits */
+  const uint32_t between_ms = (uint32_t)g_uart[UART].rx_full * bits * 1000u / SYS_UART_BAUD_MIN;
+
+  fake_uart_hears_no_pause(UART, (const uint8_t*)"ab", 2);
+  host_ms(between_ms);
+  fake_uart_hears_no_pause(UART, (const uint8_t*)"cd", 2);
+  host_ms(between_ms);
+  hear((const uint8_t*)"e", 1);
+
+  TEST_ASSERT_EQUAL_UINT32(5, receive());
+  TEST_ASSERT_EQUAL_MEMORY("abcde", s_msg, 5);
+}
+
+void test_the_fifo_has_a_millisecond_of_room_at_921600_when_it_raises_its_interrupt(void) {
+  make_port(SYS_UART_MODE_FRAMED);
+  const int bytes_a_ms = 921600 / 10 / 1000;
+
+  TEST_ASSERT_GREATER_THAN_INT(0, g_uart[UART].rx_full);
+  TEST_ASSERT_LESS_OR_EQUAL_INT((int)FAKE_UART_FIFO - bytes_a_ms, g_uart[UART].rx_full);
+}
+
 /* ---- the queue -------------------------------------------------------------------------------------------------- */
 
 void test_urgent_frame_goes_before_the_queued_ones(void) {

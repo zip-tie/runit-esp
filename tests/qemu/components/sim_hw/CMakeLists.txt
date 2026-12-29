@@ -30,6 +30,6 @@ foreach(f
         rmt_tx_wait_all_done rmt_new_simple_encoder rmt_del_encoder
         uart_driver_install uart_driver_delete uart_is_driver_installed uart_param_config _uart_set_pin6
         uart_set_rx_timeout uart_set_always_rx_timeout uart_tx_chars uart_wait_tx_done uart_read_bytes uart_flush_input
-        uart_set_baudrate uart_set_hw_flow_ctrl uart_disable_rx_intr)
+        uart_set_rx_full_threshold uart_set_baudrate uart_set_hw_flow_ctrl uart_disable_rx_intr)
     target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=${f}")
 endforeach()
