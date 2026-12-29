@@ -12,7 +12,7 @@
   "activation": { "kind": "enabled", "text": "Its kind says when it sends: each time its enable turns on, or each time the value changes while the enable is on." },
   "eno": {
     "alias": "Sent",
-    "description": "A one-pass pulse on the pass the message was queued for MQTT publish. Stays off while the broker is offline."
+    "description": "A one-pass pulse on the pass the message was queued for MQTT publish. Stays off while the broker is offline, and when the channel is not on the board."
   },
   "header": { "subtitle": "Send {value} to {channel}" },
   "body": ["{channel}"],

@@ -9,7 +9,8 @@
  *  sys_mqtt_link_send. The block is a SEND of vm_message.h.
  *
  *  Queued with CMD_SEND_NOWAIT (never blocks the VM task). When the broker is offline (ERR_MQTT_NOT_CONNECTED) or the
- *  queue is full (ERR_BUSY), ENO stays false without faulting the program.
+ *  queue is full (ERR_BUSY), ENO stays false without faulting the program. A channel that is not there
+ *  (ERR_MQTT_NO_CHANNEL) is an error of the block.
  */
 
 _Static_assert(VM_MESSAGE_MAX == SYS_MQTT_MAX_MSG_SIZE, "a message is one MQTT payload");

@@ -57,6 +57,10 @@
     "ERR_MQTT_RX_TOO_LONG": {
       "message": "MQTT packet received of {len} bytes, longer than the most of {max_len}: skipped",
       "hint": "Publish shorter messages on the topics the board hears."
+    },
+    "ERR_MQTT_NO_CHANNEL": {
+      "message": "MQTT channel {id} is not on the board, or has no publish topic",
+      "hint": "Give the channel a publish topic in Project, Wi-Fi & MQTT, then press Run, Apply or Write to put it on the board."
     }
   }
 }

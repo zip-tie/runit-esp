@@ -9,6 +9,7 @@
 #include "linktest.h"
 
 #define LONG_CHANNEL 2
+#define NO_CHANNEL   9
 #define LONG_TOPIC   "a/topic/of/63/characters/the/longest/one/that/a/channel/can/use"
 
 void setUp(void) {
@@ -74,6 +75,30 @@ void test_longest_message_goes_out_whole_from_both_lanes(void) {
 void test_payload_of_no_bytes_or_past_the_longest_is_refused(void) {
   TEST_ASSERT_EQUAL_HEX32(ERR_MQTT_BAD_ARG, send('a', 0, 0));
   TEST_ASSERT_EQUAL_HEX32(ERR_MQTT_BUFFER_FULL, send('a', 513, 0));
+}
+
+void test_send_on_a_channel_that_is_not_there_or_only_hears_is_refused(void) {
+  TEST_ASSERT_NULL(sys_mqtt_link_open(LONG_CHANNEL, "", "t/in", linktest_rx, NULL));
+
+  const uint32_t closed = send_on(NO_CHANNEL, 'a', 4, 0, 0);
+  const uint32_t hears = send_on(LONG_CHANNEL, 'a', 4, 0, 0);
+  sys_mqtt_link_close(LONG_CHANNEL);
+  host_idle();
+
+  TEST_ASSERT_EQUAL_HEX32(ERR_MQTT_NO_CHANNEL, closed);
+  TEST_ASSERT_EQUAL_HEX32(ERR_MQTT_NO_CHANNEL, hears);
+  TEST_ASSERT_EQUAL_UINT32(0, g_broker.count);
+}
+
+void test_reply_with_nobody_to_answer_yet_is_dropped(void) {
+  TEST_ASSERT_NULL(sys_mqtt_link_open(LONG_CHANNEL, "t/re/+", "t/ask/+", linktest_rx, NULL));
+
+  const uint32_t reply = send_on(LONG_CHANNEL, 'a', 4, 0, 0);
+  sys_mqtt_link_close(LONG_CHANNEL);
+  host_idle();
+
+  TEST_ASSERT_EQUAL_HEX32(0, reply);
+  TEST_ASSERT_EQUAL_UINT32(0, g_broker.count);
 }
 
 void test_urgent_message_goes_before_the_queued_ones(void) {

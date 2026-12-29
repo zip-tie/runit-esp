@@ -202,8 +202,8 @@ static err_h make_queue(void)
 /**
  * @brief Finds the open channel `id`. The caller holds g_mqtt_link_lock.
  *
- * The calls on an open channel (set_topic, get_topic, close) always find it; sys_mqtt_link_send drops its message when
- * the channel is not open.
+ * The calls on an open channel (set_topic, get_topic, close) always find it; sys_mqtt_link_send may be asked for one that
+ * is not open.
  * @param id The channel's ID.
  * @return The channel, or NULL when it is not open.
  */
@@ -370,27 +370,27 @@ static err_h sync_sub_topic_online(const char *old_sub, bool unsub, const char *
  * @param id             The channel's ID.
  * @param[out] out_topic Receives the NUL-terminated topic.
  * @param      out_sz    Size of `out_topic` in bytes.
- * @return true when a topic was written; false when the channel is not open, has no publish topic, or has no peer yet.
+ * @return NULL with the topic, "" when there is no peer yet; ERR_MQTT_NO_CHANNEL when the channel is not open or has no
+ * publish topic.
  */
-static bool lookup_pub_topic(uint8_t id, char *out_topic, size_t out_sz)
+static err_h lookup_pub_topic(uint8_t id, char *out_topic, size_t out_sz)
 {
     U_MUTEX_GUARD(g_mqtt_link_lock);
     const sys_mqtt_link_channel_t *ch = find_channel_locked(id);
-    if (ch == NULL || ch->pub_topic[0] == '\0') {
-        return false;
-    }
+    ERR_CHECK(ch != NULL && ch->pub_topic[0] != '\0', ERR_MQTT_NO_CHANNEL, .id = id);
     if (!sys_mqtt_topic_is_wild(ch->pub_topic)) {
         memcpy(out_topic, ch->pub_topic, out_sz);
-        return true;
+        return NULL;
     }
     /* "a/b/+" with the level of the last message in. */
     size_t head = strlen(ch->pub_topic) - 1u;
     if (ch->peer[0] == '\0' || head + strlen(ch->peer) >= out_sz) {
-        return false;
+        out_topic[0] = '\0';
+        return NULL;
     }
     memcpy(out_topic, ch->pub_topic, head);
     strcpy(&out_topic[head], ch->peer);
-    return true;
+    return NULL;
 }
 
 /**
@@ -799,8 +799,9 @@ err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, uint8_t flags
 {
     /* The topic as it is when sent: a "/+" reply goes to the peer of the last message in before it. */
     char topic[SYS_MQTT_LINK_TOPIC_MAX];
-    if (!lookup_pub_topic(id, topic, sizeof(topic))) {
-        return NULL; /* no publish topic, or no peer yet: dropped */
+    ERR_TRY(lookup_pub_topic(id, topic, sizeof(topic)));
+    if (topic[0] == '\0') {
+        return NULL; /* no peer yet: dropped */
     }
     return enqueue(topic, head, body, flags, wait_ms);
 }

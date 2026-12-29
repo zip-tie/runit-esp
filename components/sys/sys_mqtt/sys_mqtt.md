@@ -10,6 +10,7 @@ The board's MQTT link: one TCP socket and MQTT session to a broker, kept up by a
 - The link waits for Wi-Fi and never starts it, so it never undoes a Wi-Fi disconnect and never races a Wi-Fi connect.
 - A channel has a subscribe filter, which is a full MQTT filter, and a publish topic. A message goes to every channel whose filter matches it. A filter shared by several channels is subscribed at the broker once, and unsubscribed only when the last of those channels closes.
 - A reply topic ending in "/+" takes the level matched by the last "+" of the subscribe filter, so a reply goes back to the peer that wrote. When nothing matches, the reply is dropped.
+- A send on a channel that is not open, or that publishes on no topic, is an error: nobody would ever get the message.
 - Topics are checked when they are set. A publish topic must not contain wildcards, apart from a trailing "/+", because publishing to a wildcard makes the broker close the board's whole session.
 - Firmware code can publish on any topic without a channel. Receiving always needs a channel.
 - Each channel's reader is told the link state, online or not.

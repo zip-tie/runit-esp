@@ -133,6 +133,7 @@ static char s_mqtt_tx_buf[SYS_MQTT_LINK_RX_MAX + 1u];
 static size_t s_mqtt_tx_len;
 static uint32_t s_mqtt_tx_count;
 static bool s_mqtt_offline;
+static bool s_mqtt_no_channel;
 
 static uint8_t s_mqtt_rx_channel;
 static uint8_t s_mqtt_rx_buf[SYS_MQTT_LINK_RX_MAX];
@@ -145,6 +146,7 @@ err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, uint8_t flags
   (void)body;
   (void)flags;
   (void)wait_ms;
+  ERR_CHECK(!s_mqtt_no_channel, ERR_MQTT_NO_CHANNEL, .id = id);
   if (s_mqtt_offline) {
     return ERR_NEW(ERR_MQTT_NOT_CONNECTED);
   }
@@ -227,6 +229,7 @@ void setUp(void) {
   s_mqtt_tx_len = 0;
   s_mqtt_tx_count = 0;
   s_mqtt_offline = false;
+  s_mqtt_no_channel = false;
   s_mqtt_rx_channel = 0;
   s_mqtt_rx_len = 0;
   s_mqtt_rx_seq = 0;
@@ -2021,6 +2024,21 @@ static void send_block(vmh_prog_t* p, uint8_t type, uint16_t acc, uint16_t en, u
     b.en[0] = vmh_pin(p, en);
   }
   vmh_block(p, &b);
+}
+
+void test_mqtt_send_on_a_channel_the_board_lacks_is_an_error_of_the_block(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_i32(&p, 1), eno = vmh_b(&p, false);
+  static const vm_message_send_data_t cfg = {.channel = 0x10u};
+  s_mqtt_no_channel = true;
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_pin(&p, val), VM_ID_NONE, eno, &cfg);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_UINT32(0, s_mqtt_tx_count);
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_MQTT_NO_CHANNEL));
 }
 
 /** @brief One pass sent `text` and pulsed ENO; the message before it was number `n - 1`. */

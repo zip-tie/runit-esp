@@ -7839,6 +7839,24 @@
           "description": "a packet longer than the RX buffer: reported, then skipped",
           "message": "MQTT packet received of {len} bytes, longer than the most of {max_len}: skipped",
           "hint": "Publish shorter messages on the topics the board hears."
+        },
+        {
+          "code": 16,
+          "tag": 3735568,
+          "name": "ERR_MQTT_NO_CHANNEL",
+          "severity": 2,
+          "size": 1,
+          "fields": [
+            {
+              "name": "id",
+              "type": "u8",
+              "offset": 0,
+              "size": 1
+            }
+          ],
+          "description": "a send on a channel that is not open or publishes on no topic",
+          "message": "MQTT channel {id} is not on the board, or has no publish topic",
+          "hint": "Give the channel a publish topic in Project, Wi-Fi & MQTT, then press Run, Apply or Write to put it on the board."
         }
       ]
     },
