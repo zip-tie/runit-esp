@@ -8,6 +8,8 @@ The MCU's UART controller as a port device implementing the UART contract. A por
 - What only the port's tasks touch (the receive queue, the message being joined, the frame being written) is in PSRAM.
 - Receive splits the stream into messages by the line mode: framed (a zero ends a candidate; one longer than any frame is dropped there), raw line (a line feed ends it, a carriage return before it is dropped) or raw. A full-size chunk is a message too.
 - Each message goes to the current reader (a subscribed device's op, or a C hook), otherwise into the port's queue. Flushing drops what came in so far, in the queue and in the reader task.
+- The driver takes the bytes out of the controller's FIFO long before it is full, because the interrupt is sometimes held up and what does not fit is lost.
+- A pause in the line ends a raw message. The driver's word of it is lost when its event queue is full, so a line that stays silent ends the message too.
 - An overflow is published as an event.
 - After a start, a flush or an overflow the controller may hand its bytes over late for good. The reading task looks for that and puts it right (`uart_fifo`); the message being received is dropped.
 

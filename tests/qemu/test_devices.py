@@ -11,7 +11,7 @@ GPIO = 0  # the board's own GPIO device
 BUS, CHIP = 20, 21  # the IDs the tests give
 SDA, SCL, INT = 8, 9, 14
 
-ESP_I2C, LED_STRIP = 0x4C, 0x51
+ESP_I2C, ESP_UART, LED_STRIP = 0x4C, 0x4D, 0x51
 TCA6424A, DRV8962 = 0x42, 0x49
 SERVO, DC_MOTOR = 0x48, 0x4B
 
@@ -20,6 +20,7 @@ MODE_INPUT, MODE_INPUT_PULLUP, MODE_PWM = 0, 1, 6
 RISING, FALLING, BOTH = 1, 2, 3
 HBRIDGE_DRIVE, HBRIDGE_CURRENT = 0x0500, 0x0503
 MOTOR_SPEED, MOTOR_STOP = 0xFF00, 0xFF02
+UART_SEND, UART_RECEIVE = 0x0302, 0x0303
 SERVO_TARGET, SERVO_RELEASE = 0xFF02, 0xFF04
 
 STRIP_COLOR, STRIP_FILL, STRIP_EFFECT, STRIP_PIXELS = 0xFF00, 0xFF01, 0xFF03, 0xFF06
@@ -185,6 +186,19 @@ class Lines(DeviceTest):
         for at in (1, 2, 3, 0):
             want = [RED if i == at else 0 for i in range(4)]
             self.board.wait(f"the light at LED {at}", lambda want=want: self.leds() == want, 3)
+
+    def test_a_uart_port_hears_what_it_sends_with_loopback(self):
+        raw, no_parity, one_stop_bit = 1, 0, 1
+        self.board.create(CHIP, ESP_UART, struct.pack("<BBIBB", 2, raw, 921600, no_parity, one_stop_bit) + pin(17) + pin(18)
+                          + NO_PIN * 2)
+        self.board.set(f"{CHIP}.loopback", 1)
+        self.board.shown(f"{CHIP}.loopback", 1)
+        message = bytes(range(200))
+
+        self.board.device(CHIP, UART_SEND, struct.pack("<HB", 100, 0) + message)
+
+        heard = self.board.device(CHIP, UART_RECEIVE, struct.pack("<H", 1000), READ)
+        self.assertEqual(heard, message)
 
 
 class Blocks(DeviceTest):
