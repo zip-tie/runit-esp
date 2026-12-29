@@ -314,6 +314,9 @@ class Checker:
                             self.error(path, f"fields/idle/options/{option['alias']}", f"{option['value']} is not 0 or an op code of a command of device {device['id']} ((0xFF << 8) | op)")
                 if block["integration"] == "device":
                     self.idle_address(path, block, device)
+        for field in block.get("fields", []):  # the app leaves out a setting that has no place, without a word
+            if "raw_type" not in field or "offset" not in field:
+                self.error(path, f"fields/{field['id']}", "has no 'raw_type' and 'offset': where the block's state keeps it")
         if "opcodes" in block:
             opcodes = block["opcodes"]
             if "editor" not in block:

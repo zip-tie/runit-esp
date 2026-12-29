@@ -20,14 +20,17 @@
     {
       "id": "idle",
       "alias": "When disabled",
-      "description": "What the block does once when it stops being enabled.",
+      "description": "What the block does once when it stops being enabled. The servo's other blocks that set something and are enabled then do it again.",
       "type": "enum",
       "options": [
         { "value": 0, "alias": "Hold", "description": "Leave the servo where it is." },
         { "value": 65280, "alias": "Go home", "description": "Move to the default position." },
         { "value": 65284, "alias": "Release", "description": "Stop the pulse so the servo goes limp." }
       ],
-      "default": 0
+      "default": 0,
+      "raw_type": "u16",
+      "offset": 4,
+      "size": 2
     }
   ],
   "variants": [
