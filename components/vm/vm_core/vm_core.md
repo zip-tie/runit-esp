@@ -32,6 +32,7 @@ The program runtime. It runs a program that the app compiles off the device and 
 1. Load order: open (an empty program of a given size), objects, initial data and links, accessors, blocks one by one, then start. A start checks that the program is complete, and the first one after a load puts the retained values in. Going back to the start is a start too, whether a resume or a step then runs it.
 2. Fail closed: any failing load step discards the whole program and the upload starts again from open. A program is never rolled back piece by piece.
 3. While the program runs, adding is refused. Data writes become runtime overrides applied at the next pass start, and protected objects are refused. Open replaces the running program.
+   A block's parameters change in any run mode: the pass that runs ends as it is, the bits of the block's state change with no block running, and the block is checked as at load. One that is refused is put back and the program goes on. The mask keeps what the block itself stores in the same bytes. The size of the state never changes, and nothing is written to flash.
 4. A program that was stopped, or goes back to the start, starts from the beginning: its variables stay, events from before are dropped, and every block is told that it runs for the first time, so what fires once at a start fires and settings go out again. A stopped program takes no events and cannot be paused.
 5. A pass:
    - latch the clock

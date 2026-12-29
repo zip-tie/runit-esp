@@ -24,9 +24,10 @@ extern "C" {
  * @brief The table, once: X(P, OP_NAME, op code, key_t, value_t, flags) (cmd_table.h).
  * Sides: every op but STATUS is a write of its value_t. ADD_OBJECTS, DATA, ADD_ACCESSORS and SUBSCRIBE are batches:
  * vm_wire_count_t, then n records, each its struct and its bytes (a name, data, index steps); ADD_BLOCK is
- * vm_wire_block_t, then its pins and its own data. STATUS is a read (answer vm_wire_status_t).
+ * vm_wire_block_t, then its pins and its own data; PATCH_BLOCK is vm_wire_patch_t, then the new bytes and their mask.
+ * STATUS is a read (answer vm_wire_status_t).
  */
-#define VM_OPERATIONS(X, P)                                          X(P, OP_RESET,         0x01, cmd_none_t, cmd_none_t,       0)   X(P, OP_OPEN,          0x02, cmd_none_t, vm_wire_open_t,   0)   X(P, OP_ADD_OBJECTS,   0x03, cmd_none_t, vm_wire_count_t,  0)   X(P, OP_DATA,          0x04, cmd_none_t, vm_wire_count_t,  0)   X(P, OP_ADD_ACCESSORS, 0x05, cmd_none_t, vm_wire_count_t,  0)   X(P, OP_ADD_BLOCK,     0x06, cmd_none_t, vm_wire_block_t,  0)   X(P, OP_SUBSCRIBE,     0x07, cmd_none_t, vm_wire_count_t,  0)   X(P, OP_EXEC,          0x08, cmd_none_t, vm_wire_exec_t,   0)   X(P, OP_SPEED,         0x09, cmd_none_t, vm_wire_speed_t,  0)   X(P, OP_STATUS,        0x0A, cmd_none_t, vm_wire_status_t, 0)
+#define VM_OPERATIONS(X, P)                                          X(P, OP_RESET,         0x01, cmd_none_t, cmd_none_t,       0)   X(P, OP_OPEN,          0x02, cmd_none_t, vm_wire_open_t,   0)   X(P, OP_ADD_OBJECTS,   0x03, cmd_none_t, vm_wire_count_t,  0)   X(P, OP_DATA,          0x04, cmd_none_t, vm_wire_count_t,  0)   X(P, OP_ADD_ACCESSORS, 0x05, cmd_none_t, vm_wire_count_t,  0)   X(P, OP_ADD_BLOCK,     0x06, cmd_none_t, vm_wire_block_t,  0)   X(P, OP_SUBSCRIBE,     0x07, cmd_none_t, vm_wire_count_t,  0)   X(P, OP_EXEC,          0x08, cmd_none_t, vm_wire_exec_t,   0)   X(P, OP_SPEED,         0x09, cmd_none_t, vm_wire_speed_t,  0)   X(P, OP_STATUS,        0x0A, cmd_none_t, vm_wire_status_t, 0)   X(P, OP_PATCH_BLOCK,   0x0B, cmd_none_t, vm_wire_patch_t,  0)
 
 CMD_TABLE_DECLARE(VM)
 

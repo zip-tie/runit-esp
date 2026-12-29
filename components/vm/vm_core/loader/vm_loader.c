@@ -4,6 +4,7 @@
  */
 #include "vm_loader.h"
 #include <string.h>
+#include "board_mem.h"
 #include "vm_errors.h"
 #include "vm_blocks.h"
 #include "vm_cursor.h"
@@ -318,6 +319,19 @@ err_h vm_loader_add_block(uint16_t blk_id, const vm_block_cfg_t* cfg) {
   ERR_TRY(begin_stopped_mutation(VM_LOAD_OPEN));
   err_h err = add_block_unlocked(blk_id, cfg);
   end_stopped_mutation();
+  return err;
+}
+
+err_h vm_loader_patch_block(uint16_t blk_id, uint16_t offset, const uint8_t* data, const uint8_t* mask, uint16_t len) {
+  ERR_CHECK_RANGE(len, 1, UINT16_MAX);
+  uint8_t* flips = board_mem_alloc(len, BOARD_MEM_INTERNAL);
+  ERR_CHECK(flips != NULL, ERR_NO_MEM, .size = len);
+  err_h err = vm_exec_hold();
+  if (err == NULL) {
+    err = vm_block_patch(blk_id, offset, data, mask, len, flips);
+    vm_exec_release();
+  }
+  board_mem_free(flips);
   return err;
 }
 

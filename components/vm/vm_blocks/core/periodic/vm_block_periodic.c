@@ -16,7 +16,8 @@
  *  while enabled. The root of a timed chain.
  *
  *  - The first tick is on the pass the block becomes enabled, then every PERIOD.
- *    Disabling stops it; enabling again restarts the phase.
+ *    Disabling stops it; enabling again restarts the phase. A PERIOD that gets
+ *    shorter counts from now, so the rest of the old one is not waited for.
  *  - The deadline advances by exactly PERIOD, so the rate doesn't drift. A pass
  *    that arrives after the deadline ticks at once (late, not skipped).
  *  - Never more than one tick per pass: ticks a slow pass missed entirely are
@@ -82,6 +83,7 @@ static bool vm_periodic_step(vm_block_periodic_data_t* d, uint64_t period_ms, ui
     d->next_ms = now + period_ms;
     return true;
   }
+  if (d->next_ms > now + period_ms) d->next_ms = now + period_ms;  // the period got shorter: not the rest of the old one
   if (now < d->next_ms) return false;
 
   d->next_ms += period_ms;

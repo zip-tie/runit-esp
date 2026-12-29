@@ -312,6 +312,21 @@ static inline err_h vmh_write_u32(uint16_t id, uint32_t v) {
   return vmh_write(id, 0, &v, sizeof v);
 }
 
+/** Changes `len` bytes of a block's state from `offset` on, the bits of `mask` (NULL: all of them). */
+static inline err_h vmh_patch(uint16_t blk, uint16_t offset, const void* data, const void* mask, uint16_t len) {
+  uint8_t frame[sizeof(vm_wire_patch_t) + 2 * 64];
+  TEST_ASSERT_TRUE(len <= 64);
+  const vm_wire_patch_t h = {.blk_id = blk, .offset = offset, .len = len};
+  memcpy(frame, &h, sizeof h);
+  memcpy(frame + sizeof h, data, len);
+  if (mask != NULL) {
+    memcpy(frame + sizeof h + len, mask, len);
+  } else {
+    memset(frame + sizeof h + len, 0xFF, len);
+  }
+  return vmh_op(VM_OP_PATCH_BLOCK, frame, (uint32_t)(sizeof h + 2u * len));
+}
+
 /* ---- reading objects ------------------------------------------------------------------------------------------- */
 
 static inline vm_obj_h vmh_object(uint16_t id) {

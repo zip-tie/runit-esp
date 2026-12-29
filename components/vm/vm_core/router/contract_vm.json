@@ -376,6 +376,57 @@
           ]
         }
       }
+    },
+    {
+      "id": "PATCH_BLOCK",
+      "op": 11,
+      "symbol": "VM_OP_PATCH_BLOCK",
+      "label": "Change a block's parameters",
+      "description": "Changes bits of a loaded block's state between two passes, also while the program runs. The block is checked as at a load; what it refuses changes nothing. In RAM only.",
+      "write": {
+        "args": {
+          "struct": "vm_wire_patch_t",
+          "fields": [
+            {
+              "id": "blk_id",
+              "label": "Block",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 0,
+              "description": "The block's place in the program"
+            },
+            {
+              "id": "offset",
+              "label": "First byte",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 2,
+              "description": "First byte of the block's state that changes"
+            },
+            {
+              "id": "len",
+              "label": "Number of bytes",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 4,
+              "unit": "B",
+              "min": 1,
+              "description": "Bytes of the new data, and of the mask after it"
+            },
+            {
+              "id": "data",
+              "label": "New bytes and mask",
+              "type": "string",
+              "raw_type": "bytes",
+              "offset": 6,
+              "description": "The new bytes, then a mask of as many: a bit changes where the mask has a 1"
+            }
+          ]
+        }
+      }
     }
   ],
   "events": [

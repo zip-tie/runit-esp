@@ -37,6 +37,7 @@ static struct {
   vm_block_h current_block;     /**< Block currently executing on the pass */
   vm_span_t child_bounds;       /**< Allowed child span bounds for current_block */
   bool program_locked;          /**< True while loader/reset holds the program barrier */
+  bool held;                    /**< True while no block may run, the mode kept (vm_exec_hold) */
   volatile bool pass_active;    /**< True while a pass is in flight */
   volatile bool cancel;         /**< Cancellation flag checked at block boundaries */
   bool stop_requested;          /**< Pending stop deferred until pass/lock release */
@@ -136,12 +137,13 @@ static bool try_barrier(vm_run_mode_e* out_previous) {
 }
 
 /**
- * @brief Checks that no pass is active and no task waits in block_gate(). Then the program is stopped.
+ * @brief Checks that no pass is active, no task waits in block_gate() and nobody holds the blocks. Then the program is
+ * stopped.
  * @return true when quiescent.
  */
 static bool try_quiescent(void) {
   U_CRITICAL_GUARD(&s_program_mux);
-  if (s_exec.pass_active || s_exec.waiting) return false;
+  if (s_exec.pass_active || s_exec.waiting || s_exec.held) return false;
   s_exec.mode = VM_RUN_STOPPED;
   return true;
 }
@@ -207,6 +209,48 @@ void vm_exec_program_unlock(vm_run_mode_e mode) {
     s_exec.program_locked = false;
   }
   wake_supervisor();
+}
+
+/**
+ * @brief Takes the hold: from here on no pass begins and block_gate() lets none go on.
+ * @return true when taken, false while another task holds the blocks or the program barrier.
+ */
+static bool try_hold(void) {
+  U_CRITICAL_GUARD(&s_program_mux);
+  if (s_exec.held || s_exec.program_locked) return false;
+  s_exec.held = true;
+  return true;
+}
+
+/** @brief Whether no block runs: no pass is active, or it is parked in block_gate(). */
+static bool no_block_runs(void) {
+  U_CRITICAL_GUARD(&s_program_mux);
+  return !s_exec.pass_active || s_exec.waiting;
+}
+
+err_h vm_exec_hold(void) {
+  if (caller_owns_active_pass()) {
+    return ERR_NEW(ERR_VM_EXEC_SELF_BARRIER, .operation = 1);
+  }
+  board_deadline_t limit;
+  board_deadline_arm(&limit, CONFIG_VM_EXEC_LOCK_TIMEOUT_MS);
+  while (!try_hold()) {
+    if (board_deadline_due(&limit)) return busy_err();
+    vTaskDelay(1);
+  }
+  while (!no_block_runs()) {
+    if (board_deadline_due(&limit)) {
+      vm_exec_release();
+      return busy_err();
+    }
+    vTaskDelay(1);
+  }
+  return NULL;
+}
+
+void vm_exec_release(void) {
+  U_CRITICAL_GUARD(&s_program_mux);
+  s_exec.held = false;
 }
 
 /**
@@ -311,7 +355,7 @@ VM_HOT bool vm_exec_cancelled(void) {
 }
 
 /**
- * @brief Pauses execution at block `id` when frozen or single-stepping, preserving the C stack (including FOR
+ * @brief Pauses execution at block `id` when frozen, single-stepping or held, preserving the C stack (including FOR
  * iterators) and excluding operator wait time from both the watchdog and the program clock.
  * @param[in] id Block index about to execute.
  * @return true to execute block `id`, false if cancelled.
@@ -327,7 +371,7 @@ static VM_HOT bool block_gate(uint16_t id) {
   const uint64_t wait_t0 = vm_clock_us();
   bool sampled = false;
   portENTER_CRITICAL(&s_program_mux);
-  while (!s_exec.cancel && mode_waits(s_exec.mode)) {
+  while (s_exec.held || (!s_exec.cancel && mode_waits(s_exec.mode))) {
     s_exec.waiting = true;
     s_exec_preset.next_block = id;
     portEXIT_CRITICAL(&s_program_mux);
@@ -454,7 +498,7 @@ VM_HOT void vm_exec_pass(void) {
     bool stopped_holds_caller =
         s_exec.mode == VM_RUN_STOPPED &&
         (s_exec.stop_requested || s_exec.fault.latched || (vm_exec_task_h && pass_task == vm_exec_task_h));
-    if (s_exec.fault.latched || s_exec.program_locked || s_exec.pass_active || stopped_holds_caller ||
+    if (s_exec.fault.latched || s_exec.program_locked || s_exec.held || s_exec.pass_active || stopped_holds_caller ||
         mode_waits(s_exec.mode)) {
       return;
     }

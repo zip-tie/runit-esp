@@ -1,6 +1,7 @@
 /**
  * @file vm_block_build.h
- * @brief Block construction at load: the staging descriptor of an ADD_BLOCK record and vm_block_create.
+ * @brief Block construction at load: the staging descriptor of an ADD_BLOCK record and vm_block_create; and the change
+ * of a built block's parameters, vm_block_patch.
  *
  * The descriptor holds the numeric wiring IDs of an ADD_BLOCK record. vm_block_create resolves them to direct RAM
  * pointers before the arena allocation.
@@ -48,4 +49,18 @@ typedef struct vm_block_cfg_t {
  *         ERR_VM_BLK_OUTPUT_TAKEN, or the error of the registry allocation.
  */
 MUST_USE err_h vm_block_create(vm_block_h* out, uint16_t id, const vm_block_cfg_t* cfg);
+
+/**
+ * @brief Changes bits of a block's custom data and checks the block as at load; one that is refused is put back.
+ * No block may run meanwhile (vm_exec_hold).
+ * @param      id     Registry ID of the block.
+ * @param      offset First byte of the custom data.
+ * @param[in]  data   The new bytes.
+ * @param[in]  mask   A 1 for each bit that changes.
+ * @param      len    Bytes of @p data, @p mask and @p flips.
+ * @param[out] flips  Room to work in: the bits that were turned.
+ * @return NULL on success, or ERR_VM_REG_OOB, ERR_RANGE or ERR_VM_BLK_BAD_SHAPE with nothing changed.
+ */
+MUST_USE err_h vm_block_patch(uint16_t id, uint16_t offset, const uint8_t* data, const uint8_t* mask, uint16_t len,
+                              uint8_t* flips);
 

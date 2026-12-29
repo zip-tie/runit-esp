@@ -1,6 +1,7 @@
 /**
  * @file vm_block_build.c
- * @brief Block construction at load: resolves a block's wiring IDs to pointers, allocates the block and checks its shape.
+ * @brief Block construction at load: resolves a block's wiring IDs to pointers, allocates the block and checks its shape;
+ * changes the parameters of a built one.
  */
 #include "vm_block_build.h"
 #include <string.h>
@@ -145,6 +146,22 @@ err_h vm_block_create(vm_block_h* out, uint16_t id, const vm_block_cfg_t* cfg) {
 
   *out = b;
   return NULL;
+}
+
+err_h vm_block_patch(uint16_t id, uint16_t offset, const uint8_t* data, const uint8_t* mask, uint16_t len,
+                     uint8_t* flips) {
+  vm_block_h b = vm_block_get_by_id(id);
+  if (!b) return ERR_NEW(ERR_VM_REG_OOB, .kind = VM_REG_BLK, .id = id, .count = g_vm_store.reg[VM_REG_BLK].count);
+  ERR_CHECK_RANGE((uint32_t)offset + len, 1, b->cfg.custom_len);
+
+  uint8_t* at = (uint8_t*)vm_block_get_custom_data(b) + offset;
+  for (uint16_t i = 0; i < len; i++) {
+    flips[i] = (uint8_t)((at[i] ^ data[i]) & mask[i]);
+    at[i] ^= flips[i];
+  }
+  if (shape_valid(b, vm_block_type_of(b->cfg.block_type))) return NULL;
+  for (uint16_t i = 0; i < len; i++) at[i] ^= flips[i];
+  return ERR_NEW(ERR_VM_BLK_BAD_SHAPE, .blk_id = b->cfg.block_idx, .in_cnt = b->cfg.in_cnt, .q_cnt = b->cfg.q_cnt);
 }
 
 void vm_block_report_error(err_h cause, vm_block_h b) {
