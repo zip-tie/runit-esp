@@ -2021,6 +2021,17 @@ void test_send_on_change_sends_at_once_and_then_each_new_value(void) {
   pass_is_quiet(2, eno);
 }
 
+void test_send_writes_a_boolean_as_json_does(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_b(&p, true), eno = vmh_b(&p, false);
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_pin(&p, val), VM_ID_NONE, eno, &k_each_change);
+  vmh_start_scan(&p);
+  pass_sends(1, "true", eno);
+  TEST_ASSERT_NULL(vmh_write_b(val, false));
+  pass_sends(2, "false", eno);
+}
+
 void test_send_on_change_sends_nothing_while_disabled_and_the_value_when_enabled_again(void) {
   vmh_prog_t p;
   vmh_init(&p);
@@ -2417,13 +2428,22 @@ void test_json_text_comes_back_from_the_tree_it_made(void) {
       {"\"\"", "\"\"", VM_OBJ_STR},
       {"\"a\\/\\n\\u0041\"", "\"a/\\nA\"", VM_OBJ_STR},
       {"{}", "{}", VM_OBJ_PTR},
-      {" [ ] ", "{}", VM_OBJ_PTR},
+      {" [ ] ", "[]", VM_OBJ_PTR},
+      {"[null]", "[]", VM_OBJ_PTR},
+      {"[null,null]", "[null,null]", VM_OBJ_PTR},
+      {"[5]", "[5]", VM_OBJ_I32},
+      {"[5.5]", "[5.5]", VM_OBJ_F},
+      {"[true]", "[true]", VM_OBJ_B},
+      {"[\"x\"]", "[\"x\"]", VM_OBJ_PTR},
+      {"[[5]]", "[[5]]", VM_OBJ_PTR},
+      {"[{}]", "[{}]", VM_OBJ_PTR},
+      {"{\"a\":[5],\"b\":[]}", "{\"a\":[5],\"b\":[]}", VM_OBJ_PTR},
       {"[ 1 , 2 ,3]", "[1,2,3]", VM_OBJ_I32},
       {"[1,2.5]", "[1,2.5]", VM_OBJ_F},
       {"[ true , false ]", "[true,false]", VM_OBJ_B},
       {"[1,true]", "[1,true]", VM_OBJ_PTR},
       {"[null,1]", "[null,1]", VM_OBJ_PTR},
-      {"[\"x\", {\"a\":[1,2]} ,[], null]", "[\"x\",{\"a\":[1,2]},{},null]", VM_OBJ_PTR},
+      {"[\"x\", {\"a\":[1,2]} ,[], null]", "[\"x\",{\"a\":[1,2]},[],null]", VM_OBJ_PTR},
       {"{ \"a\" : 1 , \"b\" : null , \"abcdefghijklmno\" : { \"c\" : [ false , \"y\" ] } }",
        "{\"a\":1,\"abcdefghijklmno\":{\"c\":[false,\"y\"]}}", VM_OBJ_PTR},
   };
@@ -2437,6 +2457,30 @@ void test_json_text_comes_back_from_the_tree_it_made(void) {
     TEST_ASSERT_EQUAL_STRING(k_good[i].out, text);
     vm_obj_dyn_release(parsed);
     TEST_ASSERT_EQUAL_size_t_MESSAGE(blocks, host_heap_blocks(), k_good[i].in);
+  }
+}
+
+/* The message of 0x16 goes on as it is, and so does a copy of it that a Clone made. */
+void test_mqtt_list_of_one_value_goes_on_as_a_list(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t rx = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, "rx"), received = vmh_b(&p, false);
+  const uint16_t copy = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, "copy"), eno = vmh_b(&p, false);
+  static const vm_message_recv_data_t recv_cfg = {.channel = 0x16u};
+  const vmh_blk_t b_recv = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {rx},
+                            .state = &recv_cfg, .state_len = sizeof(recv_cfg), .has_eno = true, .eno = received};
+  const vmh_blk_t b_clone = {.type = VM_BLK_CLONE, .nin = 2, .in = {vmh_at(&p, rx, 0), vmh_pin(&p, copy)},
+                             .nen = 1, .en = {vmh_pin(&p, received)}};
+  vmh_block(&p, &b_recv);
+  vmh_block(&p, &b_clone);
+  send_block(&p, VM_BLK_MQTT_SEND, vmh_pin(&p, copy), received, eno, &k_each_change);
+  vmh_start_scan(&p);
+
+  static const char* const k_text[] = {"[5]", "5", "[7]", "[]", "[\"x\"]", "{\"a\":[5]}", "{\"a\":5}"};
+  for (uint32_t i = 0; i < sizeof k_text / sizeof k_text[0]; i++) {
+    mqtt_inject_rx(0x16u, k_text[i]);
+    pass_sends(i + 1u, k_text[i], eno);
+    vmh_pass();
   }
 }
 

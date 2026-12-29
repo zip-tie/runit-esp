@@ -65,7 +65,7 @@ void vm_obj_init(vm_obj_h o, const vm_obj_head_t* head, const char* name) {
   o->head.f.dynamic = 0;
   o->head.f.every_write = 0;
   // usr_protected stays as uploaded: the program marks block-owned objects, a user variable a block drives stays unmarked.
-  // dynamic is never taken from the wire.
+  // dynamic is never taken from the wire. list stays too: a clone's head has it from its source, one off the wire never does.
 
   if (head->d.name_size && name) {
     memcpy(o->payload + head->payload_size, name, head->d.name_size);

@@ -20,7 +20,7 @@
     {
       "id": "value",
       "alias": "Value",
-      "description": "The folder, array, text, number or boolean to send. Folders (including nested folders) and arrays are serialized as compact JSON; text variables are sent as raw UTF-8; single numbers and booleans are formatted as ASCII text.",
+      "description": "The folder, array, text, number or boolean to send. Folders (including nested folders) and arrays are serialized as compact JSON; text variables are sent as raw UTF-8; a single number is sent as its digits, a single boolean as true or false.",
       "value": "object",
       "required": true
     }

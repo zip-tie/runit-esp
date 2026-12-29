@@ -381,13 +381,15 @@ static VM_HOT MUST_USE err_h copy_tree(const vm_obj_payload_t* s, const vm_obj_p
 }
 
 /* Same walk as copy_tree, asking only whether the two structures agree, their
-   name tags included: a by-name accessor onto a copy has to keep working.
+   name tags included: a by-name accessor onto a copy has to keep working. A
+   list matches a list only: a copy goes out as JSON the way its source does.
    payload_size carries the element count for a known type, so one compare
    covers both. Unwired slots must line up too: a source child with no
    destination child to receive it is a different shape, not a copy. */
 static bool schema_matches(vm_obj_h a, vm_obj_h b, uint8_t depth) {
   if (!a || !b) return a == b;
   if (a->head.d.obj_t != b->head.d.obj_t || a->head.payload_size != b->head.payload_size) return false;
+  if (a->head.f.list != b->head.f.list) return false;
   if (a->head.f.tagged != b->head.f.tagged || a->head.d.name_size != b->head.d.name_size) return false;
   if (a->head.d.name_size && memcmp(a->payload + a->head.payload_size,
                                    b->payload + b->head.payload_size, a->head.d.name_size)) return false;
