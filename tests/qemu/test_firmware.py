@@ -173,3 +173,6 @@ class FirmwareRestart(BoardTest):
         self.board.restart()
 
         self.assertEqual(image, stored(self.board, RECORD))
+
+    def test_the_board_starts_while_bytes_come_on_its_console(self):
+        self.board.restart(noise=bytes(range(1, 65)))

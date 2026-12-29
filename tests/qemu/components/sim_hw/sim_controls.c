@@ -45,6 +45,11 @@
 #define IRQ_TASK_PRIO  20
 #define LINE_TASK_STACK 4096
 #define IRQ_TASK_STACK  2048
+#if CONFIG_IDF_TARGET_ESP32
+#define IRQ_SOURCE ETS_INTERNAL_SW1_INTR_SOURCE  // the first software interrupt of this core is the Bluetooth controller's
+#else
+#define IRQ_SOURCE ETS_INTERNAL_SW0_INTR_SOURCE
+#endif
 
 /** @brief The firmware's UART calls end in sim_uart.c: the simulation's own line is QEMU's real UART1. */
 esp_err_t __real_uart_driver_install(uart_port_t port, int rx, int tx, int queue, QueueHandle_t* events, int flags);
@@ -381,8 +386,8 @@ static void line_task(void* arg) {
                                       .source_clk = UART_SCLK_DEFAULT};
   ESP_ERROR_CHECK(__real_uart_driver_install(LINE_PORT, LINE_RX_BUF, 0, 0, NULL, 0));
   ESP_ERROR_CHECK(__real_uart_param_config(LINE_PORT, &k_cfg));
-  static const char k_boot[] = "\n{\"boot\":1}\n";
-  put_line(k_boot, sizeof(k_boot) - 1);
+  static char boot[] = "\n{\"boot\":1}\n";  // in RAM: the ESP32's QEMU tells zeros of what is in the flash
+  put_line(boot, sizeof(boot) - 1);
   for (uint32_t step = 0;; step++) {
     read_line();
     sim_lock();
@@ -415,7 +420,7 @@ static void irq_handler(void* arg) {
 static void irq_task(void* arg) {
   (void)arg;
   intr_handle_t handle;
-  ESP_ERROR_CHECK(esp_intr_alloc(ETS_INTERNAL_SW0_INTR_SOURCE, 0, irq_handler, NULL, &handle));
+  ESP_ERROR_CHECK(esp_intr_alloc(IRQ_SOURCE, 0, irq_handler, NULL, &handle));
   s_irq_mask = 1u << esp_intr_get_intno(handle);
   irq_t work;
   for (;;) {

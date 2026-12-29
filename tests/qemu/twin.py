@@ -12,9 +12,10 @@ import shutil
 import sys
 from pathlib import Path
 
-# The board QEMU makes: a chip with 8 MB of octal PSRAM. {name}: what the program that starts it puts in.
-ARGS = ["-nographic", "-monitor", "none", "-M", "{target}", "-m", "8M",
-        "-global", "driver=ssi_psram,property=is_octal,value=true",
+# The board QEMU makes: the ESP32-S3 with 8 MB of octal PSRAM, the ESP32 with 4 MB.
+PSRAM = {"esp32s3": ["-m", "8M", "-global", "driver=ssi_psram,property=is_octal,value=true"], "esp32": ["-m", "4M"]}
+# {name}: what the program that starts it puts in.
+ARGS = ["-nographic", "-monitor", "none", "-M", "{target}",
         "-drive", "file={flash},if=mtd,format=raw",
         "-drive", "file={efuse},if=none,format=raw,id=efuse",
         "-global", "driver=nvram.{target}.efuse,property=drive,value=efuse",
@@ -50,7 +51,7 @@ def write(build):
     (build / "efuse.bin").write_bytes(efuses(about["target"], about["idf_path"]))
     (build / "twin.json").write_text(json.dumps({
         "qemu": find_qemu(),
-        "args": [arg.replace("{target}", about["target"]) for arg in ARGS],
+        "args": [arg.replace("{target}", about["target"]) for arg in ARGS] + PSRAM[about["target"]],
         "efuse": "efuse.bin",
         "flashSize": int(flash["flash_settings"]["flash_size"][:-2]) << 20,
         "flash": [{"at": int(at, 0), "file": name} for at, name in flash["flash_files"].items()],

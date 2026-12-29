@@ -27,8 +27,9 @@ or which place of which interface. No name is in the image and nothing is looked
 call costs one instruction more than a near call in the firmware, as every far call does.
 
 The header also has the package's name and version, so a board can say what is on it, and the image's role: a driver, or the
-simulation of its chips. The interface of the simulated hardware is only in the firmware for QEMU, so a real board refuses the
-second kind as it refuses any interface it does not have. A simulated board takes both, each in a slot of its own.
+simulation of its chips, each built for every chip a board can have. The interface of the simulated hardware is only in
+the firmware for QEMU, so a real board refuses the second kind as it refuses any interface it does not have. A simulated
+board takes both, each in a slot of its own.
 
 The entries for a module's set are the same records a component would add, one after another in the constants. One
 package can have several.

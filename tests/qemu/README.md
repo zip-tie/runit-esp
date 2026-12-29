@@ -1,6 +1,6 @@
 # The firmware in QEMU: tests and the simulated board
 
-Runs the real ESP32-S3 firmware in Espressif's QEMU, with no board, and drives it over its console session as the app
+Runs the real firmware, the ESP32-S3's or the ESP32's, in Espressif's QEMU, with no board, and drives it over its console session as the app
 does. Below the drivers there is simulated hardware: a program sets what a sensor sees and the real driver reads it. The
 tests here use that board, and so does the desktop app (runit-app, Connection, "Simulated"). The host tests
 ([../host/README.md](../host/README.md)) check a module's logic; these check what only the real image has: its machine
@@ -10,6 +10,7 @@ code, FreeRTOS on two cores with preemption, the tasks' stacks, the flash.
 python tests/qemu/run.py             # build, then the tests
 python tests/qemu/run.py --with-update  # the firmware update's tests too
 python tests/qemu/run.py -k stack    # only the tests whose name contains "stack"
+python tests/qemu/run.py --target esp32  # the ESP32 instead of the ESP32-S3
 python tests/qemu/run.py --no-build  # what is built already
 ```
 
@@ -35,6 +36,8 @@ The first build takes minutes, a later one under a minute, and the tests about h
   fault reaches the firmware as its event. A UART port hears what it sends when its line leads back to it.
 - The block of a device type's own operations: a motor's and a servo's blocks drive their pins, and do what they are set to
   when they are disabled. A block's parameter changes while the program runs.
+- A package brings its driver and the model of its part, also over the images that are there (ESP32, with the packages
+  built: `tools/package/package.py library`).
 - A stored record is there after a restart.
 - With `--with-update`: a new firmware sent by commands starts after a restart and stays once it is confirmed; one that is not confirmed, or that
   crashes at its start, is taken back; a damaged one is refused.
@@ -43,9 +46,9 @@ A panic fails the test and shows what the board printed, with its backtrace as f
 
 ## What is not checked
 
-- **Packages**: their code running on the board. QEMU ends now and then when a package's pages are mapped while both cores
-  run, so no test here loads one. The store, the image and the loader have host tests (`components/core/package`), a
-  package's driver its own; running it is seen on a board.
+- **Packages on the ESP32-S3**: QEMU ends now and then when a package's pages are mapped there while both cores run, so
+  the test of a package is for the ESP32 alone. The store, the image and the loader have host tests
+  (`components/core/package`), a package's driver its own.
 - **Memory**: that devices and programs give it all back.
 - **Two boards** linked to each other: how fast the emulated ones run depends on the computer. That needs boards.
 - **Bluetooth and Wi-Fi**: QEMU has no radio. NimBLE is not started, so the stacks of its host and controller tasks, and
@@ -57,8 +60,7 @@ A panic fails the test and shows what the board printed, with its backtrace as f
 - **Time**: QEMU does not count cycles. How long something takes, and races that need the board's exact timing, are
   measured on a board. A busy computer can stop the emulator for a moment while the board's clock runs on: a watchdog,
   such as the program's block limit, may then report what is no fault.
-- **The ESP32**: its image builds (`tools/idf.sh -t esp32 -q`) and starts, but QEMU hangs or panics while the store
-  reads the flash, where the chip turns its cache off and on. So `run.py` runs the ESP32-S3 only.
+- **The ESP32's update by commands**: it has none, its flash has room for one firmware. `--with-update` is for the ESP32-S3.
 
 ## How it works
 
@@ -67,7 +69,9 @@ A panic fails the test and shows what the board printed, with its backtrace as f
   (`tools/idf.sh -q`, `tools/idf.ps1 -Qemu`). The firmware's sources are built as they are, with no option or `#ifdef`
   for QEMU.
 - `components/qemu_board` replaces at link time (`--wrap`) what QEMU lacks: the ADC's calibration, which would wait for
-  ever before `app_main`, NimBLE's start and Wi-Fi's driver.
+  ever before `app_main`, NimBLE's start and Wi-Fi's driver. On the ESP32 also the caches' turning off around the flash and
+  the routing of an interrupt, which QEMU does otherwise than the chip, and the watch over a fault of the chip's caches,
+  which QEMU does not have (`qemu_cache.c`, `qemu_board.c`).
 - `components/sim_hw` is the simulated hardware, below.
 - `twin.py` runs in the build and writes what a program needs to start the board, below.
 - `board.py` makes the flash image, starts QEMU, speaks the session on its console and sets the simulated hardware.
@@ -109,7 +113,7 @@ place of the glass in the panel's RAM is.
 
 A device with no hardware of its own (a servo, a DC motor, a power mux) needs no model: it works on the pins of others.
 To add a chip, write its registers and its controls in a `sim_<device type>.c` of its own that ends with `SIM_MODEL_DEFINE`
-(`sim_i2c.h`), or with `SIM_PIN_MODEL_DEFINE` for a part on pins, which hears the pulses of its wire and answers with edges: beside its driver when that comes in a package, which then brings it to the board as an image
+(`sim_i2c.h`), or with `SIM_PIN_MODEL_DEFINE` for a part on pins, which hears the pulses of its wire and answers with edges: beside its driver when that comes in a package, which then brings it to the board as an image for its chip
 (`components/sim_package` has what such a model may use), else in `components/sim_hw`. How the app
 shows its controls is `sim_<device type>.json`, in the same package or in `components/sim_hw/descriptors` (`schemas/sim-device.schema.json`): the
 groups, in order, with their titles, and which controls are in each. It holds no unit, range or value: those the board
@@ -144,7 +148,7 @@ its descriptor says (`level_{pin}`, `voltage_{n}`).
 
 ## Starting the board from a program
 
-The build writes `build_qemu_esp32s3/twin.json`, so a program that starts the board knows neither QEMU's arguments nor
+The build writes `build_qemu_<target>/twin.json`, so a program that starts the board knows neither QEMU's arguments nor
 the flash's layout:
 
 - `qemu`: the emulator; `args`: its arguments, where the program puts in `{flash}` and `{efuse}` (files) and `{console}`

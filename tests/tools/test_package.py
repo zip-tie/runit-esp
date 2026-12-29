@@ -343,7 +343,7 @@ class APackage(unittest.TestCase):
         path, record, warnings = self.build(self.template())
 
         self.assertEqual((path.name, sorted(record["images"]), warnings),
-                         ("example-lm75-1.0.0.runitpkg", ["esp32", "esp32s3", "simulated"], []))
+                         ("example-lm75-1.0.0.runitpkg", ["esp32", "esp32s3", "simulated-esp32", "simulated-esp32s3"], []))
         self.assertEqual(record["contents"], {"block": ["lm75"], "part": ["lm75"], "simulation": ["lm75"], "guide": ["guide.html"]})
         self.assertEqual([(entry["kind"], entry["number"]) for entry in record["holds"]], [("device", 0x4445)])
 
@@ -363,14 +363,25 @@ class APackage(unittest.TestCase):
         self.assertEqual((descriptor["type_id"], descriptor["datasheet"]),
                          (0x4137, "https://www.ti.com/lit/ds/symlink/lm75b.pdf"))
 
-    def test_the_model_is_an_image_for_the_simulated_board(self):
+    def test_the_model_is_an_image_for_the_simulated_board_of_each_chip(self):
         with zipfile.ZipFile(self.build(self.template())[0]) as pack:
-            driver, model = (_image.unpack(pack.read(f"bin/{name}.bin")) for name in ("esp32s3", "simulated"))
+            images = {name: _image.unpack(pack.read(f"bin/{name}.bin"))
+                      for name in ("esp32", "esp32s3", "simulated-esp32", "simulated-esp32s3")}
 
-        self.assertEqual((driver.role, model.role), (_image.DRIVER, _image.SIMULATION))
-        self.assertEqual((model.chip, model.name, model.version), ("esp32s3", "example/lm75", (1, 0, 0)))
-        self.assertIn(SIMULATION, [use.module for use in model.uses if use.entries_size])
-        self.assertNotIn(SIMULATION, [use.module for use in driver.uses])
+        for chip in ("esp32", "esp32s3"):
+            driver, model = images[chip], images[f"simulated-{chip}"]
+            with self.subTest(chip):
+                self.assertEqual((driver.role, model.role), (_image.DRIVER, _image.SIMULATION))
+                self.assertEqual((model.chip, model.name, model.version), (chip, "example/lm75", (1, 0, 0)))
+                self.assertIn(SIMULATION, [use.module for use in model.uses if use.entries_size])
+                self.assertNotIn(SIMULATION, [use.module for use in driver.uses])
+
+    def test_a_package_for_one_chip_has_the_model_for_that_one(self):
+        folder = self.template()
+        manifest = json.loads((folder / "runit-package.json").read_text(encoding="utf-8"))
+        (folder / "runit-package.json").write_text(json.dumps({**manifest, "chips": ["esp32"]}), encoding="utf-8")
+
+        self.assertEqual(sorted(self.build(folder)[1]["images"]), ["esp32", "simulated-esp32"])
 
     def test_an_image_fills_a_place_on_the_board_and_is_not_over_it(self):
         folder = self.template()

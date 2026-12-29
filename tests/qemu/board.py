@@ -3,6 +3,7 @@
 import atexit
 import binascii
 import json
+import os
 import re
 import select
 import socket
@@ -15,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ESP = Path(__file__).resolve().parents[2]  # runit-esp
+TARGET = os.environ.get("RUNIT_QEMU_TARGET", "esp32s3")  # the chip the tests run on (run.py)
 
 # Frames (components/core/cmd/cmd.h) and the session's control ops (components/sys/sys_session/sys_session.h).
 REQUEST, ANSWER, PUSH, CONTROL = range(4)
@@ -267,11 +269,16 @@ class Board:
     def remove(self, device):
         self.device(device, DEVICE << 8 | 4)
 
-    def restart(self):
-        """Restarts the board by its command and opens the session with the new boot."""
+    def restart(self, noise=b""):
+        """Restarts the board by its command and opens the session with the new boot; `noise` comes on its console until then."""
         old = self.boot_id
         self.service(SYS, 3)
-        self.wait("the hello after a restart", lambda: self.hello.boot_id != old, 60)
+
+        def back():
+            if noise:
+                self._tell(self._line, noise + b"\0")
+            return self.hello.boot_id != old
+        self.wait("the hello after a restart", back, 60)
         self.open()
 
     def tasks(self):

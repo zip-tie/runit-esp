@@ -21,6 +21,7 @@
     "sim_pin_edges"
   ],
   "headers": {
-    "simulated": "db926597733e4aeda3a2bd4ac5a931121b61f4fbaa9431318a1831e5377250f3"
+    "simulated-esp32s3": "db926597733e4aeda3a2bd4ac5a931121b61f4fbaa9431318a1831e5377250f3",
+    "simulated-esp32": "db926597733e4aeda3a2bd4ac5a931121b61f4fbaa9431318a1831e5377250f3"
   }
 }

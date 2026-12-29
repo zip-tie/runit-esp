@@ -28,14 +28,14 @@ The author `runit` is for what is in `runit-esp`: its device types keep the numb
 
 ## What is in the file
 
-A zip: the folder as it is, `bin/<chip>.bin` for each chip, `bin/simulated.bin` when there is a model, and `build.json`, what the
+A zip: the folder as it is, `bin/<chip>.bin` for each chip, `bin/simulated-<chip>.bin` too when there is a model, and `build.json`, what the
 build found out (sizes, checksums, what it holds, which interfaces it uses).
 
 ## The kit
 
 The other commands work with a kit: the headers the interfaces open, their helpers compiled for each chip, the list of what
 the firmware gives, and how big an image a board takes (`build` stops at a bigger one). `package.py kit` makes it in
-`dist/package-kit` from the firmware built for both chips and for the simulated board (`tools/idf`, `-Qemu`). It can be
+`dist/package-kit` from the firmware built for both chips and for the simulated board of each (`tools/idf`, `-Qemu`). It can be
 copied anywhere: this tool and the template are in it, and nothing of the firmware's sources or of ESP-IDF.
 
 It stops when the headers an interface opens have changed. When packages built before still work, run it with `--accept`; when

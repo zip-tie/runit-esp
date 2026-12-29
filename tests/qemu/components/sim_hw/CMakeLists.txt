@@ -23,6 +23,7 @@ foreach(f
         ledc_timer_pause
         adc_continuous_new_handle adc_continuous_config adc_continuous_start adc_continuous_stop adc_continuous_deinit
         adc_continuous_read adc_cali_create_scheme_curve_fitting adc_cali_delete_scheme_curve_fitting
+        adc_cali_create_scheme_line_fitting adc_cali_delete_scheme_line_fitting
         adc_cali_raw_to_voltage
         spi_bus_initialize spi_bus_free spi_bus_add_device spi_bus_remove_device spi_device_polling_transmit
         spi_device_queue_trans spi_device_get_trans_result

@@ -45,7 +45,7 @@ class Kit:
     def rows_for(self, chip):
         """{name: (interface, row)} of what the firmware for `chip` gives: only the simulated board has the simulation's."""
         return {name: place for name, place in self.rows.items()
-                if chip == SIMULATED or not self.interfaces[place[0]]["simulated"]}
+                if chip.startswith(SIMULATED) or not self.interfaces[place[0]]["simulated"]}
 
 
 def find_toolchain(given=None):
@@ -135,8 +135,9 @@ class Firmware:
         self.config = self.folder / "runit_config"
         by_file = {Path(c["file"]).resolve(): c["command"] for c in commands}
         # A build that has the simulated hardware is the simulated board's.
-        self.name = SIMULATED if any(f["simulated"] and f["header"].with_suffix(".c") in by_file for f in faces) else self.chip
-        self.faces = [f for f in faces if self.name == SIMULATED or not f["simulated"]]
+        self.simulated = any(f["simulated"] and f["header"].with_suffix(".c") in by_file for f in faces)
+        self.name = SIMULATED + self.chip if self.simulated else self.chip
+        self.faces = [f for f in faces if self.simulated or not f["simulated"]]
         self.roots = []  # the include folders of the interfaces' sources: what their REQUIRES open
         for face in self.faces:
             command = by_file.get(face["header"].with_suffix(".c"))
@@ -219,7 +220,7 @@ def make(esp, builds, out, accept=False):
                 used.add(root)
             texts = text_by_file(output(common, "-E", face["header"]))
             text = "\n".join(texts[path] for path in sorted(own) if path in texts and path != face["header"])
-            if chip != SIMULATED or face["simulated"]:  # the others are recorded from the boards' firmware
+            if not firmware.simulated or face["simulated"]:  # the others are recorded from the boards' firmware
                 face.setdefault("headers", {})[chip] = hashlib.sha256(text.encode()).hexdigest()
         options.add(int("CONFIG_ERRORS_INFO 1" in (firmware.config / "kconfig" / "errors.h").read_text(encoding="utf-8")))
 

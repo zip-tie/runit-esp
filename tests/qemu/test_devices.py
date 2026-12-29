@@ -2,14 +2,23 @@
 the firmware reads, what the firmware drives is what is shown."""
 
 import struct
+import unittest
+import zipfile
 from collections import namedtuple
 
-from board import READ, VM, WRITE, BoardError
+from board import ESP, READ, TARGET, VM, WRITE, BoardError
 from test_firmware import (IO_LEVEL, IO_MODE, IO_MODE_OUTPUT, IO_PWM_DUTY, NO_PIN, PCA9685, BoardTest)
 
 GPIO = 0  # the board's own GPIO device
 BUS, CHIP = 20, 21  # the IDs the tests give
-SDA, SCL, INT = 8, 9, 14
+INT = 14
+if TARGET == "esp32":  # its flash and its PSRAM have GPIO 6 to 11, 16 and 17
+    SDA, SCL, PWM_PIN, BRIDGES, CURRENTS, OCP, TX, RX = 21, 22, 19, (25, 26, 32, 33), (34, 35), 27, 23, 18
+    MEMORY_PINS = [6, 7, 8, 9, 10, 11, 16, 17]
+else:
+    SDA, SCL, PWM_PIN, BRIDGES, CURRENTS, OCP, TX, RX = 8, 9, 6, (10, 11, 12, 13), (4, 5), 16, 17, 18
+    MEMORY_PINS = range(26, 38)  # SPICS1 to SPID, then SPIIO4 to SPIIO7 and SPIDQS
+MOTOR_DUTY = f"0.duty_{BRIDGES[0]}"
 
 ESP_I2C, ESP_UART, LED_STRIP = 0x4C, 0x4D, 0x51
 TCA6424A, DRV8962 = 0x42, 0x49
@@ -26,6 +35,10 @@ SERVO_TARGET, SERVO_RELEASE = 0xFF02, 0xFF04
 STRIP_COLOR, STRIP_FILL, STRIP_EFFECT, STRIP_PIXELS = 0xFF00, 0xFF01, 0xFF03, 0xFF06
 EFFECT_CHASE = 3
 RED, BLUE = 0xF800, 0x001F  # as the strip's picture has them
+
+DHT11, SENSOR_VALUE = 0x56, 0x0D00
+PACKAGES = 0x3C  # the packages' module
+LIBRARY = ESP / "dist" / "library"
 
 EVENTS = 0x2E  # the events' module: the key of its commands and of its packets
 ANY = struct.pack("<IHH", 0xFFFFFFFF, 0xFFFF, 0xFFFF)
@@ -49,9 +62,8 @@ class DeviceTest(BoardTest):
         self.board.create(device, type_id, bytes([BUS]) + config)
 
     def make_half_bridges(self):
-        """A DRV8962 that runs four half bridges: channel 0 is driven by pin 10."""
-        pins = [pin(n) for n in (10, 11, 12, 13)] + [NO_PIN] * 4 + [pin(4), pin(5), NO_PIN, NO_PIN, pin(16), pin(INT),
-                                                                   NO_PIN]
+        """A DRV8962 that runs four half bridges: channel 0 is driven by the first of BRIDGES."""
+        pins = [*map(pin, BRIDGES), *[NO_PIN] * 4, *map(pin, CURRENTS), NO_PIN, NO_PIN, pin(OCP), pin(INT), NO_PIN]
         config = b"\1" + b"".join(pins) + struct.pack("<I4IIB", 20000, *[0] * 4, 0, 1)
         self.board.create(CHIP, DRV8962, config)
 
@@ -95,29 +107,28 @@ class Pins(DeviceTest):
         self.board.set("0.level_4", 1)
         self.event(0x01, RISING, GPIO, 4)
 
-    def test_the_pins_of_the_flash_and_the_octal_memory_are_no_ones(self):
+    def test_the_pins_of_the_flash_and_the_psram_are_no_ones(self):
         locked = struct.unpack("<Q", self.board.device(GPIO, IO_LOCKED, dir=READ))[0]
 
-        memory = range(26, 38)  # SPICS1 to SPID, then SPIIO4 to SPIIO7 and SPIDQS
-        self.assertEqual([], [number for number in memory if not locked >> number & 1])
-        for number in memory:
+        self.assertEqual([], [number for number in MEMORY_PINS if not locked >> number & 1])
+        for number in MEMORY_PINS:
             with self.subTest(pin=number), self.assertRaisesRegex(BoardError, "error record"):
                 self.board.device(GPIO, IO_MODE, bytes([number, MODE_INPUT]))
 
     def test_an_output_and_a_pwm_are_shown(self):
         self.board.device(GPIO, IO_MODE, bytes([5, IO_MODE_OUTPUT]))
         self.board.device(GPIO, IO_LEVEL, b"\5\1")
-        self.board.device(GPIO, IO_MODE, bytes([6, MODE_PWM]))
-        self.board.device(GPIO, IO_FREQUENCY, struct.pack("<BI", 6, 1000))
-        self.board.device(GPIO, IO_PWM_DUTY, struct.pack("<BI", 6, 1024))
+        self.board.device(GPIO, IO_MODE, bytes([PWM_PIN, MODE_PWM]))
+        self.board.device(GPIO, IO_FREQUENCY, struct.pack("<BI", PWM_PIN, 1000))
+        self.board.device(GPIO, IO_PWM_DUTY, struct.pack("<BI", PWM_PIN, 1024))
 
         self.board.shown("0.level_5", 1)
-        self.board.shown("0.frequency_6", 1000)
-        self.board.shown("0.duty_6", 250)
+        self.board.shown(f"0.frequency_{PWM_PIN}", 1000)
+        self.board.shown(f"0.duty_{PWM_PIN}", 250)
         self.board.device(GPIO, IO_LEVEL, b"\5\0")
         self.board.shown("0.level_5", 0)
-        self.board.device(GPIO, IO_PWM_DUTY, struct.pack("<BI", 6, 4095))
-        self.board.shown("0.duty_6", 1000)
+        self.board.device(GPIO, IO_PWM_DUTY, struct.pack("<BI", PWM_PIN, 4095))
+        self.board.shown(f"0.duty_{PWM_PIN}", 1000)
 
 
 class Chips(DeviceTest):
@@ -155,7 +166,7 @@ class Chips(DeviceTest):
         self.board.device(CHIP, HBRIDGE_DRIVE, struct.pack("<Bh", 0, 2048))
         self.board.set("21.current_1", 1500)
 
-        self.board.shown("0.duty_10", 500, within=5)
+        self.board.shown(MOTOR_DUTY, 500, within=5)
         self.settles(1500, lambda: self.read(HBRIDGE_CURRENT, b"\0"), 5)
         self.board.set("21.fault", 1)
         self.board.wait("a fault event", lambda: [e for e in self.events() if e.module == 0x05], 3)
@@ -189,7 +200,7 @@ class Lines(DeviceTest):
 
     def test_a_uart_port_hears_what_it_sends_with_loopback(self):
         raw, no_parity, one_stop_bit = 1, 0, 1
-        self.board.create(CHIP, ESP_UART, struct.pack("<BBIBB", 2, raw, 921600, no_parity, one_stop_bit) + pin(17) + pin(18)
+        self.board.create(CHIP, ESP_UART, struct.pack("<BBIBB", 2, raw, 921600, no_parity, one_stop_bit) + pin(TX) + pin(RX)
                           + NO_PIN * 2)
         self.board.set(f"{CHIP}.loopback", 1)
         self.board.shown(f"{CHIP}.loopback", 1)
@@ -233,7 +244,7 @@ class Blocks(DeviceTest):
         self.board.service(VM, 8, bytes([5]))
 
     def make_motor(self):
-        """A motor with no ramps on the half bridge of pin 10."""
+        """A motor with no ramps on the half bridge of channel 0."""
         self.make_half_bridges()
         self.board.create(self.MOTOR, DC_MOTOR, struct.pack("<8Bb5H", CHIP, 0, 1, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 500))
 
@@ -242,34 +253,68 @@ class Blocks(DeviceTest):
 
     def test_a_disabled_block_stops_its_motor_and_releases_its_servo(self):
         self.make_motor()
-        self.board.create(self.SERVO, SERVO, pin(6) + struct.pack("<3B6H", 0, 0, 0, 0, 180, 90, 500, 2500, 0))
+        self.board.create(self.SERVO, SERVO, pin(PWM_PIN) + struct.pack("<3B6H", 0, 0, 0, 0, 180, 90, 500, 2500, 0))
         self.start(self.setting(self.SLOW, self.MOTOR, MOTOR_SPEED, 250, MOTOR_STOP),
                    self.setting(self.FAST, self.MOTOR, MOTOR_SPEED, 500, MOTOR_STOP),
                    self.setting(self.POSITION, self.SERVO, SERVO_TARGET, 1800, SERVO_RELEASE))
 
         self.enable(self.FAST, self.POSITION)
-        self.board.shown("0.duty_10", 500, within=5)
-        self.board.shown("0.duty_6", 125, within=2)  # 2.5 ms of 20 ms
+        self.board.shown(MOTOR_DUTY, 500, within=5)
+        self.board.shown(f"0.duty_{PWM_PIN}", 125, within=2)  # 2.5 ms of 20 ms
 
         self.enable(self.SLOW)  # it runs before the block that stops the motor in this pass
-        self.board.shown("0.duty_6", 0)
-        self.board.shown("0.duty_10", 250, within=5)
+        self.board.shown(f"0.duty_{PWM_PIN}", 0)
+        self.board.shown(MOTOR_DUTY, 250, within=5)
 
         self.enable()
-        self.board.shown("0.duty_10", 0)
+        self.board.shown(MOTOR_DUTY, 0)
 
     def test_a_parameter_changes_while_the_program_runs(self):
         self.make_motor()
         self.start(self.setting(0, self.MOTOR, MOTOR_SPEED, 250, MOTOR_STOP))
         self.enable(0)
-        self.board.shown("0.duty_10", 250, within=5)
+        self.board.shown(MOTOR_DUTY, 250, within=5)
         value, device = 8, 0  # their places in the block's state
 
         for speed in (500, 750, 1000, 400):
             self.patch(0, value, struct.pack("<i", speed))
-            self.board.shown("0.duty_10", speed, within=5)
+            self.board.shown(MOTOR_DUTY, speed, within=5)
         with self.assertRaisesRegex(BoardError, "error record"):
             self.patch(0, device, struct.pack("<H", 0x7FFF))  # no such device can be
 
         self.patch(0, value, struct.pack("<i", 600))  # the program and its block are as they were
-        self.board.shown("0.duty_10", 600, within=5)
+        self.board.shown(MOTOR_DUTY, 600, within=5)
+
+
+@unittest.skipIf(TARGET == "esp32s3", "QEMU ends now and then when a package's pages are mapped (README.md)")
+@unittest.skipUnless(LIBRARY.is_dir(), "needs the packages (tools/package/package.py library)")
+class Packages(DeviceTest):
+
+    def install(self, slot, image):
+        place = bytes([slot])
+        self.board.service(PACKAGES, 5, place)
+        self.board.service(PACKAGES, 2, place)
+        for at in range(0, len(image), 400):
+            self.board.service(PACKAGES, 3, place + struct.pack("<I", at) + image[at:at + 400])
+        self.board.service(PACKAGES, 4, place)
+
+    def measures(self, channel, value):
+        def there():
+            try:
+                return self.read(SENSOR_VALUE, bytes([channel])) == value
+            except BoardError:  # no reading yet
+                return False
+        self.board.wait(f"channel {channel} at {value}", there, 15)
+
+    def test_a_package_brings_its_driver_and_the_model_of_its_part(self):
+        with zipfile.ZipFile(next(LIBRARY.glob("runit-dht11-*.runitpkg"))) as pack:
+            driver, model = (pack.read(f"bin/{name}.bin") for name in (TARGET, f"simulated-{TARGET}"))
+
+        for celsius in (31, 7):  # the second time over the images that are there
+            self.install(0, driver)
+            self.install(1, model)
+            self.board.create(CHIP, DHT11, pin(SDA) + struct.pack("<H", 2000))
+            self.board.set(f"{CHIP}.temperature", celsius * 10)
+            self.measures(0, celsius * 1000)
+            self.measures(1, 45000)
+            self.board.remove(CHIP)

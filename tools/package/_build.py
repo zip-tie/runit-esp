@@ -20,7 +20,7 @@ SUFFIX = ".runitpkg"
 KEPT = {".c", ".h", ".json", ".md", ".html", ".svg", ".png", ".jpg", ".webp"}  # what of the folder goes into the package
 FILE_MAX = 1 << 20
 MODELS = "sim_*.c"  # an image of their own, for the simulated board
-SIMULATED = "simulated"  # its name among the chips of a kit
+SIMULATED = "simulated-"  # before the chip: the name of its simulated board among the chips of a kit
 
 COMPILE = [
     "-std=gnu23", "-Os", "-DNDEBUG", "-ffunction-sections", "-fdata-sections", "-fno-jump-tables",
@@ -180,7 +180,7 @@ def build_chip(chip, sources, kit, work, manifest):
     fixes = [fix._replace(use=position[fix.use]) if fix.kind == _image.ROW else fix for fix in fixes]
     data = _image.pack(_image.Image(info["chip"], kit.options, uses, code, consts, fixes, manifest["name"],
                                     tuple(int(n) for n in manifest["version"].split(".")),
-                                    _image.SIMULATION if chip == SIMULATED else _image.DRIVER))
+                                    _image.SIMULATION if chip.startswith(SIMULATED) else _image.DRIVER))
 
     code_at, const_at, rows_at = PLACES[2]
     order = {face["module"]: i for i, face in enumerate(kit.interfaces)}
@@ -251,16 +251,17 @@ def build(folder, kit, out_dir):
     folder = Path(folder).resolve()
     manifest, told, sources, models = read_folder(folder, kit)
     held = _check.contents(folder, kit.root / "schemas", told[KINDS[0]], load)
-    chips = manifest.get("chips", sorted(set(kit.chips) - {SIMULATED}))
-    of = {chip: sources for chip in chips} | ({SIMULATED: models} if models else {})
-    if models and SIMULATED not in kit.chips:
-        raise ImageError(f"{models[0].name}: this kit was made without the simulated board")
+    chips = manifest.get("chips", sorted(chip for chip in kit.chips if not chip.startswith(SIMULATED)))
+    of = {chip: sources for chip in chips} | ({SIMULATED + chip: models for chip in chips} if models else {})
+    for chip in of:
+        if chip not in kit.chips:
+            raise ImageError(f"this kit was made without the firmware for {chip}")
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(len(of)) as pool:
         done = dict(zip(of, pool.map(lambda chip: build_chip(chip, of[chip], kit, Path(tmp), manifest), of)))
     record = {"format": _image.FORMAT, "toolchain": kit.toolchain, "contents": held, "images": {}}
     for chip, (data, _) in done.items():
         image = _image.unpack(data)
-        if chip == SIMULATED:
+        if chip.startswith(SIMULATED):
             check_models(image, told, kit)
         else:
             record["holds"] = check_descriptors(manifest["name"].split("/")[0], told, image, kit)

@@ -59,7 +59,7 @@ def build(args):
         print(warning, file=sys.stderr)
     print(path)
     for chip, image in record["images"].items():
-        print(f"  {chip:8} {image['size']} B: code {image['code']}, constants {image['const']}, "
+        print(f"  {chip:17} {image['size']} B: code {image['code']}, constants {image['const']}, "
               f"{image['fixes']} addresses")
 
 
@@ -86,7 +86,7 @@ def show(args):
 def kit(args):
     if not (ESP / "components").is_dir():
         raise ImageError("a kit is made in runit-esp")
-    builds = args.build or [ESP / "build", ESP / "build_esp32", ESP / "build_qemu_esp32s3"]
+    builds = args.build or [ESP / "build", ESP / "build_esp32", ESP / "build_qemu_esp32s3", ESP / "build_qemu_esp32"]
     print(_kit.make(ESP, builds, args.out or KIT, args.accept))
 
 

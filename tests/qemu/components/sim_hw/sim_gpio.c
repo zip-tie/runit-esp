@@ -361,7 +361,7 @@ esp_err_t __wrap_adc_continuous_deinit(adc_continuous_handle_t handle) {
   return ESP_OK;
 }
 
-/** @brief One frame: the channels of the pattern in turn, as the ESP32-S3 writes them (TYPE2). */
+/** @brief One frame: the channels of the pattern in turn, as the chip writes them (the ESP32 TYPE1, the ESP32-S3 TYPE2). */
 esp_err_t __wrap_adc_continuous_read(adc_continuous_handle_t handle, uint8_t* buf, uint32_t max, uint32_t* out_len,
                                      uint32_t ticks) {
   (void)handle, (void)ticks;
@@ -369,7 +369,11 @@ esp_err_t __wrap_adc_continuous_read(adc_continuous_handle_t handle, uint8_t* bu
   for (; s_adc.running && s_adc.count > 0 && len + SOC_ADC_DIGI_RESULT_BYTES <= max; len += SOC_ADC_DIGI_RESULT_BYTES) {
     const uint8_t ch = s_adc.pattern[s_adc.next];
     const int32_t code = (s_adc.ctl[ch]->value * ADC_CODE_MAX + ADC_FULL_MV / 2) / ADC_FULL_MV;
-    adc_digi_output_data_t sample = {.type2 = {.data = (uint32_t)code, .channel = ch, .unit = 0}};
+#if CONFIG_IDF_TARGET_ESP32
+    const adc_digi_output_data_t sample = {.type1 = {.data = (uint16_t)code, .channel = ch}};
+#else
+    const adc_digi_output_data_t sample = {.type2 = {.data = (uint32_t)code, .channel = ch, .unit = 0}};
+#endif
     memcpy(buf + len, &sample, SOC_ADC_DIGI_RESULT_BYTES);
     s_adc.next = (uint8_t)((s_adc.next + 1u) % s_adc.count);
   }
@@ -377,13 +381,24 @@ esp_err_t __wrap_adc_continuous_read(adc_continuous_handle_t handle, uint8_t* bu
   return len > 0 ? ESP_OK : ESP_ERR_TIMEOUT;
 }
 
-esp_err_t __wrap_adc_cali_create_scheme_curve_fitting(const adc_cali_curve_fitting_config_t* cfg, adc_cali_handle_t* out) {
+/* The chip's calibration scheme: the ESP32 has the line, the ESP32-S3 the curve. */
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+#define cali_config_t             adc_cali_curve_fitting_config_t
+#define __wrap_adc_cali_create    __wrap_adc_cali_create_scheme_curve_fitting
+#define __wrap_adc_cali_delete    __wrap_adc_cali_delete_scheme_curve_fitting
+#else
+#define cali_config_t             adc_cali_line_fitting_config_t
+#define __wrap_adc_cali_create    __wrap_adc_cali_create_scheme_line_fitting
+#define __wrap_adc_cali_delete    __wrap_adc_cali_delete_scheme_line_fitting
+#endif
+
+esp_err_t __wrap_adc_cali_create(const cali_config_t* cfg, adc_cali_handle_t* out) {
   (void)cfg;
   *out = (adc_cali_handle_t)&s_adc;
   return ESP_OK;
 }
 
-esp_err_t __wrap_adc_cali_delete_scheme_curve_fitting(adc_cali_handle_t handle) {
+esp_err_t __wrap_adc_cali_delete(adc_cali_handle_t handle) {
   (void)handle;
   return ESP_OK;
 }
