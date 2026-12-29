@@ -20,33 +20,38 @@ typedef struct __attribute__((packed)) {
 
 enum { CH_TEMPERATURE, CH_HUMIDITY, CHANNELS };
 
-#define BYTES 5u           // humidity, temperature, their sum
-#define BITS  (8u * BYTES)
-#define FALLS (BITS + 3u)  // the start's, the answer's, one before each bit, the one after the last
+/** @brief What the next step does. */
+typedef enum { STEP_WAKE, STEP_ASK, STEP_TAKE } dht22_step_e;
+
+#define BYTES     5u           // humidity, temperature, their sum
+#define BITS      (8u * BYTES)
+#define BIT_FALLS (BITS + 1u)  // one before each bit, the one after the last
+#define FALLS     (BIT_FALLS + 2u)  // the answer's too, and one that letting the wire go may make
 
 typedef struct {
   uint8_t id;
   sys_io_claim_t line;
   sys_device_timer_t timer;
   uint16_t period_ms;
-  bool asked;  /**< The next step reads what came */
+  dht22_step_e step;
   sys_io_edges_t falls;
   uint32_t fall_us[FALLS];
   sys_sensor_reading_t reading[CHANNELS];
 } dht22_t;
 #define SYS_DEVICE_CTX dht22_t
 
-#define START_US      1100u  // at least 1 ms
-#define PAUSE_US      1500u  // the wire high this long is the end of the frame: longer than any level of the frame: START_US is one
+#define WAKE_MS       4u     // the wire low: 1 to 10 ms
+#define LET_GO_US     10u    // the end of it, exact
+#define PAUSE_US      300u   // the wire high this long is the end of the frame: longer than any level of the frame
 #define FRAME_MS      10u    // 40 bits of at most 120 us and the answer: under 6 ms
 #define FIRST_MS      1000u  // nothing is asked in the first second after the supply came
 #define ONE_FROM_US   98u    // from fall to fall: 50 low and 26 to 28 high is a 0, 50 and 70 a 1
 
-/** @brief Asks for a frame: the wire low, then the sensor's answer; when the wire fell is noted from here on. */
+/** @brief Lets the wire go, which is low since the last step: the sensor answers. When the wire fell is noted from here on. */
 static err_h ask(dht22_t* c) {
   c->falls = (sys_io_edges_t){.us = c->fall_us, .max = FALLS, .mode = SYS_IO_INTR_MODE_FALLING_EDGE, .frame_us = PAUSE_US};
   ERR_TRY(sys_io_claim_edges(&c->line, &c->falls));
-  return sys_io_claim_pulse(&c->line, false, START_US, 0, NULL);
+  return sys_io_claim_pulse(&c->line, false, LET_GO_US, 0, NULL);
 }
 
 static void set_state(dht22_t* c, uint8_t state) {
@@ -55,15 +60,17 @@ static void set_state(dht22_t* c, uint8_t state) {
   }
 }
 
-/** @brief The frame that came: a bit is the time between two falls. */
+/** @brief The frame that came: a bit is the time between two falls, and the bits are the last ones. */
 static void take(dht22_t* c) {
   uint8_t frame[BYTES] = {0};
-  if (c->falls.count < FALLS) {
-    set_state(c, c->falls.count <= 1 ? SYS_SENSOR_NO_ANSWER : SYS_SENSOR_BAD_DATA);  // 1: only our own
+  const size_t count = c->falls.count;
+  if (count < BIT_FALLS + 1u) {
+    set_state(c, count <= 1 ? SYS_SENSOR_NO_ANSWER : SYS_SENSOR_BAD_DATA);  // 1: only our own
     return;
   }
+  const uint32_t* fall_us = &c->fall_us[count - BIT_FALLS];
   for (size_t bit = 0; bit < BITS; bit++) {
-    const uint32_t took = c->fall_us[bit + 3u] - c->fall_us[bit + 2u];
+    const uint32_t took = fall_us[bit + 1u] - fall_us[bit];
     frame[bit / 8u] = (uint8_t)(frame[bit / 8u] << 1 | (took >= ONE_FROM_US ? 1u : 0u));
   }
   if ((uint8_t)(frame[0] + frame[1] + frame[2] + frame[3]) != frame[4]) {
@@ -76,16 +83,24 @@ static void take(dht22_t* c) {
   set_state(c, SYS_SENSOR_OK);
 }
 
-/** @brief The timer's step: asks, and a moment later takes the answer. */
+/** @brief The timer's step: pulls the wire low, later lets it go, and a moment after that takes the answer. */
 OP_DECLARE_WRITE(OWN_DHT22, OP_TICK) {
-  c->asked = !c->asked;
-  sys_device_timer_start(&c->timer, c->asked ? FRAME_MS : c->period_ms - FRAME_MS);
-  if (c->asked) {
-    return ask(c);
+  switch (c->step) {
+    case STEP_WAKE:
+      c->step = STEP_ASK;
+      sys_device_timer_start(&c->timer, WAKE_MS);
+      return sys_io_claim_drive(&c->line, false);
+    case STEP_ASK:
+      c->step = STEP_TAKE;
+      sys_device_timer_start(&c->timer, FRAME_MS);
+      return ask(c);
+    default:
+      c->step = STEP_WAKE;
+      sys_device_timer_start(&c->timer, c->period_ms - WAKE_MS - FRAME_MS);
+      ERR_TRY(sys_io_claim_edges(&c->line, NULL));
+      take(c);
+      return NULL;
   }
-  ERR_TRY(sys_io_claim_edges(&c->line, NULL));
-  take(c);
-  return NULL;
 }
 
 OP_DECLARE_READ(CONTRACT_SENSOR, OP_VALUE) {
@@ -98,14 +113,17 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET) {
   return NULL;
 }
 
-/** @brief It drives nothing: the steps stop by themselves, the last readings stay. */
+/** @brief The wire is let go. The steps stop by themselves, the last readings stay. */
 static err_h suspend(dht22_t* c) {
-  c->asked = false;
-  return sys_io_claim_edges(&c->line, NULL);
+  c->step = STEP_WAKE;
+  err_h err = sys_io_claim_edges(&c->line, NULL);
+  ERR_KEEP_FIRST(err, sys_io_claim_drive(&c->line, true));
+  return err;
 }
 
+/** @brief The next question comes after a whole period: the sensor may have been asked just before. */
 static err_h resume(dht22_t* c) {
-  (void)c;
+  sys_device_timer_start(&c->timer, c->period_ms);
   return NULL;
 }
 

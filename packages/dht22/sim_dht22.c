@@ -1,11 +1,11 @@
 /**
  * @file sim_dht22.c
- * @brief The DHT22 on the simulated board: the board pulls the wire low, and the sensor answers with the edges of its frame.
+ * @brief The DHT22 on the simulated board: the board lets the wire go, and the sensor answers with the edges of its
+ * frame. How long the wire was low before is not looked at.
  */
 #include "sim_package.h"
 
-#define START_US 1000u
-#define BITS     40u
+#define BITS 40u
 
 enum { TEMPERATURE, HUMIDITY, UNPLUGGED };
 
@@ -20,7 +20,7 @@ static void attach(sim_chip_t* c, const uint8_t* cfg, bool fresh) {
 }
 
 static bool pulse(sim_chip_t* c, sys_io_pin_t pin, const io_pulse_args_t* p) {
-  if (p->level != 0 || p->drive_us < START_US || c->in[UNPLUGGED]->value != 0) {
+  if (p->level != 0 || c->in[UNPLUGGED]->value != 0) {
     return true;
   }
   const int32_t tenths = c->in[TEMPERATURE]->value / 100;
