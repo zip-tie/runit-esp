@@ -9,8 +9,8 @@
 /** @brief The largest colour, 0xRRGGBB */
 #define COLOR_MAX 0xFFFFFFu
 
-/** @brief The bytes the engine takes from its pool for a chart's point: its value (an f32) and its height (an i32) */
-#define POINT_BYTES 8u
+/** @brief The bytes the engine takes from its pool for a chart's point: its value (an f32) and its height (an i32), of two lines */
+#define POINT_BYTES 16u
 
 /** @brief A property's bit in a type's set of properties */
 #define P(name) (1u << SYS_SCREEN_PROP_##name)
@@ -30,7 +30,8 @@ const uint32_t sys_screen_type_props[SYS_SCREEN_TYPE_LAST + 1] = {
     [SYS_SCREEN_TYPE_ARC]       = P_WIDGET | P(VALUE) | P(RANGE) | P(BG_COLOR) | P(INDICATOR_COLOR),
     [SYS_SCREEN_TYPE_LED]       = P_WIDGET | P(VALUE) | P(INDICATOR_COLOR),
     [SYS_SCREEN_TYPE_CHART]     = P_WIDGET | P(SAMPLE) | P(RANGE) | P(POINTS) | P(SPAN) | P(FIT) | P(AXES) |
-                                  P(BG_COLOR) | P(BORDER_COLOR) | P(INDICATOR_COLOR),
+                                  P(BG_COLOR) | P(BORDER_COLOR) | P(INDICATOR_COLOR) | P(SAMPLE_2) |
+                                  P(INDICATOR_COLOR_2) | P(ONE_SCALE),
 };
 
 /**
@@ -58,6 +59,9 @@ const sys_screen_prop_def_t sys_screen_props[SYS_SCREEN_PROP_LAST + 1] = {
     [SYS_SCREEN_PROP_SPAN]            = {.size = 2u},
     [SYS_SCREEN_PROP_FIT]             = {.size = 1u, .max = 1u},
     [SYS_SCREEN_PROP_AXES]            = {.size = 1u, .max = 1u},
+    [SYS_SCREEN_PROP_SAMPLE_2]        = {.size = 4u, .real = true},
+    [SYS_SCREEN_PROP_INDICATOR_COLOR_2] = {.size = 4u, .reset = true, .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_ONE_SCALE]       = {.size = 1u, .max = 1u},
 };
 
 bool sys_screen_prop_size(uint8_t prop, uint8_t *out)

@@ -38,7 +38,7 @@ static void assert_scale(float a, float b, uint8_t most, float min, float max, u
   sys_screen_ring_add(&s_ring, a);
   sys_screen_ring_add(&s_ring, b);
   sys_screen_scale_t s;
-  TEST_ASSERT_TRUE(sys_screen_scale_fit(&s_ring, most, &s));
+  TEST_ASSERT_TRUE(sys_screen_scale_fit(&s_ring, 1, most, &s));
   TEST_ASSERT_FLOAT_WITHIN(fabsf(max - min) * 1e-3f, min, s.min);
   TEST_ASSERT_FLOAT_WITHIN(fabsf(max - min) * 1e-3f, max, s.max);
   TEST_ASSERT_EQUAL_UINT8(parts, s.parts);
@@ -75,11 +75,41 @@ void test_one_value_gets_room_around_it(void) {
 
 void test_no_point_and_no_number_is_no_scale(void) {
   sys_screen_scale_t s;
-  TEST_ASSERT_FALSE(sys_screen_scale_fit(&s_ring, 4, &s));
+  TEST_ASSERT_FALSE(sys_screen_scale_fit(&s_ring, 1, 4, &s));
   sys_screen_ring_add(&s_ring, INFINITY);
   sys_screen_ring_add(&s_ring, 3e38f);
-  TEST_ASSERT_FALSE(sys_screen_scale_fit(&s_ring, 4, &s));
+  TEST_ASSERT_FALSE(sys_screen_scale_fit(&s_ring, 1, 4, &s));
   assert_scale(NAN, 24.0f, 4, 23.0f, 25.0f, 4);
+}
+
+void test_one_scale_holds_two_lines(void) {
+  float other_at[] = {60.0f, NAN};
+  const sys_screen_ring_t rings[] = {s_ring, {.at = other_at, .count = 2}};
+  s_at[0] = 25.0f;
+  sys_screen_scale_t s;
+  TEST_ASSERT_TRUE(sys_screen_scale_fit(rings, 2, 4, &s));
+  TEST_ASSERT_EQUAL_FLOAT(20.0f, s.min);
+  TEST_ASSERT_EQUAL_FLOAT(60.0f, s.max);
+}
+
+static void assert_match(float a, float b, uint8_t parts, float min, float max) {
+  sys_screen_ring_clear(&s_ring);
+  sys_screen_ring_add(&s_ring, a);
+  sys_screen_ring_add(&s_ring, b);
+  sys_screen_scale_t s;
+  TEST_ASSERT_TRUE(sys_screen_scale_match(&s_ring, parts, &s));
+  TEST_ASSERT_FLOAT_WITHIN((max - min) * 1e-3f, min, s.min);
+  TEST_ASSERT_FLOAT_WITHIN((max - min) * 1e-3f, max, s.max);
+  TEST_ASSERT_EQUAL_UINT8(parts, s.parts);
+}
+
+void test_a_second_scale_has_the_parts_of_the_first(void) {
+  sys_screen_scale_t s;
+  TEST_ASSERT_FALSE(sys_screen_scale_match(&s_ring, 4, &s));
+  assert_match(56.0f, 63.0f, 4, 56.0f, 64.0f);
+  assert_match(59.0f, 63.0f, 2, 55.0f, 65.0f);
+  assert_match(-0.9f, 1.1f, 2, -2.0f, 2.0f);
+  assert_match(60.0f, 60.0f, 5, 59.0f, 61.5f);
 }
 
 void test_the_marks_have_the_decimals_they_need(void) {

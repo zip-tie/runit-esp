@@ -50,7 +50,7 @@ typedef enum sys_screen_prop_e {
     SYS_SCREEN_PROP_INDICATOR_COLOR = 10, //@alias Indicator colour @description u32 0xRRGGBB (or empty to reset): a bar's and an arc's filled part, a LED's light, a chart's line
     SYS_SCREEN_PROP_FONT            = 11, //@alias Font @description u8 sys_screen_font_e (or empty to reset), inherited; a screen, a container, a label
     SYS_SCREEN_PROP_RANGE           = 12, //@alias Range @description i32 min, i32 max: a bar's and an arc's value, a chart's height while its scale does not fit the values; 0..100 until set
-    SYS_SCREEN_PROP_POINTS          = 13, //@alias Points @description u16, the points a chart shows (0 is 1); 10 until set; each takes 8 bytes of the pool
+    SYS_SCREEN_PROP_POINTS          = 13, //@alias Points @description u16, the points a chart shows (0 is 1); 10 until set; each takes 8 bytes of the pool for each line
     SYS_SCREEN_PROP_RADIUS          = 14, //@alias Radius @description i16 px of the corners (or empty to reset), 0 .. SYS_SCREEN_RADIUS_ROUND; a container
     SYS_SCREEN_PROP_BORDER_WIDTH    = 15, //@alias Border width @description i16 px (or empty to reset), not negative; a container
     SYS_SCREEN_PROP_VISIBLE         = 16, //@alias Visible @description u8: 1 shown (until set), 0 hidden with everything inside it; every widget
@@ -58,10 +58,13 @@ typedef enum sys_screen_prop_e {
     SYS_SCREEN_PROP_SPAN            = 18, //@alias Time shown @description u16 s: the time a chart shows, its points as far apart in time; 0 (until set): a point for each value
     SYS_SCREEN_PROP_FIT             = 19, //@alias Fit the scale @description u8: 1 a chart's scale fits the values it shows, in round numbers; 0 (until set) it is its range
     SYS_SCREEN_PROP_AXES            = 20, //@alias Axes @description u8: 1 a chart has its values at the left and, with a time shown, the time below; 0 (until set) lines alone
+    SYS_SCREEN_PROP_SAMPLE_2        = 21, //@alias Second sample @description f32: a chart's second value now, as SAMPLE; its line is there from the first one on
+    SYS_SCREEN_PROP_INDICATOR_COLOR_2 = 22, //@alias Second indicator colour @description u32 0xRRGGBB (or empty to reset): a chart's second line
+    SYS_SCREEN_PROP_ONE_SCALE       = 23, //@alias One scale @description u8: 1 a chart's lines share the scale that fits them; 0 (until set) the second has its own, its values at the right
 } sys_screen_prop_e;
 
 /** @brief The last member of sys_screen_prop_e: the properties are 1 .. this */
-#define SYS_SCREEN_PROP_LAST SYS_SCREEN_PROP_AXES
+#define SYS_SCREEN_PROP_LAST SYS_SCREEN_PROP_ONE_SCALE
 
 /**
  * @brief The SYS_SCREEN_PROP_RADIUS value that rounds the corners fully: a circle when the width and the

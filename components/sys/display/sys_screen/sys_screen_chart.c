@@ -39,28 +39,57 @@ static float round_step(float rough)
     return 10.0f * power;
 }
 
-bool sys_screen_scale_fit(const sys_screen_ring_t *r, uint8_t most, sys_screen_scale_t *out)
+/** @brief The lowest and the highest point, with room between them; false when there is none. */
+static bool bounds(const sys_screen_ring_t *r, uint8_t rings, float *low, float *high)
 {
-    float low = INFINITY, high = -INFINITY;
-    for (uint16_t i = 0u; i < r->count; i++) {
-        if (fabsf(r->at[i]) <= VALUE_MAX) { /* false for a NAN */
-            low = fminf(low, r->at[i]);
-            high = fmaxf(high, r->at[i]);
+    *low = INFINITY;
+    *high = -INFINITY;
+    for (uint8_t n = 0u; n < rings; n++) {
+        for (uint16_t i = 0u; i < r[n].count; i++) {
+            if (fabsf(r[n].at[i]) <= VALUE_MAX) { /* false for a NAN */
+                *low = fminf(*low, r[n].at[i]);
+                *high = fmaxf(*high, r[n].at[i]);
+            }
         }
     }
-    if (low > high) {
+    if (*low > *high) {
         return false;
     }
     /* A float has some 7 digits: values closer than that are one value, and one value gets room around it. */
-    const float least = fmaxf(fabsf(low), fabsf(high)) * 1e-5f;
-    if (high - low <= least) {
+    const float least = fmaxf(fabsf(*low), fabsf(*high)) * 1e-5f;
+    if (*high - *low <= least) {
         const float room = fmaxf(1.0f, least * 10.0f);
-        low -= room;
-        high += room;
+        *low -= room;
+        *high += room;
+    }
+    return true;
+}
+
+bool sys_screen_scale_fit(const sys_screen_ring_t *r, uint8_t rings, uint8_t most, sys_screen_scale_t *out)
+{
+    float low, high;
+    if (!bounds(r, rings, &low, &high)) {
+        return false;
     }
     const float step = round_step((high - low) / (float)most);
     const float from = floorf(low / step + 1e-3f), to = ceilf(high / step - 1e-3f);
     *out = (sys_screen_scale_t){.min = from * step, .max = to * step, .parts = (uint8_t)fminf(to - from, PARTS_MAX)};
+    return true;
+}
+
+bool sys_screen_scale_match(const sys_screen_ring_t *r, uint8_t parts, sys_screen_scale_t *out)
+{
+    float low, high;
+    if (!bounds(r, 1u, &low, &high)) {
+        return false;
+    }
+    float step = round_step((high - low) / (float)parts), from = floorf(low / step + 1e-3f);
+    /* The round start may leave the highest above the last part: the next round step then holds it */
+    for (uint8_t i = 0u; i < 3u && (from + (float)parts) < high / step - 1e-3f; i++) {
+        step = round_step(step * 1.5f);
+        from = floorf(low / step + 1e-3f);
+    }
+    *out = (sys_screen_scale_t){.min = from * step, .max = (from + (float)parts) * step, .parts = parts};
     return true;
 }
 

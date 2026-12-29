@@ -36,12 +36,22 @@ void sys_screen_ring_add(sys_screen_ring_t *r, float value);
 
 /**
  * @brief The scale that holds every point, its ends and parts round numbers (1, 2 or 5 times a power of ten apart).
- * @param[in]  r    The points
+ * @param[in]  r    The points, of each line a ring
+ * @param[in]  rings How many rings
  * @param[in]  most About how many parts there is room for, at least 1; the round ends may add one or two
  * @param[out] out  The scale; not written without a point
  * @return false when there is no point
  */
-bool sys_screen_scale_fit(const sys_screen_ring_t *r, uint8_t most, sys_screen_scale_t *out);
+bool sys_screen_scale_fit(const sys_screen_ring_t *r, uint8_t rings, uint8_t most, sys_screen_scale_t *out);
+
+/**
+ * @brief As sys_screen_scale_fit for one ring, in exactly `parts` parts: a second scale on the lines of the first.
+ * @param[in]  r     The points
+ * @param[in]  parts The parts, at least 1
+ * @param[out] out   The scale; not written without a point
+ * @return false when there is no point
+ */
+bool sys_screen_scale_match(const sys_screen_ring_t *r, uint8_t parts, sys_screen_scale_t *out);
 
 /** @brief Part `i` of a scale as a text, with the decimals its parts need. */
 void sys_screen_scale_text(const sys_screen_scale_t *s, uint8_t i, char out[SYS_SCREEN_CHART_TEXT]);
