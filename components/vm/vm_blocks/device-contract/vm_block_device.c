@@ -8,6 +8,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "sys_sensor_errors.h"
 #include "sys_watch_errors.h"
 #include "utils.h"
 #include "vm_blocks.h"
@@ -335,6 +336,12 @@ static VM_HOT err_h result_put(const vm_dev_op_t* op, uint8_t i, const uint8_t* 
   return type == VM_DEV_F_U32 ? VM_OBJ_SET_SCALAR(u, q) : VM_OBJ_SET_SCALAR(v, q);
 }
 
+/** @brief Whether a read failed only because its value is not there yet: a sensor's first one, or a remote device's copy (none or old). */
+static bool not_yet(err_h err) {
+  return err_find(err, ERR_SENSOR_NO_VALUE) != NULL || err_find(err, ERR_WATCH_NO_VALUE) != NULL ||
+         err_find(err, ERR_WATCH_STALE) != NULL;
+}
+
 /** @brief One pass of a device block (vm_device_run). */
 static VM_HOT void run(vm_block_h b, vm_block_device_data_t* d, const run_t* r) {
   const vm_dev_op_t* op = r->op;
@@ -381,10 +388,8 @@ static VM_HOT void run(vm_block_h b, vm_block_device_data_t* d, const run_t* r) 
 
   uint8_t result[OUT_BYTES] = {0};  // the answer as the device sent it (little-endian)
   err_h err = call(d, op, v, result);
-  if (err != NULL && op->act == VM_DEV_ACT_READ &&
-      (err_find(err, ERR_WATCH_NO_VALUE) != NULL || err_find(err, ERR_WATCH_STALE) != NULL)) {
-    // A remote device's copy is not there yet, or not fresh: the outputs stay as they are.
-    err_free(err);
+  if (err != NULL && op->act == VM_DEV_ACT_READ && not_yet(err)) {
+    err_free(err);  // the outputs stay as they are
     vm_block_set_eno(b, false);
     return;
   }

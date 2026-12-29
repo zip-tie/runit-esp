@@ -36,7 +36,8 @@
  *    wire value divided by it (a voltage: mV on the wire, volts on the output). Voltages are volts in the blocks, inputs
  *    (scale 1000) and outputs alike; currents stay mA.
  *  - ENO: a CHANGE / READ block is true while its device accepts the calls this pass; an EDGE block pulses on the pass
- *    it fired. A failed call is reported and clears ENO.
+ *    it fired. A failed call is reported and clears ENO. A read whose value is not there yet (a sensor before its first
+ *    reading, a remote device's copy) clears ENO and is no error: the outputs stay.
  *
  *  What an operation takes is in the contract's table (vm_block_device.c); the shape is checked once at load.
  */

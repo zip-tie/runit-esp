@@ -23,6 +23,8 @@
     "../../devices/soc/device_esp_led_strip",
     "../../sys/devices_contracts/sys_hbridge_contract",
     "../../sys/devices_contracts/sys_hbridge_contract/errors",
+    "../../sys/devices_contracts/sys_sensor_contract",
+    "../../sys/devices_contracts/sys_sensor_contract/errors",
     "../../sys/sys_watch",
     "../../sys/sys_watch/errors",
     "../../sys/sys_system"

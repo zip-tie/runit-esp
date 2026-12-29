@@ -14,6 +14,7 @@ static struct {
   uint32_t gains, offs;
   struct __attribute__((packed)) { uint8_t channel; float gain; int8_t shift; } gain;
   uint8_t off;
+  uint8_t reading;  // 0: good, 1: none yet, 2: no answer
 } s_probe;
 
 typedef struct __attribute__((packed)) { int16_t mC; uint8_t ok; float ratio; uint32_t count; } probe_reading_t;
@@ -29,6 +30,8 @@ typedef struct {
 } tprobe_t;
 #define SYS_DEVICE_CTX tprobe_t
 OP_DECLARE_READ(OWN_TPROBE, OP_READING) {
+  ERR_CHECK(s_probe.reading != 1, ERR_SENSOR_NO_VALUE, .id = c->id);
+  ERR_CHECK(s_probe.reading != 2, ERR_SENSOR_NO_ANSWER, .id = c->id);
   value->mC = -1500;
   value->ok = *args;
   value->ratio = 0.25f;
@@ -102,6 +105,34 @@ void test_device_op_reads_an_answer_of_any_types_into_its_outputs(void) {
   TEST_ASSERT_EQUAL_UINT8(7, vmh_get_u8(ok, 0));
   TEST_ASSERT_EQUAL_FLOAT(0.25f, vmh_get_f(ratio, 0));
   TEST_ASSERT_EQUAL_UINT32(4000000000u, vmh_get_u32(count, 0));
+}
+
+void test_device_op_waits_for_a_first_reading_and_reports_a_missing_answer(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t celsius = vmh_f(&p, 7), eno = vmh_b(&p, true);
+  vm_block_device_op_data_t d = probe_state(OWN_TPROBE_OP_READING, CMD_DIR_READ, (vm_dev_op_t){
+      .act = VM_DEV_ACT_READ, .nfield = 1, .ftype = {VM_DEV_F_U8}, .rscale = {1000.0f},
+      .rtype = {VM_DEV_F_I16, VM_DEV_F_U8, VM_DEV_F_F32, VM_DEV_F_U32}});
+  const vmh_blk_t b = {.type = VM_BLK_DEVICE_OP, .nout = 1, .out = {celsius}, .has_eno = true, .eno = eno, .state = &d, .state_len = sizeof d};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+
+  s_probe.reading = 1;
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(0, host_reports_count());
+  TEST_ASSERT_EQUAL_FLOAT(7.0f, vmh_get_f(celsius, 0));
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+
+  s_probe.reading = 0;
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(-1.5f, vmh_get_f(celsius, 0));
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+
+  s_probe.reading = 2;
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(1, host_reports_with(ERR_SENSOR_NO_ANSWER));
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
 }
 
 void test_device_op_sends_a_setting_when_it_changes_and_its_address_when_it_is_disabled(void) {
