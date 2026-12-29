@@ -42,13 +42,14 @@ typedef struct {
 
 #define WAKE_MS       20u    // the wire low: 18 to 30 ms
 #define LET_GO_US     10u    // the end of it, exact
+#define PAUSE_US      300u  // the wire high this long is the end of the frame: longer than any level of the frame
 #define FRAME_MS      10u    // 40 bits of at most 132 us and the answer: under 6 ms
 #define FIRST_MS      1000u  // nothing is asked in the first second after the supply came
 #define ONE_FROM_US   100u   // from fall to fall: 54 low and 23 to 27 high is a 0, 54 and 68 to 74 a 1
 
 /** @brief Lets the wire go, which is low since the last step: the sensor answers. When the wire fell is noted from here on. */
 static err_h ask(dht11_t* c) {
-  c->falls = (sys_io_edges_t){.us = c->fall_us, .max = FALLS, .mode = SYS_IO_INTR_MODE_FALLING_EDGE};
+  c->falls = (sys_io_edges_t){.us = c->fall_us, .max = FALLS, .mode = SYS_IO_INTR_MODE_FALLING_EDGE, .frame_us = PAUSE_US};
   ERR_TRY(sys_io_claim_edges(&c->line, &c->falls));
   return sys_io_claim_pulse(&c->line, false, LET_GO_US, 0, NULL);
 }

@@ -173,6 +173,9 @@ typedef struct __attribute__((packed)) {
   uint16_t sample_us;  /**< When to look at the pin, from the pulse's start: 0 at its end, else at most IO_SAMPLE_MAX_US after it */
 } io_pulse_args_t;
 
+/** @brief The most edges of a frame (sys_io_edges_t, frame_us): what the ESP32-S3's receiver holds. */
+#define SYS_IO_FRAME_EDGES 94u
+
 /**
  * @brief Where the edges of a pin are noted (EDGES). It is the caller's own, in its device's struct, and stays there until the
  * edges are ended or the pin is let go.
@@ -182,6 +185,9 @@ typedef struct {
   uint16_t max;             /**< How many fit; the later ones are left out */
   volatile uint16_t count;  /**< How many came */
   uint8_t mode;             /**< Which: SYS_IO_INTR_MODE_RISING_EDGE, _FALLING_EDGE or _BOTH_EDGES */
+  uint16_t frame_us;        /**< Not 0: the edges are one frame, over when the pin has not changed for this long (to 32767, longer than
+                                 any level of it). The chip's hardware times them where it can, so no interrupt can be late, and
+                                 `count` comes once, at the end. At most SYS_IO_FRAME_EDGES edges, both kinds counted */
 } sys_io_edges_t;
 
 /** @brief EDGES args */

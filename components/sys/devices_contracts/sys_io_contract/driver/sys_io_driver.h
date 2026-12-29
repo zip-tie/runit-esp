@@ -290,7 +290,8 @@ MUST_USE err_h sys_io_claim_timed(uint8_t owner, sys_io_claim_t* p, sys_io_pin_t
 MUST_USE err_h sys_io_claim_pulse(const sys_io_claim_t* p, bool level, uint16_t drive_us, uint16_t sample_us, bool* high);
 
 /**
- * @brief Notes when a taken pin's edges come, from now on: its interrupt does it, right to a few microseconds, and nobody waits.
+ * @brief Notes when a taken pin's edges come, from now on, and nobody waits. Its interrupt does it: right to a few microseconds, but
+ * now and then 60 late. A frame of bits needs `frame_us`: the hardware times it.
  * Ended with NULL, and by itself when the owner goes. The pin's events (INTR) end with it.
  * @param[in,out] p     The taken pin
  * @param[in,out] edges Where to, in the owner's struct: `us`, `max` and `mode` set, `count` is 0 from here on. NULL: no more

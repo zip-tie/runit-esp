@@ -37,13 +37,14 @@ typedef struct {
 #define SYS_DEVICE_CTX dht22_t
 
 #define START_US      1100u  // at least 1 ms
+#define PAUSE_US      1500u  // the wire high this long is the end of the frame: longer than any level of the frame: START_US is one
 #define FRAME_MS      10u    // 40 bits of at most 120 us and the answer: under 6 ms
 #define FIRST_MS      1000u  // nothing is asked in the first second after the supply came
 #define ONE_FROM_US   98u    // from fall to fall: 50 low and 26 to 28 high is a 0, 50 and 70 a 1
 
 /** @brief Asks for a frame: the wire low, then the sensor's answer; when the wire fell is noted from here on. */
 static err_h ask(dht22_t* c) {
-  c->falls = (sys_io_edges_t){.us = c->fall_us, .max = FALLS, .mode = SYS_IO_INTR_MODE_FALLING_EDGE};
+  c->falls = (sys_io_edges_t){.us = c->fall_us, .max = FALLS, .mode = SYS_IO_INTR_MODE_FALLING_EDGE, .frame_us = PAUSE_US};
   ERR_TRY(sys_io_claim_edges(&c->line, &c->falls));
   return sys_io_claim_pulse(&c->line, false, START_US, 0, NULL);
 }

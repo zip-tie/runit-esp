@@ -1,7 +1,7 @@
 {
   "$schema": "../../schemas/package.schema.json",
   "name": "runit/dht22",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "GPL-3.0-only",
   "summary": "Temperature and humidity of a room on one wire.",
   "url": "https://github.com/zip-tie/runit-esp",

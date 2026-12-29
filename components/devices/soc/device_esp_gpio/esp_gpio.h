@@ -116,7 +116,8 @@ void esp_gpio_fast_high(void* pin);
 bool esp_gpio_pulse(uint8_t pin, const io_pulse_args_t* pulse);
 
 /**
- * @brief Notes the edges of a digital pin in `edges` from now on (EDGES), in place of what its interrupt did before.
+ * @brief Notes the edges of a digital pin in `edges` from now on (EDGES), in place of what its interrupt did before. A frame
+ * (`frame_us`) is timed by an RMT receiver; with none free, and without a frame, by the pin's interrupt.
  * @param[in]     pin   GPIO number
  * @param[in]     type  Which edges
  * @param[in,out] edges Where to; NULL: no more, and its memory is not touched again

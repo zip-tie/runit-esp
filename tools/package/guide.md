@@ -127,6 +127,7 @@ ERR_TRY(sys_io_claim_timed(id, &c->wire, cfg->pin, SYS_IO_MODE_OUTPUT_OPEN_DRAIN
 ERR_TRY(sys_io_claim_pulse(&c->wire, false, 3, 12, &bit));                         // low for 3 us, looked at 12 us after its start
 c->edges = (sys_io_edges_t){.us = c->edge_us, .max = 2, .mode = SYS_IO_INTR_MODE_BOTH_EDGES};  // both in the struct
 ERR_TRY(sys_io_claim_edges(&c->echo, &c->edges));                                  // a step later: count, edge_us[1] - edge_us[0]
+// Bits told by their length: .frame_us = 300, longer than any level of them. Then the hardware times the frame, no interrupt is late.
 ERR_TRY(sys_io_onewire_search(&c->wire, c->rom, SENSORS_MAX, &found));             // also _reset, _write, _read, _crc8
 ```
 

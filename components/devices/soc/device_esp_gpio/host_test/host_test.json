@@ -1,0 +1,5 @@
+{
+  "sources":  ["esp_gpio_frame.c"],
+  "includes": ["."],
+  "deps":     ["sys_io_contract"]
+}

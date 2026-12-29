@@ -651,13 +651,13 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
  * pin's interrupt: its events (INTR) end.
  * @param c The device.
  * @param args The pin, and where to (NULL: no more).
- * @return NULL, ERR_BAD_ARG, ERR_IO_FEATURE_UNSUPPORTED for a mode that is no edge, the pin check error, or the GPIO error.
+ * @return NULL, ERR_BAD_ARG (also a `frame_us` over 32767), ERR_IO_FEATURE_UNSUPPORTED for a mode that is no edge, the pin check error, or the GPIO error.
  */
 OP_DECLARE_WRITE(CONTRACT_IO, OP_EDGES) {
   sys_io_edges_t* edges = args->edges;
   gpio_int_type_t type = GPIO_INTR_DISABLE;
   if (edges != NULL) {
-    ERR_CHECK(edges->us != NULL, ERR_BAD_ARG);
+    ERR_CHECK(edges->us != NULL && edges->frame_us <= INT16_MAX, ERR_BAD_ARG);
     type = edges->mode < ARRAY_LEN(k_gpio_intr_map) ? k_gpio_intr_map[edges->mode] : GPIO_INTR_DISABLE;
     ERR_CHECK(type != GPIO_INTR_DISABLE, ERR_IO_FEATURE_UNSUPPORTED, .id = c->id, .pin = args->pin);
   }
