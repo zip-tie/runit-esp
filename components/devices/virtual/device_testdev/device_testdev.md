@@ -1,6 +1,6 @@
 # device_testdev
 
-A test device with every contract and no hardware, answering like a real one. Used to test the firmware and the links between boards.
+A test device with most of the contracts and no hardware, answering like a real one. Used to test the firmware and the links between boards.
 
 ## Logic
 - What a real driver would read from a chip is state here, set by its own fake ops. Every state change is logged and published as the event a real driver would publish.

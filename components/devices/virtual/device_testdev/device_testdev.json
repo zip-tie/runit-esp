@@ -4,7 +4,7 @@
   "kind": "device-definition",
   "id": "testdev",
   "alias": "Test device",
-  "description": "A device with every contract, for the tests of the firmware and of the links between boards. It has no hardware: what a driver would read from a chip is state set by its fake commands, every change of its state is logged and published as the event a real driver would publish. IO pins, a simulated I2C bus with chips, a power monitor, a regulator, a USB-PD sink, a supply mux, an H-bridge, a UART port and a device that hears events.",
+  "description": "A device with most of the contracts, for the tests of the firmware and of the links between boards. It has no hardware: what a driver would read from a chip is state set by its fake commands, every change of its state is logged and published as the event a real driver would publish. IO pins, a simulated I2C bus with chips, a power monitor, a regulator, a USB-PD sink, a supply mux, an H-bridge, a UART port and a device that hears events.",
   "category": "virtual",
   "type_id": 78,
   "type": {

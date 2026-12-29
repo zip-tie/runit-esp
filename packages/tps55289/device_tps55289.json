@@ -139,7 +139,7 @@
                   "value": 3
                 }
               ],
-              "default": 1
+              "default": 0
             },
             {
               "id": "hiccup",
@@ -204,7 +204,7 @@
                   "value": 1
                 }
               ],
-              "default": 1
+              "default": 0
             }
           ],
           "label": "Protection settings",
@@ -242,7 +242,7 @@
                   "value": 3
                 }
               ],
-              "default": 1
+              "default": 0
             },
             {
               "id": "hiccup",
@@ -307,7 +307,7 @@
                   "value": 1
                 }
               ],
-              "default": 1
+              "default": 0
             }
           ]
         }
