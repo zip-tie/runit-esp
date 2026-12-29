@@ -1,0 +1,4 @@
+{
+  "sources": ["device_dht11.c"],
+  "deps":    ["sys_device_package"]
+}

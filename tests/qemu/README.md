@@ -95,7 +95,7 @@ sets or sees is a control: a voltage, a pin's level, a duty.
 | DRV8962 | The currents it measures and its fault, on the pins of the devices it uses |
 | BME280 | What it feels, through the calibration of a real chip |
 | DS18B20 | Up to four on one wire, each with its address and temperature; none is a loose wire |
-| DHT22, HC-SR04 | What they feel, as the edges the real ones answer with; unplugged |
+| DHT11, DHT22, HC-SR04 | What they feel, as the edges the real ones answer with; unplugged |
 | Another chip on I2C | Registers that keep what is written; an address of no device does not answer |
 | The SPI display (ILI9341, ST7789) | The picture on its glass, upright as it is turned, and its brightness |
 | Another chip on SPI | Takes everything that is sent, answers zeros |

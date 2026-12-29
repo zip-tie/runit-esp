@@ -1,0 +1,88 @@
+{
+  "$schema": "../../schemas/device.schema.json",
+  "schemaVersion": 3,
+  "kind": "device-definition",
+  "id": "dht11",
+  "alias": "DHT11 temperature and humidity",
+  "description": "Temperature from -20 to 60 °C and humidity on one wire, every two seconds. Coarser and cheaper than a DHT22.",
+  "category": "sensor",
+  "type_id": 86,
+  "type": {
+    "symbol": "DHT11_TYPE",
+    "id": 86
+  },
+  "protocols": [
+    "gpio"
+  ],
+  "tags": [
+    "sensor",
+    "temperature",
+    "humidity"
+  ],
+  "datasheet": "https://akizukidenshi.com/goodsaffix/DHT11_20180119.pdf",
+  "config": {
+    "struct": "dht11_cfg_t",
+    "size": 4,
+    "fields": [
+      {
+        "id": "pin",
+        "label": "Data",
+        "description": "The sensor's data line: a pin of the ESP, with 4.7 to 10 kΩ to 3.3 V (a module has it)",
+        "type": "pin",
+        "raw_type": "bytes",
+        "pin_ref": true,
+        "offset": 0,
+        "size": 2,
+        "requires": "output"
+      },
+      {
+        "id": "period_ms",
+        "label": "Measure every",
+        "description": "How often it measures; the sensor needs two seconds between two",
+        "type": "number",
+        "raw_type": "u16",
+        "offset": 2,
+        "size": 2,
+        "unit": "ms",
+        "min": 2000,
+        "max": 60000,
+        "default": 3000
+      }
+    ]
+  },
+  "provides": {
+    "channels": {
+      "count": 2,
+      "labels": [
+        "Temperature",
+        "Humidity"
+      ],
+      "units": [
+        "°C",
+        "%"
+      ]
+    }
+  },
+  "contracts": [
+    "DEVICE",
+    "SENSOR"
+  ],
+  "power_pins": [
+    {
+      "name": "VCC",
+      "kind": "vcc",
+      "voltage_mV": {
+        "min": 3300,
+        "max": 5500,
+        "nominal": 3300
+      }
+    },
+    {
+      "name": "GND",
+      "kind": "gnd"
+    }
+  ],
+  "electrical": {
+    "max_current_mA": 1
+  }
+}
