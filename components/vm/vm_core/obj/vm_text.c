@@ -57,19 +57,51 @@ static bool append(uint8_t* out, uint32_t* pos, uint32_t room, const void* src, 
   return n == len;
 }
 
+#define DAY_S 86400
+/** @brief The seconds since 1970 of 1 January of the year 1, and of the year 10000. */
+#define DATE_FROM_S (-62135596800.0)
+#define DATE_TO_S   253402300800.0
+
 /**
- * @brief Formats `s` seconds as a time of day (HH:MM:SS, the day dropped) or a duration (H:MM:SS, the hours unbounded,
- * a minus sign below 0).
+ * @brief Writes the day `days` after 1 January 1970 as DD.MM.YYYY (the years 1 to 9999).
+ * @return As snprintf.
+ */
+static int format_date(char* buf, size_t cap, int32_t days) {
+  // Counted from 1 March of the year 0, so a leap day is the last of its year; an era is 400 years, the same days each.
+  const uint32_t from_march = (uint32_t)(days + 719468);
+  const uint32_t era = from_march / 146097u, day = from_march % 146097u;
+  const uint32_t year = (day - day / 1460u + day / 36524u - day / 146096u) / 365u;
+  const uint32_t of_year = day - (365u * year + year / 4u - year / 100u);
+  const uint32_t month = (5u * of_year + 2u) / 153u;  // 0: March
+  return snprintf(buf, cap, "%02u.%02u.%04u", (unsigned)(of_year - (153u * month + 2u) / 5u + 1u),
+                  (unsigned)(month < 10u ? month + 3u : month - 9u), (unsigned)(era * 400u + year + (month < 10u ? 0u : 1u)));
+}
+
+/**
+ * @brief Formats `s` seconds as a time, a date or a duration.
  * @param[out] buf Output buffer.
  * @param cap Size of `buf`.
- * @param s Seconds.
- * @param format VM_TEXT_TIME or VM_TEXT_DURATION.
- * @return The length the text takes, as snprintf returns it (without the NUL).
+ * @param s Seconds, at most 1e15 either way.
+ * @param format vm_text_format_e, not VM_TEXT_NUMBER.
+ * @return The length the text takes, as snprintf returns it (without the NUL); 0: there is no such date.
  */
 static int format_time(char* buf, size_t cap, double s, uint8_t format) {
-  if (format == VM_TEXT_TIME) {
-    const int64_t day = ((int64_t)floor(s) % 86400 + 86400) % 86400;
-    return snprintf(buf, cap, "%02d:%02d:%02d", (int)(day / 3600), (int)(day / 60 % 60), (int)(day % 60));
+  if (format != VM_TEXT_DURATION) {
+    const int64_t t = (int64_t)floor(s);
+    const int day = (int)((t % DAY_S + DAY_S) % DAY_S);
+    int n = 0;
+    if (format == VM_TEXT_DATE || format == VM_TEXT_DATE_TIME) {
+      if (s < DATE_FROM_S || s >= DATE_TO_S) {
+        return 0;
+      }
+      n = format_date(buf, cap, (int32_t)((t - day) / DAY_S));
+    }
+    switch (format) {
+      case VM_TEXT_DATE:      return n;
+      case VM_TEXT_DATE_TIME: return n + snprintf(&buf[n], cap - (size_t)n, " %02d:%02d", day / 3600, day / 60 % 60);
+      case VM_TEXT_TIME_SHORT: return snprintf(buf, cap, "%02d:%02d", day / 3600, day / 60 % 60);
+      default:                return snprintf(buf, cap, "%02d:%02d:%02d", day / 3600, day / 60 % 60, day % 60);
+    }
   }
   const int64_t t = (int64_t)floor(fabs(s));
   return snprintf(buf, cap, "%s%lld:%02d:%02d", s < 0.0 ? "-" : "", (long long)(t / 3600), (int)(t / 60 % 60),

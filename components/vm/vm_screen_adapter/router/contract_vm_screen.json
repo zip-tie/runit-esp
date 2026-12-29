@@ -135,7 +135,7 @@
               "type": "string",
               "raw_type": "bytes",
               "offset": 4,
-              "description": "slot_n packed vm_screen_slot_t (6 bytes each: u16 obj_id, u16 idx, u8 decimals, u8 format: 0 number, 1 time of day, 2 duration) followed by UTF-8 format bytes with 0xFF markers"
+              "description": "slot_n packed vm_screen_slot_t (6 bytes each: u16 obj_id, u16 idx, u8 decimals, u8 format: 0 number, 1 time of day, 2 duration, 3 time without seconds, 4 date, 5 date and time) followed by UTF-8 format bytes with 0xFF markers"
             }
           ]
         }

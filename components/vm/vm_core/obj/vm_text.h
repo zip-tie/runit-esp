@@ -18,9 +18,12 @@ enum {
 
 /** @brief How a slot shows a number. Wire format: never renumber. */
 typedef enum {
-  VM_TEXT_NUMBER   = 0, /**< Decimal: `decimals` places for a float */
-  VM_TEXT_TIME     = 1, /**< A time of day, HH:MM:SS, from seconds (since midnight or 1970: the day is dropped) */
-  VM_TEXT_DURATION = 2, /**< A length of time, H:MM:SS, from seconds; the hours do not wrap, a minus sign below 0 */
+  VM_TEXT_NUMBER     = 0, /**< Decimal: `decimals` places for a float */
+  VM_TEXT_TIME       = 1, /**< A time of day, HH:MM:SS, from seconds (since midnight or 1970: the day is dropped) */
+  VM_TEXT_DURATION   = 2, /**< A length of time, H:MM:SS, from seconds; the hours do not wrap, a minus sign below 0 */
+  VM_TEXT_TIME_SHORT = 3, /**< TIME without its seconds, HH:MM */
+  VM_TEXT_DATE       = 4, /**< The day, DD.MM.YYYY, of seconds since 1970; `--` outside the years 1 to 9999 */
+  VM_TEXT_DATE_TIME  = 5, /**< DATE and TIME_SHORT, DD.MM.YYYY HH:MM */
   VM_TEXT_FORMAT_CNT,
 } vm_text_format_e;
 

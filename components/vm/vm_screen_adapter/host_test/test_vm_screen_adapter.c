@@ -609,6 +609,34 @@ void test_template_shows_seconds_as_a_time_of_day_or_a_duration(void) {
   TEST_ASSERT_EQUAL_STRING_LEN(expected, (const char*)last_set()->data, strlen(expected));
 }
 
+void test_template_shows_seconds_as_a_date_and_a_short_time(void) {
+  static const struct {
+    float seconds;
+    uint8_t format;
+    const char* shown;
+  } k_cases[] = {
+      {0.0f, VM_TEXT_DATE_TIME, "01.01.1970 00:00"},
+      {-1.0f, VM_TEXT_DATE_TIME, "31.12.1969 23:59"},
+      {951782400.0f, VM_TEXT_DATE, "29.02.2000"},
+      {1709164800.0f, VM_TEXT_DATE, "29.02.2024"},
+      {4107542400.0f, VM_TEXT_DATE, "01.03.2100"},  // no leap year
+      {3661.0f, VM_TEXT_TIME_SHORT, "01:01"},
+      {-1.0f, VM_TEXT_TIME_SHORT, "23:59"},
+      {1e12f, VM_TEXT_DATE, "--"},  // past the year 9999
+      {-1e12f, VM_TEXT_DATE_TIME, "--"},
+  };
+  const uint8_t fmt[] = {0xFFu};
+  for (size_t i = 0; i < sizeof k_cases / sizeof k_cases[0]; i++) {
+    vm_screen_adapter_clear();
+    obj_f(0u, 10u, k_cases[i].seconds);
+    const vm_screen_slot_t slot = {.obj_id = 10u, .format = k_cases[i].format};
+    TEST_ASSERT_NULL(bind_tpl(3u, VM_SCREEN_MODE_LATEST, &slot, 1u, fmt, sizeof fmt));
+    pass();
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)strlen(k_cases[i].shown), last_set()->len);
+    TEST_ASSERT_EQUAL_STRING_LEN(k_cases[i].shown, (const char*)last_set()->data, strlen(k_cases[i].shown));
+  }
+}
+
 /* ---- show and validation --------------------------------------------------------------------------------------- */
 
 void test_show_queues_sys_screens_show_to_this_boards_router_unanswered(void) {

@@ -23,7 +23,7 @@
     {
       "id": "time",
       "alias": "Time",
-      "description": "The date and time in seconds since 1970-01-01 00:00 UTC, with the time zone added; 0 while the board's clock was never set. Show it in a label as a time of day (HH:MM:SS).",
+      "description": "The date and time in seconds since 1970-01-01 00:00 UTC, with the time zone added; 0 while the board's clock was never set. A label or a Text block shows it as a time or a date. Keep it in an int variable: a float is up to two minutes off.",
       "value": "int"
     },
     {
