@@ -30,6 +30,7 @@ The block palette: the block types the VM can run. The core knows no block. It l
   - edge: sent once per rising enable; an enable that is on when the program starts counts as one
   - read: asked on every enabled pass and written to the outputs
 - While disabled, a block may send one idle op of the same contract (for example force low, brake or coast), using the address fields it last sent.
+- Several blocks may set one device by its type's own ops. When one of them sends its idle op, the enabled ones send their settings again in the next pass, so one may take over from another in any order. The idle op of an action (brake) does not make them.
 - ENO is on while the device accepts the calls (for edge ops, a pulse). A failed call is reported and clears ENO.
 - A wireless remote read with no value yet, or a stale one, keeps the outputs, clears ENO and is not reported.
 - Ops that do not map to one value (masks, setup structs) are not exposed as blocks. An op that takes an array has a block of its own.

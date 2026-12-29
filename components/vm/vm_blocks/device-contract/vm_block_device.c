@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "sys_watch_errors.h"
+#include "utils.h"
 #include "vm_blocks.h"
 
 /** @brief The size of the answer buffer: the largest answer, a mirror read's key and two i32. */
@@ -414,6 +415,9 @@ VM_HOT void vm_device_run(vm_block_h b, const vm_dev_contract_t* c) {
   run(b, d, &r);
 }
 
+/** @brief vm_dev_contract_t.idled of every device whose type has no table here. */
+static U_PSRAM_BSS vm_pass_t s_own_idled[SYS_DEVICE_ID_NONE];
+
 VM_HOT void vm_device_op_run(vm_block_h b) {
   vm_block_device_op_data_t* s = (vm_block_device_op_data_t*)vm_block_get_custom_data(b);
   vm_dev_op_t idle = s->row;  // its address, and nothing else
@@ -421,7 +425,9 @@ VM_HOT void vm_device_op_run(vm_block_h b) {
   idle.act = VM_DEV_ACT_EDGE;
   idle.nfield = s->naddr;
   idle.rtype[0] = VM_DEV_F_NONE;
-  const run_t r = {.op = &s->row, .idle = &idle, .naddr = s->naddr};
+  // Only a setting takes over: one block's speed after another's Stop. An action (brake) is not undone by those.
+  const run_t r = {.op = &s->row, .idle = &idle, .naddr = s->naddr,
+                   .idled = s->row.act == VM_DEV_ACT_CHANGE ? s_own_idled : NULL};
   run(b, &s->device, &r);
 }
 

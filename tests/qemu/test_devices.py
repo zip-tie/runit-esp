@@ -4,7 +4,7 @@ the firmware reads, what the firmware drives is what is shown."""
 import struct
 from collections import namedtuple
 
-from board import READ, BoardError
+from board import READ, VM, WRITE, BoardError
 from test_firmware import (IO_LEVEL, IO_MODE, IO_MODE_OUTPUT, IO_PWM_DUTY, NO_PIN, PCA9685, BoardTest)
 
 GPIO = 0  # the board's own GPIO device
@@ -13,11 +13,14 @@ SDA, SCL, INT = 8, 9, 14
 
 ESP_I2C, LED_STRIP = 0x4C, 0x51
 TCA6424A, DRV8962 = 0x42, 0x49
+SERVO, DC_MOTOR = 0x48, 0x4B
 
 IO_FREQUENCY, IO_INTR, IO_LOCKED = 0x0103, 0x0106, 0x0109
 MODE_INPUT, MODE_INPUT_PULLUP, MODE_PWM = 0, 1, 6
 RISING, FALLING, BOTH = 1, 2, 3
 HBRIDGE_DRIVE, HBRIDGE_CURRENT = 0x0500, 0x0503
+MOTOR_SPEED, MOTOR_STOP = 0xFF00, 0xFF02
+SERVO_TARGET, SERVO_RELEASE = 0xFF02, 0xFF04
 
 STRIP_COLOR, STRIP_FILL, STRIP_EFFECT, STRIP_PIXELS = 0xFF00, 0xFF01, 0xFF03, 0xFF06
 EFFECT_CHASE = 3
@@ -43,6 +46,13 @@ class DeviceTest(BoardTest):
     def make_chip(self, type_id, config, device=CHIP):
         self.board.create(BUS, ESP_I2C, bytes([0]) + pin(SDA) + pin(SCL) + b"\1")
         self.board.create(device, type_id, bytes([BUS]) + config)
+
+    def make_half_bridges(self):
+        """A DRV8962 that runs four half bridges: channel 0 is driven by pin 10."""
+        pins = [pin(n) for n in (10, 11, 12, 13)] + [NO_PIN] * 4 + [pin(4), pin(5), NO_PIN, NO_PIN, pin(16), pin(INT),
+                                                                   NO_PIN]
+        config = b"\1" + b"".join(pins) + struct.pack("<I4IIB", 20000, *[0] * 4, 0, 1)
+        self.board.create(CHIP, DRV8962, config)
 
     def read(self, op, args=b"", device=CHIP, form="<i"):
         return struct.unpack(form, self.board.device(device, op, args, READ))[0]
@@ -139,10 +149,7 @@ class Chips(DeviceTest):
         self.board.shown("21.frequency", 50, within=1)
 
     def test_drv8962_measures_its_currents_and_reports_a_fault(self):
-        pins = [pin(n) for n in (10, 11, 12, 13)] + [NO_PIN] * 4 + [pin(4), pin(5), NO_PIN, NO_PIN, pin(16), pin(INT),
-                                                                   NO_PIN]
-        config = b"\1" + b"".join(pins) + struct.pack("<I4IIB", 20000, *[0] * 4, 0, 1)
-        self.board.create(CHIP, DRV8962, config)
+        self.make_half_bridges()
 
         self.board.device(CHIP, HBRIDGE_DRIVE, struct.pack("<Bh", 0, 2048))
         self.board.set("21.current_1", 1500)
@@ -178,3 +185,54 @@ class Lines(DeviceTest):
         for at in (1, 2, 3, 0):
             want = [RED if i == at else 0 for i in range(4)]
             self.board.wait(f"the light at LED {at}", lambda want=want: self.leds() == want, 3)
+
+
+class Blocks(DeviceTest):
+    """The block that runs a device type's own operations, on real drivers."""
+
+    MOTOR, SERVO = 22, 23  # the devices
+    SLOW, FAST, POSITION = 0, 1, 2  # the blocks, each enabled by the boolean of the same number
+
+    @staticmethod
+    def setting(block, device, op, value_x10, idle_op):
+        """A block that sets `value_x10`, an i16, while its boolean is true, and runs `idle_op` when it stops being so."""
+        block_type, change, i16, none = 39, 0, 2, 0xFFFF
+        data = struct.pack("<HHHBB18i", device, op, idle_op, 0, WRITE, value_x10, *[0] * 17)
+        row = struct.pack("<HBB4B6B2x6f6i4f", op, change, 1, *[0] * 4, i16, *[0] * 5, *[0] * 6, *[0] * 6, *[0] * 4)
+        state = data + row + bytes(4)
+        head = struct.pack("<HHBBBBBBHH", block, block, block_type, 1, 0, 1, 0, 0, len(state), none)
+        return head + struct.pack("<HH", none, block) + state
+
+    def enable(self, *enabled):
+        """Writes the three booleans at once, so in one pass."""
+        records = [struct.pack("<HHHB", i, 0, 1, i in enabled) for i in range(3)]
+        self.board.service(VM, 4, bytes([3]) + b"".join(records))
+
+    def start(self, *blocks):
+        boolean, mutable = 6, 1
+        self.board.service(VM, 2, struct.pack("<HHHI", 3, 3, len(blocks), 4096))
+        self.board.service(VM, 3, bytes([3]) + b"".join(struct.pack("<HHBB", i, 1, boolean, mutable) for i in range(3)))
+        self.enable()
+        self.board.service(VM, 5, bytes([3]) + b"".join(struct.pack("<HHBB", i, i, 0, 0) for i in range(3)))
+        for block in blocks:
+            self.board.service(VM, 6, block)
+        self.board.service(VM, 8, bytes([5]))
+
+    def test_a_disabled_block_stops_its_motor_and_releases_its_servo(self):
+        self.make_half_bridges()
+        self.board.create(self.MOTOR, DC_MOTOR, struct.pack("<8Bb5H", CHIP, 0, 1, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 500))
+        self.board.create(self.SERVO, SERVO, pin(6) + struct.pack("<3B6H", 0, 0, 0, 0, 180, 90, 500, 2500, 0))
+        self.start(self.setting(self.SLOW, self.MOTOR, MOTOR_SPEED, 250, MOTOR_STOP),
+                   self.setting(self.FAST, self.MOTOR, MOTOR_SPEED, 500, MOTOR_STOP),
+                   self.setting(self.POSITION, self.SERVO, SERVO_TARGET, 1800, SERVO_RELEASE))
+
+        self.enable(self.FAST, self.POSITION)
+        self.board.shown("0.duty_10", 500, within=5)
+        self.board.shown("0.duty_6", 125, within=2)  # 2.5 ms of 20 ms
+
+        self.enable(self.SLOW)  # it runs before the block that stops the motor in this pass
+        self.board.shown("0.duty_6", 0)
+        self.board.shown("0.duty_10", 250, within=5)
+
+        self.enable()
+        self.board.shown("0.duty_10", 0)

@@ -133,6 +133,57 @@ void test_device_op_sends_a_setting_when_it_changes_and_its_address_when_it_is_d
   TEST_ASSERT_EQUAL_UINT8(3, s_probe.off);
 }
 
+/** @brief A block that sets the gain of channel 3 to `k`, enabled by `en`, and turns the channel off when it is disabled. */
+static void gain_block(vmh_prog_t* p, uint16_t en, float k, uint8_t act) {
+  vm_block_device_op_data_t d = probe_state(OWN_TPROBE_OP_GAIN, CMD_DIR_WRITE, (vm_dev_op_t){
+      .act = act, .nfield = 3, .ftype = {VM_DEV_F_U8, VM_DEV_F_F32, VM_DEV_F_I8}, .scale = {0, 1.0f, 0}});
+  d.device.k[0] = 3;
+  memcpy(&d.device.k[1], &k, sizeof k);
+  d.device.idle_op = OWN_TPROBE_OP_OFF;
+  d.naddr = 1;
+  const vmh_blk_t b = {.type = VM_BLK_DEVICE_OP, .nen = 1, .en = {vmh_pin(p, en)}, .state = &d, .state_len = sizeof d};
+  vmh_block(p, &b);
+}
+
+void test_device_op_takes_over_from_a_block_that_is_disabled_in_any_order(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t first = vmh_b(&p, false), last = vmh_b(&p, true);
+  gain_block(&p, first, 1.0f, VM_DEV_ACT_CHANGE);
+  gain_block(&p, last, 2.0f, VM_DEV_ACT_CHANGE);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(2.0f, s_probe.gain.gain);
+
+  vmh_object(first)->payload[0] = 1;  // it sends before the other turns the channel off
+  vmh_object(last)->payload[0] = 0;
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(1, s_probe.offs);
+  vmh_passes(3);
+
+  TEST_ASSERT_EQUAL_UINT32(3, s_probe.gains);  // once more after the OFF, and not again
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, s_probe.gain.gain);
+  TEST_ASSERT_EQUAL_UINT32(1, s_probe.offs);
+}
+
+void test_device_op_stays_as_an_action_left_it(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t on = vmh_b(&p, true), once = vmh_b(&p, false);
+  gain_block(&p, on, 1.0f, VM_DEV_ACT_CHANGE);
+  gain_block(&p, once, 0.0f, VM_DEV_ACT_EDGE);
+  vmh_start_scan(&p);
+  vmh_pass();
+
+  vmh_object(once)->payload[0] = 1;
+  vmh_pass();
+  vmh_object(once)->payload[0] = 0;
+  vmh_passes(3);
+
+  TEST_ASSERT_EQUAL_UINT32(1, s_probe.offs);
+  TEST_ASSERT_EQUAL_UINT32(2, s_probe.gains);  // the setting's and the action's: the setting is not sent again
+}
+
 void test_device_op_with_a_row_that_cannot_be_is_not_loaded(void) {
   const vm_dev_op_t good = {.act = VM_DEV_ACT_CHANGE, .nfield = 1, .ftype = {VM_DEV_F_U8}};
   struct {

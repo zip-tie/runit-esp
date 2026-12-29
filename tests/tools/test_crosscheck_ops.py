@@ -204,6 +204,17 @@ class OpsCheck(Tree):
             self.problems()
 
 
+class BlockCheck(Tree):
+    def test_a_setting_that_does_not_say_where_it_is_kept_is_told(self):
+        fields = [{"id": "gain", "type": "number", "raw_type": "u16", "offset": 4}, {"id": "mode", "type": "number", "raw_type": "u16"}]
+        self.write()
+        checker = crosscheck.Checker()
+
+        checker.block(self.root / "block_glow.json", {"id": "glow", "integration": "core", "fields": fields})
+
+        self.assertEqual(["block_glow.json: fields/mode: has no 'raw_type' and 'offset': where the block's state keeps it"], checker.problems)
+
+
 class LacksCheck(Tree):
     """A second driver, STRIP, of the contract LAMP: it has no OFF, and does not publish the lamp's event."""
 

@@ -33,7 +33,7 @@
     {
       "id": "idle",
       "alias": "When disabled",
-      "description": "What the block does once when it stops being enabled.",
+      "description": "What the block does once when it stops being enabled. The motor's other Speed blocks that are enabled then set their speed again.",
       "type": "enum",
       "options": [
         {
@@ -57,7 +57,10 @@
           "description": "Stop driving at once: the motor rolls free."
         }
       ],
-      "default": 65282
+      "default": 65282,
+      "raw_type": "u16",
+      "offset": 4,
+      "size": 2
     }
   ],
   "variants": [
