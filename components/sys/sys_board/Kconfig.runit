@@ -1,0 +1,10 @@
+menu "sys_board"
+
+    config SYS_BOARD_STABLE_S
+        int "A start that lasts this long is a good one (s)"
+        default 30
+        range 5 600
+        help
+          The crashes in a row before it no longer count, so they hold nothing back at the next start.
+
+endmenu

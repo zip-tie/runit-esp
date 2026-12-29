@@ -25,6 +25,14 @@ menu "provider_console"
           RX buffer of the UART (and USB-Serial-JTAG) driver installed on the
           console. Must be larger than the UART hardware FIFO (128 bytes).
 
+    config PROVIDER_CONSOLE_DRIVER_TX_BUF
+        int "UART driver TX buffer (bytes)"
+        default 4096
+        range 256 16384
+        help
+          A burst waits here, not in the TX task. Must be larger than the UART
+          hardware FIFO (128 bytes).
+
     config PROVIDER_CONSOLE_TX_QUEUE
         int "TX queue (bytes)"
         default 8192

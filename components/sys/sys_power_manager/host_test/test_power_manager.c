@@ -606,7 +606,7 @@ void test_reset_pd_offers_missed_pd_ovp_hysteresis_and_router(void) {
   TEST_ASSERT_EQUAL_HEX32(ERR_CMD_BAD_LEN, err_root_tag(e));
   err_free(e);
 
-  /* PD OFF asks nothing; setting PD_MAX asks once; PD_EV_OPTIONS_CHANGED asks again; missed PD retries after 2s. */
+  /* PD OFF asks nothing; setting PD_MAX asks once; PD_EV_OPTIONS_CHANGED asks again; a missed PD request is sent again. */
   const sys_power_manager_cfg_t cfg = {.mode = SYS_POWER_BUDGET_STRICT, .source = SYS_POWER_SOURCE_USB};
   TEST_ASSERT_NULL(sys_power_manager_set_config(&cfg));
   host_ms(200);
@@ -626,7 +626,7 @@ void test_reset_pd_offers_missed_pd_ovp_hysteresis_and_router(void) {
   host_ms(40);
   TEST_ASSERT_EQUAL_INT(3, atomic_load(&s_mock[DEV_BUS]->requests));
   s_mock[DEV_BUS]->pd_ignored = false;
-  host_ms(2100);
+  host_ms(CONFIG_SYS_POWER_MANAGER_PD_SETTLE_MS + CONFIG_SYS_POWER_MANAGER_PERIOD_MS + 20u);
   TEST_ASSERT_EQUAL_INT(4, atomic_load(&s_mock[DEV_BUS]->requests));
 
   /* INPUT_OVP above max_mV + 500 mV. */

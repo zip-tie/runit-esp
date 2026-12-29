@@ -10,13 +10,11 @@
 #include <stdio.h>
 #include <sys/time.h>
 
+#include "kconfig/sys_tcp.h"
 #include "lwip/netdb.h"
 #include "lwip/sockets.h"
 
 ERR_MODULE_DEFINE(MODULE_ID_TCP, ERR_SYS_TCP_MAP)
-
-/** @brief Send timeout, so a stalled peer cannot hold the sending task forever [ms]. */
-#define TCP_SEND_TIMEOUT_MS 5000u
 
 /**
  * @brief Waits for a non-blocking connect to finish.
@@ -75,7 +73,7 @@ static int connect_addr(const struct addrinfo *addr, uint32_t timeout_ms, int *e
     int on = 1;
     (void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
     (void)setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
-    struct timeval snd = { .tv_sec = (long)(TCP_SEND_TIMEOUT_MS / 1000u), .tv_usec = 0 };
+    struct timeval snd = { .tv_sec = CONFIG_SYS_TCP_SEND_TIMEOUT_MS / 1000, .tv_usec = CONFIG_SYS_TCP_SEND_TIMEOUT_MS % 1000 * 1000 };
     (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &snd, sizeof(snd));
     return fd;
 }

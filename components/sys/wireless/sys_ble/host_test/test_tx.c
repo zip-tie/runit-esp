@@ -13,6 +13,7 @@
 #include "fake_ble_stack.h"
 #include "fake_nimble.h"
 #include "host/ble_hs.h"
+#include "kconfig/sys_ble.h"
 #include "sys_ble.h"
 #include "sys_ble_internal.h"
 
@@ -24,6 +25,9 @@
 #define FRAMED 0x2A00 /* a session's characteristic */
 #define RAW    0x2A01 /* raw bytes, no packet header */
 #define NO_OUT 0x2A02 /* written by the client only */
+
+/** @brief An apply with a client connected is done by then. */
+#define APPLIED_MS (CONFIG_SYS_BLE_APPLY_DELAY_MS + 50u)
 
 /** @brief Every test makes its characteristics anew: the room in a queue depends on where its last item ended. */
 void setUp(void) {
@@ -305,8 +309,8 @@ void test_busy_client_does_not_hold_up_the_table(void) {
   host_ms(10);
   TEST_ASSERT_NULL(sys_ble_service_create(0x1901, true));
 
-  sys_ble_apply(); /* 200 ms with a client */
-  host_ms(250);
+  sys_ble_apply();
+  host_ms(APPLIED_MS);
 
   TEST_ASSERT_EQUAL_INT(1, g_fble.add_calls);
   TEST_ASSERT_GREATER_THAN_INT(100, g_fble.notify_calls); /* it was busy all the time */
@@ -440,7 +444,7 @@ void test_rest_of_an_item_goes_with_its_characteristic(void) {
   TEST_ASSERT_NULL(sys_ble_service_create(0x1902, true));
   TEST_ASSERT_NULL(sys_ble_char_create(0x1902, 0x2B02, SYS_BLE_CHR_NOTIFY, SYS_BLE_TX_BYTES(2), NULL));
   sys_ble_apply();
-  host_ms(250);
+  host_ms(APPLIED_MS);
   subscribe(0x2B02);
   g_fble.notify_nomem_once = NEVER;
   TEST_ASSERT_NULL(send(0x2B02, 'a', 4, 0, 0));
@@ -448,7 +452,7 @@ void test_rest_of_an_item_goes_with_its_characteristic(void) {
 
   TEST_ASSERT_NULL(sys_ble_service_remove(0x1902));
   sys_ble_apply();
-  host_ms(250);
+  host_ms(APPLIED_MS);
   g_fble.notify_nomem_once = 0;
   host_ms(20);
 

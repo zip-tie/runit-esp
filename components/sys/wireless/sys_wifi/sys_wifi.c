@@ -41,12 +41,12 @@ static struct {
     sys_wifi_state_t state;
     bool wanted;
     bool scanning;                       /**< From sys_wifi_scan to the scan's end (its SCAN_DONE, or apply's stop) */
-    sys_wifi_ap_t aps[SYS_WIFI_SCAN_MAX]; /**< The last scan's networks, strongest first */
+    sys_wifi_ap_t aps[CONFIG_SYS_WIFI_SCAN_MAX]; /**< The last scan's networks, strongest first */
     size_t ap_count;
 } s_wifi U_PSRAM_BSS;
 
 /** @brief The networks of the scan being read out; the event loop's only (scan_done). */
-static U_PSRAM_BSS sys_wifi_ap_t s_found[SYS_WIFI_SCAN_MAX];
+static U_PSRAM_BSS sys_wifi_ap_t s_found[CONFIG_SYS_WIFI_SCAN_MAX];
 
 /**
  * @brief Joins again after a drop or a refused try while wanted (once, CONFIG_SYS_WIFI_RETRY_MS later).
@@ -101,7 +101,7 @@ static void retry_cb(void *ctx)
 }
 
 /**
- * @brief Adds an access point to s_found: one entry per SSID (its strongest), the strongest SYS_WIFI_SCAN_MAX.
+ * @brief Adds an access point to s_found: one entry per SSID (its strongest), the strongest CONFIG_SYS_WIFI_SCAN_MAX.
  * @param rec         The access point the driver reported.
  * @param[in,out] count Entries in s_found; grows by one when a new network fits.
  */
@@ -122,7 +122,7 @@ static void keep_ap(const wifi_ap_record_t *rec, size_t *count)
         }
     }
     if (at == *count) {
-        if (*count < SYS_WIFI_SCAN_MAX) {
+        if (*count < CONFIG_SYS_WIFI_SCAN_MAX) {
             (*count)++;
         } else {
             at = *count - 1u; // the weakest, the list being sorted

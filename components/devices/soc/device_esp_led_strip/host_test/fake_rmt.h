@@ -6,8 +6,10 @@
 #pragma once
 
 #include "driver/rmt_tx.h"
+#include "kconfig/device_esp_led_strip.h"
 
-#define FAKE_RMT_BYTES 1300u
+/** @brief Room for the longest strip, four bytes an LED, and for more than that, which a test then sees. */
+#define FAKE_RMT_BYTES (4u * CONFIG_ESP_LED_STRIP_LEDS_MAX + 100u)
 
 /** @brief The LEDs on a GPIO, as they read the line. */
 typedef struct {

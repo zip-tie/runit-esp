@@ -36,7 +36,6 @@
 #define USB_JTAG_TX_BUF 512u                        // the driver's TX buffer: a frame in a few writes
 #define USB_JTAG_PIECE  (USB_JTAG_TX_BUF / 2u)      // the longest write the driver takes at once
 #define USB_GONE_MS     5u                          // no USB host for this long: none is there
-#define UART_TX_BUF     4096u                       // the console's UART TX buffer: a burst waits there, not here
 #define UART_RX_FULL    16                          // bytes in the 128 of the receive FIFO that raise the interrupt: 1.2 ms of room at 921600
 #define UART_EVENTS     1u                          // the driver's event only wakes the RX task, which then reads all there is
 #define READ_CHUNK      64u
@@ -247,7 +246,7 @@ static err_h console_create(sys_data_provider_t* p, const void* cfg_in) {
   const provider_console_cfg_t* cfg = cfg_in;
   ERR_CHECK(s_console.provider == NULL, ERR_PROV_IN_USE, .provider = (uint8_t)p->port.id);
   if (!uart_is_driver_installed(CONSOLE_PORT)) {
-    ERR_TRY_ESP(uart_driver_install(CONSOLE_PORT, CONFIG_PROVIDER_CONSOLE_DRIVER_RX_BUF, UART_TX_BUF, UART_EVENTS,
+    ERR_TRY_ESP(uart_driver_install(CONSOLE_PORT, CONFIG_PROVIDER_CONSOLE_DRIVER_RX_BUF, CONFIG_PROVIDER_CONSOLE_DRIVER_TX_BUF, UART_EVENTS,
                                     &s_console.events, 0));
     // ESP-IDF's 120 leaves 87 us at 921600: an interrupt held up longer lost bytes, so a command got no answer.
     ERR_TRY_ESP(uart_set_rx_full_threshold(CONSOLE_PORT, UART_RX_FULL));

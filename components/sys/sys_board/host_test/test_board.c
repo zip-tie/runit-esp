@@ -7,6 +7,7 @@
 
 #include "fake_nvs.h"
 #include "kconfig/sys_actions.h"
+#include "kconfig/sys_board.h"
 #include "nvs_store.h"
 #include "router.h"
 #include "router_table.h"
@@ -228,7 +229,7 @@ void test_a_start_that_lasts_clears_the_count_but_not_what_it_held_back(void) {
   for (uint32_t i = 0; i < 3; i++) {
     (void)start_after(ESP_RST_PANIC);
   }
-  host_ms(30000);
+  host_ms(CONFIG_SYS_BOARD_STABLE_S * 1000u);
   TEST_ASSERT_EQUAL_UINT32(2, boot_all());
   TEST_ASSERT_FALSE(start_after(ESP_RST_PANIC));
 }

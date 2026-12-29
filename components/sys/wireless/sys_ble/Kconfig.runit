@@ -37,6 +37,25 @@ menu "sys_ble"
           A service NimBLE refused is tried again this long after, until it works or it is removed. Its error is
           reported once.
 
+    config SYS_BLE_SCAN_MAX
+        int "Boards a scan keeps"
+        default 16
+        range 1 20
+        help
+          The first ones found. They all have to fit one answer.
+
+    config SYS_BLE_CONNECT_TIMEOUT_MS
+        int "Connect timeout to another board (ms)"
+        default 4000
+        range 500 30000
+
+    config SYS_BLE_RECONNECT_MS
+        int "Wait before connecting to another board again (ms)"
+        default 1000
+        range 100 60000
+        help
+          After a link that dropped or a connect that failed.
+
     config SYS_BLE_CHANNELS_MAX
         int "Channels (raw characteristics whose last message is kept)"
         default 8

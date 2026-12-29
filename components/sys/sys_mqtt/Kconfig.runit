@@ -67,6 +67,13 @@ menu "MQTT (sys_mqtt)"
             Maximum time the link waits for the broker's TCP handshake (sys_tcp_open), and
             then for its answer to the MQTT CONNECT.
 
+    config SYS_MQTT_LOCK_TIMEOUT_MS
+        int "Wait for another packet on its way out (ms)"
+        default 1000
+        range 100 10000
+        help
+            One packet is sent at a time. A sender that waits longer for the one before gives up with an error.
+
     config SYS_MQTT_POLL_MS
         int "MQTT worker poll period (ms)"
         default 10

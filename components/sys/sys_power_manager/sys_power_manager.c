@@ -21,9 +21,6 @@ ERR_MODULE_DEFINE(MODULE_ID_PWRM, ERR_SYS_POWER_MANAGER_MAP)
 // INPUT_OVP only this far above max_mV: a source at the board's limit reads a step of the monitor over it.
 #define INPUT_OVP_MARGIN_MV 500u
 #define LIPO_CELLS_MIN 2  // the board does not run from one cell
-// A USB-PD request the measured input has not reached this long after it was sent is sent again (a charger that took
-// none, a sink back on another profile).
-#define PD_SETTLE_MS 2000u
 
 /** @brief The budget settings before LAYOUT starts the manager (what get_config answers while stopped). */
 static const sys_power_manager_cfg_t k_default_cfg = {
@@ -90,7 +87,7 @@ static bool pick_offer(uint32_t want_mV, pwrm_offer_t* out) {
 }
 
 /**
- * @brief Whether the measured input missed the last USB-PD request: it had PD_SETTLE_MS to get there and is still off
+ * @brief Whether the measured input missed the last USB-PD request: it had CONFIG_SYS_POWER_MANAGER_PD_SETTLE_MS to get there and is still off
  *        (pwrm_input_off). Without an input monitor nothing is missed.
  * @param have_input The input was read this tick (read_input).
  * @return True when the request is to be sent again.
@@ -125,7 +122,7 @@ static void update_pd(sys_power_source_e source, bool have_input) {
   if (same && !pd_missed(have_input)) return;
   g_pwrm.pd_req.mV = o.mV;
   g_pwrm.pd_req.mA = o.mA;
-  board_deadline_arm(&g_pwrm.pd_req.settle, PD_SETTLE_MS);
+  board_deadline_arm(&g_pwrm.pd_req.settle, CONFIG_SYS_POWER_MANAGER_PD_SETTLE_MS);
   err_report(SYS_DEVICE_SET(g_pwrm.layout.usb_pd, CONTRACT_PD, OP_SETTINGS, .voltage_mV = o.mV, .current_mA = o.mA));
   if (!same && g_pwrm.pd.mode == SYS_POWER_PD_VOLTAGE && o.mV != g_pwrm.pd.voltage_mV) {
     err_report(SYS_EVENT_PUBLISH(PWRM_EV_PD_FIXED, SYS_DEVICE_ID_NONE, 0, .mV = (int32_t)o.mV));

@@ -28,7 +28,7 @@ static const char* TAG = "vm_exec";
    late radio is a dropped connection. It is above the render task there: a pass has its time, a picture can wait. */
 
 /** @brief Supervisor task handle and static stack. */
-U_TASK_DEFINE(vm_exec_task_h, 6144);
+U_TASK_DEFINE(vm_exec_task_h, CONFIG_VM_EXEC_TASK_STACK);
 
 /** @brief Supervisor runtime state, barriers, cancellation and latched fault status. */
 static struct {

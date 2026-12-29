@@ -19,4 +19,11 @@ menu "Wi-Fi (sys_wifi)"
         help
             While the network is wanted (sys_wifi_connect), the wait before joining again after a drop or a failed try.
 
+    config SYS_WIFI_SCAN_MAX
+        int "Networks a scan keeps"
+        default 12
+        range 1 14
+        help
+            The strongest, one per SSID. They all have to fit one answer.
+
 endmenu

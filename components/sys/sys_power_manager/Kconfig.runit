@@ -23,6 +23,14 @@ menu "sys_power_manager"
           least this much, so noise on the input voltage doesn't reprogram the
           regulators every period.
 
+    config SYS_POWER_MANAGER_PD_SETTLE_MS
+        int "Time a USB-PD request has to show on the input (ms)"
+        default 2000
+        range 500 30000
+        help
+          A request the measured input has not reached by then is sent again:
+          the charger took none, or the sink is back on another profile.
+
     config SYS_POWER_MANAGER_INPUT_WARNING_PCT
         int "Input current warning (% of the limit)"
         default 90

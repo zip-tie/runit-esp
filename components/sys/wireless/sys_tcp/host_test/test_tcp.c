@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "fake_lwip.h"
+#include "kconfig/sys_tcp.h"
 #include "lwip/sockets.h"
 #include "sys_tcp.h"
 
@@ -34,7 +35,7 @@ void test_open_validation_resolve_and_connect_paths(void) {
   TEST_ASSERT_EQUAL_INT(10, s.fd);
   TEST_ASSERT_EQUAL_INT(1, g_lwip.nodelay_set);
   TEST_ASSERT_EQUAL_INT(1, g_lwip.keepalive_set);
-  TEST_ASSERT_EQUAL_INT(5000, g_lwip.sndtimeo_ms);
+  TEST_ASSERT_EQUAL_INT(CONFIG_SYS_TCP_SEND_TIMEOUT_MS, g_lwip.sndtimeo_ms);
   TEST_ASSERT_EQUAL_INT(1, g_lwip.freeaddrinfo_calls);
 
   /* Re-opening closes the previous socket first. */
