@@ -274,6 +274,12 @@ extern const int lamp_most, lamp_least;""")
 
 
 class TheInterfaces(unittest.TestCase):
+    def test_a_flag_of_the_firmware_is_read_from_a_define_and_from_an_enum(self):
+        self.assertEqual([3, 4, 2], [_kit.macro(text, "A_FLAG") for text in
+                                     ("#define A_FLAG 3u  // x\n", "#define A_FLAG (1u << 2)\n", "  A_FLAG  = 1u << 1,  /**< x */\n")])
+        header = (ESP / "components" / "sys" / "sys_device" / "sys_device.h").read_text(encoding="utf-8")
+        self.assertEqual(LOCAL, _kit.macro(header, "SYS_DEVICE_OP_LOCAL"))
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

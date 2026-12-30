@@ -73,8 +73,8 @@ def find_toolchain(given=None):
 # ---- the interfaces, from the C sources ---------------------------------------------------------------------------
 
 def macro(text, name):
-    """The number of a #define: 3u or (1u << 2)."""
-    found = re.search(rf"#define {name}\s+\(?(\w+?)u?\s*(?:<<\s*(\d+)\))?\s*(?://.*|/\*.*)?$", text, re.M)
+    """The number of a #define or of an enum's member: 3u, (1u << 2) or 1u << 2."""
+    found = re.search(rf"^(?:#define {name}\s+|\s*{name}\s*=\s*)\(?(\w+?)u?\s*(?:<<\s*(\d+)\)?)?\s*,?\s*(?://.*|/\*.*)?$", text, re.M)
     if not found:
         raise ImageError(f"{name} not found")
     return int(found[1], 0) << int(found[2] or 0)
