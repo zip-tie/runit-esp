@@ -23,7 +23,7 @@
  */
 
 /** @brief Which signal wins when the enable and RESET are both true. */
-typedef enum {
+typedef enum vm_latch_mode_e : uint8_t {
   VM_LATCH_SET_DOMINANT = 0,  /**< When EN and RESET are both true the output is set */
   VM_LATCH_RESET_DOMINANT = 1,  /**< When EN and RESET are both true the output is reset */
   VM_LATCH_MODE_CNT = 2,
@@ -34,9 +34,9 @@ typedef enum {
 
 /** @brief The state of a LATCH block: its mode and its held state. */
 typedef struct __attribute__((aligned(4))) {
-  uint8_t mode;  /**< Which signal wins when EN and RESET are true (vm_latch_mode_e) */
-  uint8_t flags;  /**< VM_LATCH_F_* bits */
-  uint16_t _pad;  /**< Padding to 4 bytes */
+  vm_latch_mode_e mode;  /**< Which signal wins when EN and RESET are true */
+  uint8_t flags;         /**< VM_LATCH_F_* bits */
+  uint16_t _pad;         /**< Padding to 4 bytes */
 } vm_block_latch_data_t;
 
 _Static_assert(sizeof(vm_block_latch_data_t) == 4, "vm_block_latch_data_t must be 4 bytes");
@@ -67,7 +67,7 @@ static bool vm_verify_latch(vm_block_h b) {
  * @param[in] reset RESET
  * @return The held state after the pass
  */
-static bool vm_latch_step(uint8_t mode, bool held, bool set, bool reset) {
+static bool vm_latch_step(vm_latch_mode_e mode, bool held, bool set, bool reset) {
   return (mode == VM_LATCH_RESET_DOMINANT) ? (!reset && (set || held)) : (set || (held && !reset));
 }
 

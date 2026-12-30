@@ -42,7 +42,7 @@ uint64_t package_image_size(const package_header_t* header);
  * @param[out] image Its parts, valid as long as `data`
  * @return ERR_PACKAGE_BAD_IMAGE, ERR_PACKAGE_TOO_BIG, ERR_PACKAGE_CHIP, ERR_PACKAGE_OPTIONS, ERR_PACKAGE_INTERFACE
  */
-MUST_USE err_h package_image_open(const void* data, uint32_t room, uint8_t chip, package_image_t* image);
+MUST_USE err_h package_image_open(const void* data, uint32_t room, package_chip_e chip, package_image_t* image);
 
 /** @brief Going through the words of an image, from the first one on. */
 typedef struct {

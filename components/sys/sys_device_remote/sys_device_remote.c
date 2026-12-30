@@ -344,7 +344,7 @@ void sys_device_remote_unsubscribe(uint8_t id, uint8_t peer) {
   drop_listener(handle);
 }
 
-static void frame_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void frame_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                      cmd_in_t body);
 
 /** @brief The module's port REMOTE (DATA_MATRIX_PORT(MODULE, MODULE_ID_REMOTE)): frames out to a subscriber's session by name, in from the boards. */
@@ -398,7 +398,7 @@ static void send_out(uint8_t* packet, uint32_t len) {
  * @param[in] head   The packet, its command header first
  * @param[in] body   Empty: what comes in is in one part; unused
  */
-static void frame_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void frame_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                      cmd_in_t body) {
   (void)self;
   (void)from;
@@ -441,7 +441,7 @@ static void send_subscription(uint8_t board, uint8_t remote_id, uint8_t op);
  * @param[in] len    Its size in bytes
  * @return NULL
  */
-static err_h on_subscribed(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h on_subscribed(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data, uint32_t len) {
   if (status == ROUTER_STATUS_OK) {
     return NULL;
   }
@@ -598,7 +598,7 @@ static err_h down(err_h err, uint8_t board, uint8_t remote_id) {
  * @param[in] len    Its size in bytes
  * @return NULL
  */
-static err_h on_write_done(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h on_write_done(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data, uint32_t len) {
   const uint8_t board = (uint8_t)(uintptr_t)ctx;
   const cmd_in_t req = {cmd->req, cmd->req_len};
   if (status == ROUTER_STATUS_OK) {
@@ -647,8 +647,8 @@ static bool wired_now(uint8_t board) {
  * @return NULL; ERR_REMOTE_RELAY for a board's own command to this device; ERR_DEV_REMOTE_DOWN for a board that is
  * gone, else the answer's error
  */
-static err_h call(const sys_device_remote_t* where, uint8_t dir, uint16_t op, uint8_t op_flags, cmd_in_t in,
-                  cmd_out_t* out) {
+static err_h call(const sys_device_remote_t* where, cmd_dir_e dir, uint16_t op, sys_device_op_flag_e op_flags,
+                  cmd_in_t in, cmd_out_t* out) {
   // The command itself is looked at, not this call: a device or a stored action of this board, set off by another
   // board's command, may use its remote devices.
   const cmd_req_t* origin = router_origin();

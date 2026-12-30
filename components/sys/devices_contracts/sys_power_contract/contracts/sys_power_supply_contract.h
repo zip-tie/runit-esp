@@ -23,7 +23,7 @@ extern "C" {
 
 /** @brief Which source feeds the power mux's load (sys_power_supply_source_e). */
 //#ref-enum @alias Supply Source
-typedef enum {
+typedef enum sys_power_supply_source_e : uint8_t {
   SYS_POWER_SUPPLY_OFF = 0,  //@alias Off @description Output unpowered
   SYS_POWER_SUPPLY_A = 1,    //@alias Source A @description Output fed from source A
   SYS_POWER_SUPPLY_B = 2,    //@alias Source B @description Output fed from source B
@@ -31,7 +31,7 @@ typedef enum {
 
 /** @brief SOURCE args and answer */
 typedef struct __attribute__((packed)) {
-  uint8_t source;  /**< sys_power_supply_source_e */
+  sys_power_supply_source_e source;
 } supply_select_args_t;
 
 /**

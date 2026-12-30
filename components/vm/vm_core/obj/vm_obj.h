@@ -39,7 +39,7 @@
  * @brief Possible types of object items stored
  */
 //#ref-enum @alias VM Data Type
-typedef enum vm_obj_t_e {
+typedef enum vm_obj_t_e : uint8_t {
   VM_OBJ_NONE = 0,  //@alias Empty @description Empty: no payload type
   VM_OBJ_PTR  = 1,  //@alias Object Reference @description Object reference: reference to another VM object (wire: 2B, mem: 4B)
   VM_OBJ_U8   = 2,  //@alias Unsigned 8-bit Integer @description Unsigned 8-bit integer (wire: 1B, mem: 1B)
@@ -52,12 +52,14 @@ typedef enum vm_obj_t_e {
 
 /** @brief The object's flags: the bits of vm_obj_head_t.f in their order, and the flag byte of the wire head
  * (vm_wire.h). The app sets mutable, retentive and usr_protected; tagged and dynamic are the board's. */
-//#ref-defines vm_obj_flag @alias Object Flags @prefix VM_OBJ_F_
-#define VM_OBJ_F_MUTABLE       (1u << 0)  //@alias Writable @description Writable at run time
-#define VM_OBJ_F_TAGGED        (1u << 3)  //@alias Named by the board @description Named by the board
-#define VM_OBJ_F_RETENTIVE     (1u << 4)  //@alias Retained @description Retained after restart
-#define VM_OBJ_F_DYNAMIC       (1u << 5)  //@alias Heap object @description Heap object
-#define VM_OBJ_F_USR_PROTECTED (1u << 6)  //@alias User-protected @description User runtime writes refused
+//#ref-enum @alias Object Flags
+typedef enum vm_obj_flag_e : uint8_t {
+  VM_OBJ_F_MUTABLE       = 1u << 0,  //@alias Writable @description Writable at run time
+  VM_OBJ_F_TAGGED        = 1u << 3,  //@alias Named by the board @description Named by the board
+  VM_OBJ_F_RETENTIVE     = 1u << 4,  //@alias Retained @description Retained after restart
+  VM_OBJ_F_DYNAMIC       = 1u << 5,  //@alias Heap object @description Heap object
+  VM_OBJ_F_USR_PROTECTED = 1u << 6,  //@alias User-protected @description User runtime writes refused
+} vm_obj_flag_e;
 // Bits 1, 2 and 7 are not used: sent as 0, ignored when read (bits 1 and 7 of the head are the board's own: list, every_write).
 
 /** @brief Bytes of the object head on the wire: the head is four bytes there too, but in an explicit layout
@@ -74,7 +76,7 @@ typedef enum vm_obj_t_e {
 typedef struct __attribute__((aligned(4))) vm_obj_head_t {
   uint16_t payload_size;  /**< Bytes of the payload: its items, not the tag */
   struct {
-    uint8_t obj_t     : 4;  /**< Type of the items (vm_obj_t_e) */
+    vm_obj_t_e obj_t  : 4;  /**< Type of the items */
     uint8_t name_size : 4;  /**< Bytes of the tag, 0 for none (VM_OBJ_NAME_MAX at most) */
   } d;
   struct {

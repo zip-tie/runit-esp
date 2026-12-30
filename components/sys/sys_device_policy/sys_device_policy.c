@@ -123,7 +123,7 @@ static err_h on_device(const sys_event_t* event, void* ctx) {
  * @param[in] sev        Error severity (ERR_SEV_*).
  * @return true if admitted.
  */
-static bool admitted(uint8_t importance, uint8_t sev) {
+static bool admitted(sys_device_importance_e importance, err_sev_e sev) {
   if (importance == SYS_DEVICE_IMPORTANCE_NONE || sev == ERR_SEV_NONE) {
     return false;
   }
@@ -172,7 +172,7 @@ static err_h run_action(uint32_t action, err_h chain) {
  * @param[in] chain  Error chain being handled.
  * @return NULL on success, or error wrapped in ERR_DEV_FAULT_RESPONSE.
  */
-static err_h device_fault(uint8_t id, uint8_t sev, uint32_t action, err_h chain) {
+static err_h device_fault(uint8_t id, err_sev_e sev, uint32_t action, err_h chain) {
   err_h err = is_response(action) ? run_response(id, action) : run_action(action, chain);
   if (err != NULL) {
     err = ERR_WRAP(err, ERR_DEV_FAULT_RESPONSE, .id = id, .sev = sev, .stage = SYS_DEVICE_FAULT_STAGE_ACTION,
@@ -218,7 +218,7 @@ static err_h walk(err_h chain, bool act, bool* needed) {
       if (!any_device && !system_done && err_sev(n) == ERR_SEV_CRITICAL) {
         system_done = true;
         if (!act) {
-          sys_system_request_safe_state(SYS_SAFE_FAULT, SYS_DEVICE_ID_NONE);
+          sys_system_request_safe_state(SYS_SYSTEM_SAFE_FAULT, SYS_DEVICE_ID_NONE);
         }
       }
       continue;
@@ -238,7 +238,7 @@ static err_h walk(err_h chain, bool act, bool* needed) {
     }
     any_device = true;
     // The error as this device sees it: from its node down (ERR_DEV_ID / ERR_DEV_OP add nothing, they are NONE).
-    const uint8_t sev = err_chain_sev(n);
+    const err_sev_e sev = err_chain_sev(n);
     // Gone (a failed CREATE): only a critical error gets a response, without an action.
     if (!(found ? admitted(p.importance, sev) : sev == ERR_SEV_CRITICAL)) {
       continue;
@@ -247,7 +247,7 @@ static err_h walk(err_h chain, bool act, bool* needed) {
     if (sev == ERR_SEV_CRITICAL && !system_done) {
       system_done = true;
       if (!act) {
-        sys_system_request_safe_state(SYS_SAFE_FAULT, id);
+        sys_system_request_safe_state(SYS_SYSTEM_SAFE_FAULT, id);
       }
     }
     if (action != 0) {

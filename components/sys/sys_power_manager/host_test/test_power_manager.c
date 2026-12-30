@@ -401,10 +401,10 @@ void test_unified_fault_event_codes_and_response_matrix(void) {
 
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(VREG_EV_SCP, DEV_RAIL1, 0));
   host_ms(30);
-  uint8_t reason = 0;
+  sys_system_safe_reason_e reason = 0;
   uint32_t for_ms = 0;
   sys_system_safe_state_get(&reason, &for_ms);
-  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_POWER, reason);
+  TEST_ASSERT_EQUAL_UINT8(SYS_SYSTEM_SAFE_POWER, reason);
 }
 
 void test_efficiency_rebalance_return_to_auto_and_settle_rollback(void) {

@@ -56,7 +56,7 @@ extern "C" {
 
 /** @brief Mode of an IO pin (sys_io_mode_e), set by the MODE op. */
 //#ref-enum @alias IO Mode
-typedef enum sys_io_mode_e {
+typedef enum sys_io_mode_e : uint8_t {
   SYS_IO_MODE_INPUT = 0,                     //@alias Input @description Digital input
   SYS_IO_MODE_INPUT_PULLUP = 1,              //@alias Input with Pullup @description Digital input with pull-up resistor
   SYS_IO_MODE_INPUT_PULLDOWN = 2,            //@alias Input with Pulldown @description Digital input with pull-down resistor
@@ -70,7 +70,7 @@ typedef enum sys_io_mode_e {
 
 /** @brief What an armed pin interrupt fires on (sys_io_intr_mode_e). */
 //#ref-enum @alias Interrupt Mode
-typedef enum sys_io_intr_mode_e {
+typedef enum sys_io_intr_mode_e : uint8_t {
   SYS_IO_INTR_DISABLE = 0,             //@alias Disable @description Interrupt disabled
   SYS_IO_INTR_MODE_RISING_EDGE = 1,    //@alias Rising Edge @description Trigger on rising edge
   SYS_IO_INTR_MODE_FALLING_EDGE = 2,   //@alias Falling Edge @description Trigger on falling edge
@@ -109,7 +109,7 @@ typedef struct __attribute__((packed)) {
 /** @brief MODE args */
 typedef struct __attribute__((packed)) {
   uint8_t pin;   /**< Device pin index */
-  uint8_t mode;  /**< sys_io_mode_e */
+  sys_io_mode_e mode;
 } io_mode_args_t;
 
 /** @brief VOLTAGE args and answer; a row of VOLTAGES' answer */
@@ -139,7 +139,7 @@ typedef struct __attribute__((packed)) {
 
 /** @brief Interrupt config of one pin. It only arms the source; who gets the pin's events is not in the contract. */
 typedef struct __attribute__((packed)) {
-  uint8_t mode;             /**< sys_io_intr_mode_e */
+  sys_io_intr_mode_e mode;
   uint8_t debounce;         /**< 1 = debounce enabled, 0 = disabled */
   sys_io_adc_window_t adc;  /**< ADC window configuration */
 } sys_io_intr_cfg_t;
@@ -184,7 +184,7 @@ typedef struct {
   uint32_t* us;             /**< The time of each edge: the low half of board_time_uptime_us(), so only differences count */
   uint16_t max;             /**< How many fit; the later ones are left out */
   volatile uint16_t count;  /**< How many came */
-  uint8_t mode;             /**< Which: SYS_IO_INTR_MODE_RISING_EDGE, _FALLING_EDGE or _BOTH_EDGES */
+  sys_io_intr_mode_e mode;  /**< Which: SYS_IO_INTR_MODE_RISING_EDGE, _FALLING_EDGE or _BOTH_EDGES */
   uint16_t frame_us;        /**< Not 0: the edges are one frame, over when the pin has not changed for this long (to 32767, longer than
                                  any level of it). The chip's hardware times them where it can, so no interrupt can be late, and
                                  `count` comes once, at the end. At most SYS_IO_FRAME_EDGES edges, both kinds counted */

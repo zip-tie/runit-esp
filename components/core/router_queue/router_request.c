@@ -51,7 +51,7 @@ typedef enum {
   BY_SEQ,  // its seq and port (the answer, a waiter that gave up, a request that did not go out)
   BY_TO,   // its port (the link behind it ended)
   BY_DUE,  // its deadline has come
-} take_e;
+} router_take_e;
 
 /**
  * @brief Takes the first matching call out of its slot, under s_lock, so only one ender gets it.
@@ -61,7 +61,7 @@ typedef enum {
  * @param[out] out The call, when one is taken.
  * @return true when a call was taken.
  */
-static bool take_call(take_e by, data_matrix_port_id_t to, uint16_t seq, call_t* out) {
+static bool take_call(router_take_e by, data_matrix_port_id_t to, uint16_t seq, call_t* out) {
   bool found = false;
   U_CRITICAL_GUARD(&s_lock);
   for (uint32_t i = 0; i < CONFIG_ROUTER_CALLS && !found; i++) {
@@ -86,7 +86,7 @@ static bool take_call(take_e by, data_matrix_port_id_t to, uint16_t seq, call_t*
  * @param data   The answer's data for OK.
  * @param len    Bytes in `data`.
  */
-static void finish_call(const call_t* c, uint8_t status, err_h err, const uint8_t* data, uint32_t len) {
+static void finish_call(const call_t* c, router_status_e status, err_h err, const uint8_t* data, uint32_t len) {
   const cmd_req_t cmd = {.req = c->req, .req_len = c->req_len, .seq = c->seq, .src = CMD_SRC_SELF};
   uint8_t record[ERR_RECORD_MAX];
   if (status == ROUTER_STATUS_ERROR) {
@@ -168,8 +168,8 @@ static uint32_t timeout_or_default(uint32_t timeout_ms) {
  * @return NULL when sent, or its link ended meanwhile (the callback has the end); ERR_BAD_ARG, ERR_FULL (no free slot),
  *         ERR_ROUTER_NO_PORT (the port is not registered).
  */
-static err_h call_out(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags, uint32_t timeout_ms, router_done_f cb,
-                      void* ctx, uint16_t* seq) {
+static err_h call_out(data_matrix_port_id_t to, cmd_in_t req, router_flag_e flags, uint32_t timeout_ms,
+                      router_done_f cb, void* ctx, uint16_t* seq) {
   ERR_CHECK(cmd_is_request(req), ERR_BAD_ARG);
   call_t call = {.used = true, .to = to, .cb = cb, .ctx = ctx};
   board_deadline_arm(&call.deadline, timeout_ms);
@@ -199,7 +199,7 @@ static err_h call_out(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags, uin
   return ERR_NEW(ERR_ROUTER_NO_PORT, .port = to);
 }
 
-err_h router_request(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags, uint32_t timeout_ms, router_done_f cb,
+err_h router_request(data_matrix_port_id_t to, cmd_in_t req, router_flag_e flags, uint32_t timeout_ms, router_done_f cb,
                      void* ctx) {
   uint16_t seq = 0;
   return call_out(to, req, flags, timeout_or_default(timeout_ms), cb, ctx, &seq);
@@ -230,7 +230,7 @@ typedef struct {
  * @param len    Bytes in `data`.
  * @return NULL.
  */
-static err_h wait_done(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h wait_done(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data, uint32_t len) {
   (void)cmd;
   waiter_t* w = ctx;
   if (status != ROUTER_STATUS_OK) {
@@ -268,7 +268,7 @@ static bool wait_flag(const waiter_t* w, const board_deadline_t* limit) {
   return true;
 }
 
-err_h router_request_wait(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags, uint32_t timeout_ms, void* buf,
+err_h router_request_wait(data_matrix_port_id_t to, cmd_in_t req, router_flag_e flags, uint32_t timeout_ms, void* buf,
                           uint32_t cap, uint32_t* len) {
   /* The timer ends the call in its time; a waiter on a task that timer or the answer needs (the board timers' task, the
    * RX task of the link) ends it itself, a margin later. */

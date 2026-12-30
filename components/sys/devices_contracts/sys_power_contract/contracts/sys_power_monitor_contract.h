@@ -28,7 +28,7 @@ extern "C" {
 
 /** @brief A monitor channel's current alert (sys_power_alert_e): the warning or the critical threshold. */
 //#ref-enum @alias Current Alert
-typedef enum sys_power_alert_e {
+typedef enum sys_power_alert_e : uint8_t {
   SYS_POWER_ALERT_OCP_WARNING = 0,   //@alias Warning @description OCP warning threshold
   SYS_POWER_ALERT_OCP_CRITICAL = 1,  //@alias Critical @description OCP critical threshold
 } sys_power_alert_e;
@@ -41,7 +41,7 @@ typedef struct __attribute__((packed)) {
 /** @brief ALERT args */
 typedef struct __attribute__((packed)) {
   uint8_t channel;       /**< Measured channel index */
-  uint8_t alert;         /**< sys_power_alert_e */
+  sys_power_alert_e alert;
   int32_t threshold_mA;  /**< Current threshold in mA */
 } pmon_alert_args_t;
 

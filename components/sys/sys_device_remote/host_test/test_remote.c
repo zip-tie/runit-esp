@@ -57,7 +57,7 @@ static void mk_tplain(uint8_t id) {
   TEST_ASSERT_NULL(sys_device_write(id, CONTRACT_SYS_DEVICE_OP_CREATE, f, sizeof f));
 }
 
-static void mk_remote(uint8_t id, uint8_t board, uint8_t remote_id, uint8_t flags) {
+static void mk_remote(uint8_t id, uint8_t board, uint8_t remote_id, sys_device_remote_flag_e flags) {
   uint8_t f[5];
   const uint16_t t = TDEV_TYPE_ID;
   memcpy(f, &t, 2);
@@ -281,7 +281,7 @@ static const uint8_t k_level[] = {0, 9, 0};
 static const uint8_t k_channel[] = {0};
 
 /** @brief [dir][id][op][args], the body of a device command, into `out`; its bytes. */
-static uint32_t device_body(uint8_t* out, uint8_t dir, uint8_t id, uint16_t op, const void* args, uint32_t len) {
+static uint32_t device_body(uint8_t* out, cmd_dir_e dir, uint8_t id, uint16_t op, const void* args, uint32_t len) {
   const sys_device_router_hdr_t h = {.dir = dir, .id = id, .op = op};
   memcpy(out, &h, sizeof h);
   if (len > 0) {
@@ -326,7 +326,7 @@ static err_h ask(uint8_t prov, uint8_t src, uint8_t key, const void* body, uint3
 }
 
 /** @brief `src` on `prov`'s line sends a device command. */
-static err_h ask_device(uint8_t prov, uint8_t src, uint8_t dir, uint8_t id, uint16_t op, const void* args,
+static err_h ask_device(uint8_t prov, uint8_t src, cmd_dir_e dir, uint8_t id, uint16_t op, const void* args,
                         uint32_t len) {
   uint8_t body[32];
   return ask(prov, src, MODULE_ID_SYS_DEVICE, body, device_body(body, dir, id, op, args, len));

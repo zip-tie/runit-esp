@@ -18,14 +18,14 @@
  */
 
 /** @brief What the cases of a SWITCH block are (its state's `kind`). */
-typedef enum vm_switch_kind_e {
+typedef enum vm_switch_kind_e : uint8_t {
   VM_SWITCH_NUMBERS = 0,  /**< an i32 per case */
   VM_SWITCH_TEXTS,        /**< a NUL-terminated text per case */
 } vm_switch_kind_e;
 
 /** @brief The head of a SWITCH block's state; the values of its cases follow. */
 typedef struct __attribute__((aligned(4))) {
-  uint8_t kind;    /**< vm_switch_kind_e */
+  vm_switch_kind_e kind;
   uint8_t _pad[3]; /**< Padding to 4 bytes */
 } vm_block_switch_data_t;
 

@@ -98,31 +98,18 @@ bool err_drop(err_h* err, uint32_t tag);
  * ------------------------------------------------------------------------- */
 
 /**
- * @brief Severity: each tag has one, in its module's map. How a device reacts to it is decided by its error policy
- * (sys_device.md).
- */
-//#ref-enum @alias Error Severity
-typedef enum {
-  ERR_SEV_NONE = 0,      //@alias None @description No severity: context only (a route, a request)
-  ERR_SEV_LOW = 1,       //@alias Low @description Noteworthy; nothing needs to stop
-  ERR_SEV_MEDIUM = 2,    //@alias Medium @description Something failed and a feature may not work
-  ERR_SEV_HIGH = 3,      //@alias High @description A significant failure; the board may need attention
-  ERR_SEV_CRITICAL = 4,  //@alias Critical @description The board must be made safe
-} err_sev_e;
-
-/**
  * @brief The severity of one node: its tag's.
  * @param e  The node, may be NULL.
- * @return An err_sev_e; ERR_SEV_NONE for NULL and for a tag this board does not know.
+ * @return ERR_SEV_NONE for NULL and for a tag this board does not know.
  */
-uint8_t err_sev(err_h e);
+err_sev_e err_sev(err_h e);
 
 /**
  * @brief The severity of a whole chain: the highest of its nodes.
  * @param chain  The chain, may be NULL.
- * @return An err_sev_e; ERR_SEV_NONE for NULL.
+ * @return ERR_SEV_NONE for NULL.
  */
-uint8_t err_chain_sev(err_h chain);
+err_sev_e err_chain_sev(err_h chain);
 
 /* ----------------------------------------------------------------------------
  * Reporting: the end of a chain nobody returns any more (more in err_sink.h)

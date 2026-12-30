@@ -284,6 +284,12 @@ class Structs(Tree):
         found = self.struct("t", "typedef struct __attribute__((packed)) {\n  uint8_t a;\n  uint8_t data[];\n} t;\n")
         self.assertEqual((["a"], 1), ([m.name for m in found.members], found.size))
 
+    def test_a_field_of_an_enum_has_the_size_the_enum_says(self):
+        found = self.struct("t", "typedef enum mode_e : uint8_t {\n  MODE_A = 0,\n} mode_e;\n"
+                                 "typedef enum wide_e : uint16_t { WIDE_A = 0 } wide_e;\n"
+                                 "typedef struct __attribute__((packed)) {\n  mode_e mode;\n  wide_e wide;\n} t;\n")
+        self.assertEqual((["uint8_t", "uint16_t"], 3), ([m.ctype for m in found.members], found.size))
+
     def test_an_assert_with_another_size_fails(self):
         with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
             self.struct("t", 'typedef struct {\n  uint8_t a;\n} t;\n_Static_assert(sizeof(t) == 2, "t");\n')

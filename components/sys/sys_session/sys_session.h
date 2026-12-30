@@ -70,8 +70,10 @@ _Static_assert(sizeof(sys_session_hello_t) == 13, "hello");
 #define SYS_SESSION_DEADMAN_MAX_MS 60000u
 
 /** @brief ATTACH's flag: the end of the session is a safety event (sys_system enters the safe state). */
-//#ref-defines session_flag @alias Session flags @prefix SYS_SESSION_
-#define SYS_SESSION_SAFETY (1u << 0)  //@alias Safety @description The end of the session enters the safe state
+//#ref-enum @alias Session flags
+typedef enum sys_session_flag_e : uint8_t {
+  SYS_SESSION_SAFETY = 1u << 0,  //@alias Safety @description The end of the session enters the safe state
+} sys_session_flag_e;
 
 /**
  * @brief The links of a board's sub-port: SYS_SESSION_IN, the sub-port to its module's port (what the peer
@@ -116,8 +118,8 @@ MUST_USE err_h sys_session_set_boards(const sys_session_sub_t* rows, uint32_t n)
  * @return NULL when attached; ERR_FULL, ERR_SESSION_NOT_FRAMED (none, or a raw provider), ERR_BAD_ARG (a
  *         bad time, flag or list, or attached with another), or the data matrix's error.
  */
-MUST_USE err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, uint8_t flags, const uint8_t* modules,
-                                  uint32_t n);
+MUST_USE err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, sys_session_flag_e flags,
+                                  const uint8_t* modules, uint32_t n);
 
 /**
  * @brief Ends the session on a provider and takes its ports out of the data matrix (their links go with them).
@@ -156,8 +158,8 @@ bool sys_session_find(uint8_t peer, uint8_t module, data_matrix_port_id_t* port)
  * @param[in] ctx     Passed to `cb`
  * @return NULL when sent (the answer comes to `cb`); ERR_SESSION_NO_ROUTE{dst}, or router_request's error.
  */
-MUST_USE err_h sys_session_request(uint8_t peer, cmd_in_t req, uint8_t flags, uint32_t timeout_ms, router_done_f cb,
-                                   void* ctx);
+MUST_USE err_h sys_session_request(uint8_t peer, cmd_in_t req, router_flag_e flags, uint32_t timeout_ms,
+                                   router_done_f cb, void* ctx);
 
 /**
  * @brief sys_session_request that waits for the answer: router_request_wait to `peer`'s command sub-port.
@@ -170,7 +172,7 @@ MUST_USE err_h sys_session_request(uint8_t peer, cmd_in_t req, uint8_t flags, ui
  * @param[out] len       The answer's bytes
  * @return NULL with the answer in `buf` (`*len`); ERR_SESSION_NO_ROUTE{dst}, or router_request_wait's error.
  */
-MUST_USE err_h sys_session_request_wait(uint8_t peer, cmd_in_t req, uint8_t flags, uint32_t timeout_ms, void* buf,
+MUST_USE err_h sys_session_request_wait(uint8_t peer, cmd_in_t req, router_flag_e flags, uint32_t timeout_ms, void* buf,
                                         uint32_t cap, uint32_t* len);
 
 /**
@@ -213,7 +215,7 @@ MUST_USE err_h sys_session_leave(uint8_t peer);
  * @param[in] except Peer to skip (typically origin->src so two boards never echo broadcasts back and forth).
  * @return NULL; ERR_BAD_ARG.
  */
-MUST_USE err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except);
+MUST_USE err_h sys_session_broadcast_except(cmd_in_t req, router_flag_e flags, uint8_t except);
 
 /**
  * @brief Sends a command on every open board session (sys_session_broadcast_except with CMD_SRC_NONE).
@@ -221,7 +223,7 @@ MUST_USE err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t
  * @param[in] flags ROUTER_FLAG_URGENT, or 0
  * @return NULL; ERR_BAD_ARG.
  */
-MUST_USE err_h sys_session_broadcast(cmd_in_t req, uint8_t flags);
+MUST_USE err_h sys_session_broadcast(cmd_in_t req, router_flag_e flags);
 
 #ifdef __cplusplus
 }

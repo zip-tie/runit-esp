@@ -14,7 +14,7 @@
 typedef struct {
   uint32_t calls;
   uint8_t id;
-  uint8_t dir;
+  cmd_dir_e dir;
   uint16_t op;
   uint16_t v;          /**< The value it got (0 for a read) */
   uint8_t call;        /**< A device whose LEVEL it writes first (NONE: none) */
@@ -24,7 +24,7 @@ typedef struct {
 typedef struct {
   uint32_t calls;
   uint8_t id;
-  uint8_t dir;
+  cmd_dir_e dir;
   uint16_t op;
   uint16_t passed;     /**< The value the device got */
   uint32_t passed_len;
@@ -35,7 +35,7 @@ static seen_take_t s_take;
 static seen_done_t s_done;
 static uint32_t s_filler_calls;
 
-static err_h take(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
+static err_h take(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
   s_take.calls++;
   s_take.id = id;
   s_take.dir = dir;
@@ -67,7 +67,7 @@ static err_h take(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* 
   return NULL;
 }
 
-static void done(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t passed, err_h err) {
+static void done(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t passed, err_h err) {
   s_done.calls++;
   s_done.id = id;
   s_done.dir = dir;
@@ -80,7 +80,7 @@ static void done(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t passed, err_h er
   s_done.err = err != NULL ? err_tag(err) : 0;
 }
 
-static err_h filler(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
+static err_h filler(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
   (void)id;
   (void)dir;
   (void)op;

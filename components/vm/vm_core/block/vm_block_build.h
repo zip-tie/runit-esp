@@ -17,8 +17,8 @@ typedef struct vm_block_cfg_t {
   uint8_t  in_cnt;      /**< Input pin count, <= CONFIG_VM_BLOCK_MAX_IN */
   uint8_t  q_cnt;       /**< Output pin count, <= CONFIG_VM_BLOCK_MAX_OUT */
   uint8_t  en_cnt;      /**< Enable source count, <= CONFIG_VM_BLOCK_MAX_EN (0 = root, always enabled) */
-  uint8_t  en_mode;     /**< VM_BLK_EN_ANY / _ALL */
-  uint8_t  on_error;    /**< VM_BLK_ERR_STOP / _CONTINUE */
+  vm_blk_en_mode_e en_mode;
+  vm_blk_on_error_e on_error;
   uint16_t custom_len;  /**< Private state length (zeroed on creation) */
 
   const uint16_t* in_acc_ids;   /**< in_cnt accessor IDs (VM_ID_NONE for an unwired pin) */
@@ -32,11 +32,13 @@ typedef struct vm_block_cfg_t {
  * @brief The wiring point of a block a bad or taken reference is at: VM_REF_KIND_IN, _OUT, _EN or _ENO
  * (the `kind` of ERR_VM_BLK_BAD_REF and ERR_VM_BLK_OUTPUT_TAKEN).
  */
-//#ref-defines vm_ref_kind @alias Block wiring point @prefix VM_REF_KIND_
-#define VM_REF_KIND_IN  0  //@alias Input @description An input pin: an accessor
-#define VM_REF_KIND_OUT 1  //@alias Output @description An output pin: an object
-#define VM_REF_KIND_EN  2  //@alias Enable @description An enable source: an accessor
-#define VM_REF_KIND_ENO 3  //@alias ENO @description The enable output: an object
+//#ref-enum @alias Block wiring point
+typedef enum vm_ref_kind_e : uint8_t {
+  VM_REF_KIND_IN  = 0,  //@alias Input @description An input pin: an accessor
+  VM_REF_KIND_OUT = 1,  //@alias Output @description An output pin: an object
+  VM_REF_KIND_EN  = 2,  //@alias Enable @description An enable source: an accessor
+  VM_REF_KIND_ENO = 3,  //@alias ENO @description The enable output: an object
+} vm_ref_kind_e;
 
 /**
  * @brief Allocates one block in arena, resolves all ID references to pointers, and binds to registry.

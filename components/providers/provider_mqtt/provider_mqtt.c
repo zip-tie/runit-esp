@@ -20,8 +20,8 @@ _Static_assert(PROVIDER_MQTT_TOPIC_MAX == SYS_MQTT_LINK_TOPIC_MAX, "provider_mqt
 /** @brief The provider: its base, its RX flags, and whether its two topics are the same (the broker echoes back). */
 typedef struct {
   sys_data_provider_t base;
-  uint8_t rx_flags;  /**< CMD_SEND_* of what comes in, out of the port */
-  bool echo;         /**< One topic both ways: the broker sends back what the board publishes */
+  cmd_send_flag_e rx_flags;  /**< The flags of what comes in, out of the port */
+  bool echo;                 /**< One topic both ways: the broker sends back what the board publishes */
 } provider_mqtt_t;
 
 /**
@@ -58,7 +58,7 @@ static void on_mqtt_rx(void* ctx, const uint8_t* data, uint32_t len) {
  * @param head  The packet, or its first part
  * @param body  The rest of a packet in two parts
  */
-static void mqtt_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void mqtt_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                     cmd_in_t body) {
   (void)from;
   const provider_mqtt_t* me = SYS_DATA_PROVIDER_OF(self, provider_mqtt_t);

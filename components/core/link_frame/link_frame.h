@@ -25,7 +25,7 @@ extern "C" {
 #endif
 
 /** @brief What a link keeps apart by itself, and so what the framing adds. */
-typedef enum {
+typedef enum link_frame_e : uint8_t {
   LINK_FRAME_NONE = 0,  /**< Whole frames, or none are needed: the bytes as they are. Only a way out has this kind */
   LINK_FRAME_PACKET,    /**< Packets, whole and in order: a header byte in front of each (LINK_PACKET_*) */
   LINK_FRAME_STREAM,    /**< Bytes, with noise and other text among them: 00 cobs([frame][crc16 LE]) 00 */
@@ -53,7 +53,7 @@ typedef enum {
 typedef struct {
   cmd_in_t frame; /**< The frame, 1..CMD_FRAME_MAX bytes; it stays where it is until the last piece is made */
   uint32_t done;  /**< Its bytes in the pieces made so far */
-  uint8_t kind;   /**< link_frame_e */
+  link_frame_e kind;
   uint8_t count;  /**< The pieces made so far, modulo 256 */
 } link_frame_tx_t;
 
@@ -80,7 +80,7 @@ typedef struct {
   uint32_t cap;      /**< Its bytes */
   uint32_t len;      /**< A frame's bytes (LINK_FRAME_READY, LINK_FRAME_TOO_LONG) */
   uint32_t fill;     /**< The bytes joined so far */
-  uint8_t kind;      /**< link_frame_e */
+  link_frame_e kind;
   uint8_t expected;  /**< LINK_FRAME_PACKET: the counter of the next packet */
   bool skip;         /**< What comes is dropped up to where a frame can start */
 } link_frame_rx_t;

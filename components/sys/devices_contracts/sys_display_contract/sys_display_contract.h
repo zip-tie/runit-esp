@@ -46,14 +46,14 @@ typedef void (*display_flush_done_f)(void *ctx);
 
 /** @brief Pixel format of a FLUSH buffer, as GEOMETRY reports it */
 //#ref-enum @alias Pixel format
-typedef enum sys_display_format_e {
+typedef enum sys_display_format_e : uint8_t {
     SYS_DISPLAY_FORMAT_RGB565_SWAPPED = 0, //@alias RGB565 @description 16 bit, 2 bytes per pixel, the high byte first (as the panel takes it)
     SYS_DISPLAY_FORMAT_RGB888         = 1, //@alias RGB888 @description 24 bit, 3 bytes per pixel B, G, R; an 18-bit panel uses the 6 high bits
 } sys_display_format_e;
 
 /** @brief Orientation of the picture in the panel */
 //#ref-enum @alias Display orientation
-typedef enum sys_display_orientation_e {
+typedef enum sys_display_orientation_e : uint8_t {
     SYS_DISPLAY_ORIENTATION_0   = 0, //@alias 0 deg @description Native
     SYS_DISPLAY_ORIENTATION_90  = 1, //@alias 90 deg @description Rotated 90 deg
     SYS_DISPLAY_ORIENTATION_180 = 2, //@alias 180 deg @description Rotated 180 deg
@@ -64,7 +64,7 @@ typedef enum sys_display_orientation_e {
    it does not know (ERR_RANGE) */
 /** @brief Display controller (display_cfg_t.panel) */
 //#ref-enum @alias Display controller
-typedef enum sys_display_panel_e {
+typedef enum sys_display_panel_e : uint8_t {
     SYS_DISPLAY_PANEL_ILI9341 = 0, //@alias ILI9341 @description 240x320, RGB565
     SYS_DISPLAY_PANEL_ST7789  = 1, //@alias ST7789 @description 240x320 RAM (240x240, 135x240, 170x320 glass), RGB565
     SYS_DISPLAY_PANEL_ST7735  = 2, //@alias ST7735 @description 132x162 RAM (128x160, 80x160 glass), RGB565
@@ -75,7 +75,7 @@ typedef enum sys_display_panel_e {
 
 /** @brief What HEALTH answers */
 //#ref-enum @alias Display health
-typedef enum sys_display_health_e {
+typedef enum sys_display_health_e : uint8_t {
     SYS_DISPLAY_HEALTH_UNKNOWN   = 0, //@alias Unknown @description The module cannot be read (SDO not wired): not checked
     SYS_DISPLAY_HEALTH_OK        = 1, //@alias OK @description The panel answers and runs as the driver set it
     SYS_DISPLAY_HEALTH_NO_ANSWER = 2, //@alias No answer @description Nothing answers: the cable or the module's power is off
@@ -84,13 +84,15 @@ typedef enum sys_display_health_e {
 
 /* display_cfg_t.flags: how the module differs from the controller's defaults; 0 is an RGB glass,
    not inverted, not mirrored, its backlight on when the pin is high */
-//#ref-defines display_flags @alias Display flags @prefix SYS_DISPLAY_FLAG_
-#define SYS_DISPLAY_FLAG_BGR           (1u << 0) //@alias BGR @description The glass's subpixels are blue, green, red
-#define SYS_DISPLAY_FLAG_INVERT        (1u << 1) //@alias Invert @description Inverted colours (most IPS glass)
-#define SYS_DISPLAY_FLAG_MIRROR_X      (1u << 2) //@alias Mirror X @description The glass is mounted mirrored left to right
-#define SYS_DISPLAY_FLAG_MIRROR_Y      (1u << 3) //@alias Mirror Y @description The glass is mounted mirrored top to bottom
-#define SYS_DISPLAY_FLAG_BL_ACTIVE_LOW (1u << 4) //@alias Backlight active low @description The backlight is on when its pin is low
-#define SYS_DISPLAY_FLAG_READABLE      (1u << 5) //@alias Readable @description The module's SDO is wired to the bus's MISO: HEALTH reads the panel
+//#ref-enum @alias Display flags
+typedef enum sys_display_flag_e : uint8_t {
+  SYS_DISPLAY_FLAG_BGR           = 1u << 0,  //@alias BGR @description The glass's subpixels are blue, green, red
+  SYS_DISPLAY_FLAG_INVERT        = 1u << 1,  //@alias Invert @description Inverted colours (most IPS glass)
+  SYS_DISPLAY_FLAG_MIRROR_X      = 1u << 2,  //@alias Mirror X @description The glass is mounted mirrored left to right
+  SYS_DISPLAY_FLAG_MIRROR_Y      = 1u << 3,  //@alias Mirror Y @description The glass is mounted mirrored top to bottom
+  SYS_DISPLAY_FLAG_BL_ACTIVE_LOW = 1u << 4,  //@alias Backlight active low @description The backlight is on when its pin is low
+  SYS_DISPLAY_FLAG_READABLE      = 1u << 5,  //@alias Readable @description The module's SDO is wired to the bus's MISO: HEALTH reads the panel
+} sys_display_flag_e;
 
 /** @brief Every SYS_DISPLAY_FLAG_* bit */
 #define SYS_DISPLAY_FLAGS_ALL 0x3Fu // every SYS_DISPLAY_FLAG_* bit
@@ -114,25 +116,25 @@ typedef struct {
     sys_io_pin_t dc;    /**< Data / command, required */
     sys_io_pin_t reset; /**< Panel reset; SYS_IO_PIN_NONE: a software reset (SWRESET) */
     sys_io_pin_t
-        backlight; /**< Backlight PWM; SYS_IO_PIN_NONE: always on, BACKLIGHT only remembered */
-    uint16_t brightness_default; /**< Backlight duty after CREATE and RESUME, 0 ..
-                                    SYS_DISPLAY_BRIGHTNESS_MAX */
-    uint16_t width;              /**< Native width of the glass in pixels (orientation 0) */
-    uint16_t height;             /**< Native height of the glass in pixels (orientation 0) */
-    uint16_t offset_x;   /**< Where the glass starts in the controller's RAM, orientation 0 (240x240
-                            on 320) */
-    uint16_t offset_y;   /**< Where the glass starts in the controller's RAM, orientation 0 (Y) */
-    uint8_t panel;       /**< sys_display_panel_e: the controller */
-    uint8_t orientation; /**< sys_display_orientation_e at start */
-    uint8_t flags;       /**< SYS_DISPLAY_FLAG_*: colour order, inversion, mirror, backlight level,
-                            readable */
+        backlight;                          /**< Backlight PWM; SYS_IO_PIN_NONE: always on, BACKLIGHT only remembered */
+    uint16_t brightness_default;            /**< Backlight duty after CREATE and RESUME, 0 ..
+                                               SYS_DISPLAY_BRIGHTNESS_MAX */
+    uint16_t width;                         /**< Native width of the glass in pixels (orientation 0) */
+    uint16_t height;                        /**< Native height of the glass in pixels (orientation 0) */
+    uint16_t offset_x;                      /**< Where the glass starts in the controller's RAM, orientation 0 (240x240
+                                               on 320) */
+    uint16_t offset_y;                      /**< Where the glass starts in the controller's RAM, orientation 0 (Y) */
+    sys_display_panel_e panel;              /**< The controller */
+    sys_display_orientation_e orientation;  /**< At start */
+    sys_display_flag_e flags;               /**< Colour order, inversion, mirror, backlight level,
+                                    readable */
 } __attribute__((packed)) display_cfg_t;
 
 /** @brief What GEOMETRY answers: the panel in its current orientation */
 typedef struct {
-    uint16_t width;  /**< Pixels */
-    uint16_t height; /**< Pixels */
-    uint8_t format;  /**< sys_display_format_e: the bytes of a buffer, as the driver sends them */
+    uint16_t width;               /**< Pixels */
+    uint16_t height;              /**< Pixels */
+    sys_display_format_e format;  /**< The bytes of a buffer, as the driver sends them */
     uint32_t
         flush_max; /**< The largest FLUSH len in bytes the driver takes (its bus's transfer size) */
 } __attribute__((packed)) display_geometry_t;
@@ -153,14 +155,14 @@ typedef struct {
 
 /** @brief What HEALTH answers */
 typedef struct {
-    uint8_t health;     /**< sys_display_health_e */
+    sys_display_health_e health;
     uint8_t power_mode; /**< What the panel answered to its power mode read (MIPI DCS 0x0A); 0 when
                            not read */
 } __attribute__((packed)) display_health_t;
 
 /** @brief ORIENTATION args and answer */
 typedef struct {
-    uint8_t orientation; /**< sys_display_orientation_e */
+    sys_display_orientation_e orientation;
 } __attribute__((packed)) display_orientation_args_t;
 
 /** @brief FLUSH args, C only (the op is local): the pixels, the window they fill, the end callback
@@ -236,7 +238,7 @@ err_h sys_display_get_backlight(uint8_t device, uint16_t *out);
  * @param[in] orientation sys_display_orientation_e
  * @return ERR_RANGE for an orientation past 270 deg, or the error of the device write
  */
-err_h sys_display_set_orientation(uint8_t device, uint8_t orientation);
+err_h sys_display_set_orientation(uint8_t device, sys_display_orientation_e orientation);
 
 /**
  * @brief Reads the orientation (op ORIENTATION, read)

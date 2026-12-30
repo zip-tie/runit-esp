@@ -164,7 +164,7 @@ static bool is_own_call(void) {
  * @param[in] op  The VREG op
  * @return true for ENABLE, VOLTAGE and CURRENT writes
  */
-static bool is_budgeted(uint8_t dir, uint16_t op) {
+static bool is_budgeted(cmd_dir_e dir, uint16_t op) {
   const bool sets = op == CONTRACT_VREG_OP_ENABLE || op == CONTRACT_VREG_OP_VOLTAGE || op == CONTRACT_VREG_OP_CURRENT;
   return dir == CMD_DIR_WRITE && sets && !is_own_call();
 }
@@ -221,7 +221,7 @@ static err_h commit(pwrm_rail_t* rail, const pwrm_decision_t* d, cmd_out_t* out)
  * @param[out] out The value the device gets, when it is not the caller's; left empty to pass `in` on
  * @return NULL to run the write, or the refusal
  */
-static err_h vreg_take(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
+static err_h vreg_take(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
   if (!is_budgeted(dir, op)) {
     return NULL;
   }
@@ -263,7 +263,7 @@ static err_h vreg_take(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_ou
  * @param[in] passed The payload the device got (unused)
  * @param[in] err    The device's error; NULL: nothing to undo
  */
-static void vreg_settle(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t passed, err_h err) {
+static void vreg_settle(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t passed, err_h err) {
   (void)id, (void)dir, (void)op, (void)passed;
   if (!is_own_call() || !g_pwrm.write.open) {
     return;  // not a client's write of a rail

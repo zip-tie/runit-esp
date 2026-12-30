@@ -10,9 +10,9 @@
 typedef struct {
   uint32_t calls;
   sys_device_remote_t where;
-  uint8_t dir;
+  cmd_dir_e dir;
   uint16_t op;
-  uint8_t op_flags;
+  sys_device_op_flag_e op_flags;
   uint8_t in[8];
   uint32_t in_len;
   bool fail;          /**< Answer ERR_T_LOW{a = 77} */
@@ -25,8 +25,8 @@ static seen_hook_t s_hook;
 /** @brief The level the hook answers. */
 #define REMOTE_LEVEL 4321u
 
-static err_h hook(const sys_device_remote_t* where, uint8_t dir, uint16_t op, uint8_t op_flags, cmd_in_t in,
-                  cmd_out_t* out) {
+static err_h hook(const sys_device_remote_t* where, cmd_dir_e dir, uint16_t op, sys_device_op_flag_e op_flags,
+                  cmd_in_t in, cmd_out_t* out) {
   s_hook.calls++;
   s_hook.where = *where;
   s_hook.dir = dir;

@@ -45,23 +45,23 @@ SYS_DEVICE_OWN_DECLARE(OWN_SERVO)
 
 /** @brief Mechanical type of the servo. */
 //#ref-enum @alias Servo Type
-typedef enum servo_type_e {
+typedef enum servo_type_e : uint8_t {
   SERVO_TYPE_ANGLE = 0,       //@alias Angle servo @description Angle servo: moves to angle between limits
   SERVO_TYPE_CONTINUOUS = 1,  //@alias Continuous (360) servo @description Continuous rotation (360) servo: speed -100..100
 } servo_type_e;
 
 /** @brief CREATE's struct (wire format). */
 typedef struct __attribute__((packed)) {
-  sys_io_pin_t pwm_pin;   /**< PWM output pin */
-  uint8_t servo_type;     /**< Servo type (servo_type_e) */
-  uint8_t byte_mode;      /**< 1 = 0..255 byte position mode, 0 = natural units */
-  uint8_t invert;         /**< 1 = reversed movement direction */
-  int16_t angle_min_deg;  /**< Angle at minimum pulse (degrees) */
-  int16_t angle_max_deg;  /**< Angle at maximum pulse (degrees) */
-  int16_t default_pos;    /**< Start-up position in natural units */
-  uint16_t min_us;        /**< Minimum pulse width (us) */
-  uint16_t max_us;        /**< Maximum pulse width (us) */
-  uint16_t deadband_us;   /**< Continuous servo deadband around 0 (us) */
+  sys_io_pin_t pwm_pin;     /**< PWM output pin */
+  servo_type_e servo_type;  /**< Servo type */
+  uint8_t byte_mode;        /**< 1 = 0..255 byte position mode, 0 = natural units */
+  uint8_t invert;           /**< 1 = reversed movement direction */
+  int16_t angle_min_deg;    /**< Angle at minimum pulse (degrees) */
+  int16_t angle_max_deg;    /**< Angle at maximum pulse (degrees) */
+  int16_t default_pos;      /**< Start-up position in natural units */
+  uint16_t min_us;          /**< Minimum pulse width (us) */
+  uint16_t max_us;          /**< Maximum pulse width (us) */
+  uint16_t deadband_us;     /**< Continuous servo deadband around 0 (us) */
 } servo_cfg_t;
 
 /** @brief Servo scaling, PWM period and range limits. */

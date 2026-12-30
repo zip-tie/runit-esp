@@ -25,6 +25,7 @@ COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 TYPEDEF_RE = re.compile(r"typedef\s+struct(?P<head>[^{;]*)\{(?P<body>[^{}]*)\}(?P<tail>[^;{}]*?)\b(?P<name>\w+)\s*;")
 ENUM_BODY_RE = re.compile(r"\benum\b[^{;]*\{([^{}]*)\}")
 ALIAS_RE = re.compile(r"typedef\s+(\w+)\s+(\w+)\s*;")
+SIZED_ENUM_RE = re.compile(r"typedef\s+enum(?:\s+\w+)?\s*:\s*(\w+)\s*\{[^{}]*\}\s*(\w+)\s*;")
 FIELD_RE = re.compile(r"(?P<ctype>[A-Za-z_]\w*)\s+(?P<name>[A-Za-z_]\w*)(?:\[(?P<count>[^\]]*)\])?")
 ASSERT_RE = re.compile(r"_Static_assert\s*\((.*?),\s*\"", re.DOTALL)
 SIZEOF_RE = re.compile(r"sizeof\s*\(\s*(\w+)\s*\)\s*==\s*(\d+)u?\s*(?=&&|\|\||\)|$)")  # a plain number, no `2 + HEAD`
@@ -85,8 +86,9 @@ def typedefs():
 
 @lru_cache(maxsize=None)
 def aliases():
-    """{name: type} of every `typedef type name;` under components/."""
-    return {name: ctype for path in sources(".h", ".c") for ctype, name in ALIAS_RE.findall(code(path))}
+    """{name: type} of every `typedef type name;` and `typedef enum tag : type { ... } name;` under components/."""
+    return {name: ctype for path in sources(".h", ".c") for regex in (ALIAS_RE, SIZED_ENUM_RE)
+            for ctype, name in regex.findall(code(path))}
 
 
 @lru_cache(maxsize=None)

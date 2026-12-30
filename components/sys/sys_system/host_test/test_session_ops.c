@@ -22,7 +22,7 @@ static uint8_t s_ans[128];
 static uint32_t s_ans_len;
 static mod_t* s_peer_ans;
 
-static err_h route(uint8_t dir, uint8_t op, const void* payload, uint32_t len) {
+static err_h route(cmd_dir_e dir, uint8_t op, const void* payload, uint32_t len) {
   uint8_t req[64] = {MODULE_ID_SYS, dir, op};
   if (len > 0) {
     memcpy(req + 3, payload, len);
@@ -34,7 +34,7 @@ static err_h route(uint8_t dir, uint8_t op, const void* payload, uint32_t len) {
 }
 
 /** @brief Sends a SYS request via router_queue with `src`, returns the answer status byte. */
-static uint8_t queue_sys(uint8_t src, uint8_t dir, uint8_t op, const void* payload, uint32_t len, uint8_t* body,
+static uint8_t queue_sys(uint8_t src, cmd_dir_e dir, uint8_t op, const void* payload, uint32_t len, uint8_t* body,
                          uint32_t* body_len) {
   uint8_t f[CMD_HEAD + 2u + 32u];
   const cmd_hdr_t h = {.type = CMD_TYPE(CMD_REQUEST), .src = src, .key = MODULE_ID_SYS, .seq = 1};
@@ -84,7 +84,7 @@ void test_session_gone_without_safety_does_nothing(void) {
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_GONE, CLIENT, 0, .safety = 0, .provider = 4, .silent = 1));
   host_idle();
 
-  uint8_t reason = 0;
+  sys_system_safe_reason_e reason = 0;
   uint32_t for_ms = 0;
   sys_system_safe_state_get(&reason, &for_ms);
   TEST_ASSERT_EQUAL_UINT8(0, reason);
@@ -99,10 +99,10 @@ void test_session_gone_with_safety_triggers_deadman_safe_state_and_urgent_stop(v
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_GONE, CLIENT, 0, .safety = 1, .provider = 5, .silent = 1));
   host_idle();
 
-  uint8_t reason = 0;
+  sys_system_safe_reason_e reason = 0;
   uint32_t for_ms = 0;
   sys_system_safe_state_get(&reason, &for_ms);
-  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_DEADMAN, reason);
+  TEST_ASSERT_EQUAL_UINT8(SYS_SYSTEM_SAFE_DEADMAN, reason);
 
   /* Urgent STOP broadcast to every open board session, never to clients. */
   TEST_ASSERT_EQUAL_UINT32(2, tprov_logged);

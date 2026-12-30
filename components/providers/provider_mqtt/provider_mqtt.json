@@ -37,7 +37,7 @@
         "raw_type": "u8",
         "size": 1,
         "offset": 128,
-        "description": "provider_mqtt_flag: PROVIDER_MQTT_FRAMED carries session frames (app or board-to-board); 0 = raw bytes",
+        "description": "provider_mqtt_flag_e: PROVIDER_MQTT_FRAMED carries session frames (app or board-to-board); 0 = raw bytes",
         "bits": [
           {
             "bit": 0,
@@ -53,7 +53,7 @@
         "raw_type": "u8",
         "size": 1,
         "offset": 129,
-        "description": "cmd_send_flag of each received message sent out of the port (CMD_SEND_NOWAIT recommended)",
+        "description": "cmd_send_flag_e of each received message sent out of the port (CMD_SEND_NOWAIT recommended)",
         "bits": [
           {
             "bit": 0,

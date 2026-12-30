@@ -29,7 +29,7 @@ static err_h check_dev(const sys_spi_dev_t *dev)
  * @param rx_len Their count
  * @return NULL, or the bus's error
  */
-static err_h xfer(const sys_spi_dev_t *dev, uint8_t flags, const uint8_t *tx, size_t tx_len,
+static err_h xfer(const sys_spi_dev_t *dev, sys_spi_xfer_flag_e flags, const uint8_t *tx, size_t tx_len,
                   uint8_t *rx, size_t rx_len)
 {
     const spi_xfer_t x = {

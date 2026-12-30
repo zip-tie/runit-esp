@@ -25,7 +25,7 @@ err_h router_call(const router_entry_t* table, uint32_t count, void* ctx, cmd_in
 
 err_h router_call_op(const router_op_t* table, uint32_t count, void* ctx, cmd_in_t in, cmd_out_t* out) {
   ERR_CHECK(in.len >= 2, ERR_ROUTER_NO_KEY);  // [dir][code]
-  const uint8_t dir = in.data[0];
+  const cmd_dir_e dir = in.data[0];
   const uint8_t code = in.data[1];
   for (uint32_t i = 0; i < count; i++) {
     if (table[i].code == code) {

@@ -137,7 +137,7 @@ typedef struct {
  * @param head  Frame.
  * @param body  Empty: what comes in is in one part.
  */
-static void vm_stream_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void vm_stream_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                          cmd_in_t body) {
   data_matrix_send_except(self, from, flags, head, body);
 }

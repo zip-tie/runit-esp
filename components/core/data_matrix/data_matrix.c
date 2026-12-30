@@ -72,7 +72,7 @@ static uint32_t targets(const data_matrix_port_t* self, data_matrix_port_t* to[C
   return n;
 }
 
-void data_matrix_send(data_matrix_port_t* self, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+void data_matrix_send(data_matrix_port_t* self, cmd_send_flag_e flags, cmd_in_t head, cmd_in_t body) {
   data_matrix_port_t* to[CONFIG_DATA_MATRIX_TARGETS];
   const uint32_t n = targets(self, to);
   for (uint32_t i = 0; i < n; i++) {
@@ -123,7 +123,7 @@ void data_matrix_push_to(data_matrix_port_t* port, data_matrix_port_id_t to, uin
   uint8_t own[DATA_MATRIX_HEAD_MAX];
   const cmd_in_t first = push_head(own, port, urgent, head, head_len, len);
   const cmd_in_t body = {.data = data, .len = len};
-  const uint8_t flags = (uint8_t)(CMD_SEND_NOWAIT | urgent);
+  const cmd_send_flag_e flags = (uint8_t)(CMD_SEND_NOWAIT | urgent);
   if (first.len == 0) {
     return;
   }
@@ -139,7 +139,7 @@ void data_matrix_push_to(data_matrix_port_t* port, data_matrix_port_id_t to, uin
   }
 }
 
-bool data_matrix_send_to(data_matrix_port_t* self, data_matrix_port_id_t target, uint8_t flags, cmd_in_t head,
+bool data_matrix_send_to(data_matrix_port_t* self, data_matrix_port_id_t target, cmd_send_flag_e flags, cmd_in_t head,
                          cmd_in_t body) {
   data_matrix_port_t* to = NULL;
   {
@@ -154,8 +154,8 @@ bool data_matrix_send_to(data_matrix_port_t* self, data_matrix_port_id_t target,
   return true;
 }
 
-void data_matrix_send_except(data_matrix_port_t* self, data_matrix_port_id_t except, uint8_t flags, cmd_in_t head,
-                             cmd_in_t body) {
+void data_matrix_send_except(data_matrix_port_t* self, data_matrix_port_id_t except, cmd_send_flag_e flags,
+                             cmd_in_t head, cmd_in_t body) {
   data_matrix_port_t* to[CONFIG_DATA_MATRIX_TARGETS];
   const uint32_t n = targets(self, to);
   for (uint32_t i = 0; i < n; i++) {

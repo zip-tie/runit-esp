@@ -117,7 +117,7 @@ extern const uint8_t k_pwrm_default_responses[SYS_POWER_KIND_COUNT];
  * @param[in] kind   sys_power_kind_e
  * @param[in] target PWRM_BOARD, or the index of a rail
  */
-void pwrm_apply_response(uint8_t kind, int target);
+void pwrm_apply_response(sys_power_kind_e kind, int target);
 
 /** @brief Queued listener of the regulators' and monitors' events: answers a fault for the rail or board it is of. */
 err_h pwrm_on_fault(const sys_event_t* ev, void* ctx);

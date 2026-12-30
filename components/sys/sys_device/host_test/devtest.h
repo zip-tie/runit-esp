@@ -59,7 +59,7 @@ typedef struct __attribute__((packed)) {
 /** @brief A call the op makes to another device: its answer is the op's. */
 typedef struct __attribute__((packed)) {
   uint8_t target;
-  uint8_t dir;
+  cmd_dir_e dir;
   uint16_t op;
   uint8_t len;
   uint8_t data[3];
@@ -194,7 +194,7 @@ static inline uint32_t evs_of(uint32_t tag, uint16_t source) {
  * @brief Asserts a call's wrapping, ERR_DEV_ID{id} around ERR_DEV_OP{op, dir}, and gives what they wrap (still owned by
  *        `e`: free `e` when done).
  */
-static inline err_h unwrap(err_h e, uint8_t id, uint16_t op, uint8_t dir) {
+static inline err_h unwrap(err_h e, uint8_t id, uint16_t op, cmd_dir_e dir) {
   TEST_ASSERT_EQUAL_HEX32(ERR_DEV_ID, err_tag(e));
   TEST_ASSERT_EQUAL_UINT8(id, ERR_DATA(e, ERR_DEV_ID)->id);
   const err_h in_op = err_cause(e);
@@ -207,7 +207,7 @@ static inline err_h unwrap(err_h e, uint8_t id, uint16_t op, uint8_t dir) {
 }
 
 /** @brief Asserts a call failed with `cause` under its wrapping, and frees it. */
-static inline void assert_call_err(uint32_t cause, err_h e, uint8_t id, uint16_t op, uint8_t dir) {
+static inline void assert_call_err(uint32_t cause, err_h e, uint8_t id, uint16_t op, cmd_dir_e dir) {
   TEST_ASSERT_EQUAL_HEX32(cause, err_tag(unwrap(e, id, op, dir)));
   err_free(e);
 }
@@ -225,7 +225,8 @@ static inline tdev_cfg_t tcfg(uint8_t res, uint8_t use, uint8_t need, uint8_t ca
 #define TDEV_CFG() tcfg(0, NONE, NONE, NONE)
 
 /** @brief CREATE of `id`: [type][flags][cfg]. */
-static inline err_h create_raw(uint8_t id, uint16_t type, uint8_t flags, const void* cfg, uint32_t len) {
+static inline err_h create_raw(uint8_t id, uint16_t type, sys_device_create_flag_e flags, const void* cfg,
+                               uint32_t len) {
   uint8_t frame[SYS_DEVICE_CREATE_HDR + 64];
   TEST_ASSERT_LESS_OR_EQUAL_UINT32(sizeof frame - SYS_DEVICE_CREATE_HDR, len);
   memcpy(frame, &type, sizeof type);
@@ -253,7 +254,8 @@ static inline void mk_plain(uint8_t id, uint8_t no_level) {
 }
 
 /** @brief CREATE_REMOTE of `id`: [type][board][remote_id][flags]. */
-static inline err_h create_remote(uint8_t id, uint16_t type, uint8_t board, uint8_t remote_id, uint8_t flags) {
+static inline err_h create_remote(uint8_t id, uint16_t type, uint8_t board, uint8_t remote_id,
+                                  sys_device_remote_flag_e flags) {
   uint8_t frame[5];
   memcpy(frame, &type, sizeof type);
   frame[2] = board;

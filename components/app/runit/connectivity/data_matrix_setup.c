@@ -135,7 +135,7 @@ typedef struct {
   const sub_row_t* subs; /**< Sub-port link table */
   uint8_t count;         /**< Number of entries in subs */
   uint16_t deadman_ms;   /**< Dead-man timeout in ms (0 disables) */
-  uint8_t flags;         /**< SYS_SESSION_* flags */
+  sys_session_flag_e flags;
 } session_row_t;
 
 /** @brief Default dead-man timeout and safety flags for built-in sessions. */
@@ -256,7 +256,7 @@ static void keep(err_h* first, err_h err) {
  * @param[in] count Their number
  * @return The first error
  */
-static err_h create_providers(uint8_t type, const provider_row_t* rows, uint32_t count) {
+static err_h create_providers(sys_data_provider_type_e type, const provider_row_t* rows, uint32_t count) {
   err_h first = NULL;
   for (uint32_t i = 0; i < count; i++) {
     err_h err = sys_data_provider_create(rows[i].id, type, true, rows[i].cfg, rows[i].cfg_len);

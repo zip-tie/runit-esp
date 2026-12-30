@@ -22,7 +22,7 @@
  */
 
 /** @brief Operating mode of a TIMER block. */
-typedef enum {
+typedef enum vm_timer_mode_e : uint8_t {
   VM_TIMER_TON      = 0,  /**< The output turns on after the preset time */
   VM_TIMER_TOF      = 1,  /**< The output turns off after the preset time */
   VM_TIMER_TP       = 2,  /**< The output is on for the preset time */
@@ -33,19 +33,21 @@ typedef enum {
 } vm_timer_mode_e;
 
 /** @brief Option and runtime state flags for vm_block_timer_data_t::flags. */
-#define VM_TIMER_F_INITIALIZED (1u << 0)  /**< At least one scan has executed */
-#define VM_TIMER_F_RUNNING     (1u << 1)  /**< Timer is actively counting */
-#define VM_TIMER_F_PREV_IN     (1u << 2)  /**< Enable state on the previous scan */
-#define VM_TIMER_F_INVERTED    (1u << 3)  /**< Invert Q output (app-configured) */
+typedef enum vm_timer_flag_e : uint8_t {
+  VM_TIMER_F_INITIALIZED = 1u << 0,  /**< At least one scan has executed */
+  VM_TIMER_F_RUNNING     = 1u << 1,  /**< Timer is actively counting */
+  VM_TIMER_F_PREV_IN     = 1u << 2,  /**< Enable state on the previous scan */
+  VM_TIMER_F_INVERTED    = 1u << 3,  /**< Invert Q output (app-configured) */
+} vm_timer_flag_e;
 
 /** @brief The state of a TIMER block: mode, time base, preset and start timestamp. */
 typedef struct __attribute__((aligned(8))) {
-  uint8_t  mode;       /**< Timer behavior: on-delay, off-delay or pulse, and their inverted versions */
-  uint8_t  flags;      /**< Option/runtime bits; only VM_TIMER_F_INVERTED (0x08) is set by the app */
-  uint8_t  time_base;  /**< Unit of the preset and of the elapsed time (vm_timer_unit_e) */
-  uint8_t  _pad;       /**< Padding */
-  uint32_t pt;         /**< Preset time constant used while PT pin is unwired */
-  uint64_t start_ms;   /**< Program timestamp (ms) when timing started */
+  vm_timer_mode_e mode;       /**< Timer behavior: on-delay, off-delay or pulse, and their inverted versions */
+  vm_timer_flag_e flags;      /**< Option/runtime bits; only VM_TIMER_F_INVERTED (0x08) is set by the app */
+  vm_timer_unit_e time_base;  /**< Unit of the preset and of the elapsed time */
+  uint8_t  _pad;              /**< Padding */
+  uint32_t pt;                /**< Preset time constant used while PT pin is unwired */
+  uint64_t start_ms;          /**< Program timestamp (ms) when timing started */
 } vm_block_timer_data_t;
 
 _Static_assert(sizeof(vm_block_timer_data_t) == 16, "vm_block_timer_data_t must be 16 bytes");

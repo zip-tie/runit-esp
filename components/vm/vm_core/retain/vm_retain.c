@@ -91,7 +91,7 @@ static bool capture(void) {
     if (!o || !o->head.f.retentive) continue;
     uint8_t name_len = 0;
     const char* name = vm_obj_get_tag(o, &name_len);
-    const uint8_t type = o->head.d.obj_t;
+    const vm_obj_t_e type = o->head.d.obj_t;
     const uint16_t size = o->head.payload_size;
     changed |= put(&off, &name_len, 1);
     changed |= put(&off, name, name_len);
@@ -164,7 +164,7 @@ static MUST_USE err_h apply(const uint8_t* buf, uint32_t len) {
     }
     const char* name = (const char*)&buf[off];
     off += name_len;
-    const uint8_t type = buf[off++];
+    const vm_obj_t_e type = buf[off++];
     uint16_t size;
     memcpy(&size, &buf[off], sizeof(size));
     off += sizeof(size);

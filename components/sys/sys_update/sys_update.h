@@ -17,7 +17,7 @@ extern "C" {
 
 /** @brief Where an update is. */
 //#ref-enum @alias Firmware update
-typedef enum {
+typedef enum sys_update_state_e : uint8_t {
   SYS_UPDATE_IDLE = 0,     //@alias None @description No update is under way
   SYS_UPDATE_WRITING = 1,  //@alias Coming in @description The new firmware is being taken
   SYS_UPDATE_READY = 2,    //@alias Ready @description The new firmware is whole: the next restart starts it
@@ -27,7 +27,7 @@ typedef enum {
 
 /** @brief The answer of INFO. */
 typedef struct __attribute__((packed)) {
-  uint8_t state;       /**< sys_update_state_e */
+  sys_update_state_e state;
   uint8_t confirmed;   /**< 1: the firmware that runs is kept; 0: it is new, and a restart now brings the one before back */
   uint32_t room;       /**< The largest firmware this board takes; 0: its flash has one slot only, so USB alone updates it */
   uint32_t taken;      /**< Bytes taken of the packed firmware that comes in */

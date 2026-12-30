@@ -22,7 +22,7 @@ static uint16_t chr_of(uint8_t id) {
   return (uint16_t)(0xEE00u + id);
 }
 
-static err_h make(uint8_t id, uint8_t flags) {
+static err_h make(uint8_t id, provider_ble_flag_e flags) {
   const provider_ble_cfg_t cfg = {.svc = SVC, .chr = chr_of(id), .flags = flags, .rx_flags = CMD_SEND_NOWAIT};
   return sys_data_provider_create(id, SYS_DATA_PROVIDER_TYPE_BLE, false, &cfg, sizeof cfg);
 }

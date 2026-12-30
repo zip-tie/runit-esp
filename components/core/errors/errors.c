@@ -83,13 +83,13 @@ void err_free(err_h chain) {
   }
 }
 
-uint8_t err_sev(err_h e) {
+err_sev_e err_sev(err_h e) {
   const err_tag_info_t* info = e != NULL ? err_tag_info(e->tag) : NULL;
   return info != NULL ? info->sev : ERR_SEV_NONE;
 }
 
-uint8_t err_chain_sev(err_h chain) {
-  uint8_t sev = ERR_SEV_NONE;
+err_sev_e err_chain_sev(err_h chain) {
+  err_sev_e sev = ERR_SEV_NONE;
   uint32_t left = ERR_CHAIN_MAX;
 
   for (err_h e = chain; e != NULL && left-- > 0; e = e->next) {

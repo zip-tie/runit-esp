@@ -25,7 +25,7 @@ typedef struct {
 /** @brief A characteristic of the table: its UUID, flags, TX buffer, hook and state. */
 typedef struct ble_char {
   uint16_t uuid;
-  uint8_t flags;          // SYS_BLE_CHR_*
+  sys_ble_chr_flag_e flags;
   uint16_t tx_size;       // the bytes of its TX queue's normal lane
   char* name;             // NULL = none
   uint16_t val_handle;    // set by NimBLE when its service is registered
@@ -161,7 +161,7 @@ typedef enum {
   BLE_TX_NONE = 0,  // nothing to send
   BLE_TX_SENT,      // an item is done
   BLE_TX_HELD,      // NimBLE has no buffer for the next packet: to be tried again
-} ble_tx_e;
+} sys_ble_tx_e;
 
 /**
  * @brief Finds the queue an item goes to; called under g_ble_lock.
@@ -189,7 +189,7 @@ link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed);
  * @param[in] wait_ms How long to wait for room; not with CMD_SEND_NOWAIT or CMD_SEND_SPARE
  * @return NULL, `find`'s error, ERR_BLE_TOO_LONG or ERR_BLE_TX_FULL.
  */
-MUST_USE err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t head, cmd_in_t body, uint8_t flags,
+MUST_USE err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t head, cmd_in_t body, cmd_send_flag_e flags,
                               uint32_t wait_ms);
 
 /**
@@ -209,7 +209,7 @@ uint32_t sys_ble_tx_take(ble_link_t* link, link_txq_h tx, const ble_out_t* o);
  * @param[in,out] link The link
  * @return What it came to.
  */
-ble_tx_e sys_ble_tx_next(ble_link_t* link);
+sys_ble_tx_e sys_ble_tx_next(ble_link_t* link);
 
 /* sys_ble_central.c: central link and scan */
 
@@ -231,7 +231,7 @@ TickType_t sys_ble_central_wait(void);
 void sys_ble_central_step(void);
 
 /** @brief Sends the central link's next queued frame (BLE task, sys_ble_tx_next). */
-ble_tx_e sys_ble_central_send_next(void);
+sys_ble_tx_e sys_ble_central_send_next(void);
 
 /**
  * @brief Starts a scan for boards with the service (sys_ble_scan_read gives the result). A connect attempt in progress

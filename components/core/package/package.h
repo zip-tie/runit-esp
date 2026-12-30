@@ -34,7 +34,7 @@ extern "C" {
 #define PACKAGE_FORMAT 1u
 
 /** @brief The chip an image is for. */
-typedef enum {
+typedef enum package_chip_e : uint8_t {
   PACKAGE_CHIP_ESP32 = 1,
   PACKAGE_CHIP_ESP32S3 = 2,
 } package_chip_e;
@@ -44,7 +44,7 @@ typedef enum {
 
 /** @brief Which part of a package an image is. */
 //#ref-enum @alias Part of a package
-typedef enum {
+typedef enum package_role_e : uint8_t {
   PACKAGE_ROLE_DRIVER = 0,      //@alias Driver @description Its device types
   PACKAGE_ROLE_SIMULATION = 1,  //@alias Simulation @description The models of its chips, for a simulated board only
 } package_role_e;
@@ -54,7 +54,7 @@ typedef enum {
 typedef struct __attribute__((packed)) {
   uint32_t magic;       /**< PACKAGE_MAGIC */
   uint8_t format;       /**< PACKAGE_FORMAT */
-  uint8_t chip;         /**< package_chip_e */
+  package_chip_e chip;
   uint8_t uses;         /**< Number of package_use_t after the header */
   uint8_t options;      /**< PACKAGE_OPTIONS of the firmware it was built for */
   uint32_t code_size;   /**< Bytes of code; a multiple of 4 */
@@ -62,7 +62,7 @@ typedef struct __attribute__((packed)) {
   uint32_t fixes;       /**< Number of fixes */
   char name[PACKAGE_NAME_SIZE]; /**< "author/name", its rest zeros: what LIST tells */
   uint16_t version[3];  /**< Major, minor, patch */
-  uint8_t role;         /**< package_role_e */
+  package_role_e role;
   uint8_t reserved;     /**< 0 */
   uint32_t crc;         /**< crc32_ieee of the whole image, with this field 0 */
 } package_header_t;

@@ -16,7 +16,7 @@
 typedef struct {
   uint32_t mV;   /**< Voltage to ask for */
   uint32_t mA;   /**< The most current there, within the board's */
-  uint8_t type;  /**< sys_power_usb_pd_option_type_e */
+  sys_power_usb_pd_option_type_e type;
 } pwrm_offer_t;
 
 /**
@@ -47,7 +47,8 @@ bool pwrm_input_off(uint32_t input_mV, uint32_t asked_mV);
  * @param[in] pd_mA  The current of the USB-PD profile in use; 0: none
  * @return Current in mA, at most the board's
  */
-uint32_t pwrm_source_mA(uint8_t source, const sys_power_layout_t* layout, const sys_power_psu_t* psu, uint32_t pd_mA);
+uint32_t pwrm_source_mA(sys_power_source_e source, const sys_power_layout_t* layout, const sys_power_psu_t* psu,
+                        uint32_t pd_mA);
 
 /**
  * @brief The charge of a LiPo cell from its voltage, along its discharge curve.

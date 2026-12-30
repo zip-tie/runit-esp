@@ -29,7 +29,7 @@ extern "C" {
 
 /** @brief Active board input power source. */
 //#ref-enum @alias Power Source
-typedef enum {
+typedef enum sys_power_source_e : uint8_t {
   SYS_POWER_SOURCE_UNKNOWN = 0,  //@alias Unknown @description Source unknown
   SYS_POWER_SOURCE_USB = 1,      //@alias USB @description USB source
   SYS_POWER_SOURCE_PSU = 2,      //@alias Power Supply @description External power supply
@@ -38,7 +38,7 @@ typedef enum {
 
 /** @brief Power budget enforcement mode. */
 //#ref-enum @alias Power Budget Mode
-typedef enum {
+typedef enum sys_power_budget_mode_e : uint8_t {
   SYS_POWER_BUDGET_DISABLED = 0,  //@alias Disable all limits @description Measure only; no budget limits enforced
   SYS_POWER_BUDGET_STRICT = 1,    //@alias Limit to total system power @description Hold device draw strictly within total system power
   SYS_POWER_BUDGET_MARGIN = 2,    //@alias Limit to total system power + margin @description Hold device draw within total system power plus soft margin
@@ -46,7 +46,7 @@ typedef enum {
 
 /** @brief Fault response action for a power event. */
 //#ref-enum @alias Power Event Response
-typedef enum {
+typedef enum sys_power_response_e : uint8_t {
   SYS_POWER_RESPONSE_NOTIFY = 0,      //@alias Notify @description Raise event only
   SYS_POWER_RESPONSE_DISABLE = 1,     //@alias Disable @description Suspend affected output
   SYS_POWER_RESPONSE_RESET = 2,       //@alias Reset @description Reset affected device
@@ -55,14 +55,14 @@ typedef enum {
 
 /** @brief Configured battery chemistry. */
 //#ref-enum @alias Battery Chemistry
-typedef enum {
+typedef enum sys_power_battery_e : uint8_t {
   SYS_POWER_BATTERY_NONE = 0,  //@alias None @description No battery configured
   SYS_POWER_BATTERY_LIPO = 1,  //@alias LiPo @description Lithium polymer, 4.2V/cell
 } sys_power_battery_e;
 
 /** @brief USB-PD sink negotiation policy. */
 //#ref-enum @alias USB-PD Request
-typedef enum {
+typedef enum sys_power_pd_mode_e : uint8_t {
   SYS_POWER_PD_OFF = 0,      //@alias Off @description Nothing asked: the charger's default 5 V
   SYS_POWER_PD_MAX = 1,      //@alias Highest offer @description The highest voltage offered, at the most current there
   SYS_POWER_PD_VOLTAGE = 2,  //@alias Set voltage @description The set voltage, at the most current offered there
@@ -104,14 +104,14 @@ typedef struct __attribute__((packed)) {
 
 /** @brief CONFIG: budget mode, soft margin %, and fallback source (when no source pins). */
 typedef struct __attribute__((packed)) {
-  uint8_t mode;             /**< sys_power_budget_mode_e */
-  uint8_t soft_margin_pct;  /**< Margin above budget in MARGIN mode (0..100%) */
-  uint8_t source;           /**< sys_power_source_e when no source pins */
+  sys_power_budget_mode_e mode;
+  uint8_t soft_margin_pct;    /**< Margin above budget in MARGIN mode (0..100%) */
+  sys_power_source_e source;  /**< The source when there are no source pins */
 } sys_power_manager_cfg_t;
 
 /** @brief PD: what to ask the USB-PD charger for. */
 typedef struct __attribute__((packed)) {
-  uint8_t mode;         /**< sys_power_pd_mode_e */
+  sys_power_pd_mode_e mode;
   uint32_t voltage_mV;  /**< Requested voltage in SYS_POWER_PD_VOLTAGE mode */
 } sys_power_pd_t;
 
@@ -123,7 +123,7 @@ typedef struct __attribute__((packed)) {
 
 /** @brief BATTERY: battery chemistry, series cell count, and alert thresholds. */
 typedef struct __attribute__((packed)) {
-  uint8_t chemistry;     /**< sys_power_battery_e */
+  sys_power_battery_e chemistry;
   uint8_t cells;         /**< Series cell count */
   uint8_t low_pct;       /**< Low threshold % */
   uint8_t critical_pct;  /**< Critical threshold % */
@@ -131,32 +131,34 @@ typedef struct __attribute__((packed)) {
 
 /** @brief MATRIX row: target (SYS_POWER_TARGET_BOARD or rail ID) + response per sys_power_kind_e. */
 typedef struct __attribute__((packed)) {
-  uint8_t target;                            /**< SYS_POWER_TARGET_BOARD or rail device ID */
-  uint8_t responses[SYS_POWER_KIND_COUNT];   /**< sys_power_response_e per sys_power_kind_e */
+  uint8_t target;                                        /**< SYS_POWER_TARGET_BOARD or rail device ID */
+  sys_power_response_e responses[SYS_POWER_KIND_COUNT];  /**< One per sys_power_kind_e */
 } sys_power_response_row_t;
+
+/** @brief Status flags reported in sys_power_status_t::flags. */
+typedef enum sys_power_flag_e : uint8_t {
+  SYS_POWER_FLAG_ENABLED     = 0x01u,  /**< Manager is running */
+  SYS_POWER_FLAG_STRICT      = 0x02u,  /**< Budget mode is STRICT */
+  SYS_POWER_FLAG_OVER_BUDGET = 0x04u,  /**< Total draw exceeds budget */
+  SYS_POWER_FLAG_INPUT_SEEN  = 0x08u,  /**< Input monitor has produced a reading */
+} sys_power_flag_e;
 
 /** @brief STATUS answer (40 B). */
 typedef struct __attribute__((packed)) {
-  uint8_t source;         /**< Detected sys_power_source_e */
-  int32_t input_mV;       /**< Measured input voltage (mV) */
-  int32_t input_mA;       /**< Measured input current (mA) */
-  uint32_t source_mV;     /**< Effective source voltage limit (mV) */
-  uint32_t source_mA;     /**< Effective source current limit (mA) */
-  uint32_t budget_mW;     /**< Total power budget (mW) */
-  uint32_t limit_mW;      /**< Enforced power limit including margin (mW) */
-  uint32_t allocated_mW;  /**< Sum of power currently allocated to rails (mW) */
-  uint8_t battery_pct;    /**< Estimated state of charge %, or SYS_POWER_PCT_UNKNOWN */
-  uint8_t flags;          /**< SYS_POWER_FLAG_* */
-  uint32_t pd_mV;         /**< Negotiated USB-PD voltage (mV) */
-  uint32_t pd_mA;         /**< Negotiated USB-PD current (mA) */
-  uint8_t pd_type;        /**< sys_power_usb_pd_option_type_e or SYS_POWER_PD_TYPE_NONE */
+  sys_power_source_e source;  /**< The detected one */
+  int32_t input_mV;           /**< Measured input voltage (mV) */
+  int32_t input_mA;           /**< Measured input current (mA) */
+  uint32_t source_mV;         /**< Effective source voltage limit (mV) */
+  uint32_t source_mA;         /**< Effective source current limit (mA) */
+  uint32_t budget_mW;         /**< Total power budget (mW) */
+  uint32_t limit_mW;          /**< Enforced power limit including margin (mW) */
+  uint32_t allocated_mW;      /**< Sum of power currently allocated to rails (mW) */
+  uint8_t battery_pct;        /**< Estimated state of charge %, or SYS_POWER_PCT_UNKNOWN */
+  sys_power_flag_e flags;
+  uint32_t pd_mV;             /**< Negotiated USB-PD voltage (mV) */
+  uint32_t pd_mA;             /**< Negotiated USB-PD current (mA) */
+  uint8_t pd_type;            /**< sys_power_usb_pd_option_type_e or SYS_POWER_PD_TYPE_NONE */
 } sys_power_status_t;
-
-/** @brief Status flags reported in sys_power_status_t::flags. */
-#define SYS_POWER_FLAG_ENABLED     0x01u  /**< Manager is running */
-#define SYS_POWER_FLAG_STRICT      0x02u  /**< Budget mode is STRICT */
-#define SYS_POWER_FLAG_OVER_BUDGET 0x04u  /**< Total draw exceeds budget */
-#define SYS_POWER_FLAG_INPUT_SEEN  0x08u  /**< Input monitor has produced a reading */
 
 /** @brief Sentinel values in sys_power_status_t when battery charge or USB-PD offer is unavailable. */
 #define SYS_POWER_PCT_UNKNOWN  0xFFu

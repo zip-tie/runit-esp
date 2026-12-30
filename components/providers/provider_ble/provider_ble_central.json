@@ -55,7 +55,7 @@
         "size": 1,
         "offset": 11,
         "default": 0,
-        "description": "cmd_send_flag of each received frame out of the port"
+        "description": "cmd_send_flag_e of each received frame out of the port"
       }
     ]
   }

@@ -75,7 +75,7 @@ static void subscribe(uint16_t uuid) {
 }
 
 /** @brief Queues `len` bytes, the first of them `first`. */
-static err_h send(uint16_t uuid, uint8_t first, uint32_t len, uint8_t flags, uint32_t wait_ms) {
+static err_h send(uint16_t uuid, uint8_t first, uint32_t len, cmd_send_flag_e flags, uint32_t wait_ms) {
   uint8_t bytes[600] = {first};
   return sys_ble_send(uuid, (cmd_in_t){bytes, len}, (cmd_in_t){0}, flags, wait_ms);
 }

@@ -54,7 +54,7 @@ static err_h ask(dht11_t* c) {
   return sys_io_claim_pulse(&c->line, false, LET_GO_US, 0, NULL);
 }
 
-static void set_state(dht11_t* c, uint8_t state) {
+static void set_state(dht11_t* c, sys_sensor_state_e state) {
   for (size_t i = 0; i < CHANNELS; i++) {
     c->reading[i].state = state;
   }

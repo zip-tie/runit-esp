@@ -23,7 +23,7 @@
  * @param[in] dir The side: CMD_DIR_READ or CMD_DIR_WRITE
  * @return The row, or NULL when the contract has no such operation on that side
  */
-static const vm_dev_op_t* op_find(const vm_dev_contract_t* c, uint16_t op, uint8_t dir) {
+static const vm_dev_op_t* op_find(const vm_dev_contract_t* c, uint16_t op, cmd_dir_e dir) {
   for (uint8_t i = 0; i < c->count; i++) {
     if (c->ops[i].op == op && (c->ops[i].act == VM_DEV_ACT_READ) == (dir == CMD_DIR_READ)) {
       return &c->ops[i];
@@ -228,8 +228,8 @@ static err_h field_get(vm_block_h b, const vm_dev_op_t* op, vm_block_device_data
     return NULL;
   }
   *held = true;
-  if (!(d->flags & VM_DEV_F_HELD)) {
-    d->flags |= VM_DEV_F_HELD;
+  if (!(d->flags & VM_DEV_FLAG_HELD)) {
+    d->flags |= VM_DEV_FLAG_HELD;
     const float unit = op->scale[i] > 0.0f ? op->scale[i] : 1.0f;
     const int32_t lo = limited(op, i, INT32_MIN);
     vm_exec_report(ERR_NEW(ERR_VM_DEV_HELD, .block_idx = b->cfg.block_idx, .field = i,
@@ -308,8 +308,8 @@ static void idle_send(vm_block_h b, vm_block_device_data_t* d, const run_t* r) {
   }
   BLOCK_CALL(call(d, op, v, NULL), b);
   if (!vm_block_failed(b)) {
-    d->flags |= VM_DEV_F_IDLE;
-    d->flags &= (uint8_t)~VM_DEV_F_SENT;  // the next enabled pass sends again
+    d->flags |= VM_DEV_FLAG_IDLE;
+    d->flags &= (uint8_t)~VM_DEV_FLAG_SENT;  // the next enabled pass sends again
     if (r->idled != NULL) {
       r->idled[d->device_id] = g_vm_pass;
     }
@@ -318,7 +318,7 @@ static void idle_send(vm_block_h b, vm_block_device_data_t* d, const run_t* r) {
 
 /** @brief Puts value `i` of an answer, at `at`, on an output: divided by its rscale, a float, else as it is. */
 static VM_HOT err_h result_put(const vm_dev_op_t* op, uint8_t i, const uint8_t* at, vm_obj_h q) {
-  const uint8_t type = op->rtype[i];
+  const vm_dev_ftype_e type = op->rtype[i];
   int32_t v = 0;
   float f = 0;
   if (type == VM_DEV_F_F32) {
@@ -347,20 +347,20 @@ static VM_HOT void run(vm_block_h b, vm_block_device_data_t* d, const run_t* r) 
   const vm_dev_op_t* op = r->op;
   const bool en = vm_block_is_enabled(b);
   const bool first = vm_block_first_run(b);
-  const bool rising = en && (first || !(d->flags & VM_DEV_F_PREV_EN));
+  const bool rising = en && (first || !(d->flags & VM_DEV_FLAG_PREV_EN));
   if (first) {
-    d->flags |= VM_DEV_F_RESEND;  // the device may have been reset or in the safe state since `last`
+    d->flags |= VM_DEV_FLAG_RESEND;  // the device may have been reset or in the safe state since `last`
   }
-  d->flags = (uint8_t)(en ? (d->flags | VM_DEV_F_PREV_EN) : (d->flags & ~VM_DEV_F_PREV_EN));
+  d->flags = (uint8_t)(en ? (d->flags | VM_DEV_FLAG_PREV_EN) : (d->flags & ~VM_DEV_FLAG_PREV_EN));
 
   if (!en) {
-    if (d->idle_op != 0 && (d->flags & VM_DEV_F_SENT) && !(d->flags & VM_DEV_F_IDLE)) {
+    if (d->idle_op != 0 && (d->flags & VM_DEV_FLAG_SENT) && !(d->flags & VM_DEV_FLAG_IDLE)) {
       idle_send(b, d, r);
     }
     vm_block_set_eno(b, false);
     return;
   }
-  d->flags &= (uint8_t)~VM_DEV_F_IDLE;
+  d->flags &= (uint8_t)~VM_DEV_FLAG_IDLE;
 
   int32_t v[VM_DEV_FIELDS_MAX] = {0};
   bool held = false;
@@ -371,14 +371,14 @@ static VM_HOT void run(vm_block_h b, vm_block_device_data_t* d, const run_t* r) 
     }
   }
   if (!held) {
-    d->flags &= (uint8_t)~VM_DEV_F_HELD;  // back in range: the next held value is reported again
+    d->flags &= (uint8_t)~VM_DEV_FLAG_HELD;  // back in range: the next held value is reported again
   }
 
   bool fired = true;
   if (op->act == VM_DEV_ACT_EDGE) {
     fired = rising;
   } else if (op->act == VM_DEV_ACT_CHANGE) {
-    fired = (d->flags & (VM_DEV_F_SENT | VM_DEV_F_RESEND)) != VM_DEV_F_SENT ||
+    fired = (d->flags & (VM_DEV_FLAG_SENT | VM_DEV_FLAG_RESEND)) != VM_DEV_FLAG_SENT ||
             vm_dev_idled(r->idled, (uint8_t)d->device_id) || memcmp(v, d->last, sizeof(int32_t) * op->nfield) != 0;
   }
   if (!fired) {
@@ -406,7 +406,7 @@ static VM_HOT void run(vm_block_h b, vm_block_device_data_t* d, const run_t* r) 
     }
   } else {
     memcpy(d->last, v, sizeof(d->last));
-    d->flags = (uint8_t)((d->flags | VM_DEV_F_SENT) & ~VM_DEV_F_RESEND);
+    d->flags = (uint8_t)((d->flags | VM_DEV_FLAG_SENT) & ~VM_DEV_FLAG_RESEND);
   }
   vm_block_set_eno(b, !vm_block_failed(b));
 }

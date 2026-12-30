@@ -47,16 +47,17 @@ static bool same_ch(uint8_t dev, uint8_t ch, uint16_t source, uint16_t channel) 
  * @param[in] target PWRM_BOARD, or the index of a rail
  * @return The sys_power_response_e
  */
-static uint8_t response_of(uint8_t kind, int target) {
+static sys_power_response_e response_of(sys_power_kind_e kind, int target) {
   if (!pwrm_limits_active(&g_pwrm.cfg)) return SYS_POWER_RESPONSE_NOTIFY;
   return target == PWRM_BOARD ? g_pwrm.board_responses[kind] : g_pwrm.rails[target].responses[kind];
 }
 
-void pwrm_apply_response(uint8_t kind, int target) {
+void pwrm_apply_response(sys_power_kind_e kind, int target) {
   const uint8_t resp = response_of(kind, target);
   if (resp == SYS_POWER_RESPONSE_SAFE_STATE) {
     const uint8_t device = target == PWRM_BOARD ? SYS_DEVICE_ID_NONE : g_pwrm.rails[target].cfg.vreg;
-    sys_system_request_safe_state(SYS_SAFE_POWER, device);  // g_pwrm is locked here: the sweep is the urgent task's
+    // g_pwrm is locked here: the sweep is the urgent task's
+    sys_system_request_safe_state(SYS_SYSTEM_SAFE_POWER, device);
     return;
   }
   if (resp != SYS_POWER_RESPONSE_DISABLE && resp != SYS_POWER_RESPONSE_RESET) return;
@@ -91,8 +92,8 @@ err_h pwrm_on_fault(const sys_event_t* ev, void* ctx) {
   }
   if (target != NO_TARGET) {
     err_report(ERR_NEW(ERR_PWRM_FAULT, .source = ev->key.source, .channel = (uint8_t)ev->key.channel,
-                       .kind = (uint8_t)kind, .response = response_of((uint8_t)kind, target), .value = value));
-    pwrm_apply_response((uint8_t)kind, target);
+                       .kind = kind, .response = response_of(kind, target), .value = value));
+    pwrm_apply_response(kind, target);
   }
   return NULL;
 }

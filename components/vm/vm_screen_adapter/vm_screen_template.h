@@ -12,13 +12,14 @@
 
 #include "errors.h"
 #include "utils.h"
+#include "vm_text.h"
 
 /** @brief One value slot of a text template (packed wire format, 6 bytes). */
 typedef struct {
-  uint16_t obj_id;  /**< The VM object (vm_id.h) */
-  uint16_t idx;     /**< Its element, 0 for a single value; ignored for STR */
-  uint8_t decimals; /**< Float decimal places (0..6) of a NUMBER; ignored for integers, bools, STR and times */
-  uint8_t format;   /**< vm_text_format_e; ignored for STR */
+  uint16_t obj_id;          /**< The VM object (vm_id.h) */
+  uint16_t idx;             /**< Its element, 0 for a single value; ignored for STR */
+  uint8_t decimals;         /**< Float decimal places (0..6) of a NUMBER; ignored for integers, bools, STR and times */
+  vm_text_format_e format;  /**< Ignored for STR */
 } __attribute__((packed)) vm_screen_slot_t;
 
 _Static_assert(sizeof(vm_screen_slot_t) == 6, "vm_screen_slot_t is 6 bytes on the wire");
@@ -85,4 +86,4 @@ void vm_screen_value_every_write(uint16_t obj_id);
  * @return The bytes (packed, little-endian), or NULL when there is no such value: no object of that ID, an element
  *         past the end, a type that holds none
  */
-const uint8_t *vm_screen_value(uint16_t obj_id, uint16_t idx, uint8_t *type, uint8_t *len);
+const uint8_t *vm_screen_value(uint16_t obj_id, uint16_t idx, vm_obj_t_e *type, uint8_t *len);

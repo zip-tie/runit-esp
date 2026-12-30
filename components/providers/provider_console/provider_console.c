@@ -59,7 +59,7 @@ typedef struct {
 /** @brief The provider: in the registry's slot. The console's line is static (s_console), made once. */
 typedef struct {
   sys_data_provider_t base;
-  uint8_t rx_flags;  // CMD_SEND_* of each frame it hears, out of the port
+  cmd_send_flag_e rx_flags;  // the flags of each frame it hears, out of the port
 } provider_console_t;
 
 /** @brief The console's line: its UART, its TX queue, and its RX lines. Made once; kept after the provider is removed. */
@@ -167,7 +167,7 @@ static void tx_task(void* arg) {
  * @param head  The packet, or its first part
  * @param body  The rest of a packet in two parts
  */
-static void console_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void console_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                        cmd_in_t body) {
   (void)self;
   (void)from;

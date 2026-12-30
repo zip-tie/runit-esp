@@ -19,7 +19,7 @@ extern "C" {
  * `op` is the contract's (0x2Bxx, contract_provider.json) or a driver type's own (SYS_DATA_PROVIDER_OWN_OP, 0xFFxx).
  */
 typedef struct __attribute__((packed)) {
-  uint8_t dir;  /**< cmd_dir_e */
+  cmd_dir_e dir;
   uint8_t id;   /**< Provider ID; LIST takes any */
   uint16_t op;  /**< 0x2Bxx or SYS_DATA_PROVIDER_OWN_OP(n) */
 } sys_data_provider_router_hdr_t;

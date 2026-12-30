@@ -266,7 +266,7 @@ void test_the_highest_provider_id_works(void) {
 static uint32_t s_rename_done;
 static uint8_t s_rename_status;
 
-static err_h rename_done(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h rename_done(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data, uint32_t len) {
   (void)ctx, (void)cmd, (void)data, (void)len;
   s_rename_done++;
   s_rename_status = status;

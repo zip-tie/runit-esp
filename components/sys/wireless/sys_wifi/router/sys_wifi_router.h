@@ -19,7 +19,7 @@ extern "C" {
 
 /** @brief STATUS answer (55 B): the state, the last error, the IPv4 address, the SSID and whether a scan runs. */
 typedef struct __attribute__((packed)) {
-  uint8_t state;                    /**< sys_wifi_state_t */
+  sys_wifi_state_e state;
   int32_t last_error;               /**< sys_wifi_get_last_error: the reason of the last drop, 0 once joined */
   char ip[SYS_WIFI_IP_MAX];         /**< IPv4 address, NUL-padded, "" when not connected */
   char ssid[SYS_WIFI_SSID_MAX];     /**< The set SSID, NUL-padded */

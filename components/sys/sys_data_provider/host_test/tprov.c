@@ -23,7 +23,7 @@ static uint8_t id_of(const sys_data_provider_t* p) {
   return (uint8_t)p->port.id;
 }
 
-static err_h create_common(sys_data_provider_t* p, uint8_t state) {
+static err_h create_common(sys_data_provider_t* p, sys_data_provider_state_e state) {
   tprov_t* c = (tprov_t*)p;
   const uint8_t id = id_of(p);
   trace('C', id);
@@ -56,7 +56,8 @@ static void remove_fn(sys_data_provider_t* p) {
   trace('X', id_of(p));
 }
 
-static void in_fn(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+static void in_fn(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
+                  cmd_in_t body) {
   uint8_t data[HOST_PACKET_MAX];
   const uint32_t len = host_packet_join(data, head, body);
   tprov_t* c = SYS_DATA_PROVIDER_OF(self, tprov_t);

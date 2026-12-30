@@ -30,7 +30,7 @@ typedef enum vm_out_map_e {
 } vm_out_map_e;
 
 /** @brief The shape of the map: t in [0, 1] -> [0, 1]. A program holds the number: never renumber. */
-typedef enum vm_map_curve_e {
+typedef enum vm_map_curve_e : uint8_t {
   VM_MAP_LINEAR = 0,  /**< t */
   VM_MAP_LOG = 1,  /**< log10(1 + 9t): rises fast, then flattens (a volume knob, a sensor that saturates) */
   VM_MAP_EXP = 2,  /**< (10^t - 1) / 9: starts slow, then rises fast (the inverse of LOG) */
@@ -47,7 +47,7 @@ typedef struct __attribute__((aligned(4))) {
   float out_min;  /**< Y at in_min */
   float out_max;  /**< Y at in_max */
   uint8_t clamp;  /**< 1: X is held to [in_min, in_max], so Y stays in [out_min, out_max] */
-  uint8_t curve;  /**< vm_map_curve_e */
+  vm_map_curve_e curve;
   uint8_t _pad[2];  /**< Padding to 20 bytes */
 } vm_block_map_data_t;
 
@@ -76,7 +76,7 @@ static bool vm_verify_map(vm_block_h b) {
  * @param[in] t     The position in the range, in [0, 1]
  * @return The curved position, in [0, 1]
  */
-static float vm_map_curve(uint8_t curve, float t) {
+static float vm_map_curve(vm_map_curve_e curve, float t) {
   switch (curve) {
     case VM_MAP_LOG:
       return log10f(1.0f + 9.0f * t);

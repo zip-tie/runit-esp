@@ -103,7 +103,7 @@ MUST_USE err_h sys_mqtt_link_get_login(char *user_buf, size_t max_len, uint16_t 
  * @param      max_len   Size of `id_buf` in bytes.
  * @return NULL on success, or ERR_MQTT_BUFFER_FULL when the ID does not fit `id_buf`.
  */
-MUST_USE err_h sys_mqtt_link_get_session(sys_mqtt_client_state_t *out_state, char *id_buf, size_t max_len);
+MUST_USE err_h sys_mqtt_link_get_session(sys_mqtt_client_state_e *out_state, char *id_buf, size_t max_len);
 
 /**
  * @brief Whether the MQTT session is up.
@@ -153,7 +153,7 @@ void sys_mqtt_link_close(uint8_t id);
  * SYS_MQTT_MAX_MSG_SIZE, ERR_MQTT_NO_CHANNEL when the channel is not open or has no publish topic, ERR_MQTT_NOT_CONNECTED,
  * or ERR_BUSY.
  */
-err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms);
+err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, cmd_send_flag_e flags, uint32_t wait_ms);
 
 /**
  * @brief Queues a message on `topic`, no channel needed: as sys_mqtt_link_send. Nothing comes in this way: receiving
@@ -166,7 +166,8 @@ err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, uint8_t flags
  * @return NULL on success, ERR_MQTT_BAD_ARG for an empty topic or one ending in "/+", ERR_MQTT_BAD_TOPIC for another
  * wildcard, ERR_MQTT_TOPIC_TOO_LONG, or the errors of sys_mqtt_link_send for the payload.
  */
-err_h sys_mqtt_link_publish(const char *topic, const uint8_t *data, uint32_t len, uint8_t flags, uint32_t wait_ms);
+err_h sys_mqtt_link_publish(const char *topic, const uint8_t *data, uint32_t len, cmd_send_flag_e flags,
+                            uint32_t wait_ms);
 
 /**
  * @brief Sets channel `id`'s publish (`pub`) or subscribe topic, checked as by open; the subscription follows when

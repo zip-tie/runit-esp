@@ -29,7 +29,8 @@ ROUTER_READ(SYS, OP_PING) {
 }
 
 ROUTER_WRITE(SYS, OP_STOP) {
-  err_report(sys_system_enter_safe_state(SYS_SAFE_STOP, SYS_DEVICE_ID_NONE));  // a device that failed: the rest stopped
+  // an error is a device that failed: the rest stopped
+  err_report(sys_system_enter_safe_state(SYS_SYSTEM_SAFE_STOP, SYS_DEVICE_ID_NONE));
   return NULL;
 }
 
@@ -74,7 +75,7 @@ ROUTER_WRITE(SYS, OP_TIME) {
 }
 
 ROUTER_READ(SYS, OP_SAFE) {
-  uint8_t reason;
+  sys_system_safe_reason_e reason;
   uint32_t for_ms;
   sys_system_safe_state_get(&reason, &for_ms);
   value->reason = reason;

@@ -7,7 +7,10 @@
 
 #include <stdint.h>
 
+#include "cmd_types.h"
+
 /** @brief CREATE cfg, 1 B: the console's RX flags. */
 typedef struct __attribute__((packed)) {
-  uint8_t rx_flags;  /**< CMD_SEND_* of each frame it hears, out of the port (CMD_SEND_NOWAIT: its RX never waits) */
+  cmd_send_flag_e rx_flags;  /**< The flags of each frame it hears, out of the port (CMD_SEND_NOWAIT: its RX never
+                                  waits) */
 } provider_console_cfg_t;

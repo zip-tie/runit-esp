@@ -82,7 +82,7 @@ void tearDown(void) {
   TEST_ASSERT_NULL(sys_device_write(PROBE, CONTRACT_SYS_DEVICE_OP_REMOVE, NULL, 0));
 }
 
-static vm_block_device_op_data_t probe_state(uint16_t op, uint8_t dir, vm_dev_op_t row) {
+static vm_block_device_op_data_t probe_state(uint16_t op, cmd_dir_e dir, vm_dev_op_t row) {
   row.op = op;
   return (vm_block_device_op_data_t){.device = {.device_id = PROBE, .op = op, .dir = dir}, .row = row};
 }
@@ -165,7 +165,7 @@ void test_device_op_sends_a_setting_when_it_changes_and_its_address_when_it_is_d
 }
 
 /** @brief A block that sets the gain of channel 3 to `k`, enabled by `en`, and turns the channel off when it is disabled. */
-static void gain_block(vmh_prog_t* p, uint16_t en, float k, uint8_t act) {
+static void gain_block(vmh_prog_t* p, uint16_t en, float k, vm_dev_act_e act) {
   vm_block_device_op_data_t d = probe_state(OWN_TPROBE_OP_GAIN, CMD_DIR_WRITE, (vm_dev_op_t){
       .act = act, .nfield = 3, .ftype = {VM_DEV_F_U8, VM_DEV_F_F32, VM_DEV_F_I8}, .scale = {0, 1.0f, 0}});
   d.device.k[0] = 3;

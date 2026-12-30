@@ -23,7 +23,7 @@ void tearDown(void) {
   linktest_teardown();
 }
 
-static uint32_t send(char fill, uint32_t len, uint8_t flags) {
+static uint32_t send(char fill, uint32_t len, cmd_send_flag_e flags) {
   return send_on(CHANNEL, fill, len, flags, 0);
 }
 

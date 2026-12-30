@@ -108,7 +108,7 @@ __attribute__((constructor)) static void sys_screen_start(void)
     sys_event_listen_boot(SYS_EVENT_FILTER(RENDER_EV_RESET), on_render_reset, SYS_EVENT_RUN_INLINE);
 }
 
-err_h sys_screen_add(uint8_t id, uint8_t type, uint8_t parent)
+err_h sys_screen_add(uint8_t id, sys_screen_type_e type, uint8_t parent)
 {
     ERR_CHECK(id_in_range(id), ERR_SCREEN_ID_OUT_OF_RANGE, .id = id, .max = CONFIG_SYS_SCREEN_OBJECTS_MAX);
     ERR_CHECK(type <= SYS_SCREEN_TYPE_LAST, ERR_SCREEN_TYPE_UNKNOWN, .id = id, .type = type);
@@ -133,13 +133,13 @@ err_h sys_screen_remove(uint8_t id)
     return NULL;
 }
 
-err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32_t len)
+err_h sys_screen_set(uint8_t id, sys_screen_prop_e prop, const void *data, uint32_t len)
 {
     ERR_CHECK(id_in_range(id), ERR_SCREEN_ID_OUT_OF_RANGE, .id = id, .max = CONFIG_SYS_SCREEN_OBJECTS_MAX);
     ERR_CHECK(data != NULL || len == 0u, ERR_NULL_PTR);
     RENDER_GUARD();
     ERR_CHECK(id_used(id), ERR_SCREEN_NO_OBJECT, .id = id);
-    const uint8_t type = s_types[id - 1u];
+    const sys_screen_type_e type = s_types[id - 1u];
     ERR_CHECK(prop >= 1u && prop <= SYS_SCREEN_PROP_LAST && (sys_screen_type_props[type] & (1u << prop)) != 0u,
               ERR_SCREEN_PROP_UNKNOWN, .id = id, .type = type, .prop = prop);
     const sys_screen_prop_def_t *p = &sys_screen_props[prop];

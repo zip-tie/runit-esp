@@ -102,15 +102,15 @@ typedef struct {
   uint8_t id;
   sys_io_pins_t pins;
   sys_i2c_dev_t i2c;
-  sys_io_claim_t intr;      // ALERT: its fall runs OP_ALERT
-  sys_device_timer_t retry;  // runs OP_RETRY while something is left undone
-  bool stale;               // the chip may not have what this struct says: every register is to be written
+  sys_io_claim_t intr;                        // ALERT: its fall runs OP_ALERT
+  sys_device_timer_t retry;                   // runs OP_RETRY while something is left undone
+  bool stale;                                 // the chip may not have what this struct says: write every register
   uint16_t full_scale_mV;
-  uint8_t armed;            // bit per channel: a window armed (INTR)
-  uint8_t past;             // bit per channel: past its threshold, the exit watch armed
-  uint8_t mode[ADS7128_CHANNELS];    // sys_io_intr_mode_e INTR armed it with
-  window_t entry[ADS7128_CHANNELS];  // the window INTR armed
-  window_t live[ADS7128_CHANNELS];   // what the chip is to have: the entry, or the exit watch while past
+  uint8_t armed;                              // bit per channel: a window armed (INTR)
+  uint8_t past;                               // bit per channel: past its threshold, the exit watch armed
+  sys_io_intr_mode_e mode[ADS7128_CHANNELS];  // what INTR armed it with
+  window_t entry[ADS7128_CHANNELS];           // the window INTR armed
+  window_t live[ADS7128_CHANNELS];            // what the chip is to have: the entry, or the exit watch while past
 } ads_t;
 
 #define SYS_DEVICE_CTX ads_t
@@ -278,7 +278,7 @@ static window_t exit_watch(const window_t* e, bool high_fired, bool low_fired) {
   return w;
 }
 
-static bool is_edge_mode(uint8_t mode) {
+static bool is_edge_mode(sys_io_intr_mode_e mode) {
   return mode == SYS_IO_INTR_MODE_RISING_EDGE || mode == SYS_IO_INTR_MODE_FALLING_EDGE ||
          mode == SYS_IO_INTR_MODE_BOTH_EDGES;
 }
@@ -288,7 +288,7 @@ static bool is_edge_mode(uint8_t mode) {
  * when its mode wants that edge, with the level. */
 static err_h on_channel(ads_t* c, uint8_t ch, bool high_fired, bool low_fired) {
   const uint8_t bit = (uint8_t)(1u << ch);
-  const uint8_t mode = c->mode[ch];
+  const sys_io_intr_mode_e mode = c->mode[ch];
   err_h err = NULL;
   if (c->past & bit) {
     c->past &= (uint8_t)~bit;
@@ -395,11 +395,11 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_MODE) {
 
 /* Arms a channel with a window, or with SYS_IO_INTR_DISABLE and k_off takes it off. When it fails the channel is what
  * it was, and the retry brings the chip back to that. */
-static err_h arm(ads_t* c, uint8_t ch, uint8_t mode, const window_t* w) {
+static err_h arm(ads_t* c, uint8_t ch, sys_io_intr_mode_e mode, const window_t* w) {
   const uint8_t bit = (uint8_t)(1u << ch);
   const uint8_t armed = c->armed;
   const uint8_t past = c->past;
-  const uint8_t old_mode = c->mode[ch];
+  const sys_io_intr_mode_e old_mode = c->mode[ch];
   const window_t entry = c->entry[ch];
   const window_t live = c->live[ch];
   c->armed = (uint8_t)(mode == SYS_IO_INTR_DISABLE ? armed & ~bit : armed | bit);
@@ -427,7 +427,7 @@ static err_h arm(ads_t* c, uint8_t ch, uint8_t mode, const window_t* w) {
  ******************************************************************************/
 OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
-  const uint8_t mode = args->cfg.mode;
+  const sys_io_intr_mode_e mode = args->cfg.mode;
   if (mode == SYS_IO_INTR_DISABLE) {
     return arm(c, args->pin, SYS_IO_INTR_DISABLE, &k_off);
   }

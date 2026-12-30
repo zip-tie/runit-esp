@@ -21,7 +21,7 @@ link_txq_h sys_ble_tx_create(uint32_t bytes, bool framed) {
 
 // The queue goes with its characteristic or its link, so it is used under the lock alone: a sender that waits for room
 // does so here, not in the queue.
-err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t head, cmd_in_t body, uint8_t flags,
+err_h sys_ble_tx_send(ble_find_f find, uint16_t uuid, cmd_in_t head, cmd_in_t body, cmd_send_flag_e flags,
                       uint32_t wait_ms) {
   const uint32_t len = head.len + body.len;
   board_deadline_t limit;
@@ -81,7 +81,7 @@ static bool has_item(ble_link_t* link) {
   return link->left.frame.len > 0 || link->take(link) > 0;
 }
 
-ble_tx_e sys_ble_tx_next(ble_link_t* link) {
+sys_ble_tx_e sys_ble_tx_next(ble_link_t* link) {
   if (!has_item(link)) {
     return BLE_TX_NONE;
   }

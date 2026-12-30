@@ -158,12 +158,12 @@ void test_broadcast_refuses_a_command_of_a_bad_size(void) {
 
 static struct {
   uint32_t calls;
-  uint8_t status;
+  router_status_e status;
   uint32_t len;
   uint8_t data[16];
 } s_done;
 
-static err_h done(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h done(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data, uint32_t len) {
   (void)ctx, (void)cmd;
   s_done.calls++;
   s_done.status = status;

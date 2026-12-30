@@ -195,7 +195,7 @@
               "raw_type": "u8",
               "size": 1,
               "offset": 1,
-              "description": "session_flag: bit 0 its end is a safety event"
+              "description": "sys_session_flag_e: bit 0 its end is a safety event"
             },
             {
               "id": "deadman_ms",

@@ -34,7 +34,7 @@
 
 static struct {
   uint32_t packets;
-  uint8_t flags;
+  cmd_send_flag_e flags;
   uint8_t data[64];
   uint32_t len;
 } s_in;
@@ -48,7 +48,7 @@ uint64_t esp_gpio_reserve(uint64_t gpio_mask) {
 }
 
 /** @brief The port the console's frames go to. */
-static void taker_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void taker_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                      cmd_in_t body) {
   uint8_t data[HOST_PACKET_MAX];
   const uint32_t len = host_packet_join(data, head, body);
@@ -98,7 +98,7 @@ static int next_frame(const uint8_t* got, uint32_t len, uint32_t* at) {
   return ready == LINK_FRAME_READY ? buf[0] : -1;
 }
 
-static void push(uint8_t first, uint32_t len, uint8_t flags) {
+static void push(uint8_t first, uint32_t len, cmd_send_flag_e flags) {
   uint8_t bytes[600] = {first};
   TEST_ASSERT_TRUE(send(CONSOLE, flags, bytes, len));
 }

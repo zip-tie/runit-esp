@@ -12,7 +12,7 @@ ROUTER_READ(MQTT, OP_STATUS)
   uint16_t port = 0u;
   ERR_TRY(sys_mqtt_link_get_broker(value->broker_host, sizeof(value->broker_host), &port));
   value->broker_port = port;
-  sys_mqtt_client_state_t state = SYS_MQTT_STATE_DISCONNECTED;
+  sys_mqtt_client_state_e state = SYS_MQTT_STATE_DISCONNECTED;
   ERR_TRY(sys_mqtt_link_get_session(&state, value->client_id, sizeof(value->client_id)));
   value->client_state = (uint8_t)state;
   value->enabled = sys_mqtt_link_is_enabled() ? 1u : 0u;

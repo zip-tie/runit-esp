@@ -40,9 +40,9 @@
   X(M, ERR_VM_BLK_PIN_UNLINKED,         12, ERR_SEV_LOW,      { uint16_t block_idx; uint8_t pin_id; uint8_t is_out; })                                                                                  \
   X(M, ERR_VM_BLK_FAILED,               13, ERR_SEV_MEDIUM,   { uint16_t block_idx; uint8_t block_type; /*@id vm-block-type*/ }) /* context: the block of a report */                                   \
   X(M, ERR_VM_BLK_BAD_SHAPE,            14, ERR_SEV_LOW,      { uint16_t blk_id; uint8_t in_cnt; uint8_t q_cnt; })                                                                                      \
-  X(M, ERR_VM_BLK_BAD_REF,              15, ERR_SEV_LOW,      { uint16_t blk_id; uint16_t ref_id; uint8_t slot; uint8_t kind; }) /* kind: vm_ref_kind */                                                \
+  X(M, ERR_VM_BLK_BAD_REF,              15, ERR_SEV_LOW,      { uint16_t blk_id; uint16_t ref_id; uint8_t slot; uint8_t kind; }) /* kind: vm_ref_kind_e */                                                \
   X(M, ERR_VM_BLK_UNKNOWN_TYPE,         16, ERR_SEV_LOW,      { uint16_t blk_id; uint8_t block_type; /*@id vm-block-type*/ })                                                                           \
-  X(M, ERR_VM_BLK_OUTPUT_TAKEN,         17, ERR_SEV_LOW,      { uint16_t blk_id; uint16_t obj_id; uint8_t slot; uint8_t kind; }) /* kind: vm_ref_kind */                                                \
+  X(M, ERR_VM_BLK_OUTPUT_TAKEN,         17, ERR_SEV_LOW,      { uint16_t blk_id; uint16_t obj_id; uint8_t slot; uint8_t kind; }) /* kind: vm_ref_kind_e */                                                \
   X(M, ERR_VM_OBJ_COPY_MISMATCH,        18, ERR_SEV_LOW,      { uint8_t src_type; /*@enum-ref vm_obj_t_e*/ uint8_t dst_type; /*@enum-ref vm_obj_t_e*/ uint16_t src_size; uint16_t dst_size; })          \
   X(M, ERR_VM_OBJ_COPY_SHAPE,           19, ERR_SEV_LOW,      { uint16_t index; uint8_t depth; uint8_t reason; }) /* reason: VM_COPY_SHAPE_* */                                                         \
   X(M, ERR_VM_OBJ_NOT_MUTABLE,          20, ERR_SEV_LOW,      { uint16_t obj_id; })                                                                                                                     \

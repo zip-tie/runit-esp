@@ -32,15 +32,15 @@ _Static_assert(SET_HEAD + CONFIG_SYS_SCREEN_TEXT_MAX <= CMD_REQUEST_MAX, "a SET 
 
 /** @brief A binding: a VM value (or a template) that sets one property of a widget on a board's screen. */
 typedef struct {
-  uint16_t src;              /**< The VM object, or the template's index (is_template) */
-  uint16_t idx;              /**< The object's element; unused for a template */
-  uint8_t board;             /**< The screen's board: CMD_SRC_SELF this one, else a board of a session */
-  uint8_t widget_id;         /**< The widget on that screen */
-  uint8_t prop;              /**< sys_screen_prop_e of the widget */
-  uint8_t every       : 1;   /**< VM_SCREEN_MODE_EVERY, else LATEST */
-  uint8_t is_template : 1;   /**< src is a template's index, else a VM object */
-  uint8_t dirty       : 1;   /**< Changed since its last SET went out (set on bind for the initial value) */
-  uint8_t waiting     : 1;   /**< LATEST: its SET is on its way, no other is sent */
+  uint16_t src;             /**< The VM object, or the template's index (is_template) */
+  uint16_t idx;             /**< The object's element; unused for a template */
+  uint8_t board;            /**< The screen's board: CMD_SRC_SELF this one, else a board of a session */
+  uint8_t widget_id;        /**< The widget on that screen */
+  sys_screen_prop_e prop;   /**< Of the widget */
+  uint8_t every       : 1;  /**< VM_SCREEN_MODE_EVERY, else LATEST */
+  uint8_t is_template : 1;  /**< src is a template's index, else a VM object */
+  uint8_t dirty       : 1;  /**< Changed since its last SET went out (set on bind for the initial value) */
+  uint8_t waiting     : 1;  /**< LATEST: its SET is on its way, no other is sent */
 } bind_t;
 
 /** @brief The bindings. All under vm_screen_mutex: bound on the router's task, sampled on the VM's, answered on
@@ -65,7 +65,7 @@ U_MUTEX_DEFINE(vm_screen_mutex);
  * @param prop Property (sys_screen_prop_e).
  * @return NULL when there is room; ERR_VM_SCREEN_BIND_TAKEN or ERR_VM_SCREEN_BINDS_FULL otherwise.
  */
-static err_h bind_room(uint8_t board, uint8_t widget_id, uint8_t prop) {
+static err_h bind_room(uint8_t board, uint8_t widget_id, sys_screen_prop_e prop) {
   for (uint32_t i = 0u; i < s_binds_n; i++) {
     const bind_t *b = &s_binds[i];
     ERR_CHECK(b->board != board || b->widget_id != widget_id || b->prop != prop, ERR_VM_SCREEN_BIND_TAKEN,
@@ -76,8 +76,8 @@ static err_h bind_room(uint8_t board, uint8_t widget_id, uint8_t prop) {
   return NULL;
 }
 
-err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t board, uint8_t widget_id, uint8_t prop,
-                             uint8_t mode) {
+err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t board, uint8_t widget_id, sys_screen_prop_e prop,
+                             vm_screen_mode_e mode) {
   uint8_t size;
   ERR_CHECK(sys_screen_prop_size(prop, &size) && size <= 4u, ERR_VM_SCREEN_PROP, .widget_id = widget_id, .prop = prop);
   ERR_CHECK(mode <= VM_SCREEN_MODE_LAST, ERR_VM_SCREEN_MODE, .widget_id = widget_id, .mode = mode);
@@ -91,7 +91,7 @@ err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t board, uint8
   return NULL;
 }
 
-err_h vm_screen_adapter_bind_template(uint8_t board, uint8_t widget_id, uint8_t mode, uint8_t slot_n,
+err_h vm_screen_adapter_bind_template(uint8_t board, uint8_t widget_id, vm_screen_mode_e mode, uint8_t slot_n,
                                       const void *data, uint32_t data_len) {
   ERR_CHECK(mode <= VM_SCREEN_MODE_LAST, ERR_VM_SCREEN_MODE, .widget_id = widget_id, .mode = mode);
   const uint32_t slots_bytes = (uint32_t)slot_n * sizeof(vm_screen_slot_t);
@@ -155,7 +155,7 @@ static bool bind_encode(const bind_t *b, uint8_t *out, uint32_t *len) {
     *len = vm_screen_template_render((uint8_t)b->src, out, CONFIG_SYS_SCREEN_TEXT_MAX);
     return true;
   }
-  uint8_t type;
+  vm_obj_t_e type;
   uint8_t vlen;
   const uint8_t *data = vm_screen_value(b->src, b->idx, &type, &vlen);
   if (data == NULL) {
@@ -201,7 +201,7 @@ static bool bind_encode(const bind_t *b, uint8_t *out, uint32_t *len) {
  * @param len Unused: the answer's data length.
  * @return NULL.
  */
-static err_h on_answer(void *ctx, const cmd_req_t *cmd, uint8_t status, const uint8_t *data, uint32_t len) {
+static err_h on_answer(void *ctx, const cmd_req_t *cmd, router_status_e status, const uint8_t *data, uint32_t len) {
   (void)cmd, (void)data, (void)len;
   U_MUTEX_GUARD(vm_screen_mutex);
   bind_t *b = &s_binds[(uintptr_t)ctx];

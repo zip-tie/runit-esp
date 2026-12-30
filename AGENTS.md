@@ -94,6 +94,9 @@ The firmware of runIT on ESP-IDF v6.1 (ESP32-S3 and ESP32). These rules hold for
 - `snake_case` for functions/variables, `UPPER_SNAKE` for macros/constants. No leading `_` on public identifiers.
 - Type suffixes: `_f` (function pointer/callback), `_t` (struct/typedef), `_h` (opaque handle), `_e` (enum).
 - Use fixed-width integers (`uint8_t`, `int32_t`, …) and `bool` for data, not bare `int`/`long`/`short`.
+- A value out of a fixed set, or a set of flags, is an enum with its size: `typedef enum sys_uart_mode_e : uint8_t { ... } sys_uart_mode_e;`. Fields,
+  parameters and variables have that type, never `uint8_t` with the enum in a comment. The name starts with the module's, and the members
+  share its prefix. A field that mixes in other values (an ID, bits of two kinds) stays an integer.
 - Units in real notation at the end of identifiers: `_mV`, `_mA`, `_mW`, `_Hz`, `_us`, `_ms` (measured outputs signed).
 - Commands are named for their value or action (`LEVEL`, `TIME`), never for a read/write side.
 - C formatting is configured in `.clang-format` (2-space indent, `PointerAlignment: Left`, aligned macros/comments, `ColumnLimit: 0`

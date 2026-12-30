@@ -61,15 +61,17 @@ extern "C" {
  * @brief Clock polarity and phase of a chip (CPOL, CPHA)
  */
 //#ref-enum @alias SPI Mode
-typedef enum sys_spi_mode_e {
+typedef enum sys_spi_mode_e : uint8_t {
     SYS_SPI_MODE_0 = 0, //@alias Mode 0 @description CPOL 0, CPHA 0: idle low, sample on rising
     SYS_SPI_MODE_1 = 1, //@alias Mode 1 @description CPOL 0, CPHA 1: idle low, sample on falling
     SYS_SPI_MODE_2 = 2, //@alias Mode 2 @description CPOL 1, CPHA 0: idle high, sample on falling
     SYS_SPI_MODE_3 = 3, //@alias Mode 3 @description CPOL 1, CPHA 1: idle high, sample on rising
 } sys_spi_mode_e;
 
-/** @brief A flag of spi_xfer_t.flags: rx is read while tx is sent (tx_len == rx_len). Any other bit is ERR_BAD_ARG. */
-#define SYS_SPI_XFER_DUPLEX (1u << 0)
+/** @brief The flags of a transfer (spi_xfer_t.flags). Any other bit is ERR_BAD_ARG. */
+typedef enum sys_spi_xfer_flag_e : uint8_t {
+  SYS_SPI_XFER_DUPLEX = 1u << 0,  /**< rx is read while tx is sent (tx_len == rx_len) */
+} sys_spi_xfer_flag_e;
 
 /**
  * @brief From a transfer's ISR: set a GPIO (a display's D/C pin), give a semaphore, nothing else
@@ -85,7 +87,7 @@ typedef struct {
 /** @brief ATTACH args */
 typedef struct {
     uint8_t cs;          /**< Chip select GPIO, or SYS_SPI_CS_NONE */
-    uint8_t mode;        /**< sys_spi_mode_e */
+    sys_spi_mode_e mode;
     uint8_t queue_depth; /**< Transfers QUEUE may hold at once, at least 1 */
     uint32_t clock_Hz;   /**< SCLK for this chip, at most the bus's maximum */
 } __attribute__((packed)) spi_attach_args_t;
@@ -96,7 +98,7 @@ typedef struct {
  */
 typedef struct {
     uint8_t cs;        /**< An attached chip select (the client sets it) */
-    uint8_t flags;     /**< SYS_SPI_XFER_* */
+    sys_spi_xfer_flag_e flags;
     const uint8_t *tx; /**< Data sent first, NULL: none */
     size_t tx_len;     /**< Bytes of tx */
     uint8_t *rx;       /**< Data read after tx (with SYS_SPI_XFER_DUPLEX: during it), NULL: none */

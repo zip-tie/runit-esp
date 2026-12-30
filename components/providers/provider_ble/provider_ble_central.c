@@ -15,7 +15,7 @@
 /** @brief The provider: its base and the RX flags. */
 typedef struct {
   sys_data_provider_t base;
-  uint8_t rx_flags;  /**< CMD_SEND_* of each received frame, out of the port */
+  cmd_send_flag_e rx_flags;  /**< The flags of each received frame, out of the port */
 } provider_ble_central_t;
 
 /**
@@ -43,7 +43,7 @@ static void on_central_rx(void* ctx, const uint8_t* data, uint32_t len) {
  * @param head  The packet, or its first part
  * @param body  The rest of a packet in two parts
  */
-static void central_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void central_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                        cmd_in_t body) {
   (void)from;
   (void)self;

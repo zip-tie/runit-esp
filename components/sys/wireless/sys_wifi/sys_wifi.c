@@ -38,7 +38,7 @@ static struct {
     char password[SYS_WIFI_PASSWORD_MAX];
     char ip[SYS_WIFI_IP_MAX];
     int32_t last_error;
-    sys_wifi_state_t state;
+    sys_wifi_state_e state;
     bool wanted;
     bool scanning;                       /**< From sys_wifi_scan to the scan's end (its SCAN_DONE, or apply's stop) */
     sys_wifi_ap_t aps[CONFIG_SYS_WIFI_SCAN_MAX]; /**< The last scan's networks, strongest first */
@@ -155,7 +155,7 @@ static void scan_done(void)
 
     U_MUTEX_GUARD(g_wifi_ctl);
     bool scanning;
-    sys_wifi_state_t state;
+    sys_wifi_state_e state;
     bool wanted;
     {
         U_MUTEX_GUARD(g_wifi_lock);
@@ -420,7 +420,7 @@ err_h sys_wifi_disconnect(void)
     return apply();
 }
 
-sys_wifi_state_t sys_wifi_get_state(void)
+sys_wifi_state_e sys_wifi_get_state(void)
 {
     U_MUTEX_GUARD(g_wifi_lock);
     return s_wifi.state;

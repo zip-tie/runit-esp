@@ -173,7 +173,7 @@ static void drv_display_delete(void *disp)
  * @param[in] disp The LVGL display
  * @param[in] rotation 0..3, as in sys_display_orientation_e
  */
-static void drv_display_set_rotation(void *disp, uint8_t rotation)
+static void drv_display_set_rotation(void *disp, sys_display_orientation_e rotation)
 {
     /* sys_display_orientation_e 0..3 is lv_display_rotation_t 0..3: the panel turns the picture
        (its scan direction), LVGL only lays out in the turned size */

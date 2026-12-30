@@ -8,8 +8,9 @@
 
 #include <stdint.h>
 
-#include "sys_system_id.h"
 #include "router_table.h"
+#include "sys_system.h"
+#include "sys_system_id.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,8 +32,8 @@ typedef struct __attribute__((packed)) {
 
 /** @brief SAFE answer */
 typedef struct __attribute__((packed)) {
-  uint8_t reason;   /**< sys_safe_reason_e of the last entry; 0 = not in the safe state */
-  uint32_t for_ms;  /**< Time since that entry */
+  sys_system_safe_reason_e reason;  /**< Of the last entry; 0 = not in the safe state */
+  uint32_t for_ms;                  /**< Time since that entry */
 } sys_system_safe_t;
 
 /** @brief TASKS row: one task of the board (the answer: [u8 count][count rows]) */

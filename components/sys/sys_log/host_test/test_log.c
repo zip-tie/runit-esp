@@ -32,7 +32,7 @@
 typedef struct {
   data_matrix_port_t port;
   uint32_t calls;
-  uint8_t flags;
+  cmd_send_flag_e flags;
   uint32_t len;
   uint8_t data[CMD_FRAME_MAX];
   bool log_inside;
@@ -67,7 +67,8 @@ static int fake_console(const char* fmt, va_list ap) {
   return s_console_ret;
 }
 
-static void sink_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+static void sink_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
+                    cmd_in_t body) {
   uint8_t data[HOST_PACKET_MAX];
   const uint32_t len = host_packet_join(data, head, body);
   (void)from;
@@ -95,7 +96,7 @@ static sink_t s_err_b = {.port = {.id = DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVID
 static uint8_t s_ans[CMD_DATA_MAX];
 static uint32_t s_ans_len;
 
-static err_h route_log(uint8_t dir, uint8_t op, const void* args, uint32_t len) {
+static err_h route_log(cmd_dir_e dir, uint8_t op, const void* args, uint32_t len) {
   uint8_t req[64] = {MODULE_ID_LOG, dir, op};
   if (len > 0) {
     memcpy(req + 3, args, len);

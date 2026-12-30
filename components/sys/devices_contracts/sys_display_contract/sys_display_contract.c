@@ -23,7 +23,7 @@ err_h sys_display_get_backlight(uint8_t device, uint16_t *out)
     return NULL;
 }
 
-err_h sys_display_set_orientation(uint8_t device, uint8_t orientation)
+err_h sys_display_set_orientation(uint8_t device, sys_display_orientation_e orientation)
 {
     ERR_CHECK_RANGE(orientation, SYS_DISPLAY_ORIENTATION_0, SYS_DISPLAY_ORIENTATION_270);
     return SYS_DISPLAY_WRITE(device, OP_ORIENTATION, .orientation = orientation);

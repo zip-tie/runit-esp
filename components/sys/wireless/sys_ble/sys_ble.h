@@ -21,16 +21,20 @@ extern "C" {
 #endif
 
 /** @brief Flags of a service (sys_ble_service_create, LIST). */
-//#ref-defines ble_svc_flag @alias BLE service flags @prefix SYS_BLE_SVC_
-#define SYS_BLE_SVC_PRIMARY (1u << 0)  //@alias Primary @description A primary service
-#define SYS_BLE_SVC_LOCKED  (1u << 1)  //@alias Locked @description LIST only: the board's own, no change, no removal
+//#ref-enum @alias BLE service flags
+typedef enum sys_ble_svc_flag_e : uint8_t {
+  SYS_BLE_SVC_PRIMARY = 1u << 0,  //@alias Primary @description A primary service
+  SYS_BLE_SVC_LOCKED  = 1u << 1,  //@alias Locked @description LIST only: the board's own, no change, no removal
+} sys_ble_svc_flag_e;
 
 /** @brief Flags of a characteristic (sys_ble_char_create, LIST). */
-//#ref-defines ble_chr_flag @alias BLE characteristic flags @prefix SYS_BLE_CHR_
-#define SYS_BLE_CHR_WRITE    (1u << 0)  //@alias Write @description The peer writes it
-#define SYS_BLE_CHR_INDICATE (1u << 1)  //@alias Indicate @description Out as indications
-#define SYS_BLE_CHR_NOTIFY   (1u << 2)  //@alias Notify @description Out as notifications
-#define SYS_BLE_CHR_FRAMED   (1u << 3)  //@alias Framed @description Packet header on every packet (LINK_PACKET_*)
+//#ref-enum @alias BLE characteristic flags
+typedef enum sys_ble_chr_flag_e : uint8_t {
+  SYS_BLE_CHR_WRITE    = 1u << 0,  //@alias Write @description The peer writes it
+  SYS_BLE_CHR_INDICATE = 1u << 1,  //@alias Indicate @description Out as indications
+  SYS_BLE_CHR_NOTIFY   = 1u << 2,  //@alias Notify @description Out as notifications
+  SYS_BLE_CHR_FRAMED   = 1u << 3,  //@alias Framed @description Packet header on every packet (LINK_PACKET_*)
+} sys_ble_chr_flag_e;
 
 /** The bytes of a TX buffer for `items` frames of CMD_FRAME_MAX: at least 2, or the longest do not fit (link_txq.h). */
 #define SYS_BLE_TX_BYTES(items) LINK_TXQ_BYTES(items, CMD_FRAME_MAX)
@@ -71,7 +75,8 @@ MUST_USE err_h sys_ble_service_lock(uint16_t uuid);
  * @param tx Its TX buffer in bytes (SYS_BLE_TX_BYTES), 0 = none; needs NOTIFY or INDICATE. A framed one has a second
  * buffer, for the urgent frames. `name`: its user description, or NULL.
  */
-MUST_USE err_h sys_ble_char_create(uint16_t svc, uint16_t uuid, uint8_t flags, uint16_t tx, const char* name);
+MUST_USE err_h sys_ble_char_create(uint16_t svc, uint16_t uuid, sys_ble_chr_flag_e flags, uint16_t tx,
+                                   const char* name);
 MUST_USE err_h sys_ble_char_remove(uint16_t uuid);
 /** @brief Puts the staged changes live: at once, or CONFIG_SYS_BLE_APPLY_DELAY_MS later on the BLE task with a client. */
 void sys_ble_apply(void);
@@ -99,7 +104,7 @@ MUST_USE err_h sys_ble_hook(uint16_t uuid, sys_ble_rx_f cb, void* ctx, bool* fra
  * @param[in] wait_ms How long to wait for room; not with CMD_SEND_NOWAIT or CMD_SEND_SPARE
  * @return ERR_BLE_NOT_FOUND, ERR_BLE_NO_TX, ERR_BLE_TOO_LONG, ERR_BLE_TX_FULL
  */
-MUST_USE err_h sys_ble_send(uint16_t uuid, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms);
+MUST_USE err_h sys_ble_send(uint16_t uuid, cmd_in_t head, cmd_in_t body, cmd_send_flag_e flags, uint32_t wait_ms);
 
 /**
  * @brief Opens the board's outgoing BLE central link to another runIT board (one at a time). Connects automatically as
@@ -124,7 +129,7 @@ void sys_ble_central_close(void* ctx);
  * NULL.
  * @return ERR_BLE_TOO_LONG, ERR_BLE_TX_FULL
  */
-MUST_USE err_h sys_ble_central_send(cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms);
+MUST_USE err_h sys_ble_central_send(cmd_in_t head, cmd_in_t body, cmd_send_flag_e flags, uint32_t wait_ms);
 
 #ifdef __cplusplus
 }

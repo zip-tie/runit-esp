@@ -21,7 +21,7 @@
  */
 
 /** @brief The direction of an INCREMENT block. */
-typedef enum {
+typedef enum vm_inc_dir_e : uint8_t {
   VM_INC_UP = 0,  /**< Adds the step */
   VM_INC_DOWN,  /**< Subtracts the step */
   VM_INC_DIR_CNT
@@ -30,7 +30,7 @@ typedef enum {
 /** @brief The state of an INCREMENT block: the step used while BY is unwired, and the direction. */
 typedef struct __attribute__((aligned(4))) {
   float   step;  /**< What is added (or subtracted) while BY is unwired */
-  uint8_t dir;  /**< vm_inc_dir_e */
+  vm_inc_dir_e dir;
   uint8_t _pad[3];  /**< Padding to 8 bytes */
 } vm_block_increment_data_t;
 

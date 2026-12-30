@@ -11,7 +11,11 @@
  */
 #pragma once
 
+#include "vm_block.h"
+#include "vm_exec.h"
+#include "vm_loader.h"
 #include "vm_obj.h"
+#include "vm_obj_access_core.h"
 
 // ===========================================================================
 // OPEN, the head of a batch
@@ -50,7 +54,7 @@ _Static_assert(sizeof(vm_wire_open_t) == 10, "OPEN body is 10 bytes");
 typedef struct __packed {
   uint16_t payload_size;  /**< Payload size in bytes */
   uint8_t  type_name;     /**< Element type | name length << 4 */
-  uint8_t  flags;         /**< The object's VM_OBJ_F_* flags */
+  vm_obj_flag_e flags;    /**< The object's */
 } vm_wire_head_t;
 _Static_assert(sizeof(vm_wire_head_t) == VM_OBJ_HEAD_WIRE_SIZE, "the object head is 4 bytes on the wire");
 
@@ -122,22 +126,22 @@ _Static_assert(sizeof(vm_wire_acc_t) == 6, "ADD_ACCESSORS record head");
 
 /** @brief An index step that is a fixed literal value. */
 typedef struct __packed {
-  uint8_t  kind;   /**< VM_IDX_LITERAL */
-  uint32_t value;  /**< The literal index */
+  vm_index_kind_e kind;  /**< VM_IDX_LITERAL */
+  uint32_t value;        /**< The literal index */
 } vm_wire_idx_literal_t;
 _Static_assert(sizeof(vm_wire_idx_literal_t) == 5, "literal step");
 
 /** @brief An index step that reads another accessor. */
 typedef struct __packed {
-  uint8_t  kind;    /**< VM_IDX_REF */
-  uint16_t acc_id;  /**< The accessor whose value is the index */
+  vm_index_kind_e kind;  /**< VM_IDX_REF */
+  uint16_t acc_id;       /**< The accessor whose value is the index */
 } vm_wire_idx_ref_t;
 _Static_assert(sizeof(vm_wire_idx_ref_t) == 3, "reference step");
 
 /** @brief An index step that selects a child object by name. The name bytes follow the step. */
 typedef struct __packed {
-  uint8_t kind;      /**< VM_IDX_NAME */
-  uint8_t name_len;  /**< Length of the name that follows, in bytes */
+  vm_index_kind_e kind;  /**< VM_IDX_NAME */
+  uint8_t name_len;      /**< Length of the name that follows, in bytes */
 } vm_wire_idx_name_t;
 _Static_assert(sizeof(vm_wire_idx_name_t) == 2, "name step");
 
@@ -157,8 +161,8 @@ typedef struct __packed {
   uint8_t  in_cnt;       /**< Input pin count */
   uint8_t  q_cnt;        /**< Output pin count */
   uint8_t  en_cnt;       /**< Enable source count */
-  uint8_t  en_mode;      /**< VM_BLK_EN_ANY / _ALL */
-  uint8_t  on_error;     /**< VM_BLK_ERR_STOP / _CONTINUE */
+  vm_blk_en_mode_e en_mode;
+  vm_blk_on_error_e on_error;
   uint16_t custom_len;   /**< Private custom data length in bytes */
   uint16_t eno_obj_id;   /**< ENO object ID (VM_ID_NONE if none) */
 } vm_wire_block_t;
@@ -187,7 +191,7 @@ _Static_assert(sizeof(vm_wire_sub_t) == 2, "SUBSCRIBE record");
 
 /** @brief The EXEC body: the run command. */
 typedef struct __packed {
-  uint8_t command;  /**< vm_exec_command_e */
+  vm_exec_command_e command;
 } vm_wire_exec_t;
 _Static_assert(sizeof(vm_wire_exec_t) == 1, "EXEC body");
 
@@ -200,8 +204,8 @@ _Static_assert(sizeof(vm_wire_speed_t) == 4, "SPEED body");
 
 /** @brief The answer of STATUS: what the VM is doing and what it holds. */
 typedef struct __packed {
-  uint8_t mode;             /**< vm_run_mode_e */
-  uint8_t load_state;       /**< vm_load_state_e */
+  vm_run_mode_e mode;
+  vm_load_state_e load_state;
   uint8_t ready;            /**< 1: a program is loaded and every slot OPEN declared was uploaded (EXEC can start it) */
   uint8_t fault_latched;    /**< 1: a critical device fault latched; every start is refused until EXEC ACK_FAULT */
   uint16_t fault_device;    /**< The device of the latched fault; meaningful only while fault_latched */

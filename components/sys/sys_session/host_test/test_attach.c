@@ -19,7 +19,7 @@ void tearDown(void) {
 
 static const uint8_t k_mods[] = {MODULE_ID_ROUTER, STREAM};
 
-static err_h attach(uint8_t prov, uint32_t ms, uint8_t flags) {
+static err_h attach(uint8_t prov, uint32_t ms, sys_session_flag_e flags) {
   return sys_session_attach(prov, ms, flags, k_mods, sizeof k_mods);
 }
 

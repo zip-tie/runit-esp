@@ -23,7 +23,7 @@ static struct {
   package_flash_t flash;
   uint8_t slots;
   atomic_bool busy;
-  _Atomic uint8_t state[CONFIG_PACKAGE_SLOTS];
+  _Atomic package_state_e state[CONFIG_PACKAGE_SLOTS];
   uint32_t written;     // bytes of the image being written
   uint8_t writing;      // its slot
 } s_store;

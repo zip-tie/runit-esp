@@ -19,10 +19,12 @@ extern "C" {
  * @brief How a frame or a packet is sent (0: the normal queue, waiting for room): a stream port's packet carries them
  * (data_matrix.h), a provider's line and a UART's queue honour them.
  */
-//#ref-defines cmd_send_flag @alias Send flags @prefix CMD_SEND_
-#define CMD_SEND_URGENT (1u << 0)  //@alias Urgent @description Priority queue, sent before normal frames (matches ROUTER_FLAG_URGENT)
-#define CMD_SEND_SPARE  (1u << 1)  //@alias Keep spare @description Keep half of the queue free for replies and control frames
-#define CMD_SEND_NOWAIT (1u << 2)  //@alias No wait @description Fail immediately when TX queue is full instead of waiting
+//#ref-enum @alias Send flags
+typedef enum cmd_send_flag_e : uint8_t {
+  CMD_SEND_URGENT = 1u << 0,  //@alias Urgent @description Priority queue, sent before normal frames (matches ROUTER_FLAG_URGENT)
+  CMD_SEND_SPARE  = 1u << 1,  //@alias Keep spare @description Keep half of the queue free for replies and control frames
+  CMD_SEND_NOWAIT = 1u << 2,  //@alias No wait @description Fail immediately when TX queue is full instead of waiting
+} cmd_send_flag_e;
 
 /**
  * @brief A command as it came in: its request [key][dir][code][args] and its origin. Whoever submits it to the router

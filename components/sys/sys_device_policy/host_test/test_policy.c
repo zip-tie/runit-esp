@@ -171,7 +171,7 @@ void test_builtin_reset_and_suspend_and_response_failure_guard(void) {
   TEST_ASSERT_NULL(sys_device_policy_handle(e_low));
   err_free(e_low);
   host_idle();
-  uint8_t reason = 0xFF;
+  sys_system_safe_reason_e reason = 0xFF;
   uint32_t for_ms = 0;
   sys_system_safe_state_get(&reason, &for_ms);
   TEST_ASSERT_EQUAL_UINT8(0, reason);
@@ -232,10 +232,10 @@ void test_critical_safe_state_once_stored_action_and_self_loop_guard(void) {
   TEST_ASSERT_TRUE(is_suspended(5));
   TEST_ASSERT_EQUAL_UINT32(2, s_act_runs);
   TEST_ASSERT_EQUAL_HEX8(0x77, s_act_last);
-  uint8_t reason = 0;
+  sys_system_safe_reason_e reason = 0;
   uint32_t for_ms = 0;
   sys_system_safe_state_get(&reason, &for_ms);
-  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_FAULT, reason);
+  TEST_ASSERT_EQUAL_UINT8(SYS_SYSTEM_SAFE_FAULT, reason);
 
   /* Failure originating from ERR_ACTION_STEP of `act_id` does not re-queue `act_id`, but another action's step does. */
   TEST_ASSERT_NULL(sys_system_leave_safe_state());

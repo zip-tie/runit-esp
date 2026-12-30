@@ -35,12 +35,12 @@ void tearDown(void) {
   dev_teardown();
 }
 
-static err_h choose(uint8_t source) {
+static err_h choose(sys_power_supply_source_e source) {
   return SYS_DEVICE_SET(MUX, CONTRACT_SUPPLY, OP_SOURCE, .source = source);
 }
 
 static uint8_t source_on(void) {
-  uint8_t source = 0xFF;
+  sys_power_supply_source_e source = 0xFF;
   TEST_ASSERT_NULL(SYS_DEVICE_GET(MUX, CONTRACT_SUPPLY, OP_SOURCE, &source));
   return source;
 }

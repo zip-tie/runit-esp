@@ -29,11 +29,11 @@ typedef struct __attribute__((packed)) sys_wifi_ap {
 
 /** @brief The station's state, as sys_wifi_get_state reports it. */
 //#ref-enum @alias Wi-Fi state
-typedef enum sys_wifi_state {
+typedef enum sys_wifi_state_e : uint8_t {
     SYS_WIFI_STATE_OFF = 0,     //@alias Off @description Not wanted: the radio is stopped
     SYS_WIFI_STATE_CONNECTING,  //@alias Connecting @description Wanted: joining the network or waiting for its IP
     SYS_WIFI_STATE_CONNECTED    //@alias Connected @description Joined, with an IPv4 address
-} sys_wifi_state_t;
+} sys_wifi_state_e;
 
 
 /**
@@ -62,7 +62,7 @@ err_h sys_wifi_disconnect(void);
  * @brief The station's state.
  * @return SYS_WIFI_STATE_OFF, SYS_WIFI_STATE_CONNECTING or SYS_WIFI_STATE_CONNECTED.
  */
-sys_wifi_state_t sys_wifi_get_state(void);
+sys_wifi_state_e sys_wifi_get_state(void);
 
 /**
  * @brief Whether the board is on the network with an IPv4 address (SYS_WIFI_STATE_CONNECTED).

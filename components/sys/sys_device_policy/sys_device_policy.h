@@ -30,7 +30,7 @@ extern "C" {
  * severities themselves never change: this only filters the response.
  */
 //#ref-enum @alias Device Error Importance
-typedef enum {
+typedef enum sys_device_importance_e : uint8_t {
   SYS_DEVICE_IMPORTANCE_NONE = 0,      //@alias Ignore errors @description Ignores all errors
   SYS_DEVICE_IMPORTANCE_LOW = 1,       //@alias Low @description Critical only (default)
   SYS_DEVICE_IMPORTANCE_MEDIUM = 2,    //@alias Medium @description High and critical
@@ -43,7 +43,7 @@ typedef enum {
 
 /** @brief A device's error policy: what the POLICY command writes and answers. */
 typedef struct __attribute__((packed)) {
-  uint8_t importance;                       /**< sys_device_importance_e */
+  sys_device_importance_e importance;
   uint32_t actions[SYS_DEVICE_ERR_LEVELS];  /**< Run for low, medium, high, critical: an action ID, a response, 0 */
 } sys_device_error_policy_t;
 

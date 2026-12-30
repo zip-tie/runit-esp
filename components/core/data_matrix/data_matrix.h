@@ -12,7 +12,7 @@
  * In `in` the owner gets its struct back from `self` (DATA_MATRIX_OWNER).
  *
  *   typedef struct { data_matrix_port_t port; ... } my_t;
- *   static void my_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+ *   static void my_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
  *                     cmd_in_t body) {
  *     my_t* me = DATA_MATRIX_OWNER(self, my_t, port);   // ...
  *   }
@@ -96,8 +96,8 @@ typedef struct data_matrix_port data_matrix_port_t;
  * @param head   The packet, or its first part; valid for the call only.
  * @param body   The rest of a packet in two parts, else empty; valid for the call only.
  */
-typedef void (*data_matrix_in_f)(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
-                                 cmd_in_t body);
+typedef void (*data_matrix_in_f)(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags,
+                                 cmd_in_t head, cmd_in_t body);
 
 /** @brief One port, embedded in its owner's struct. */
 struct data_matrix_port {
@@ -152,7 +152,7 @@ MUST_USE err_h data_matrix_disconnect(const data_matrix_link_t* link);
  * @param head   The packet, or its first part; borrowed for the call.
  * @param body   The rest of a packet in two parts, {0}: none; borrowed for the call.
  */
-void data_matrix_send(data_matrix_port_t* port, uint8_t flags, cmd_in_t head, cmd_in_t body);
+void data_matrix_send(data_matrix_port_t* port, cmd_send_flag_e flags, cmd_in_t head, cmd_in_t body);
 
 /**
  * @brief Sends a packet out of a port to one registered port by its name, with no link: an answer to `from`, a call
@@ -164,7 +164,7 @@ void data_matrix_send(data_matrix_port_t* port, uint8_t flags, cmd_in_t head, cm
  * @param body   The rest of a packet in two parts, {0}: none; borrowed for the call.
  * @return true when `to` is registered and took it; false: no such port, or it takes nothing.
  */
-bool data_matrix_send_to(data_matrix_port_t* port, data_matrix_port_id_t to, uint8_t flags, cmd_in_t head,
+bool data_matrix_send_to(data_matrix_port_t* port, data_matrix_port_id_t to, cmd_send_flag_e flags, cmd_in_t head,
                          cmd_in_t body);
 
 /**
@@ -176,8 +176,8 @@ bool data_matrix_send_to(data_matrix_port_t* port, data_matrix_port_id_t to, uin
  * @param head    The packet, or its first part; borrowed for the call.
  * @param body    The rest of a packet in two parts, {0}: none; borrowed for the call.
  */
-void data_matrix_send_except(data_matrix_port_t* port, data_matrix_port_id_t except, uint8_t flags, cmd_in_t head,
-                             cmd_in_t body);
+void data_matrix_send_except(data_matrix_port_t* port, data_matrix_port_id_t except, cmd_send_flag_e flags,
+                             cmd_in_t head, cmd_in_t body);
 
 /**
  * @brief Whether a port has a link out: a sender skips building what nobody would get.

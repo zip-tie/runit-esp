@@ -30,7 +30,7 @@ extern "C" {
  * codes >= 0x10.
  */
 //#ref-enum @alias Power Event
-typedef enum {
+typedef enum sys_power_kind_e : uint8_t {
   SYS_POWER_KIND_NONE = 0,              //@alias None @description No event
   SYS_POWER_KIND_OVP = 1,               //@alias Over-voltage @description Overvoltage event
   SYS_POWER_KIND_UVP = 2,               //@alias Under-voltage @description Undervoltage event

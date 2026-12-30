@@ -38,13 +38,13 @@ static void fn_g(void) {
 }
 
 /** @brief Injects NOTE `c`; the test fails when it is refused. */
-static void inject_note(char c, uint8_t flags) {
+static void inject_note(char c, router_flag_e flags) {
   const uint8_t req[] = {QT_KEY, CMD_DIR_WRITE, 0x03, (uint8_t)c};
   TEST_ASSERT_NULL(router_inject((cmd_in_t){req, sizeof req}, flags, NULL, NULL));
 }
 
 /** @brief Injects NOTE commands into the ring of `flags` until it is full. @return How many were queued. */
-static uint32_t fill_ring(uint8_t flags, err_h* refusal) {
+static uint32_t fill_ring(router_flag_e flags, err_h* refusal) {
   const uint8_t req[] = {QT_KEY, CMD_DIR_WRITE, 0x03, 'x'};
   uint32_t n = 0;
   while (n < 10000) {
@@ -236,7 +236,7 @@ void test_queue_noreply_request_that_fails_is_reported_and_not_answered(void) {
 }
 
 /** @brief The line a report logs for a command of this board: "cmd src fe seq S flags F req" and the bytes shown. */
-static const char* self_line(uint16_t seq, uint8_t flags, const uint8_t* req, uint32_t shown, bool dots) {
+static const char* self_line(uint16_t seq, router_flag_e flags, const uint8_t* req, uint32_t shown, bool dots) {
   static char line[64 + 3 * CMD_FRAME_MAX];
   int pos = snprintf(line, sizeof line, "cmd src fe seq %u flags %02x req", seq, flags);
   for (uint32_t i = 0; i < shown; i++) {

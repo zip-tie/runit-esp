@@ -21,7 +21,7 @@ extern "C" {
 
 /** @brief Provider driver types (u8 wire identifier in CREATE / LIST). */
 //#ref-enum @alias Provider Type
-typedef enum {
+typedef enum sys_data_provider_type_e : uint8_t {
   SYS_DATA_PROVIDER_TYPE_UART        = 1,  //@alias UART @description UART bridge provider
   SYS_DATA_PROVIDER_TYPE_BLE         = 2,  //@alias Bluetooth LE @description BLE link provider
   SYS_DATA_PROVIDER_TYPE_MQTT        = 3,  //@alias MQTT @description MQTT topic provider
@@ -37,18 +37,20 @@ typedef enum {
 #define SYS_DATA_PROVIDER_CREATE_SYSTEM 0x01u
 
 /** @brief Provider state bits (filled by the driver inside create() and sys_data_provider_set_up()). */
-//#ref-defines prov_state @alias Provider state @prefix SYS_DATA_PROVIDER_STATE_
-#define SYS_DATA_PROVIDER_STATE_SYSTEM (1u << 0)  //@alias System @description The board's own: not removed
-#define SYS_DATA_PROVIDER_STATE_WIRED  (1u << 1)  //@alias Wired @description Connection realised by cable - low latency
-#define SYS_DATA_PROVIDER_STATE_UP     (1u << 2)  //@alias Up @description It delivers frames now
-#define SYS_DATA_PROVIDER_STATE_FRAMED (1u << 3)  //@alias Framed @description Its driver carries a whole CMD_FRAME_MAX frame; else raw
+//#ref-enum @alias Provider state
+typedef enum sys_data_provider_state_e : uint8_t {
+  SYS_DATA_PROVIDER_STATE_SYSTEM = 1u << 0,  //@alias System @description The board's own: not removed
+  SYS_DATA_PROVIDER_STATE_WIRED  = 1u << 1,  //@alias Wired @description Connection realised by cable - low latency
+  SYS_DATA_PROVIDER_STATE_UP     = 1u << 2,  //@alias Up @description It delivers frames now
+  SYS_DATA_PROVIDER_STATE_FRAMED = 1u << 3,  //@alias Framed @description Its driver carries a whole CMD_FRAME_MAX frame; else raw
+} sys_data_provider_state_e;
 
 /**
  * @brief A provider's state bits (SYS_DATA_PROVIDER_STATE_*). Any task, no wait.
  * @param[in] id The provider's id
  * @return Its state; 0 when there is no such provider
  */
-uint8_t sys_data_provider_state(uint8_t id);
+sys_data_provider_state_e sys_data_provider_state(uint8_t id);
 
 /**
  * @brief Makes provider `id`: its slot, the driver's create, its port in the data matrix. Any task that may wait on the
@@ -61,7 +63,8 @@ uint8_t sys_data_provider_state(uint8_t id);
  * @return NULL; ERR_PROV_TYPE_UNKNOWN, ERR_CMD_BAD_LEN, ERR_PROV_ID_TAKEN, ERR_FULL, the
  *         driver's create error, the data matrix's
  */
-MUST_USE err_h sys_data_provider_create(uint8_t id, uint8_t type_id, bool system, const void* cfg, uint32_t cfg_len);
+MUST_USE err_h sys_data_provider_create(uint8_t id, sys_data_provider_type_e type_id, bool system, const void* cfg,
+                                        uint32_t cfg_len);
 
 /**
  * @brief Removes provider `id`: its port out of the data matrix, then its driver, after the call into it in flight.

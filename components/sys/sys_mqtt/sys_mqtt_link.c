@@ -26,7 +26,7 @@ typedef enum {
     SYS_MQTT_LINK_STATE_OFFLINE = 0,
     SYS_MQTT_LINK_STATE_CONNECTING,
     SYS_MQTT_LINK_STATE_ONLINE
-} sys_mqtt_link_conn_state_t;
+} sys_mqtt_link_conn_state_e;
 
 /**
  * @brief The most bytes of a channel's peer level, its NUL included.
@@ -59,18 +59,20 @@ typedef struct {
 
 /** @brief The link's whole state: one instance, `s_mgr`. */
 typedef struct {
-    sys_mqtt_client_t mqtt; /**< The link's own client: nothing else reaches it */
+    sys_mqtt_client_t mqtt;            /**< The link's own client: nothing else reaches it */
     char broker_host[SYS_MQTT_LINK_HOST_MAX];
     uint16_t broker_port;
     sys_mqtt_link_channel_t channels[CONFIG_SYS_MQTT_PROVIDERS_MAX];
-    link_txq_h txq;            /**< NULL until the link is first online; then for good (atomic: senders read it) */
-    TaskHandle_t worker_task;  /**< NULL until the first connect; then for good */
-    sys_mqtt_link_conn_state_t state; /**< The worker's only */
-    board_deadline_t retry;    /**< The worker's only: the backoff, OFFLINE does not try while it is armed */
-    bool connect_asked;        /**< Set by sys_mqtt_link_connect, taken by the worker: it tries at once (atomic) */
-    bool is_online;            /**< The session is up; written under g_mqtt_link_lock */
-    bool connect_enabled;      /**< Wanted: set by sys_mqtt_link_connect, cleared by sys_mqtt_link_disconnect */
-    bool initialized;          /**< sys_mqtt_link_init has run */
+    link_txq_h txq;                    /**< NULL until the link is first online; then for good (atomic: senders read
+                                            it) */
+    TaskHandle_t worker_task;          /**< NULL until the first connect; then for good */
+    sys_mqtt_link_conn_state_e state;  /**< The worker's only */
+    board_deadline_t retry;            /**< The worker's only: the backoff, OFFLINE does not try while it is armed */
+    bool connect_asked;                /**< Set by sys_mqtt_link_connect, taken by the worker: it tries at once
+                                            (atomic) */
+    bool is_online;                    /**< The session is up; written under g_mqtt_link_lock */
+    bool connect_enabled;              /**< Wanted: set by sys_mqtt_link_connect, cleared by sys_mqtt_link_disconnect */
+    bool initialized;                  /**< sys_mqtt_link_init has run */
 } sys_mqtt_link_t;
 
 /** @brief The log tag. */
@@ -687,7 +689,7 @@ err_h sys_mqtt_link_get_login(char *user_buf, size_t max_len, uint16_t *out_keep
     return NULL;
 }
 
-err_h sys_mqtt_link_get_session(sys_mqtt_client_state_t *out_state, char *id_buf, size_t max_len)
+err_h sys_mqtt_link_get_session(sys_mqtt_client_state_e *out_state, char *id_buf, size_t max_len)
 {
     *out_state = sys_mqtt_client_get_state(&s_mgr.mqtt);
     return copy_out(sys_mqtt_client_get_client_id(&s_mgr.mqtt), id_buf, max_len);
@@ -770,7 +772,7 @@ void sys_mqtt_link_close(uint8_t id)
  * @return NULL on success, ERR_MQTT_BAD_ARG for an empty payload, ERR_MQTT_BUFFER_FULL for a payload too long,
  * ERR_MQTT_NOT_CONNECTED before the queue exists, or ERR_BUSY when the queue does not take it.
  */
-static err_h enqueue(const char *topic, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms)
+static err_h enqueue(const char *topic, cmd_in_t head, cmd_in_t body, cmd_send_flag_e flags, uint32_t wait_ms)
 {
     const uint32_t len = head.len + body.len;
     if (len == 0u) {
@@ -795,7 +797,7 @@ static err_h enqueue(const char *topic, cmd_in_t head, cmd_in_t body, uint8_t fl
     return NULL;
 }
 
-err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms)
+err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, cmd_send_flag_e flags, uint32_t wait_ms)
 {
     /* The topic as it is when sent: a "/+" reply goes to the peer of the last message in before it. */
     char topic[SYS_MQTT_LINK_TOPIC_MAX];
@@ -806,7 +808,8 @@ err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, uint8_t flags
     return enqueue(topic, head, body, flags, wait_ms);
 }
 
-err_h sys_mqtt_link_publish(const char *topic, const uint8_t *data, uint32_t len, uint8_t flags, uint32_t wait_ms)
+err_h sys_mqtt_link_publish(const char *topic, const uint8_t *data, uint32_t len, cmd_send_flag_e flags,
+                            uint32_t wait_ms)
 {
     ERR_TRY(check_topic(topic, true));
     if (topic[0] == '\0' || sys_mqtt_topic_is_wild(topic)) {

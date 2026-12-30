@@ -367,7 +367,7 @@ err_h sys_device_registry_create(uint8_t id, cmd_in_t in) {
   ERR_CHECK(in.len >= SYS_DEVICE_CREATE_HDR, ERR_CMD_BAD_LEN, .got = (uint16_t)in.len, .need = SYS_DEVICE_CREATE_HDR);
   uint16_t type_id;
   memcpy(&type_id, in.data, sizeof(type_id));  // little-endian target
-  const uint8_t flags = in.data[sizeof(type_id)];
+  const sys_device_create_flag_e flags = in.data[sizeof(type_id)];
   ERR_CHECK((flags & ~(SYS_DEVICE_CREATE_SYSTEM | SYS_DEVICE_CREATE_KEEP)) == 0, ERR_BAD_ARG);
   const sys_device_type_t* type = sys_device_type_find(type_id);
   ERR_CHECK(type != NULL, ERR_DEV_TYPE_UNKNOWN, .type = type_id);
@@ -396,7 +396,7 @@ uint8_t sys_device_gen(uint8_t id) {
  * Dependencies
  * ------------------------------------------------------------------------- */
 
-err_h sys_device_require_op(uint8_t user, uint8_t dep, uint16_t op, uint8_t dir) {
+err_h sys_device_require_op(uint8_t user, uint8_t dep, uint16_t op, cmd_dir_e dir) {
   ERR_TRY(sys_device_slot_use(user, dep));  // the caller is in create(): it holds the lock of `user`
   const sys_device_slot_view_t device = sys_device_slot_view(dep);  // a snapshot: `dep` can't go while `user` uses it
   if (device.remote) {  // allowed, and told once: its calls go over the way

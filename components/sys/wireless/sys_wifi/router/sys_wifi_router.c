@@ -10,7 +10,7 @@
 
 ROUTER_READ(WIFI, OP_STATUS)
 {
-  value->state = (uint8_t)sys_wifi_get_state();
+  value->state = sys_wifi_get_state();
   value->last_error = sys_wifi_get_last_error();
   ERR_TRY(sys_wifi_get_ip(value->ip, sizeof(value->ip)));
   ERR_TRY(sys_wifi_get_ssid(value->ssid, sizeof(value->ssid)));

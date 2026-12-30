@@ -24,12 +24,12 @@ extern "C" {
 
 /** @brief Reason why the board entered the safe state. */
 //#ref-enum @alias Safe State Reason
-typedef enum {
-  SYS_SAFE_STOP = 1,     //@alias Stop @description sys STOP command
-  SYS_SAFE_DEADMAN = 2,  //@alias Deadman @description A client's session ended (silence past the dead-man's time, its link lost)
-  SYS_SAFE_POWER = 3,    //@alias Power fault @description The power manager's response to a power fault (its response matrix: safe state)
-  SYS_SAFE_FAULT = 4,    //@alias Device fault @description A device's critical error (the device error policy)
-} sys_safe_reason_e;
+typedef enum sys_system_safe_reason_e : uint8_t {
+  SYS_SYSTEM_SAFE_STOP = 1,     //@alias Stop @description sys STOP command
+  SYS_SYSTEM_SAFE_DEADMAN = 2,  //@alias Deadman @description A client's session ended (silence past the dead-man's time, its link lost)
+  SYS_SYSTEM_SAFE_POWER = 3,    //@alias Power fault @description The power manager's response to a power fault (its response matrix: safe state)
+  SYS_SYSTEM_SAFE_FAULT = 4,    //@alias Device fault @description A device's critical error (the device error policy)
+} sys_system_safe_reason_e;
 
 /**
  * @brief Enters the safe state for `reason` and waits until it is done: latched, the reason and the time noted (SYS
@@ -41,7 +41,7 @@ typedef enum {
  * @param[in] device The device whose error caused it (SAFE's source), SYS_DEVICE_ID_NONE when none
  * @return The sweep's error (the devices it reached are suspended all the same), or the publish's
  */
-MUST_USE err_h sys_system_enter_safe_state(sys_safe_reason_e reason, uint8_t device);
+MUST_USE err_h sys_system_enter_safe_state(sys_system_safe_reason_e reason, uint8_t device);
 
 /**
  * @brief Latches the safe state now and has the router's urgent task do the rest of sys_system_enter_safe_state. Never
@@ -50,7 +50,7 @@ MUST_USE err_h sys_system_enter_safe_state(sys_safe_reason_e reason, uint8_t dev
  * @param[in] reason Why the board enters the safe state
  * @param[in] device The device whose error caused it (SAFE's source), SYS_DEVICE_ID_NONE when none
  */
-void sys_system_request_safe_state(sys_safe_reason_e reason, uint8_t device);
+void sys_system_request_safe_state(sys_system_safe_reason_e reason, uint8_t device);
 
 /**
  * @brief The latch let go, every device resumed (sys_device_sweep RESUME), then the note cleared and SAFE_LEFT published
@@ -63,10 +63,10 @@ MUST_USE err_h sys_system_leave_safe_state(void);
 
 /**
  * @brief The safe state as noted: the reason of the last entry (0 = not in it) and how long ago, in ms.
- * @param[out] reason sys_safe_reason_e of the last entry, 0: not in the safe state
+ * @param[out] reason sys_system_safe_reason_e of the last entry, 0: not in the safe state
  * @param[out] for_ms Milliseconds since the entry
  */
-void sys_system_safe_state_get(uint8_t* reason, uint32_t* for_ms);
+void sys_system_safe_state_get(sys_system_safe_reason_e* reason, uint32_t* for_ms);
 
 /**
  * @brief Sets this board's clock and decides who hears it, so an event's t_ms compares across boards. A time a client (or

@@ -27,7 +27,7 @@ typedef enum sys_mqtt_packet_type {
     SYS_MQTT_PKT_PINGREQ = 0xC0,     /**< PINGREQ packet. */
     SYS_MQTT_PKT_PINGRESP = 0xD0,    /**< PINGRESP packet. */
     SYS_MQTT_PKT_DISCONNECT = 0xE0   /**< DISCONNECT packet. */
-} sys_mqtt_packet_type_t;
+} sys_mqtt_packet_type_e;
 
 /**
  * @brief Quality of Service (QoS) levels in MQTT 3.1.1.
@@ -36,7 +36,7 @@ typedef enum sys_mqtt_qos {
     SYS_MQTT_QOS_0 = 0, /**< At most once (no acknowledgement). */
     SYS_MQTT_QOS_1 = 1, /**< At least once (PUBACK acknowledgement). */
     SYS_MQTT_QOS_2 = 2  /**< Exactly once. */
-} sys_mqtt_qos_t;
+} sys_mqtt_qos_e;
 
 /**
  * @brief Encodes a Remaining Length value in MQTT variable-length format (1-4 bytes).
@@ -93,7 +93,7 @@ err_h sys_mqtt_codec_build_connect(uint8_t *buf, size_t buf_sz, const char *clie
  *         ERR_MQTT_BUFFER_FULL when @p buf_sz is too small.
  */
 err_h sys_mqtt_codec_build_publish(uint8_t *buf, size_t buf_sz, const char *topic,
-                                   const uint8_t *payload, size_t payload_len, sys_mqtt_qos_t qos,
+                                   const uint8_t *payload, size_t payload_len, sys_mqtt_qos_e qos,
                                    bool retain, uint16_t msg_id, size_t *out_len);
 
 /**
@@ -108,7 +108,7 @@ err_h sys_mqtt_codec_build_publish(uint8_t *buf, size_t buf_sz, const char *topi
  *         ERR_MQTT_BUFFER_FULL when @p buf_sz is too small.
  */
 err_h sys_mqtt_codec_build_subscribe(uint8_t *buf, size_t buf_sz, const char *topic,
-                                     sys_mqtt_qos_t qos, uint16_t msg_id, size_t *out_len);
+                                     sys_mqtt_qos_e qos, uint16_t msg_id, size_t *out_len);
 
 /**
  * @brief Builds an MQTT UNSUBSCRIBE packet into the output buffer.
@@ -161,7 +161,7 @@ err_h sys_mqtt_codec_build_puback(uint8_t *buf, size_t buf_sz, uint16_t msg_id, 
  *         ERR_MQTT_PROTOCOL for a forbidden or unsupported packet type.
  */
 err_h sys_mqtt_codec_get_packet_type(const uint8_t *buf, size_t len,
-                                     sys_mqtt_packet_type_t *out_type);
+                                     sys_mqtt_packet_type_e *out_type);
 
 /**
  * @brief Decodes a received MQTT CONNACK packet.
@@ -188,7 +188,7 @@ err_h sys_mqtt_codec_parse_connack(const uint8_t *buf, size_t len, uint8_t *out_
  */
 err_h sys_mqtt_codec_parse_publish(const uint8_t *buf, size_t len, const char **out_topic,
                                    size_t *out_topic_len, const uint8_t **out_payload,
-                                   size_t *out_payload_len, sys_mqtt_qos_t *out_qos,
+                                   size_t *out_payload_len, sys_mqtt_qos_e *out_qos,
                                    uint16_t *out_msg_id);
 
 /**

@@ -27,7 +27,7 @@
         "raw_type": "u8",
         "size": 1,
         "offset": 1,
-        "description": "cmd_send_flag of each received message sent out of the port (CMD_SEND_NOWAIT: RX task never waits)",
+        "description": "cmd_send_flag_e of each received message sent out of the port (CMD_SEND_NOWAIT: RX task never waits)",
         "bits": [
           {
             "bit": 0,

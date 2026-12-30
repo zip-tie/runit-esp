@@ -22,7 +22,7 @@ extern "C" {
  * @param[in] dir cmd_dir_e
  * @return The handler, NULL when there is no row or no such side
  */
-static inline cmd_f sys_device_op_side(const sys_device_op_t* row, uint8_t dir) {
+static inline cmd_f sys_device_op_side(const sys_device_op_t* row, cmd_dir_e dir) {
   return row == NULL ? NULL : dir == CMD_DIR_READ ? row->read : row->write;
 }
 

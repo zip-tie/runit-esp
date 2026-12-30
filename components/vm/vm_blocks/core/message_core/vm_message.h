@@ -41,7 +41,7 @@
 #define VM_MESSAGE_MAX 512u
 
 /** @brief When a SEND block sends (its state's `mode`). Wire format: never renumber. */
-typedef enum vm_send_mode_e {
+typedef enum vm_send_mode_e : uint8_t {
   VM_SEND_ON_RUN    = 0, /**< On each rising enable */
   VM_SEND_ON_CHANGE = 1, /**< While enabled, each time the message is another one */
 } vm_send_mode_e;
@@ -50,7 +50,7 @@ typedef enum vm_send_mode_e {
 typedef struct __attribute__((aligned(4))) {
   uint8_t channel;   /**< The channel, never 0 */
   uint8_t flags;     /**< The enable of the last pass, and whether a message is due */
-  uint8_t mode;      /**< vm_send_mode_e */
+  vm_send_mode_e mode;
   uint8_t _pad;
   uint32_t gap_ms;   /**< ON_CHANGE: the least time between two messages, 0 = every pass */
   uint32_t from;     /**< ON_CHANGE: the window the value was last looked at (vm_value_changed) */

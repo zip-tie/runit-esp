@@ -36,9 +36,9 @@ typedef enum vm_out_clock_e {
 
 /** @brief The state of a CLOCK block: the time-zone offset of TIME, and the unit of UPTIME. */
 typedef struct __attribute__((aligned(4))) {
-  int16_t offset_min;  /**< Added to TIME, minutes (a time zone): VM_CLOCK_OFFSET_MIN .. VM_CLOCK_OFFSET_MAX */
-  uint8_t unit;        /**< The unit of UPTIME (vm_timer_unit_e) */
-  uint8_t _pad;        /**< Padding to 4 bytes */
+  int16_t offset_min;    /**< Added to TIME, minutes (a time zone): VM_CLOCK_OFFSET_MIN .. VM_CLOCK_OFFSET_MAX */
+  vm_timer_unit_e unit;  /**< The unit of UPTIME */
+  uint8_t _pad;          /**< Padding to 4 bytes */
 } vm_block_clock_data_t;
 
 _Static_assert(sizeof(vm_block_clock_data_t) == 4, "vm_block_clock_data_t must be 4 bytes");
@@ -80,7 +80,7 @@ static int32_t vm_clock_time(uint64_t unix_ms, int16_t offset_min) {
  * @param[in] unit      The unit, vm_timer_unit_e
  * @return The uptime in whole units of `unit`
  */
-static int32_t vm_clock_uptime(uint64_t uptime_us, uint8_t unit) {
+static int32_t vm_clock_uptime(uint64_t uptime_us, vm_timer_unit_e unit) {
   const uint64_t n = uptime_us / 1000u / vm_timer_unit_scale_ms(unit);
   return n > (uint64_t)INT32_MAX ? INT32_MAX : (int32_t)n;
 }

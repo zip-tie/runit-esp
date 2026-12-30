@@ -261,7 +261,7 @@ err_h sys_ble_service_remove(uint16_t uuid) {
  * @param[in] name  Its user description, copied; NULL or "" = none
  * @return The characteristic, NULL when out of memory.
  */
-static ble_char_t* new_char(uint16_t uuid, uint8_t flags, uint16_t tx, const char* name) {
+static ble_char_t* new_char(uint16_t uuid, sys_ble_chr_flag_e flags, uint16_t tx, const char* name) {
   ble_char_t* c = calloc(1, sizeof(*c));
   if (c == NULL) {
     return NULL;
@@ -290,7 +290,7 @@ static ble_char_t* new_char(uint16_t uuid, uint8_t flags, uint16_t tx, const cha
   return c;
 }
 
-err_h sys_ble_char_create(uint16_t svc, uint16_t uuid, uint8_t flags, uint16_t tx, const char* name) {
+err_h sys_ble_char_create(uint16_t svc, uint16_t uuid, sys_ble_chr_flag_e flags, uint16_t tx, const char* name) {
   ERR_CHECK(uuid != 0 && (tx == 0 || (flags & (SYS_BLE_CHR_NOTIFY | SYS_BLE_CHR_INDICATE))), ERR_BAD_ARG);
   ble_char_t* c = new_char(uuid, flags, tx, name);
   SYS_BLE_CHECK_MEM(c != NULL, uuid, sizeof(*c) + tx);
@@ -365,7 +365,8 @@ err_h sys_ble_list(cmd_out_t* out) {
     if (s->removing || err != NULL) {
       continue;
     }
-    const uint8_t flags = (uint8_t)((s->primary ? SYS_BLE_SVC_PRIMARY : 0u) | (s->locked ? SYS_BLE_SVC_LOCKED : 0u));
+    const sys_ble_svc_flag_e flags =
+        (s->primary ? SYS_BLE_SVC_PRIMARY : 0u) | (s->locked ? SYS_BLE_SVC_LOCKED : 0u);
     const uint8_t svc[4] = {(uint8_t)s->uuid, (uint8_t)(s->uuid >> 8), flags, 0};
     const uint32_t count_at = out->len + 3u;
     err = cmd_append(out, svc, sizeof(svc));
@@ -528,7 +529,7 @@ static err_h find_tx(uint16_t* uuid, link_txq_h* tx) {
   return NULL;
 }
 
-err_h sys_ble_send(uint16_t uuid, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms) {
+err_h sys_ble_send(uint16_t uuid, cmd_in_t head, cmd_in_t body, cmd_send_flag_e flags, uint32_t wait_ms) {
   return sys_ble_tx_send(find_tx, uuid, head, body, flags, wait_ms);
 }
 
@@ -637,8 +638,8 @@ void sys_ble_task(void* arg) {
     // Both links in turn, and not to the end: a busy one holds up neither the other link nor the table.
     bool more = true;
     for (uint32_t n = 0; more && n < TX_ROUNDS; n++) {
-      const ble_tx_e client = sys_ble_tx_next(&s_client);
-      const ble_tx_e peer = sys_ble_central_send_next();
+      const sys_ble_tx_e client = sys_ble_tx_next(&s_client);
+      const sys_ble_tx_e peer = sys_ble_central_send_next();
       more = client == BLE_TX_SENT || peer == BLE_TX_SENT;
       held = client == BLE_TX_HELD || peer == BLE_TX_HELD;
     }

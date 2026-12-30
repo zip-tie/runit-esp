@@ -32,23 +32,24 @@ U_TASK_DEFINE(vm_exec_task_h, CONFIG_VM_EXEC_TASK_STACK);
 
 /** @brief Supervisor runtime state, barriers, cancellation and latched fault status. */
 static struct {
-  volatile vm_run_mode_e mode;  /**< Active run mode */
-  uint8_t span_depth;           /**< Current nested vm_exec_run_range() depth */
-  vm_block_h current_block;     /**< Block currently executing on the pass */
-  vm_span_t child_bounds;       /**< Allowed child span bounds for current_block */
-  bool program_locked;          /**< True while loader/reset holds the program barrier */
-  bool held;                    /**< True while no block may run, the mode kept (vm_exec_hold) */
-  volatile bool pass_active;    /**< True while a pass is in flight */
-  volatile bool cancel;         /**< Cancellation flag checked at block boundaries */
-  bool stop_requested;          /**< Pending stop deferred until pass/lock release */
-  TaskHandle_t pass_task;       /**< Task currently executing vm_exec_pass() */
-  vm_exec_fault_status_t fault; /**< Latched critical fault snapshot */
-  bool waiting;                 /**< True while blocked inside block_gate() */
-  vm_run_mode_e resume;         /**< Mode restored by VM_EXEC_RESUME */
-  volatile bool save_req;       /**< Pending retentive save requested for safe state */
-  volatile bool fresh;          /**< The program starts from the beginning: the next pass clears every VM_BLK_RT_RAN */
-  volatile uint8_t cause;       /**< vm_event_cause_e of the last mode change asked for (STATE's cause) */
-  vm_run_mode_e published;      /**< Last VM_EV_STATE mode published (VM task only) */
+  volatile vm_run_mode_e mode;      /**< Active run mode */
+  uint8_t span_depth;               /**< Current nested vm_exec_run_range() depth */
+  vm_block_h current_block;         /**< Block currently executing on the pass */
+  vm_span_t child_bounds;           /**< Allowed child span bounds for current_block */
+  bool program_locked;              /**< True while loader/reset holds the program barrier */
+  bool held;                        /**< True while no block may run, the mode kept (vm_exec_hold) */
+  volatile bool pass_active;        /**< True while a pass is in flight */
+  volatile bool cancel;             /**< Cancellation flag checked at block boundaries */
+  bool stop_requested;              /**< Pending stop deferred until pass/lock release */
+  TaskHandle_t pass_task;           /**< Task currently executing vm_exec_pass() */
+  vm_exec_fault_status_t fault;     /**< Latched critical fault snapshot */
+  bool waiting;                     /**< True while blocked inside block_gate() */
+  vm_run_mode_e resume;             /**< Mode restored by VM_EXEC_RESUME */
+  volatile bool save_req;           /**< Pending retentive save requested for safe state */
+  volatile bool fresh;              /**< The program starts from the beginning: the next pass clears every
+                                         VM_BLK_RT_RAN */
+  volatile vm_event_cause_e cause;  /**< Of the last mode change asked for (STATE's cause) */
+  vm_run_mode_e published;          /**< Last VM_EV_STATE mode published (VM task only) */
 } s_exec;
 
 /** @brief Non-zero initial supervisor presets (kept out of .bss s_exec). */
@@ -577,7 +578,7 @@ static void publish_state(vm_run_mode_e mode) {
   if (mode == VM_RUN_BLOCK_STEP) mode = VM_RUN_BLOCK;
   if (mode == s_exec.published) return;
   s_exec.published = mode;
-  const uint8_t cause = s_exec.cause;
+  const vm_event_cause_e cause = s_exec.cause;
   s_exec.cause = VM_EVENT_CAUSE_COMMAND;
   err_report(SYS_EVENT_PUBLISH_DEFER(VM_EV_STATE, 0, (uint16_t)mode, .cause = cause));
 }
@@ -639,7 +640,7 @@ void vm_exec_request_retain_save(void) {
 }
 
 void vm_exec_note_cause(vm_event_cause_e cause) {
-  s_exec.cause = (uint8_t)cause;
+  s_exec.cause = cause;
 }
 
 void vm_exec_fault_latch(uint16_t device_id) {
@@ -659,12 +660,12 @@ vm_exec_fault_status_t vm_exec_fault_status(void) {
 
 err_h vm_exec_fault_acknowledge(void) {
   bool valid = false;
-  uint8_t mode = 0;
+  vm_run_mode_e mode = 0;
   {
     U_CRITICAL_GUARD(&s_program_mux);
     valid = s_exec.mode == VM_RUN_STOPPED && !s_exec.pass_active && !s_exec.waiting && !s_exec.program_locked;
     if (valid) s_exec.fault = (vm_exec_fault_status_t){0};
-    mode = (uint8_t)s_exec.mode;
+    mode = s_exec.mode;
   }
   if (!valid) return ERR_NEW(ERR_VM_EXEC_CONTROL, .command = VM_EXEC_ACK_FAULT, .mode = mode);
   return NULL;
@@ -717,7 +718,7 @@ err_h vm_exec_control(vm_exec_command_e command) {
   }
 
   bool valid = false;
-  uint8_t mode = 0;
+  vm_run_mode_e mode = 0;
   {
     U_CRITICAL_GUARD(&s_program_mux);
     valid = !s_exec.program_locked && !(s_exec.stop_requested && s_exec.pass_active);
@@ -754,7 +755,7 @@ err_h vm_exec_control(vm_exec_command_e command) {
         valid = false;
         break;
     }
-    mode = (uint8_t)s_exec.mode;
+    mode = s_exec.mode;
     if (valid) s_exec.cause = VM_EVENT_CAUSE_COMMAND;  // a refused command changes nothing, so it causes nothing
   }
   if (!valid) return ERR_NEW(ERR_VM_EXEC_CONTROL, .command = (uint8_t)command, .mode = mode);

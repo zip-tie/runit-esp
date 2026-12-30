@@ -229,7 +229,7 @@ MUST_USE err_h sys_io_claim_output(uint8_t owner, sys_io_claim_t* p, sys_io_pin_
  * @return The error of the pin's device, or of the subscription
  */
 MUST_USE err_h sys_io_claim_input(uint8_t owner, sys_io_claim_t* p, sys_io_pin_t pin, uint32_t event, uint16_t op,
-                                  uint8_t mode);
+                                  sys_io_intr_mode_e mode);
 
 /**
  * @brief A pin a peripheral of the pin's own chip drives (the ESP32-S3's I2C or SPI controller through its GPIO

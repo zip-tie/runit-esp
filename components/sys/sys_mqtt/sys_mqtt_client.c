@@ -143,7 +143,7 @@ void sys_mqtt_client_set_keepalive(sys_mqtt_client_t *self, uint16_t keepalive_s
     self->keepalive_sec = keepalive_sec;
 }
 
-sys_mqtt_client_state_t sys_mqtt_client_get_state(const sys_mqtt_client_t *self)
+sys_mqtt_client_state_e sys_mqtt_client_get_state(const sys_mqtt_client_t *self)
 {
     return self->state;
 }
@@ -249,7 +249,7 @@ err_h sys_mqtt_client_publish(sys_mqtt_client_t *self, const char *topic, const 
 }
 
 err_h sys_mqtt_client_publish_ex(sys_mqtt_client_t *self, const char *topic, const uint8_t *payload,
-                                 size_t len, sys_mqtt_qos_t qos, bool retain, uint16_t *out_msg_id)
+                                 size_t len, sys_mqtt_qos_e qos, bool retain, uint16_t *out_msg_id)
 {
     if (len > SYS_MQTT_MAX_MSG_SIZE) {
         return ERR_NEW(ERR_MQTT_BUFFER_FULL, .needed_len = (uint32_t)len,
@@ -413,7 +413,7 @@ static err_h handle_publish(sys_mqtt_client_t *self)
     size_t topic_len = 0u;
     const uint8_t *payload = NULL;
     size_t payload_len = 0u;
-    sys_mqtt_qos_t qos = SYS_MQTT_QOS_0;
+    sys_mqtt_qos_e qos = SYS_MQTT_QOS_0;
     uint16_t msg_id = 0u;
 
     err_h err = sys_mqtt_codec_parse_publish(self->rx_buffer, self->rx_total_len, &topic,
@@ -486,7 +486,7 @@ static err_h handle_unsuback(sys_mqtt_client_t *self)
 
 MUST_USE err_h sys_mqtt_client_dispatch_packet(sys_mqtt_client_t *self)
 {
-    sys_mqtt_packet_type_t pkt_type = SYS_MQTT_PKT_CONNECT;
+    sys_mqtt_packet_type_e pkt_type = SYS_MQTT_PKT_CONNECT;
     err_h err = sys_mqtt_codec_get_packet_type(self->rx_buffer, self->rx_total_len, &pkt_type);
     if (err != NULL) {
         return err;

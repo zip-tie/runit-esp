@@ -12,7 +12,7 @@
 #include "sys_session_events.h"
 #include "utils.h"
 
-static void events_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void events_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                       cmd_in_t body);
 
 /** @brief The EVENTS port: its ID (DATA_MATRIX_PORT) and its input handler events_in. */
@@ -127,7 +127,7 @@ static err_h on_gone(const sys_event_t* event, void* ctx) {
  * @param[in] head  The packet: the frame header, then the event
  * @param[in] body  Empty: what comes in is in one part
  */
-static void events_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void events_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                       cmd_in_t body) {
   sys_event_t event;
   if (head.len < CMD_HEAD + sizeof(event)) {

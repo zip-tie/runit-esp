@@ -19,13 +19,13 @@
 /** @brief A port and what its input got. */
 typedef struct probe {
   uint32_t calls;
-  data_matrix_port_t port;           /**< not first: DATA_MATRIX_OWNER must take the offset off */
-  data_matrix_port_id_t from;        /**< of the last packet */
-  uint8_t flags;                     /**< of the last packet */
-  uint32_t len;                      /**< of the last packet */
-  uint8_t data[CMD_FRAME_MAX + 8];   /**< the last packet, copied */
-  const uint8_t* body;               /**< where the second part of the last packet lay */
-  void (*then)(struct probe* p);     /**< what the input does after it kept the packet, NULL: nothing */
+  data_matrix_port_t port;          /**< not first: DATA_MATRIX_OWNER must take the offset off */
+  data_matrix_port_id_t from;       /**< of the last packet */
+  cmd_send_flag_e flags;            /**< of the last packet */
+  uint32_t len;                     /**< of the last packet */
+  uint8_t data[CMD_FRAME_MAX + 8];  /**< the last packet, copied */
+  const uint8_t* body;              /**< where the second part of the last packet lay */
+  void (*then)(struct probe* p);    /**< what the input does after it kept the packet, NULL: nothing */
 } probe_t;
 
 /** @brief Every probe port of a test, more than the switch holds. */
@@ -34,7 +34,7 @@ static probe_t s_p[CONFIG_DATA_MATRIX_PORTS + 1];
 static uint8_t s_seen[64];
 static uint32_t s_seen_len;
 
-static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                      cmd_in_t body) {
   uint8_t data[HOST_PACKET_MAX];
   const uint32_t len = host_packet_join(data, head, body);

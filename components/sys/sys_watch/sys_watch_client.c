@@ -29,27 +29,28 @@
 _Static_assert(2u * PERIOD_TICKS <= UINT16_MAX, "CONFIG_SYS_WATCH_READ_PERIOD_MS in a watch's ticks");
 
 /** @brief Lifecycle state of a cached-read slot. */
-typedef enum {
+typedef enum sys_watch_slot_state_e : uint8_t {
   SLOT_FREE = 0,  /**< Slot unused */
   SLOT_ADDING,    /**< ADD is in flight or retried: incoming entries are ignored */
   SLOT_ACTIVE,    /**< ADD answered OK: incoming entries for this watch are accepted */
-} slot_state_e;
+} sys_watch_slot_state_e;
 
 /** @brief Cached read state: watch `index + 1` on `board`. */
 typedef struct {
-  uint8_t state;                    /**< slot_state_e */
-  bool have;                        /**< An entry is kept; while ADDING it is a value from before a write (sys_watch_stale) */
-  bool asked;                       /**< An ADD went out since the peer was last gone: its board may have the watch */
-  uint8_t status;                   /**< Entry's router_status_e */
-  uint8_t board;                    /**< Remote board ID */
-  uint8_t req_len;                  /**< Length of the watched read command */
-  uint8_t gen;                      /**< Generation counter: drops stale ADD replies */
-  uint16_t len;                     /**< Entry length in bytes (> SYS_WATCH_COPY_MAX yields ERR_CMD_OUT_FULL) */
-  uint32_t entry_ms;                /**< Timestamp of last entry, or of ADD's OK with none kept */
-  uint32_t read_ms;                 /**< Timestamp of last sys_watch_read() call */
-  uint32_t add_ms;                  /**< Timestamp of last ADD request sent */
-  uint8_t req[SYS_WATCH_READ_MAX];  /**< Read command bytes */
-  uint8_t data[SYS_WATCH_COPY_MAX]; /**< Cached OK payload or error record */
+  sys_watch_slot_state_e state;
+  bool have;                         /**< An entry is kept; while ADDING it is a value from before a write
+                                          (sys_watch_stale) */
+  bool asked;                        /**< An ADD went out since the peer was last gone: its board may have the watch */
+  router_status_e status;            /**< The entry's */
+  uint8_t board;                     /**< Remote board ID */
+  uint8_t req_len;                   /**< Length of the watched read command */
+  uint8_t gen;                       /**< Generation counter: drops stale ADD replies */
+  uint16_t len;                      /**< Entry length in bytes (> SYS_WATCH_COPY_MAX yields ERR_CMD_OUT_FULL) */
+  uint32_t entry_ms;                 /**< Timestamp of last entry, or of ADD's OK with none kept */
+  uint32_t read_ms;                  /**< Timestamp of last sys_watch_read() call */
+  uint32_t add_ms;                   /**< Timestamp of last ADD request sent */
+  uint8_t req[SYS_WATCH_READ_MAX];   /**< Read command bytes */
+  uint8_t data[SYS_WATCH_COPY_MAX];  /**< Cached OK payload or error record */
 } slot_t;
 
 /** @brief Mutex protecting s_cl.slots (never held across a session/matrix send). */
@@ -85,7 +86,7 @@ static uint32_t now_ms(void) {
  * @param[in] len    Unused.
  * @return NULL.
  */
-static err_h on_added(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h on_added(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data, uint32_t len) {
   (void)cmd;
   (void)data;
   (void)len;
@@ -135,7 +136,7 @@ static void send_add(uint8_t slot, uint8_t gen, uint8_t board, cmd_in_t read) {
  * @param[in] head   Raw watch PUSH packet (`[hdr][owner][id][status][data]`).
  * @param[in] body   Empty: what comes in is in one part.
  */
-static void on_entry(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void on_entry(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                      cmd_in_t body) {
   cmd_hdr_t hdr;
   if (head.len < CMD_HEAD + SYS_WATCH_ENTRY_HEAD) {
@@ -153,7 +154,7 @@ static void on_entry(data_matrix_port_t* self, data_matrix_port_id_t from, uint8
     return;
   }
   slot_t* s = &s_cl.slots[data[1] - 1u];
-  const uint8_t status = data[2];
+  const router_status_e status = data[2];
   const uint32_t n = len - SYS_WATCH_ENTRY_HEAD;
   U_MUTEX_GUARD(sys_watch_client_mutex);
   if (s->state == SLOT_ACTIVE && s->board == src) {  // only after ADD's OK

@@ -25,19 +25,22 @@
 /** @brief Bit of the block's flags: past an end, the count is carried round to the other end. */
 #define VM_CTR_F_WRAP (1u << 0)
 
-/** @brief Bit of `rt`: UP was true on the last pass. */
-#define VM_CTR_RT_UP   (1u << 0)
-/** @brief Bit of `rt`: DOWN was true on the last pass. */
-#define VM_CTR_RT_DOWN (1u << 1)
+/** @brief The inputs on the last pass, a bit each. */
+typedef enum vm_counter_rt_flag_e : uint8_t {
+  /** @brief UP was true on the last pass. */
+  VM_CTR_RT_UP   = 1u << 0,
+  /** @brief DOWN was true on the last pass. */
+  VM_CTR_RT_DOWN = 1u << 1,
+} vm_counter_rt_flag_e;
 
 /** @brief The state of a COUNTER block: the preset, the range of the count, its flags and the last inputs. */
 typedef struct __attribute__((aligned(4))) {
-  int32_t pv;  /**< Preset while PV is unwired */
-  int32_t min;  /**< Lowest count, and where RESET puts it */
-  int32_t max;  /**< Highest count */
-  uint8_t flags;  /**< VM_CTR_F_* bits */
-  uint8_t rt;  /**< VM_CTR_RT_*: the inputs on the last pass */
-  uint8_t _pad[2];  /**< Padding to 16 bytes */
+  int32_t pv;               /**< Preset while PV is unwired */
+  int32_t min;              /**< Lowest count, and where RESET puts it */
+  int32_t max;              /**< Highest count */
+  uint8_t flags;            /**< VM_CTR_F_* bits */
+  vm_counter_rt_flag_e rt;  /**< The inputs on the last pass */
+  uint8_t _pad[2];          /**< Padding to 16 bytes */
 } vm_block_counter_data_t;
 
 _Static_assert(sizeof(vm_block_counter_data_t) == 16, "vm_block_counter_data_t must be 16 bytes");

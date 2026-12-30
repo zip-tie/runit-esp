@@ -61,7 +61,7 @@ void link_txq_free(link_txq_h q);
  * @param[in] flags The frame's CMD_SEND_*: they choose the lane
  * @return Bytes, all the parts together.
  */
-uint32_t link_txq_max_len(link_txq_h q, uint8_t flags);
+uint32_t link_txq_max_len(link_txq_h q, cmd_send_flag_e flags);
 
 /**
  * @brief Queues one frame, copied from its parts, and wakes the writer.
@@ -73,7 +73,7 @@ uint32_t link_txq_max_len(link_txq_h q, uint8_t flags);
  * @param[in] wait_ms How long to wait for room
  * @return false: not queued (no room in time, refused as SPARE, or longer than link_txq_max_len()).
  */
-bool link_txq_push(link_txq_h q, const cmd_in_t* parts, uint32_t count, uint8_t flags, uint32_t wait_ms);
+bool link_txq_push(link_txq_h q, const cmd_in_t* parts, uint32_t count, cmd_send_flag_e flags, uint32_t wait_ms);
 
 /**
  * @brief The writer's: takes the next frame, the urgent ones first. Give it back with link_txq_done().

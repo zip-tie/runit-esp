@@ -76,7 +76,7 @@ static VM_HOT err_h arrays_get(vm_block_h b, uint32_t from, led_colors_t* a) {
     }
     vm_obj_h o;
     ERR_TRY(vm_obj_get_obj(&o, in));
-    const uint8_t type = o->head.d.obj_t;
+    const vm_obj_t_e type = o->head.d.obj_t;
     if (!vm_type_is_scalar(type) || type == VM_OBJ_STR) {
       return vm_obj_not_scalar_err(vm_obj_get_id(o), type, in->id);
     }

@@ -29,19 +29,22 @@ extern "C" {
  * @brief A command's flags (cmd_req_t.flags), the one definition of them. The header's type byte carries them at the bits
  * of CMD_TYPE_FLAGS (cmd.h).
  */
-//#ref-defines router_flag @alias Request Flags @prefix ROUTER_FLAG_
-#define ROUTER_FLAG_URGENT  (1u << 0)  //@alias Urgent @description Runs on the urgent task, next to normal commands
-#define ROUTER_FLAG_NOREPLY (1u << 1)  //@alias No reply @description No answer; a failure goes to the errors stream
+//#ref-enum @alias Request Flags
+typedef enum router_flag_e : uint8_t {
+  ROUTER_FLAG_URGENT  = 1u << 0,  //@alias Urgent @description Runs on the urgent task, next to normal commands
+  ROUTER_FLAG_NOREPLY = 1u << 1,  //@alias No reply @description No answer; a failure goes to the errors stream
+} router_flag_e;
 
 /** @brief What an answer is: the header's type byte carries it (cmd.h, CMD_TYPE_STATUS). */
 //#ref-enum @alias Response Status
-typedef enum {
+typedef enum router_status_e : uint8_t {
   ROUTER_STATUS_OK = 0,     //@alias OK @description The command succeeded; the answer's data follows
   ROUTER_STATUS_ERROR = 1,  //@alias Error @description The command failed; the answer's data is the error record
 } router_status_e;
 
 _Static_assert((ROUTER_FLAG_URGENT | ROUTER_FLAG_NOREPLY) == CMD_TYPE_FLAGS, "the type byte's flags");
-_Static_assert(ROUTER_FLAG_URGENT == CMD_SEND_URGENT, "ROUTER_FLAG_URGENT must match CMD_SEND_URGENT");
+_Static_assert((uint8_t)ROUTER_FLAG_URGENT == (uint8_t)CMD_SEND_URGENT,
+               "ROUTER_FLAG_URGENT must match CMD_SEND_URGENT");
 _Static_assert(ROUTER_STATUS_ERROR << 2 == CMD_TYPE_STATUS, "the type byte's status bit");
 
 /* A command: cmd_req_t (cmd_types.h, in utils: the errors component names it too). */
@@ -70,7 +73,7 @@ _Static_assert(ROUTER_STATUS_ERROR << 2 == CMD_TYPE_STATUS, "the type byte's sta
  * @param len     Bytes in `data`, at most CMD_DATA_MAX.
  * @return NULL; else an error the router reports with the command (the answer is lost: a reader retries).
  */
-typedef MUST_USE err_h (*router_done_f)(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data,
+typedef MUST_USE err_h (*router_done_f)(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data,
                                         uint32_t len);
 
 /**
@@ -82,7 +85,7 @@ typedef MUST_USE err_h (*router_done_f)(void* ctx, const cmd_req_t* cmd, uint8_t
  * @param[in] ctx   Given to `done`.
  * @return NULL when queued; ERR_BAD_ARG (req.data is NULL), ERR_ROUTER_FRAME_LEN, ERR_ROUTER_QUEUE_FULL.
  */
-MUST_USE err_h router_inject(cmd_in_t req, uint8_t flags, router_done_f done, void* ctx);
+MUST_USE err_h router_inject(cmd_in_t req, router_flag_e flags, router_done_f done, void* ctx);
 
 /* ----------------------------------------------------------------------------
  * This board's calls: a command run on this board or out of the router's port, its answer to a callback
@@ -106,7 +109,7 @@ MUST_USE err_h router_inject(cmd_in_t req, uint8_t flags, router_done_f done, vo
  * @param[in] ctx        Given to `cb`.
  * @return NULL when sent; ERR_BAD_ARG, ERR_FULL, ERR_ROUTER_NO_PORT.
  */
-MUST_USE err_h router_request(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags, uint32_t timeout_ms,
+MUST_USE err_h router_request(data_matrix_port_id_t to, cmd_in_t req, router_flag_e flags, uint32_t timeout_ms,
                               router_done_f cb, void* ctx);
 
 /**
@@ -123,7 +126,7 @@ MUST_USE err_h router_request(data_matrix_port_id_t to, cmd_in_t req, uint8_t fl
  * @return NULL with the answer; its error: ERR_REMOTE{board, seq} over that board's chain, ERR_ROUTER_CALL_TIMEOUT /
  *         _CALL_DOWN, ERR_CMD_BAD_LEN (longer than `cap`), or what router_request returns.
  */
-MUST_USE err_h router_request_wait(data_matrix_port_id_t to, cmd_in_t req, uint8_t flags, uint32_t timeout_ms,
+MUST_USE err_h router_request_wait(data_matrix_port_id_t to, cmd_in_t req, router_flag_e flags, uint32_t timeout_ms,
                                    void* buf, uint32_t cap, uint32_t* len);
 
 /**

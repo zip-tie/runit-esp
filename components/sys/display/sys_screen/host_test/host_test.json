@@ -1,5 +1,5 @@
 {
   "sources":  ["sys_screen.c", "sys_screen_props.c", "sys_screen_chart.c"],
   "includes": [".", "errors", "../sys_render", "../sys_render/errors"],
-  "deps":     ["sys_event"]
+  "deps":     ["sys_display_contract", "sys_device", "sys_event"]
 }

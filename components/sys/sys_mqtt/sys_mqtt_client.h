@@ -37,12 +37,12 @@
  * @brief The states of the MQTT client's connection state machine.
  */
 //#ref-enum @alias MQTT client state
-typedef enum sys_mqtt_client_state {
+typedef enum sys_mqtt_client_state_e : uint8_t {
     SYS_MQTT_STATE_DISCONNECTED = 0, //@alias Disconnected @description Client disconnected from broker
     SYS_MQTT_STATE_CONNECTING,       //@alias Connecting @description CONNECT sent, waiting for CONNACK
     SYS_MQTT_STATE_CONNECTED,        //@alias Connected @description Active MQTT session
     SYS_MQTT_STATE_ERROR             //@alias Error @description Connection, transport, or keep-alive error
-} sys_mqtt_client_state_t;
+} sys_mqtt_client_state_e;
 
 /**
  * @brief The states of the streaming MQTT frame decoder.
@@ -52,7 +52,7 @@ typedef enum sys_mqtt_parser_state {
     SYS_MQTT_PARSER_READ_LENGTH,   /**< Decoding 1..4 bytes of Remaining Length. */
     SYS_MQTT_PARSER_READ_PAYLOAD,  /**< Accumulating the payload to complete the frame. */
     SYS_MQTT_PARSER_SKIP           /**< Frame longer than rx_buffer: rx_remaining_len bytes are skipped. */
-} sys_mqtt_parser_state_t;
+} sys_mqtt_parser_state_e;
 
 /**
  * @brief The injected interface of the MQTT client's transport layer.
@@ -79,21 +79,21 @@ struct sys_mqtt_client {
     const sys_mqtt_transport_ops_t *transport_ops; /**< Transport send and receive operations. */
     void *transport_ctx;                           /**< Context of the transport layer. */
 
-    sys_mqtt_client_state_t state;          /**< Current connection state. */
-    uint16_t packet_id_counter;             /**< Counter of MQTT packet identifiers. */
-    char client_id[SYS_MQTT_CLIENT_ID_MAX]; /**< Client identifier, NUL-terminated. */
-    char username[SYS_MQTT_CLIENT_USER_MAX]; /**< Broker user name (empty: none). */
-    char password[SYS_MQTT_CLIENT_PASS_MAX]; /**< Broker password (empty: none). */
-    uint16_t keepalive_sec;                 /**< Keep-Alive interval in seconds. */
-    uint32_t last_activity_time_ms;         /**< Timestamp of the last packet sent [ms]. */
-    uint32_t heard_ms;                      /**< Timestamp of the last bytes received [ms]. */
-    uint32_t asked_ms;                      /**< Timestamp of the CONNECT or PINGREQ whose answer is awaited [ms]. */
-    bool ping_outstanding;                  /**< Whether a PINGRESP is awaited. */
+    sys_mqtt_client_state_e state;            /**< Current connection state. */
+    uint16_t packet_id_counter;               /**< Counter of MQTT packet identifiers. */
+    char client_id[SYS_MQTT_CLIENT_ID_MAX];   /**< Client identifier, NUL-terminated. */
+    char username[SYS_MQTT_CLIENT_USER_MAX];  /**< Broker user name (empty: none). */
+    char password[SYS_MQTT_CLIENT_PASS_MAX];  /**< Broker password (empty: none). */
+    uint16_t keepalive_sec;                   /**< Keep-Alive interval in seconds. */
+    uint32_t last_activity_time_ms;           /**< Timestamp of the last packet sent [ms]. */
+    uint32_t heard_ms;                        /**< Timestamp of the last bytes received [ms]. */
+    uint32_t asked_ms;                        /**< Timestamp of the CONNECT or PINGREQ whose answer is awaited [ms]. */
+    bool ping_outstanding;                    /**< Whether a PINGRESP is awaited. */
 
-    sys_mqtt_parser_state_t parser_state; /**< Current state of the stream decoder. */
-    size_t rx_total_len;                  /**< Total length of the current RX frame. */
-    size_t rx_consumed_len;               /**< Bytes collected in rx_buffer so far. */
-    size_t rx_remaining_len;              /**< Decoded Remaining Length; while skipping, the bytes still to skip. */
+    sys_mqtt_parser_state_e parser_state;  /**< Current state of the stream decoder. */
+    size_t rx_total_len;                   /**< Total length of the current RX frame. */
+    size_t rx_consumed_len;                /**< Bytes collected in rx_buffer so far. */
+    size_t rx_remaining_len;               /**< Decoded Remaining Length; while skipping, the bytes still to skip. */
 
     sys_mqtt_message_callback_t message_cb; /**< Callback for a received PUBLISH message. */
     void *user_ctx;                         /**< User context passed to it. */
@@ -145,7 +145,7 @@ const char *sys_mqtt_client_get_username(const sys_mqtt_client_t *self);
  * @param self The MQTT client instance.
  * @return The current state.
  */
-sys_mqtt_client_state_t sys_mqtt_client_get_state(const sys_mqtt_client_t *self);
+sys_mqtt_client_state_e sys_mqtt_client_get_state(const sys_mqtt_client_t *self);
 
 /**
  * @brief Returns the currently configured Keep-Alive interval in seconds.
@@ -215,7 +215,7 @@ err_h sys_mqtt_client_publish(sys_mqtt_client_t *self, const char *topic, const 
  *         ERR_MQTT_BUFFER_FULL, ERR_MQTT_MUTEX_TIMEOUT or ERR_MQTT_TRANSPORT.
  */
 err_h sys_mqtt_client_publish_ex(sys_mqtt_client_t *self, const char *topic, const uint8_t *payload,
-                                 size_t len, sys_mqtt_qos_t qos, bool retain, uint16_t *out_msg_id);
+                                 size_t len, sys_mqtt_qos_e qos, bool retain, uint16_t *out_msg_id);
 
 /**
  * @brief Sends a SUBSCRIBE packet for a topic filter and registers the callback for received PUBLISH messages.

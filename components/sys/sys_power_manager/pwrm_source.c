@@ -50,7 +50,8 @@ bool pwrm_input_off(uint32_t input_mV, uint32_t asked_mV) {
   return off_mV > (tenth_mV > MATCH_MIN_MV ? tenth_mV : MATCH_MIN_MV);
 }
 
-uint32_t pwrm_source_mA(uint8_t source, const sys_power_layout_t* layout, const sys_power_psu_t* psu, uint32_t pd_mA) {
+uint32_t pwrm_source_mA(sys_power_source_e source, const sys_power_layout_t* layout, const sys_power_psu_t* psu,
+                        uint32_t pd_mA) {
   uint32_t mA = layout->unknown_source_mA;
   if (source == SYS_POWER_SOURCE_BATTERY) {
     mA = layout->max_mA;

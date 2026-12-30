@@ -82,7 +82,7 @@ static bool fixes_right(const package_image_t* image) {
   return true;
 }
 
-err_h package_image_open(const void* data, uint32_t room, uint8_t chip, package_image_t* image) {
+err_h package_image_open(const void* data, uint32_t room, package_chip_e chip, package_image_t* image) {
   const package_header_t* header = data;
   ERR_CHECK(room >= sizeof(*header) && header->magic == PACKAGE_MAGIC && header->format == PACKAGE_FORMAT &&
                 header->uses <= PACKAGE_USES_MAX && header->code_size % 4u == 0 && header->const_size % 4u == 0,

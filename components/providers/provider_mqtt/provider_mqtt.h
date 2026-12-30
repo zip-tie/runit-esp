@@ -14,8 +14,10 @@
 #define PROVIDER_MQTT_TOPIC_MAX 64u
 
 /** @brief Flags of the MQTT provider's CREATE cfg (`flags`). */
-//#ref-defines provider_mqtt_flag @alias MQTT provider flags @prefix PROVIDER_MQTT_
-#define PROVIDER_MQTT_FRAMED (1u << 0)  //@alias Framed @description Carries framed runIT session packets; else raw bytes
+//#ref-enum @alias MQTT provider flags
+typedef enum provider_mqtt_flag_e : uint8_t {
+  PROVIDER_MQTT_FRAMED = 1u << 0,  //@alias Framed @description Carries framed runIT session packets; else raw bytes
+} provider_mqtt_flag_e;
 
 /** @brief The provider's own ops (the PROVIDER router's op 0xFFxx), both read and write, frame provider_mqtt_topic_t. */
 #define PROVIDER_MQTT_OP_PUB_TOPIC SYS_DATA_PROVIDER_OWN_OP(0x01u)
@@ -32,8 +34,8 @@ _Static_assert(sizeof(provider_mqtt_topic_t) == PROVIDER_MQTT_TOPIC_MAX, "provid
 typedef struct __attribute__((packed)) {
   provider_mqtt_topic_t pub_topic;  /**< What the port takes is published here; "" = nothing out */
   provider_mqtt_topic_t sub_topic;  /**< What comes in here goes out of the port; "" = nothing in */
-  uint8_t flags;                    /**< PROVIDER_MQTT_FRAMED, or 0 */
-  uint8_t rx_flags;                 /**< CMD_SEND_* of each message out of the port (CMD_SEND_NOWAIT) */
+  provider_mqtt_flag_e flags;       /**< PROVIDER_MQTT_FRAMED, or 0 */
+  cmd_send_flag_e rx_flags;         /**< The flags of each message out of the port (CMD_SEND_NOWAIT) */
 } provider_mqtt_cfg_t;
 
 _Static_assert(sizeof(provider_mqtt_cfg_t) == 130u, "provider_mqtt CREATE cfg");

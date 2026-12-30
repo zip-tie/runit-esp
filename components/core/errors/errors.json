@@ -5801,10 +5801,10 @@
               "type": "u8",
               "offset": 5,
               "size": 1,
-              "enum_ref": "vm_ref_kind"
+              "enum_ref": "vm_ref_kind_e"
             }
           ],
-          "description": "kind: vm_ref_kind",
+          "description": "kind: vm_ref_kind_e",
           "message": "{slot} of {blk_id} refers to {ref_id}, which does not exist",
           "hint": "Load the program again (Run): the block refers to something the program does not have."
         },
@@ -5873,10 +5873,10 @@
               "type": "u8",
               "offset": 5,
               "size": 1,
-              "enum_ref": "vm_ref_kind"
+              "enum_ref": "vm_ref_kind_e"
             }
           ],
-          "description": "kind: vm_ref_kind",
+          "description": "kind: vm_ref_kind_e",
           "message": "{slot} of {blk_id} writes {obj_id}, which another block already writes",
           "hint": "Let only one block write the variable."
         },

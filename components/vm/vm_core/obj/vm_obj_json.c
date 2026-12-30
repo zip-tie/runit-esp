@@ -469,7 +469,7 @@ typedef enum {
   JK_FLOAT,
   JK_BOOL,
   JK_NULL,
-} json_kind_t;
+} vm_json_kind_e;
 
 /* What an object or an array holds. */
 typedef struct {
@@ -479,7 +479,7 @@ typedef struct {
   bool     all_bool;
 } json_items_t;
 
-static err_h skip_value(json_cursor_t* p, uint8_t depth, json_kind_t* out_kind);
+static err_h skip_value(json_cursor_t* p, uint8_t depth, vm_json_kind_e* out_kind);
 
 /* Checks the object or the array at `p`, at nesting level `depth`, and leaves `p` past its closing bracket. */
 static err_h scan_items(json_cursor_t* p, uint8_t depth, json_items_t* out) {
@@ -499,7 +499,7 @@ static err_h scan_items(json_cursor_t* p, uint8_t depth, json_items_t* out) {
       if (p->cur >= p->end || *p->cur != ':') return ERR_NEW(ERR_BAD_ARG);
       p->cur++;
     }
-    json_kind_t k = JK_NULL;
+    vm_json_kind_e k = JK_NULL;
     ERR_TRY(skip_value(p, (uint8_t)(depth + 1u), &k));
     if (k != JK_INT) out->all_int = false;
     if (k != JK_INT && k != JK_FLOAT) out->all_num = false;
@@ -516,7 +516,7 @@ static err_h scan_items(json_cursor_t* p, uint8_t depth, json_items_t* out) {
 }
 
 /* Checks the value at `p`, at nesting level `depth`, and leaves `p` past it. */
-static err_h skip_value(json_cursor_t* p, uint8_t depth, json_kind_t* out_kind) {
+static err_h skip_value(json_cursor_t* p, uint8_t depth, vm_json_kind_e* out_kind) {
   if (depth >= CONFIG_VM_DYN_MAX_DEPTH) {
     return ERR_NEW(ERR_VM_OBJ_OWNERSHIP, .reason = VM_OWNERSHIP_DEPTH, .limit = CONFIG_VM_DYN_MAX_DEPTH);
   }
@@ -696,7 +696,7 @@ err_h vm_obj_from_json(vm_obj_h* out, const char* json, size_t len) {
 
   json_cursor_t p = {.cur = json, .end = json + len};
   json_cursor_t check = p;
-  json_kind_t kind = JK_NULL;
+  vm_json_kind_e kind = JK_NULL;
   ERR_TRY(skip_value(&check, 0u, &kind));
   skip_ws(&check);
   ERR_CHECK(check.cur == check.end && kind != JK_NULL, ERR_BAD_ARG);

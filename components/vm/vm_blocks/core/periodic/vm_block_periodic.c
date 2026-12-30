@@ -31,16 +31,18 @@
  */
 
 /** @brief Option and runtime flags for vm_block_periodic_data_t::flags. */
-#define VM_PERIODIC_F_ARMED   (1u << 0)  /**< Running: next_ms is valid */
-#define VM_PERIODIC_F_OVERRUN (1u << 1)  /**< Current overrun episode already reported */
+typedef enum vm_periodic_flag_e : uint8_t {
+  VM_PERIODIC_F_ARMED   = 1u << 0,  /**< Running: next_ms is valid */
+  VM_PERIODIC_F_OVERRUN = 1u << 1,  /**< Current overrun episode already reported */
+} vm_periodic_flag_e;
 
 /** @brief The state of a PERIODIC block: configured period, time unit, flags and next tick deadline. */
 typedef struct __attribute__((aligned(8))) {
-  uint32_t period;    /**< Constant period used while PERIOD pin is unwired */
-  uint8_t time_base;  /**< Unit of the period (vm_timer_unit_e) */
-  uint8_t flags;      /**< VM_PERIODIC_F_* runtime state flags */
-  uint16_t _pad;      /**< Padding to 8-byte alignment */
-  uint64_t next_ms;   /**< Program-time deadline (ms) for the next tick */
+  uint32_t period;            /**< Constant period used while PERIOD pin is unwired */
+  vm_timer_unit_e time_base;  /**< Unit of the period */
+  vm_periodic_flag_e flags;   /**< Runtime state */
+  uint16_t _pad;              /**< Padding to 8-byte alignment */
+  uint64_t next_ms;           /**< Program-time deadline (ms) for the next tick */
 } vm_block_periodic_data_t;
 
 _Static_assert(sizeof(vm_block_periodic_data_t) == 16, "vm_block_periodic_data_t must be 16 bytes");

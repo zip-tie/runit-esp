@@ -174,14 +174,14 @@ err_h sys_session_port(uint8_t peer, uint8_t module, data_matrix_port_id_t* port
   return NULL;
 }
 
-err_h sys_session_request(uint8_t peer, cmd_in_t req, uint8_t flags, uint32_t timeout_ms, router_done_f cb,
+err_h sys_session_request(uint8_t peer, cmd_in_t req, router_flag_e flags, uint32_t timeout_ms, router_done_f cb,
                           void* ctx) {
   data_matrix_port_id_t port = 0;
   ERR_TRY(sys_session_port(peer, MODULE_ID_ROUTER, &port));
   return router_request(port, req, flags, timeout_ms, cb, ctx);
 }
 
-err_h sys_session_request_wait(uint8_t peer, cmd_in_t req, uint8_t flags, uint32_t timeout_ms, void* buf,
+err_h sys_session_request_wait(uint8_t peer, cmd_in_t req, router_flag_e flags, uint32_t timeout_ms, void* buf,
                                uint32_t cap, uint32_t* len) {
   data_matrix_port_id_t port = 0;
   ERR_TRY(sys_session_port(peer, MODULE_ID_ROUTER, &port));
@@ -262,7 +262,7 @@ static void send_hello(session_t* s) {
   send_control(s, SYS_SESSION_HELLO, &me, sizeof(me));
 }
 
-err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except) {
+err_h sys_session_broadcast_except(cmd_in_t req, router_flag_e flags, uint8_t except) {
   ERR_CHECK(cmd_is_request(req), ERR_BAD_ARG);
   uint8_t head[CMD_HEAD];
   const cmd_in_t body = cmd_request_head(head, req, ROUTER_FLAG_NOREPLY | (flags & ROUTER_FLAG_URGENT), board_id(), 0);
@@ -279,7 +279,7 @@ err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except) 
   return NULL;
 }
 
-err_h sys_session_broadcast(cmd_in_t req, uint8_t flags) {
+err_h sys_session_broadcast(cmd_in_t req, router_flag_e flags) {
   return sys_session_broadcast_except(req, flags, CMD_SRC_NONE);
 }
 
@@ -413,7 +413,7 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
  * @param[in] head The frame, whole: a provider sends one part
  * @param[in] body Empty (unused)
  */
-static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                     cmd_in_t body) {
   (void)from;
   session_t* s = DATA_MATRIX_OWNER(self, session_t, line);
@@ -424,7 +424,7 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
   }
   cmd_hdr_t hdr;
   memcpy(&hdr, data, CMD_HEAD);
-  const uint8_t kind = CMD_KIND_OF(hdr.type);
+  const cmd_kind_e kind = CMD_KIND_OF(hdr.type);
   const uint8_t op = kind == CMD_CONTROL && len > CMD_HEAD ? data[CMD_HEAD] : 0u;
   if (op == SYS_SESSION_HELLO) {
     on_hello(s, hdr.src, data + CMD_HEAD + 1u, len - CMD_HEAD - 1u);
@@ -475,7 +475,7 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
  * @param[in] head The frame, or its first part
  * @param[in] body The rest of a frame in two parts
  */
-static void sub_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void sub_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                    cmd_in_t body) {
   (void)from;
   if (head.len < CMD_HEAD || head.len + body.len > CMD_FRAME_MAX) {
@@ -542,7 +542,7 @@ static err_h on_provider_event(const sys_event_t* event, void* ctx) {
   if (event->key.tag == SYS_DATA_PROVIDER_EV_UP) {
     send_hello(s);
   } else if (event->key.tag == SYS_DATA_PROVIDER_EV_CREATED) {
-    const uint8_t state = ((const evt_data_SYS_DATA_PROVIDER_EV_CREATED_t*)event->data)->state;
+    const sys_data_provider_state_e state = ((const evt_data_SYS_DATA_PROVIDER_EV_CREATED_t*)event->data)->state;
     ERR_CHECK(state & SYS_DATA_PROVIDER_STATE_FRAMED, ERR_SESSION_NOT_FRAMED);
     ERR_TRY(link_provider(s));
     if (state & SYS_DATA_PROVIDER_STATE_UP) {
@@ -716,7 +716,8 @@ static err_h link_board(const session_t* s) {
   return NULL;
 }
 
-err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, uint8_t flags, const uint8_t* modules, uint32_t n) {
+err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, sys_session_flag_e flags, const uint8_t* modules,
+                         uint32_t n) {
   ERR_CHECK(provider <= PROVIDER_MAX && deadman_ok(deadman_ms) && (flags & ~SYS_SESSION_SAFETY) == 0u &&
                 n <= CONFIG_SYS_SESSION_PORTS && (n == 0 || modules != NULL),
             ERR_BAD_ARG);
@@ -761,7 +762,7 @@ err_h sys_session_attach(uint8_t provider, uint32_t deadman_ms, uint8_t flags, c
   }
   ERR_CHECK(!attached, ERR_BAD_ARG);
   ERR_CHECK(at != NULL, ERR_FULL, .max = CONFIG_SYS_SESSION_MAX);
-  const uint8_t state = sys_data_provider_state(provider);
+  const sys_data_provider_state_e state = sys_data_provider_state(provider);
   err_h err = (state & SYS_DATA_PROVIDER_STATE_FRAMED) != 0 ? NULL : ERR_NEW(ERR_SESSION_NOT_FRAMED);
   if (err == NULL) {
     at->safety = at->attach_safety = safety;

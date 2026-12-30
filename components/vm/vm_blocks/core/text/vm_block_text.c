@@ -33,7 +33,7 @@
 /** @brief How a slot shows its number. */
 typedef struct {
   uint8_t decimals;  /**< Decimal places of a float, up to VM_TEXT_DECIMALS_MAX */
-  uint8_t format;    /**< vm_text_format_e */
+  vm_text_format_e format;
 } vm_block_text_slot_t;
 
 _Static_assert(sizeof(vm_block_text_slot_t) == 2, "vm_block_text_slot_t must be 2 bytes");

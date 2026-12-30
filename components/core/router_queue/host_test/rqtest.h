@@ -184,17 +184,17 @@ ROUTER_MODULE_REGISTER(QT_KEY, qt_router)
 typedef struct probe {
   data_matrix_port_t port;
   uint32_t frames;
-  data_matrix_port_id_t from;  /**< of the last frame */
-  uint8_t flags;               /**< of the last frame */
-  uint32_t len;                /**< of the last frame */
+  data_matrix_port_id_t from;     /**< of the last frame */
+  router_flag_e flags;            /**< of the last frame */
+  uint32_t len;                   /**< of the last frame */
   uint8_t data[CMD_FRAME_MAX + 8];
-  void (*then)(struct probe* p); /**< what its input does after it kept the frame, NULL: nothing */
+  void (*then)(struct probe* p);  /**< what its input does after it kept the frame, NULL: nothing */
 } probe_t;
 
 /** @brief Session-like ports: A (0x8101), B (0x8201), and C (0x8301), which is linked from the router's port. */
 static probe_t s_a, s_b, s_c;
 
-static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                      cmd_in_t body) {
   uint8_t data[HOST_PACKET_MAX];
   const uint32_t len = host_packet_join(data, head, body);
@@ -229,14 +229,14 @@ static struct {
   void* ctx;
   cmd_req_t cmd;          /**< req points into req */
   uint8_t req[CMD_FRAME_MAX];
-  uint8_t status;
+  router_status_e status;
   uint32_t len;
   uint8_t data[CMD_FRAME_MAX];
   TaskHandle_t task;
   err_h give_back;        /**< what the callback returns once, NULL: nothing */
 } s_done;
 
-static err_h done(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h done(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data, uint32_t len) {
   s_done.calls++;
   s_done.ctx = ctx;
   s_done.cmd = *cmd;
@@ -281,8 +281,8 @@ static void assert_record_chain(const uint8_t* record, uint32_t len, uint32_t n,
  *        LE][flags][req_len, bit 7 cut] and the request, cut to CONFIG_ERRORS_RECORD_REQ_MAX.
  * @return The bytes of the head, where the chain starts.
  */
-static inline uint32_t assert_record_cmd(const uint8_t* record, uint32_t len, uint8_t from, uint16_t seq, uint8_t flags,
-                                  const uint8_t* req, uint32_t req_len) {
+static inline uint32_t assert_record_cmd(const uint8_t* record, uint32_t len, uint8_t from, uint16_t seq,
+                                         router_flag_e flags, const uint8_t* req, uint32_t req_len) {
   const uint32_t kept = req_len < CONFIG_ERRORS_RECORD_REQ_MAX ? req_len : CONFIG_ERRORS_RECORD_REQ_MAX;
   const uint32_t at = 1u + ERR_RECORD_STAMP_BYTES;
   TEST_ASSERT_GREATER_OR_EQUAL_UINT32(at + 5u + kept + 1u, len);

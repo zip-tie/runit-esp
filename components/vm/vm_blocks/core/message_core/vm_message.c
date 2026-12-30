@@ -19,9 +19,11 @@
 #include "vm_obj_json.h"
 #include "vm_value.h"
 
-/* vm_message_send_data_t.flags */
-#define SEND_F_PREV_EN   (1u << 0)  // the enable of the last pass
-#define SEND_F_DUE       (1u << 1)  // the enable turned on and its message has not gone yet: it goes also when it is the one sent last
+/** @brief What a SEND block remembers between its passes, a bit each (vm_message_send_data_t.flags). */
+typedef enum vm_send_flag_e : uint8_t {
+  VM_SEND_F_PREV_EN = 1u << 0,  // the enable of the last pass
+  VM_SEND_F_DUE     = 1u << 1,  // the enable turned on, its message has not gone yet: it goes even if it is the last one sent
+} vm_send_flag_e;
 
 #define SEND_IN_VALUE    0
 #define RECV_OUT_MESSAGE 0
@@ -147,7 +149,7 @@ static bool send_message(vm_block_h b, const vm_message_send_data_t* state, size
 static bool send_on_change(vm_block_h b, vm_message_send_data_t* state, bool rising, vm_message_send_f send) {
   const uint32_t now = (uint32_t)vm_now_ms();
   if (rising) {
-    state->flags |= SEND_F_DUE;
+    state->flags |= VM_SEND_F_DUE;
   } else if (now - state->last_ms < state->gap_ms) {
     return false;  // a change waits: `from` stays before it
   }
@@ -157,7 +159,7 @@ static bool send_on_change(vm_block_h b, vm_message_send_data_t* state, bool ris
     return false;
   }
   const uint32_t seen = (uint32_t)(uintptr_t)p.ptr;
-  const bool due = (state->flags & SEND_F_DUE) != 0u;
+  const bool due = (state->flags & VM_SEND_F_DUE) != 0u;
   if (!due && seen == state->seen && !vm_value_changed(vm_block_get_inputs(b)[SEND_IN_VALUE], &p, state->from)) {
     return false;
   }
@@ -179,7 +181,7 @@ static bool send_on_change(vm_block_h b, vm_message_send_data_t* state, bool ris
   state->from = g_vm_pass;
   state->seen = seen;
   if (sent || vm_block_failed(b)) {
-    state->flags &= (uint8_t)~SEND_F_DUE;
+    state->flags &= (uint8_t)~VM_SEND_F_DUE;
   }
   return sent;
 }
@@ -189,8 +191,8 @@ void vm_message_send(vm_block_h b, vm_message_send_f send) {
   memcpy(&state, vm_block_get_custom_data(b), sizeof(state));
 
   const bool en = vm_block_is_enabled(b);
-  const bool rising = en && (vm_block_first_run(b) || !(state.flags & SEND_F_PREV_EN));
-  state.flags = (uint8_t)(en ? (state.flags | SEND_F_PREV_EN) : (state.flags & ~SEND_F_PREV_EN));
+  const bool rising = en && (vm_block_first_run(b) || !(state.flags & VM_SEND_F_PREV_EN));
+  state.flags = (uint8_t)(en ? (state.flags | VM_SEND_F_PREV_EN) : (state.flags & ~VM_SEND_F_PREV_EN));
 
   bool sent = false;
   if (state.mode == VM_SEND_ON_CHANGE) {

@@ -18,44 +18,47 @@
 
 _Static_assert(SYS_DEVICE_COUNT <= 64, "a dependency mask has one bit per slot");
 
+/** @brief What the table knows of a device besides its type and struct. */
+typedef enum sys_device_slot_flag_e : uint8_t {
+  SLOT_INSTALLED = 0x01u,  /**< The device exists: set when create() worked, cleared by REMOVE */
+  SLOT_SUSPENDED = 0x02u,  /**< The safe state: writes are refused until RESUME (an op's ALWAYS aside) */
+  SLOT_SYSTEM    = 0x04u,  /**< SYS_DEVICE_CREATE_SYSTEM: the board's own device, never removed */
+  SLOT_REMOTE    = 0x08u,  /**< On another board: `instance` is where, its calls go through the remote hook */
+  SLOT_REMOVING  = 0x10u,  /**< REMOVE found no user and goes on: no device can declare it uses this one */
+  SLOT_KEPT      = 0x20u,  /**< SYS_DEVICE_CREATE_KEEP: left by the REMOVE sweep */
+} sys_device_slot_flag_e;
+
 /**
  * @brief One device of the registry. The slots are a static array indexed by the device ID, so a slot never moves. Its
  * lock is made on the heap by the first CREATE of the ID (a board has a few devices, not all the IDs) and never goes
  * away: a call that waits for the lock of a slot whose device was removed finds it not installed. CREATE holds `lock`
- * while create() runs and sets `F_INSTALLED` last, so a reader without `lock` (sys_device_use, a sweep) never sees a
+ * while create() runs and sets `SLOT_INSTALLED` last, so a reader without `lock` (sys_device_use, a sweep) never sees a
  * half-made device. A device that takes calls is installed and not suspended.
  * `flags` and `gen` are written by the holder of `lock` only, with atomic stores (release), and read without a lock
- * (acquire): what a reader sees installed has its `type` and `instance`. `F_REMOVING` in `flags` is set under the table
- * lock as well, in one critical section with the check of `used_by`. The fields from `type` on are a device's and are
+ * (acquire): what a reader sees installed has its `type` and `instance`. `SLOT_REMOVING` in `flags` is set under the
+ * table lock as well, in one critical section with the check of `used_by`. The fields from `type` on are a device's and are
  * cleared when it is removed; the ones before it are the slot's and stay.
  */
 typedef struct {
-  SemaphoreHandle_t lock;      /**< The device's own lock: not recursive, a second take by its holder is an error. NULL:
-                                    the ID had no device yet. Set once (sys_device_slot_open), atomics only */
-  uint16_t op;                 /**< The op `lock` was taken for; read without it for ERR_DEV_BUSY (a snapshot) */
-  uint8_t gen;                 /**< Counts the devices the slot has had, a new one at the start of each CREATE
-                                    (sys_device_slot_begin_create); atomics only */
-  const sys_device_type_t* type;  /**< The device's type; valid while F_INSTALLED */
+  SemaphoreHandle_t lock;         /**< The device's own lock: not recursive, a second take by its holder is an error.
+                                       NULL: the ID had no device yet. Set once (sys_device_slot_open), atomics only */
+  uint16_t op;                    /**< The op `lock` was taken for; read without it for ERR_DEV_BUSY (a snapshot) */
+  uint8_t gen;                    /**< Counts the devices the slot has had, a new one at the start of each CREATE
+                                       (sys_device_slot_begin_create); atomics only */
+  const sys_device_type_t* type;  /**< The device's type; valid while SLOT_INSTALLED */
   void* instance;                 /**< The driver's struct; a remote device's sys_device_remote_t. Allocated by CREATE */
   sys_device_res_t* res;          /**< What the device took, the last added first (sys_device_res_add); under `lock` */
   uint64_t uses;                  /**< Bit i: this device uses the device in slot i (sys_device_use) */
   uint64_t used_by;               /**< Bit i: the device in slot i uses this one; REMOVE is refused while any */
   uint32_t in_flight;             /**< NOLOCK calls running without `lock`, at most UINT8_MAX: counted up under `lock`,
                                        down by any task; atomics only */
-  uint8_t flags;                  /**< F_* bits; atomics only */
+  sys_device_slot_flag_e flags;   /**< Atomics only */
 } sys_device_slot_t;
-
-#define F_INSTALLED 0x01u /**< The device exists: set when create() worked, cleared by REMOVE */
-#define F_SUSPENDED 0x02u /**< The safe state: writes are refused until RESUME (an op's ALWAYS aside) */
-#define F_SYSTEM    0x04u /**< SYS_DEVICE_CREATE_SYSTEM: the board's own device, never removed */
-#define F_REMOTE    0x08u /**< On another board: `instance` is where, its calls go through the remote hook */
-#define F_REMOVING  0x10u /**< REMOVE found no user and goes on: no device can declare it uses this one */
-#define F_KEPT      0x20u /**< SYS_DEVICE_CREATE_KEEP: left by the REMOVE sweep */
 
 /** @brief The device table: one slot per device ID; zero at the start (.bss). */
 static sys_device_slot_t s_slots[SYS_DEVICE_COUNT];
 
-/* Guards `uses`, `used_by`, the setting of F_REMOVING and what uninstall clears. A critical section: a few bit
+/* Guards `uses`, `used_by`, the setting of SLOT_REMOVING and what uninstall clears. A critical section: a few bit
  * operations or a short copy, nothing that waits, allocates or builds an error inside; taken after the lock of a slot. */
 static portMUX_TYPE s_table_lock = portMUX_INITIALIZER_UNLOCKED;
 
@@ -92,7 +95,7 @@ static const sys_device_slot_t* slot_or_null(uint8_t id) {
  * @param[in] id Device ID
  * @return The F_* bits, 0 past the table
  */
-static uint8_t flags_of(uint8_t id) {
+static sys_device_slot_flag_e flags_of(uint8_t id) {
   return id < SYS_DEVICE_COUNT ? __atomic_load_n(&s_slots[id].flags, __ATOMIC_ACQUIRE) : 0u;
 }
 
@@ -150,31 +153,31 @@ void sys_device_slot_unlock(uint8_t id) {
 }
 
 bool sys_device_slot_is_installed(uint8_t id) {
-  return (flags_of(id) & F_INSTALLED) != 0u;
+  return (flags_of(id) & SLOT_INSTALLED) != 0u;
 }
 
 bool sys_device_slot_is_suspended(uint8_t id) {
-  return (flags_of(id) & (F_INSTALLED | F_SUSPENDED)) == (F_INSTALLED | F_SUSPENDED);
+  return (flags_of(id) & (SLOT_INSTALLED | SLOT_SUSPENDED)) == (SLOT_INSTALLED | SLOT_SUSPENDED);
 }
 
 bool sys_device_slot_is_system(uint8_t id) {
-  return (flags_of(id) & (F_INSTALLED | F_SYSTEM)) == (F_INSTALLED | F_SYSTEM);
+  return (flags_of(id) & (SLOT_INSTALLED | SLOT_SYSTEM)) == (SLOT_INSTALLED | SLOT_SYSTEM);
 }
 
 bool sys_device_slot_is_kept(uint8_t id) {
-  return (flags_of(id) & F_INSTALLED) != 0u && (flags_of(id) & (F_SYSTEM | F_KEPT)) != 0u;
+  return (flags_of(id) & SLOT_INSTALLED) != 0u && (flags_of(id) & (SLOT_SYSTEM | SLOT_KEPT)) != 0u;
 }
 
 sys_device_slot_view_t sys_device_slot_view(uint8_t id) {
-  const uint8_t flags = flags_of(id);
-  if ((flags & F_INSTALLED) == 0u) {
+  const sys_device_slot_flag_e flags = flags_of(id);
+  if ((flags & SLOT_INSTALLED) == 0u) {
     return (sys_device_slot_view_t){0};
   }
   return (sys_device_slot_view_t){
       .type = s_slots[id].type,
       .instance = s_slots[id].instance,
-      .suspended = (flags & F_SUSPENDED) != 0u,
-      .remote = (flags & F_REMOTE) != 0u,
+      .suspended = (flags & SLOT_SUSPENDED) != 0u,
+      .remote = (flags & SLOT_REMOTE) != 0u,
   };
 }
 
@@ -195,7 +198,7 @@ uint8_t sys_device_slot_gen(uint8_t id) {
 uint64_t sys_device_slot_installed(void) {
   uint64_t mask = 0;
   for (uint32_t i = 0; i < SYS_DEVICE_COUNT; i++) {  // a snapshot, slot by slot
-    if ((flags_of((uint8_t)i) & F_INSTALLED) != 0u) {
+    if ((flags_of((uint8_t)i) & SLOT_INSTALLED) != 0u) {
       mask |= 1ULL << i;
     }
   }
@@ -204,20 +207,21 @@ uint64_t sys_device_slot_installed(void) {
 
 err_h sys_device_slot_begin_create(uint8_t id) {
   sys_device_slot_t* s = &s_slots[id];
-  ERR_CHECK((s->flags & F_INSTALLED) == 0u, ERR_DEV_ID_TAKEN, .id = id);
+  ERR_CHECK((s->flags & SLOT_INSTALLED) == 0u, ERR_DEV_ID_TAKEN, .id = id);
   // Only the lock's holder writes it: its own read and the store make no race. Never 0 for a device.
   __atomic_store_n(&s->gen, s->gen == UINT8_MAX ? 1u : (uint8_t)(s->gen + 1u), __ATOMIC_RELEASE);
   return NULL;
 }
 
-void sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, uint8_t flags, bool remote) {
+void sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, sys_device_create_flag_e flags,
+                             bool remote) {
   sys_device_slot_t* s = &s_slots[id];
   s->type = type;
   s->instance = instance;
   // Last, with release: a reader without the lock takes the slot only now.
   flags_set(s,
-            (uint8_t)(F_INSTALLED | ((flags & SYS_DEVICE_CREATE_SYSTEM) != 0u ? F_SYSTEM : 0u) |
-                      ((flags & SYS_DEVICE_CREATE_KEEP) != 0u ? F_KEPT : 0u) | (remote ? F_REMOTE : 0u)),
+            (uint8_t)(SLOT_INSTALLED | ((flags & SYS_DEVICE_CREATE_SYSTEM) != 0u ? SLOT_SYSTEM : 0u) |
+                      ((flags & SYS_DEVICE_CREATE_KEEP) != 0u ? SLOT_KEPT : 0u) | (remote ? SLOT_REMOTE : 0u)),
             UINT8_MAX);
 }
 
@@ -227,7 +231,7 @@ bool sys_device_slot_begin_remove(uint8_t id, uint64_t* users) {
   *users = s->used_by;
   const bool free_of_users = s->used_by == 0;
   if (free_of_users) {
-    flags_set(s, F_REMOVING, 0u);  // with the check, in one critical section with sys_device_slot_use
+    flags_set(s, SLOT_REMOVING, 0u);  // with the check, in one critical section with sys_device_slot_use
   }
   return free_of_users;
 }
@@ -244,7 +248,7 @@ void sys_device_slot_uninstall(uint8_t id) {
 }
 
 void sys_device_slot_set_suspended(uint8_t id, bool suspended) {
-  flags_set(&s_slots[id], suspended ? F_SUSPENDED : 0u, suspended ? 0u : F_SUSPENDED);
+  flags_set(&s_slots[id], suspended ? SLOT_SUSPENDED : 0u, suspended ? 0u : SLOT_SUSPENDED);
 }
 
 err_h sys_device_slot_enter(uint8_t id) {
@@ -315,7 +319,7 @@ err_h sys_device_slot_use(uint8_t user, uint8_t dep) {
   bool cycle = false;
   {
     U_CRITICAL_GUARD(&s_table_lock);
-    exists = (flags_of(dep) & (F_INSTALLED | F_REMOVING)) == F_INSTALLED;
+    exists = (flags_of(dep) & (SLOT_INSTALLED | SLOT_REMOVING)) == SLOT_INSTALLED;
     cycle = exists && uses_reach(dep, user);
     if (exists && !cycle) {
       s_slots[user].uses |= 1ULL << dep;

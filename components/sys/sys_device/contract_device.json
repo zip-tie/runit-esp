@@ -200,7 +200,7 @@
               "id": "flags",
               "label": "Link flags",
               "type": "enum",
-              "enum": "device_remote_flag",
+              "enum": "sys_device_remote_flag_e",
               "raw_type": "u8",
               "size": 1,
               "offset": 4,

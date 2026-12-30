@@ -28,7 +28,7 @@ extern "C" {
  * @param[in,out] out The answer
  * @return ERR_DEV_LOCAL_OP{op}, else as sys_device_call
  */
-MUST_USE err_h sys_device_call_routed(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out);
+MUST_USE err_h sys_device_call_routed(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out);
 
 /* ----------------------------------------------------------------------------
  * Interceptors
@@ -53,7 +53,7 @@ MUST_USE err_h sys_device_call_routed(uint8_t id, uint8_t dir, uint16_t op, cmd_
  *                 interceptor fills it and sets `len`, or leaves `len` 0 to pass `in` on as it is (no copy)
  * @return NULL to run the call; an error to refuse it (the device never sees it)
  */
-typedef err_h (*sys_device_interceptor_f)(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out);
+typedef err_h (*sys_device_interceptor_f)(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out);
 
 /**
  * @brief The interceptor's second stage: how the call it let through ended. Called once for every call its first
@@ -65,7 +65,7 @@ typedef err_h (*sys_device_interceptor_f)(uint8_t id, uint8_t dir, uint16_t op, 
  * @param[in] passed The payload the device got: the interceptor's `out`, or the caller's `in` when it left `len` 0
  * @param[in] err    The call's error, borrowed (not freed, not kept); NULL: the op ran and worked
  */
-typedef void (*sys_device_intercept_done_f)(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t passed, err_h err);
+typedef void (*sys_device_intercept_done_f)(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t passed, err_h err);
 
 /**
  * @brief Sets the interceptor of `contract`. Boot only; one per contract, up to CONFIG_SYS_DEVICE_INTERCEPTORS.
@@ -95,8 +95,8 @@ MUST_USE err_h sys_device_set_interceptor(uint8_t contract, sys_device_intercept
  * @param out   The answer: a read's value
  * @return NULL; ERR_DEV_REMOTE_DOWN; ERR_WATCH_NO_VALUE (a wireless read before the watch has a copy); the answer's error.
  */
-typedef err_h (*sys_device_remote_f)(const sys_device_remote_t* where, uint8_t dir, uint16_t op, uint8_t op_flags,
-                                     cmd_in_t in, cmd_out_t* out);
+typedef err_h (*sys_device_remote_f)(const sys_device_remote_t* where, cmd_dir_e dir, uint16_t op,
+                                     sys_device_op_flag_e op_flags, cmd_in_t in, cmd_out_t* out);
 
 /**
  * @brief Sets the remote hook. Boot only, one (sys_device_remote).
@@ -128,7 +128,7 @@ bool sys_device_remote_of(uint8_t id, sys_device_remote_t* where);
  * @param[in] op  Op number, SYS_DEVICE_OP(contract, n)
  * @return false too when there is no such device or its lock is not free in time
  */
-bool sys_device_has_op(uint8_t id, uint8_t dir, uint16_t op);
+bool sys_device_has_op(uint8_t id, cmd_dir_e dir, uint16_t op);
 
 /* ----------------------------------------------------------------------------
  * Types that are not in the firmware

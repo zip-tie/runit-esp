@@ -8,6 +8,7 @@
 #pragma once
 #include <stdint.h>
 #include "errors.h"
+#include "sys_display_contract.h"
 #include "sys_event.h"
 #include "sys_render_errors.h"
 
@@ -35,7 +36,7 @@ typedef enum sys_render_state_e {
 #define RENDER_EVENTS(X, P)                                                                        \
     X(P, RESET, 0x01, 0, {})                                                                       \
     X(P, STATE_CHANGED, 0x02, SYS_EVENT_NOTIFY, { uint8_t state; })                                \
-    X(P, ROTATION_CHANGED, 0x03, SYS_EVENT_NOTIFY, { uint8_t rotation; })
+    X(P, ROTATION_CHANGED, 0x03, SYS_EVENT_NOTIFY, { sys_display_orientation_e rotation; })
 
 SYS_EVENTS_DECLARE(RENDER, MODULE_ID_RENDER, SYS)
 
@@ -50,7 +51,7 @@ typedef struct {
 
 /** @brief The rotation as the remote OP_ROTATION reads and writes it (router/sys_render_router.h) */
 typedef struct {
-    uint8_t rotation; /**< sys_display_orientation_e: 0..3 (0, 90, 180, 270 deg) */
+    sys_display_orientation_e rotation;  /**< 0..3 (0, 90, 180, 270 deg) */
 } __attribute__((packed)) sys_render_rotation_t;
 
 /**
@@ -114,7 +115,7 @@ MUST_USE err_h sys_render_stop(void);
  * @return ERR_RENDER_NOT_INSTALLED when empty (checked before the range), ERR_RANGE past 3, or
  * the display's error
  */
-MUST_USE err_h sys_render_set_rotation(uint8_t rotation);
+MUST_USE err_h sys_render_set_rotation(sys_display_orientation_e rotation);
 
 /**
  * @brief Reads the rotation.

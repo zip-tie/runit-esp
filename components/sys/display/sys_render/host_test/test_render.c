@@ -196,11 +196,11 @@ void tearDown(void) {
 /** @brief The answers of the injected commands: how many, the last one's status, and the task that ran it. */
 static struct {
   uint32_t calls;
-  uint8_t status;
+  router_status_e status;
   TaskHandle_t task;
 } s_done;
 
-static err_h done(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h done(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data, uint32_t len) {
   (void)ctx, (void)cmd, (void)data, (void)len;
   s_done.calls++;
   s_done.status = status;

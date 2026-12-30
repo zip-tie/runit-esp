@@ -31,7 +31,7 @@ typedef void (*sys_render_wait_f)(void *ctx);
 typedef struct {
     uint16_t w;               /**< Native width of the panel, px */
     uint16_t h;               /**< Native height of the panel, px */
-    uint8_t format;           /**< sys_display_format_e */
+    sys_display_format_e format;
     void *buf1;               /**< Render buffer */
     void *buf2;               /**< Second render buffer, NULL: one buffer */
     uint32_t buf_bytes;       /**< Size of each buffer */
@@ -57,7 +57,7 @@ typedef struct sys_render_driver_s {
     /** @brief Deletes the display made by display_create */
     void (*display_delete)(void *disp);
     /** @brief Turns the picture of the display: 0..3, as in the display contract */
-    void (*display_set_rotation)(void *disp, uint8_t rotation);
+    void (*display_set_rotation)(void *disp, sys_display_orientation_e rotation);
     /** @brief The last window was sent: the render may go on */
     void (*display_flush_ready)(void *disp);
     /** @brief Marks the whole screen for a redraw: on start, resume, reset and flush timeout */

@@ -39,7 +39,7 @@ SYS_EVENTS_DECLARE(VM, MODULE_ID_VM, SYS)
 
 /** @brief Why the run mode changed (STATE's `cause`). */
 //#ref-enum @alias VM Event Cause
-typedef enum vm_event_cause_e {
+typedef enum vm_event_cause_e : uint8_t {
   VM_EVENT_CAUSE_COMMAND = 0,  //@alias Command @description An EXEC command
   VM_EVENT_CAUSE_LOAD    = 1,  //@alias Load @description A program loaded or reset
   VM_EVENT_CAUSE_FAULT   = 2,  //@alias Device fault @description A critical device error latched the VM (the board's SAFE, reason FAULT)

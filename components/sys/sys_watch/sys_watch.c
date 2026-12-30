@@ -21,14 +21,16 @@
 ERR_MODULE_DEFINE(MODULE_ID_WATCH, ERR_SYS_WATCH_MAP)
 
 /* What the last entry sent was (watch_t.last). */
-#define LAST_NONE  0u  // nothing yet
-#define LAST_OK    1u  // an OK answer, `crc` its CRC (ON_CHANGE)
-#define LAST_ERROR 2u  // an error: the next ones are sent like a value that stays, after max_silence
+typedef enum sys_watch_last_e : uint8_t {
+  LAST_NONE  = 0u,  // nothing yet
+  LAST_OK    = 1u,  // an OK answer, `crc` its CRC (ON_CHANGE)
+  LAST_ERROR = 2u,  // an error: the next ones are sent like a value that stays, after max_silence
+} sys_watch_last_e;
 
 /** @brief One watch: its head, the read it runs, its owner, and the state of its last entry. */
 typedef struct {
   bool busy;      // its read is on the router's queue
-  uint8_t last;   // LAST_*
+  sys_watch_last_e last;
   uint8_t owner;
   uint8_t read_len;
   uint8_t gen;    // changes when the slot is taken again: a read of the watch before is dropped
@@ -73,7 +75,7 @@ static sys_watch_check_f s_check;
  * @param[in] len Its bytes
  * @return NULL; ERR_CMD_OUT_FULL when the answer did not fit an entry (the watch is removed)
  */
-static err_h on_read(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h on_read(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data, uint32_t len) {
   (void)cmd;
   const bool too_long = SYS_WATCH_ENTRY_HEAD + len > CMD_DATA_MAX;
   bool removed = false;

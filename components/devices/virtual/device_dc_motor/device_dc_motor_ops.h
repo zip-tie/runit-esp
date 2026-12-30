@@ -15,11 +15,21 @@ typedef struct __attribute__((packed)) {
   int16_t speed_x10;  /**< Tenths of a percent: -1000 (full reverse) .. 1000 (full forward) */
 } dc_motor_speed_t;
 
+/** @brief What a speed of 0 does. */
+/*******************************************************************************
+ * DC_MOTOR : limits & config
+ ******************************************************************************/
+//#ref-enum @alias DC Motor Stop
+typedef enum dc_motor_stop_e : uint8_t {
+  DC_MOTOR_STOP_BRAKE = 0,  //@alias Brake @description Shorts the motor: stops fast and holds
+  DC_MOTOR_STOP_COAST = 1,  //@alias Coast @description Releases the motor: rolls to a stop
+} dc_motor_stop_e;
+
 /** @brief The settings that change live: CREATE takes them after the bridge and the channel, SETTINGS reads and
  * writes them with the same names. */
 typedef struct __attribute__((packed)) {
   uint8_t invert;             /**< 1 = forward and reverse swapped (instead of swapping the wires) */
-  uint8_t stop_mode;          /**< What 0 does: dc_motor_stop_e */
+  dc_motor_stop_e stop_mode;  /**< What a speed of 0 does */
   uint8_t max_pct;            /**< Highest drive, 1..100 % (a 6 V motor on 12 V: 50) */
   uint8_t min_pct;            /**< Drive where the motor starts turning, 0..60 %: any speed past the dead zone starts
                                    here */

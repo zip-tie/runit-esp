@@ -31,7 +31,7 @@ static void tprov_bare_remove(sys_data_provider_t* p) {
   (void)p;
 }
 
-static void tprov_bare_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void tprov_bare_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                           cmd_in_t body) {
   (void)self, (void)from, (void)flags, (void)head, (void)body;
 }
@@ -41,7 +41,7 @@ static uint8_t s_ans[64];
 static uint32_t s_ans_len;
 
 /** @brief Sends [key][dir][id][op][args] to the router, its answer into s_ans with room for `cap` bytes. */
-static err_h call_cap(uint8_t dir, uint8_t id, uint16_t op, const uint8_t* args, uint32_t len, uint32_t cap) {
+static err_h call_cap(cmd_dir_e dir, uint8_t id, uint16_t op, const uint8_t* args, uint32_t len, uint32_t cap) {
   s_frame[0] = MODULE_ID_PROVIDER;
   const sys_data_provider_router_hdr_t h = {.dir = dir, .id = id, .op = op};
   memcpy(s_frame + 1, &h, sizeof h);
@@ -55,12 +55,12 @@ static err_h call_cap(uint8_t dir, uint8_t id, uint16_t op, const uint8_t* args,
   return e;
 }
 
-static err_h call(uint8_t dir, uint8_t id, uint16_t op, const uint8_t* args, uint32_t len) {
+static err_h call(cmd_dir_e dir, uint8_t id, uint16_t op, const uint8_t* args, uint32_t len) {
   return call_cap(dir, id, op, args, len, sizeof s_ans);
 }
 
 /** @brief CREATE of TPA `id` with `flags`, its create() setting `state`. */
-static err_h create_a(uint8_t id, uint8_t flags, uint8_t state) {
+static err_h create_a(uint8_t id, uint8_t flags, sys_data_provider_state_e state) {
   const uint8_t args[2 + sizeof(tpa_cfg_t)] = {TPA, flags, state, 0};
   return call(CMD_DIR_WRITE, id, OP_CREATE, args, sizeof args);
 }

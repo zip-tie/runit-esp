@@ -31,7 +31,7 @@ void tearDown(void) {
 static void mk_port(uint8_t id, sys_uart_mode_e mode) {
   const struct __attribute__((packed)) {
     uint16_t type;
-    uint8_t flags;
+    cmd_send_flag_e flags;
     tport_cfg_t cfg;
   } frame = {.type = TPORT_TYPE_ID, .cfg = {.mode = (uint8_t)mode}};
   TEST_ASSERT_NULL(sys_device_write(id, CONTRACT_SYS_DEVICE_OP_CREATE, &frame, sizeof frame));

@@ -149,7 +149,7 @@ typedef struct {
 /** @brief A remote device's call checked under the lock: where it goes and its op's flags (SYS_DEVICE_OP_*). */
 typedef struct {
   sys_device_remote_t where;  /**< flags 0: not a remote device's call */
-  uint8_t op_flags;
+  sys_device_op_flag_e op_flags;
 } remote_call_t;
 
 /** @brief A NOLOCK op checked under the lock and counted in flight: the caller runs it after the lock. */
@@ -198,7 +198,7 @@ static bool makes_device(uint16_t op) {
  * @param[out] later  Set for a NOLOCK op: the handler to run after the lock is let go
  * @return NULL, or the error of the checks or of the op
  */
-static err_h run_locked(uint8_t id, const sys_device_slot_view_t* device, uint8_t dir, uint16_t op, cmd_in_t in,
+static err_h run_locked(uint8_t id, const sys_device_slot_view_t* device, cmd_dir_e dir, uint16_t op, cmd_in_t in,
                         cmd_out_t* out, bool routed, remote_call_t* remote, unlocked_t* later) {
   if (makes_device(op)) {
     ERR_CHECK(dir == CMD_DIR_WRITE, ERR_DEV_UNKNOWN_OP, .op = op);
@@ -298,7 +298,7 @@ static void publish_change(uint8_t source, uint32_t change, uint8_t gen) {
   }
 }
 
-bool sys_device_has_op(uint8_t id, uint8_t dir, uint16_t op) {
+bool sys_device_has_op(uint8_t id, cmd_dir_e dir, uint16_t op) {
   err_h err = sys_device_slot_lock(id, op);
   if (err != NULL) {
     err_free(err);
@@ -335,7 +335,7 @@ static bool sweep_passes(const sys_device_slot_view_t* device, uint16_t op) {
  * @param[in]     how  How the call is made (command, step, sweep, generation check)
  * @return NULL when done or skipped, else the error of the op or of the remote hook
  */
-static err_h call_device(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out, const how_t* how) {
+static err_h call_device(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out, const how_t* how) {
   remote_call_t remote = {0};
   unlocked_t later = {0};
   if (how->step || how->try) {
@@ -387,7 +387,7 @@ static err_h call_device(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_
  * @param[in]     how  How the call is made
  * @return NULL, or the error wrapped in ERR_DEV_OP and ERR_DEV_ID
  */
-static err_h call_exec(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out, const how_t* how) {
+static err_h call_exec(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out, const how_t* how) {
   cmd_out_t none = {0};  // no answer wanted: a handler still gets a buffer, one that holds nothing
   cmd_out_t* answer = out != NULL ? out : &none;
 
@@ -434,8 +434,8 @@ static err_h call_exec(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_ou
  * @param[in]     how  How the call is made
  * @return As call_exec
  */
-static __attribute__((noinline)) err_h call_outermost(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out,
-                                                      const how_t* how) {
+static __attribute__((noinline)) err_h call_outermost(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in,
+                     cmd_out_t* out, const how_t* how) {
   uint32_t room[CONFIG_SYS_DEVICE_EVENT_HOLD_BYTES / 4];
   sys_event_hold_t hold;
   sys_event_hold(&hold, room, sizeof(room));
@@ -454,11 +454,12 @@ static __attribute__((noinline)) err_h call_outermost(uint8_t id, uint8_t dir, u
  * @param[in]     how  How the call is made
  * @return As call_exec
  */
-static inline err_h call_dispatch(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out, const how_t* how) {
+static inline err_h call_dispatch(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out,
+                                  const how_t* how) {
   return s_frame == NULL ? call_outermost(id, dir, op, in, out, how) : call_exec(id, dir, op, in, out, how);
 }
 
-err_h sys_device_call_routed(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
+err_h sys_device_call_routed(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
   const how_t how = {.routed = true};
   return call_dispatch(id, dir, op, in, out, &how);
 }
@@ -481,7 +482,7 @@ err_h sys_device_deliver(uint8_t id, uint8_t gen, uint16_t op, const void* args,
  * Public calls (sys_device.h)
  * ------------------------------------------------------------------------- */
 
-err_h sys_device_call(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
+err_h sys_device_call(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
   const how_t how = {0};
   return call_dispatch(id, dir, op, in, out, &how);
 }

@@ -50,7 +50,7 @@ err_h sys_render_pool_check(uint32_t need) {
 
 typedef struct {
   bool alive;
-  uint8_t type;
+  sys_screen_type_e type;
   uint8_t id;
   int parent;
 } fake_obj_t;
@@ -59,7 +59,7 @@ static fake_obj_t s_objs[FAKE_MAX];
 static int s_obj_n;
 static bool s_create_fails;
 
-static void* fake_make(uint8_t type, int parent, uint8_t id) {
+static void* fake_make(sys_screen_type_e type, int parent, uint8_t id) {
   if (s_lock_depth == 0) {
     s_unlocked_calls++;
   }
@@ -71,7 +71,7 @@ static void* fake_make(uint8_t type, int parent, uint8_t id) {
   return o;
 }
 
-static void* fake_create(uint8_t type, void* parent, uint8_t id) {
+static void* fake_create(sys_screen_type_e type, void* parent, uint8_t id) {
   return fake_make(type, parent == NULL ? -1 : (int)((fake_obj_t*)parent - s_objs), id);
 }
 
@@ -97,7 +97,7 @@ static uint32_t s_set_len;
 static uint8_t s_set_data[CONFIG_SYS_SCREEN_TEXT_MAX + 1];
 static int s_shown = -1;
 
-static void fake_set(void* obj, uint8_t type, uint8_t prop, const void* data, uint32_t len) {
+static void fake_set(void* obj, sys_screen_type_e type, sys_screen_prop_e prop, const void* data, uint32_t len) {
   if (s_lock_depth == 0) {
     s_unlocked_calls++;
   }
@@ -391,7 +391,7 @@ void test_only_a_property_of_the_widgets_type(void) {
   const uint8_t four[4] = {0};
   const struct {
     uint8_t id;
-    uint8_t prop;
+    sys_screen_prop_e prop;
   } bad[] = {
       {2, SYS_SCREEN_PROP_TEXT},
       {3, SYS_SCREEN_PROP_VALUE},
@@ -416,7 +416,7 @@ void test_colours_and_the_font_on_the_types_that_have_them(void) {
   const uint8_t font = SYS_SCREEN_FONT_24;
   const struct {
     uint8_t id;
-    uint8_t prop;
+    sys_screen_prop_e prop;
   } good[] = {
       {1, SYS_SCREEN_PROP_BG_COLOR},
       {1, SYS_SCREEN_PROP_TEXT_COLOR},
@@ -435,7 +435,7 @@ void test_colours_and_the_font_on_the_types_that_have_them(void) {
   TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_FONT_24, s_set_data[0]);
   const struct {
     uint8_t id;
-    uint8_t prop;
+    sys_screen_prop_e prop;
   } bad[] = {
       {3, SYS_SCREEN_PROP_BORDER_COLOR},
       {2, SYS_SCREEN_PROP_INDICATOR_COLOR},
@@ -481,7 +481,7 @@ void test_the_arc_and_the_led_take_a_value_the_chart_a_sample_all_a_colour(void)
   TEST_ASSERT_EQUAL_INT(12, s_set_n);
   const struct {
     uint8_t id;
-    uint8_t prop;
+    sys_screen_prop_e prop;
   } bad[] = {
       {3, SYS_SCREEN_PROP_BG_COLOR},
       {2, SYS_SCREEN_PROP_BORDER_COLOR},
@@ -603,7 +603,7 @@ void test_resettable_properties_accept_zero_bytes(void) {
   make_widgets();
   const struct {
     uint8_t id;
-    uint8_t prop;
+    sys_screen_prop_e prop;
   } resettable[] = {
       {2, SYS_SCREEN_PROP_WIDTH},
       {2, SYS_SCREEN_PROP_HEIGHT},

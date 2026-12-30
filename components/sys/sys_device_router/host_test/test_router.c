@@ -24,7 +24,7 @@ void tearDown(void) {
 }
 
 /** @brief Routes [MODULE_ID_SYS_DEVICE][dir][id][op][args] from the root. */
-static err_h route(uint8_t dir, uint8_t id, uint16_t op, const void* args, uint32_t len) {
+static err_h route(cmd_dir_e dir, uint8_t id, uint16_t op, const void* args, uint32_t len) {
   uint8_t frame[1 + sizeof(sys_device_router_hdr_t) + 16];
   TEST_ASSERT_LESS_OR_EQUAL_UINT32(16, len);
   frame[0] = MODULE_ID_SYS_DEVICE;
@@ -50,7 +50,7 @@ static bool suspended(uint8_t id) {
 
 /** @brief Asserts `e` is the refusal of `op` sent to SYS_DEVICE_ID_NONE, and frees it: a write is a sweep of an op that
  * has none, a read a call of a device no one has. */
-static void assert_to_none_refused(err_h e, uint16_t op, uint8_t dir) {
+static void assert_to_none_refused(err_h e, uint16_t op, cmd_dir_e dir) {
   if (dir == CMD_DIR_WRITE) {
     TEST_ASSERT_EQUAL_HEX32(ERR_DEV_UNKNOWN_OP, err_tag(under_key(e)));
     TEST_ASSERT_EQUAL_HEX16(op, ERR_DATA(under_key(e), ERR_DEV_UNKNOWN_OP)->op);

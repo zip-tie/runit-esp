@@ -27,7 +27,7 @@ typedef struct {
 } led_scene_t;
 
 /** @brief Whether there is an effect with this number. */
-bool led_effect_known(uint8_t effect);
+bool led_effect_known(led_effect_e effect);
 
 /**
  * @brief Draws an effect.
@@ -35,7 +35,7 @@ bool led_effect_known(uint8_t effect);
  * @param[in]  s      The moment
  * @param[out] out    The strip's `s->count` LEDs, all of them written
  */
-void led_effect_draw(uint8_t effect, const led_scene_t* s, led_strip_rgbw_t* out);
+void led_effect_draw(led_effect_e effect, const led_scene_t* s, led_strip_rgbw_t* out);
 
 /** @brief A colour at `level` of 255 of its brightness. */
 led_strip_rgbw_t led_dimmed(led_strip_rgbw_t color, uint8_t level);

@@ -253,7 +253,7 @@ static MUST_USE err_h add_accessor_unlocked(uint16_t acc_id, uint16_t root_obj_i
   vm_cursor_t c = {.data = idx_data, .len = idx_len};
   for (uint8_t i = 0; i < idx_count; i++) {
     ERR_TRY(vm_cursor_need(&c, 1));
-    const uint8_t kind = idx_data[c.off];
+    const vm_index_kind_e kind = idx_data[c.off];
     switch (kind) {
       case VM_IDX_LITERAL: {
         vm_wire_idx_literal_t step;

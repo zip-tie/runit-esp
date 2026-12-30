@@ -261,7 +261,7 @@ static err_h configure_pwm(const gpio_t* c, esp_gpio_pin_t* p) {
  * @return NULL, ERR_IO_MODE_UNSUPPORTED for a mode or pin the chip cannot do, or the GPIO error.
  */
 static err_h configure_digital(const gpio_t* c, const esp_gpio_pin_t* p) {
-  const uint8_t mode = p->pin_mode;
+  const sys_io_mode_e mode = p->pin_mode;
   ERR_CHECK(mode < ARRAY_LEN(k_gpio_mode_map) && k_gpio_mode_map[mode].mode != GPIO_MODE_DISABLE,
             ERR_IO_MODE_UNSUPPORTED, .id = c->id, .pin = p->io_num, .mode = mode);
   const bool can_output = (SOC_GPIO_VALID_OUTPUT_GPIO_MASK & (1ULL << p->io_num)) != 0;
@@ -292,7 +292,7 @@ static err_h configure_digital(const gpio_t* c, const esp_gpio_pin_t* p) {
  * @param mode The pin mode (sys_io_mode_e).
  * @return NULL, or ERR_IO_PIN_IN_USE, ERR_DEV_PIN_LOCKED, or the setup error of the mode.
  */
-static err_h configure_pin(const gpio_t* c, uint8_t pin, uint8_t mode) {
+static err_h configure_pin(const gpio_t* c, uint8_t pin, sys_io_mode_e mode) {
   const esp_gpio_pin_t* existing = esp_gpio_pin(pin);
   ERR_CHECK(existing == NULL, ERR_IO_PIN_IN_USE, .id = c->id, .pin = pin, .mode = existing->pin_mode);
   ERR_CHECK(!esp_gpio_is_reserved(BIT64(pin)), ERR_DEV_PIN_LOCKED, .id = c->id, .pin = pin,
@@ -518,7 +518,7 @@ OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGE) {
  */
 static void pin_isr(void* arg) {
   esp_gpio_pin_t* pin = arg;
-  const uint8_t mode = pin->intr.mode;
+  const sys_io_intr_mode_e mode = pin->intr.mode;
   if (mode == SYS_IO_INTR_DISABLE) {
     return;
   }

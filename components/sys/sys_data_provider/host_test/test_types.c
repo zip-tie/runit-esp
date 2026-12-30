@@ -24,7 +24,8 @@ static void t_remove(sys_data_provider_t* p) {
   (void)p;
 }
 
-static void t_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+static void t_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
+                 cmd_in_t body) {
   (void)self, (void)from, (void)flags, (void)head, (void)body;
 }
 
@@ -34,7 +35,7 @@ static err_h t_op(CMD_F_PARAMS) {
 }
 
 /** @brief A whole type of number `type` with a cfg of 1 byte. */
-static sys_data_provider_type_t whole(uint8_t type) {
+static sys_data_provider_type_t whole(sys_data_provider_type_e type) {
   return (sys_data_provider_type_t){.type = type, .cfg_size = 1, .create = t_create, .remove = t_remove, .in = t_in};
 }
 

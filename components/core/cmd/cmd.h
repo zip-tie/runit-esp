@@ -53,7 +53,7 @@ extern "C" {
 
 /** @brief The kind of a frame: what it carries, stored in bits 6-7 of its type byte (CMD_TYPE_KIND). */
 //#ref-enum @alias Frame kind
-typedef enum {
+typedef enum cmd_kind_e : uint8_t {
   CMD_REQUEST = 0,  //@alias Request @description A command; its answer comes back with the same key and seq
   CMD_ANSWER = 1,   //@alias Answer @description The answer to the request seq: its status in the type byte, then data
   CMD_PUSH = 2,     //@alias Push @description A stream's data (key: its module), never answered
@@ -153,7 +153,7 @@ typedef MUST_USE err_h (*cmd_f)(void* ctx, cmd_in_t in, cmd_out_t* out);
  * mirror, router.md). A write answers no data unless its command says otherwise.
  */
 //#ref-enum @alias Command Direction
-typedef enum {
+typedef enum cmd_dir_e : uint8_t {
   CMD_DIR_READ = 0,   //@alias Read @description Asks for a value; changes nothing
   CMD_DIR_WRITE = 1,  //@alias Write @description Sets a value or runs an action
 } cmd_dir_e;

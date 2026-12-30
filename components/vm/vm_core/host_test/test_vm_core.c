@@ -908,14 +908,14 @@ void test_the_safe_state_stops_and_a_device_fault_latches_until_acknowledged(voi
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_NORMAL_MODE));
   host_ms(VMH_NOTICE_MS);
 
-  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SYS_EV_SAFE, 0, SYS_SAFE_STOP));
+  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SYS_EV_SAFE, 0, SYS_SYSTEM_SAFE_STOP));
   host_ms(VMH_NOTICE_MS);
   TEST_ASSERT_EQUAL_INT(VM_RUN_STOPPED, vm_exec_mode());
   TEST_ASSERT_EQUAL_UINT8(0, vmh_status().fault_latched);
 
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_NORMAL_MODE));
   host_ms(VMH_NOTICE_MS);
-  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SYS_EV_SAFE, 7, SYS_SAFE_FAULT));
+  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SYS_EV_SAFE, 7, SYS_SYSTEM_SAFE_FAULT));
   host_ms(VMH_NOTICE_MS);
   const vm_wire_status_t s = vmh_status();
   TEST_ASSERT_EQUAL_UINT8(VM_RUN_STOPPED, s.mode);

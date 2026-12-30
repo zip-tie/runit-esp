@@ -17,7 +17,7 @@ static uint32_t s_us[8];
 void setUp(void) { memset(s_us, 0, sizeof s_us); }
 void tearDown(void) {}
 
-static sys_io_edges_t edges(uint8_t mode, uint16_t max) {
+static sys_io_edges_t edges(sys_io_intr_mode_e mode, uint16_t max) {
   return (sys_io_edges_t){.us = s_us, .max = max, .mode = mode, .frame_us = PAUSE};
 }
 

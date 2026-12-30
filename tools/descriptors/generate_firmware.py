@@ -147,7 +147,7 @@ def extract_vm_obj_widths(ptr_wire_size: int) -> dict[str, dict[str, int]]:
 def extract_text_formats() -> dict[str, int]:
     path_str = "components/vm/vm_core/obj/vm_text.h"
     _, text = read_rel(path_str)
-    m = re.search(r"typedef\s+enum\s*\{(.*?)\}\s*vm_text_format_e\s*;", text, re.DOTALL)
+    m = re.search(r"typedef\s+enum[^{;]*\{([^{}]*)\}\s*vm_text_format_e\s*;", text, re.DOTALL)
     if not m:
         fail(f"{path_str}: vm_text_format_e not found")
     body = strip_comments(m.group(1))

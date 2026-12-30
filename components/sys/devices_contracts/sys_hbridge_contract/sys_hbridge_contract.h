@@ -37,7 +37,7 @@ extern "C" {
 
 /** @brief Why a channel faulted: none, or the condition that tripped it. */
 //#ref-enum @alias H-Bridge Fault
-typedef enum sys_hbridge_fault_reason_e {
+typedef enum sys_hbridge_fault_reason_e : uint8_t {
   SYS_HBRIDGE_FAULT_NONE = 0,             //@alias None @description No fault
   SYS_HBRIDGE_FAULT_OVERCURRENT = 1,      //@alias Overcurrent @description Overcurrent condition on channel
   SYS_HBRIDGE_FAULT_THERMAL_OR_UVLO = 2,  //@alias Overheat or Low Supply @description Thermal shutdown or undervoltage lockout

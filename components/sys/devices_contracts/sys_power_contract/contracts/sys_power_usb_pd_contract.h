@@ -25,7 +25,7 @@ extern "C" {
 
 /** @brief The kind of a power option (sys_power_usb_pd_option_type_e): fixed, PPS or AVS. */
 //#ref-enum @alias USB-PD Option Type
-typedef enum {
+typedef enum sys_power_usb_pd_option_type_e : uint8_t {
   SYS_POWER_USB_PD_OPTION_FIXED = 0,  //@alias Fixed @description Fixed voltage supply PDO
   SYS_POWER_USB_PD_OPTION_PPS = 1,    //@alias PPS @description Programmable Power Supply PDO
   SYS_POWER_USB_PD_OPTION_AVS = 2,    //@alias AVS @description Adjustable Voltage Supply PDO
@@ -34,7 +34,7 @@ typedef enum {
 /** @brief One power option the source offers: the OPTIONS answer is an array of these. */
 typedef struct __attribute__((packed)) {
   uint8_t slot;     /**< 1-based offer index from source */
-  uint8_t type;     /**< sys_power_usb_pd_option_type_e */
+  sys_power_usb_pd_option_type_e type;
   uint16_t min_mV;  /**< Minimum output voltage in mV */
   uint16_t max_mV;  /**< Maximum output voltage in mV */
   uint16_t max_mA;  /**< Maximum current in mA */

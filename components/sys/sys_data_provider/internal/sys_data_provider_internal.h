@@ -20,8 +20,8 @@ extern "C" {
 /** @brief One provider as the registry has it now. */
 typedef struct {
   uint8_t id;     /**< Provider ID */
-  uint8_t type;   /**< sys_data_provider_type_e */
-  uint8_t state;  /**< SYS_DATA_PROVIDER_STATE_* */
+  sys_data_provider_type_e type;
+  sys_data_provider_state_e state;
 } sys_data_provider_row_t;
 
 /**
@@ -40,7 +40,7 @@ uint32_t sys_data_provider_list(sys_data_provider_row_t* rows);
  * @param out  Its answer.
  * @return The op's; ERR_PROV_NOT_FOUND, ERR_PROV_UNKNOWN_OP (no such op or side)
  */
-MUST_USE err_h sys_data_provider_own_op(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out);
+MUST_USE err_h sys_data_provider_own_op(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out);
 
 #ifdef __cplusplus
 }

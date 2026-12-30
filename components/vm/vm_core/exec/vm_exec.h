@@ -18,7 +18,7 @@
 
 /** @brief The run mode of the supervisor. */
 //#ref-enum @alias Program Run Mode
-typedef enum vm_run_mode_e {
+typedef enum vm_run_mode_e : uint8_t {
   VM_RUN_STOPPED    = 0,  //@alias Stopped @description Supervisor idle; explicit non-supervisor passes remain available
   VM_RUN_RUNNING    = 1,  //@alias Running @description Continuous cyclic passes (1 pass per tick)
   VM_RUN_FROZEN     = 2,  //@alias Frozen @description Paused before next block dispatch
@@ -30,7 +30,7 @@ typedef enum vm_run_mode_e {
 
 /** @brief The run commands of VM_OP_EXEC (vm_exec_control). */
 //#ref-enum @alias VM Exec Command
-typedef enum vm_exec_command_e {
+typedef enum vm_exec_command_e : uint8_t {
   VM_EXEC_SCAN_MODE      = 0,  //@alias Scan mode @description Scan mode
   VM_EXEC_ONCE           = 1,  //@alias Once @description Once
   VM_EXEC_BLOCK_MODE     = 2,  //@alias Block mode @description Block mode

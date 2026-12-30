@@ -670,7 +670,7 @@ static err_h find_tx(uint16_t* uuid, link_txq_h* tx) {
   return NULL;
 }
 
-err_h sys_ble_central_send(cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms) {
+err_h sys_ble_central_send(cmd_in_t head, cmd_in_t body, cmd_send_flag_e flags, uint32_t wait_ms) {
   return sys_ble_tx_send(find_tx, 0, head, body, flags, wait_ms);
 }
 
@@ -706,7 +706,7 @@ static U_PSRAM_BSS uint8_t s_peer_item[CMD_FRAME_MAX];
 /** @brief The central link (BLE task only). */
 static ble_link_t s_peer = {.take = peer_take, .write = peer_write, .alive = peer_alive, .item = s_peer_item};
 
-ble_tx_e sys_ble_central_send_next(void) {
+sys_ble_tx_e sys_ble_central_send_next(void) {
   return sys_ble_tx_next(&s_peer);
 }
 

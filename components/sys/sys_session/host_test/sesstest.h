@@ -158,7 +158,7 @@ typedef struct {
 
 static __attribute__((unused)) mod_t s_mods[MODS_MAX];
 
-static inline void mod_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static inline void mod_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                           cmd_in_t body) {
   uint8_t data[HOST_PACKET_MAX];
   const uint32_t len = host_packet_join(data, head, body);
@@ -231,7 +231,7 @@ static inline sys_session_info_t info_of(uint8_t prov) {
 
 /** @brief A session on an up provider `prov`, opened by `peer`'s hello: a client and a board have the same sub-ports,
  *         ROUTER and STREAM (sess_setup). The frames and events so far are forgotten. */
-static inline void open_with_modules(uint8_t prov, uint8_t peer, uint32_t deadman_ms, uint8_t flags) {
+static inline void open_with_modules(uint8_t prov, uint8_t peer, uint32_t deadman_ms, sys_session_flag_e flags) {
   mk_line(prov, FRAMED_UP);
   const uint8_t mods[] = {MODULE_ID_ROUTER, STREAM};
   TEST_ASSERT_NULL(sys_session_attach(prov, deadman_ms, flags, mods, sizeof mods));

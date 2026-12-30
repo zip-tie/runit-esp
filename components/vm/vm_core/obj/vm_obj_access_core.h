@@ -26,22 +26,27 @@
 // 1. Types & Core Data Structures
 // ===========================================================================
 
-/** @brief vm_accessor_t.flags bit: a resolved payload is cached in c_payload. */
-#define VM_ACC_F_CACHED 0x01u
-/** @brief vm_accessor_t.flags bit: the cached payload is a scalar, so a read of its value has nothing left to check. */
-#define VM_ACC_F_SCALAR 0x02u
+/** @brief What is known of an accessor since the load, a bit each (vm_accessor_t.flags). */
+typedef enum vm_acc_flag_e : uint8_t {
+  /** @brief A resolved payload is cached in c_payload. */
+  VM_ACC_F_CACHED = 0x01u,
+  /** @brief The cached payload is a scalar, so a read of its value has nothing left to check. */
+  VM_ACC_F_SCALAR = 0x02u,
+} vm_acc_flag_e;
 
 /** @brief `reason` codes in ERR_VM_OBJ_COPY_SHAPE. */
-#define VM_COPY_SHAPE_DEPTH     0u  /**< Ran out of depth, or the tree loops */
-#define VM_COPY_SHAPE_SRC_EMPTY 1u  /**< Source slot unwired, target holds an object */
-#define VM_COPY_SHAPE_DST_EMPTY 2u  /**< Target slot unwired, source holds an object */
+typedef enum vm_copy_shape_e : uint8_t {
+  VM_COPY_SHAPE_DEPTH     = 0u,  /**< Ran out of depth, or the tree loops */
+  VM_COPY_SHAPE_SRC_EMPTY = 1u,  /**< Source slot unwired, target holds an object */
+  VM_COPY_SHAPE_DST_EMPTY = 2u,  /**< Target slot unwired, source holds an object */
+} vm_copy_shape_e;
 
 /** @brief Where a value lives: address in arena, owning object, element count, type (12 bytes). */
 typedef struct vm_obj_payload_t {
   void*    ptr;    /**< Data address, or NULL when unresolved */
   vm_obj_h owner;  /**< Object the payload's bytes belong to */
   uint16_t count;  /**< Number of `type` elements available at ptr */
-  uint8_t  type;   /**< vm_obj_t_e */
+  vm_obj_t_e type;
   uint8_t  _pad;   /**< Padding to 12 bytes */
 } vm_obj_payload_t;
 
@@ -61,7 +66,7 @@ typedef struct vm_accessor_t vm_accessor_t;
 
 /** @brief Kind of index step inside an accessor path. */
 //#ref-enum @alias VM Index Kind
-typedef enum vm_index_kind_e {
+typedef enum vm_index_kind_e : uint8_t {
   VM_IDX_LITERAL = 0,  //@alias Literal Index @description Literal index: a fixed array position
   VM_IDX_REF     = 1,  //@alias Accessor Reference @description Accessor reference: read another accessor to obtain the index
   VM_IDX_NAME    = 2,  //@alias Child Name @description Child name: find a child object by its tag
@@ -72,7 +77,7 @@ typedef enum vm_index_kind_e {
  * (vm_wire.h); this layout only feeds the arena size.
  */
 typedef struct {
-  uint8_t kind;      /**< vm_index_kind_e */
+  vm_index_kind_e kind;
   uint8_t name_len;  /**< VM_IDX_NAME: length of name */
   union {            /**< Step operand selected by `kind` */
     uint32_t             value;  /**< VM_IDX_LITERAL: fixed index */
@@ -89,7 +94,7 @@ _Static_assert(sizeof(vm_index_t) == 8, "index step size feeds the arena size (O
 struct vm_accessor_t {
   uint16_t          id;         /**< Root object ID */
   uint8_t           count;      /**< Number of index steps */
-  uint8_t           flags;      /**< VM_ACC_F_* */
+  vm_acc_flag_e     flags;
   const vm_index_t* indices;    /**< `count` steps, right after the accessor in the arena */
   vm_obj_payload_t  c_payload;  /**< VM_ACC_F_CACHED: fixed path resolved at load (arena objects never move) */
 };

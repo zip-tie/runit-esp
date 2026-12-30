@@ -53,7 +53,7 @@ static void* s_registry[OBJ_IDS];
 static uint32_t s_mem[SLOTS][(VM_OBJ_MEM_HEAD_SIZE + OBJ_BYTES) / 4u + 1u];
 static uint16_t s_slot_id[SLOTS];
 
-static void obj_put(uint32_t slot, uint16_t id, uint8_t type, const void* data, uint16_t size) {
+static void obj_put(uint32_t slot, uint16_t id, vm_obj_t_e type, const void* data, uint16_t size) {
   if (s_slot_id[slot] != 0u) {
     s_registry[s_slot_id[slot]] = NULL;
   }
@@ -86,7 +86,7 @@ static void obj_str(uint32_t slot, uint16_t id, const char* text) {
 typedef struct {
   uint8_t board;
   uint8_t id;
-  uint8_t prop;
+  sys_screen_prop_e prop;
   uint32_t len;
   uint8_t data[CONFIG_SYS_SCREEN_TEXT_MAX];
 } set_t;
@@ -96,7 +96,7 @@ static int s_set_n;
 static bool s_set_fails;
 static uint8_t s_running_board;
 
-err_h sys_screen_set(uint8_t id, uint8_t prop, const void* data, uint32_t len) {
+err_h sys_screen_set(uint8_t id, sys_screen_prop_e prop, const void* data, uint32_t len) {
   ERR_CHECK(!s_set_fails, ERR_SCREEN_NO_OBJECT, .id = id);
   set_t* s = &s_sets[s_set_n++ % (int)ARRAY_LEN(s_sets)];
   *s = (set_t){.board = s_running_board, .id = id, .prop = prop, .len = len};
@@ -150,12 +150,13 @@ static err_h keep(uint8_t board, cmd_in_t req, router_done_f done, void* ctx) {
   return NULL;
 }
 
-err_h router_inject(cmd_in_t req, uint8_t flags, router_done_f done, void* ctx) {
+err_h router_inject(cmd_in_t req, router_flag_e flags, router_done_f done, void* ctx) {
   TEST_ASSERT_EQUAL_UINT8(0u, flags);
   return keep(SELF, req, done, ctx);
 }
 
-err_h sys_session_request(uint8_t peer, cmd_in_t req, uint8_t flags, uint32_t timeout_ms, router_done_f cb, void* ctx) {
+err_h sys_session_request(uint8_t peer, cmd_in_t req, router_flag_e flags, uint32_t timeout_ms, router_done_f cb,
+                          void* ctx) {
   (void)flags, (void)timeout_ms;
   return keep(peer, req, cb, ctx);
 }
@@ -167,7 +168,7 @@ static int on_way(void) {
 static void answer_next(bool run) {
   TEST_ASSERT_TRUE(on_way() > 0);
   call_t* c = &s_calls[s_call_first++];
-  uint8_t status = ROUTER_STATUS_ERROR;
+  router_status_e status = ROUTER_STATUS_ERROR;
   if (run) {
     TEST_ASSERT_TRUE(c->len >= 3u + sizeof(sys_screen_set_t));
     TEST_ASSERT_EQUAL_UINT8(MODULE_ID_SCREEN, c->req[0]);
@@ -219,7 +220,7 @@ void tearDown(void) {
 /* ---- binding validation ---------------------------------------------------------------------------------------- */
 
 void test_every_single_value_property_is_bound_and_no_other(void) {
-  for (uint8_t prop = 1u; prop <= SYS_SCREEN_PROP_LAST; prop++) {
+  for (sys_screen_prop_e prop = 1u; prop <= SYS_SCREEN_PROP_LAST; prop++) {
     err_h e = vm_screen_adapter_bind(prop, 0u, SELF, 3u, prop, VM_SCREEN_MODE_LATEST);
     if (prop == SYS_SCREEN_PROP_RANGE) {
       TEST_ASSERT_ERR_IS(ERR_VM_SCREEN_PROP, e);
@@ -509,7 +510,7 @@ void test_invalid_or_missing_values_set_nothing(void) {
 
 /* ---- text templates -------------------------------------------------------------------------------------------- */
 
-static err_h bind_tpl(uint8_t widget_id, uint8_t mode, const vm_screen_slot_t* slots, uint8_t slot_n,
+static err_h bind_tpl(uint8_t widget_id, vm_screen_mode_e mode, const vm_screen_slot_t* slots, uint8_t slot_n,
                       const uint8_t* text, uint32_t text_len) {
   uint8_t buf[256];
   const uint32_t sb = (uint32_t)slot_n * sizeof(vm_screen_slot_t);
@@ -612,7 +613,7 @@ void test_template_shows_seconds_as_a_time_of_day_or_a_duration(void) {
 void test_template_shows_seconds_as_a_date_and_a_short_time(void) {
   static const struct {
     float seconds;
-    uint8_t format;
+    vm_text_format_e format;
     const char* shown;
   } k_cases[] = {
       {0.0f, VM_TEXT_DATE_TIME, "01.01.1970 00:00"},

@@ -14,11 +14,11 @@
 
 /** @brief What a tdisp got, and what its reads answer. */
 typedef struct {
-  uint32_t writes;              /**< BACKLIGHT, ORIENTATION and FLUSH writes taken */
-  uint16_t brightness_duty;     /**< The last BACKLIGHT write; what its read answers */
-  uint8_t orientation;          /**< The last ORIENTATION write; what its read answers */
-  display_flush_args_t flush;   /**< The last FLUSH's args */
-  bool fail;                    /**< Every op fails with ERR_T_LOW{a = id} */
+  uint32_t writes;                        /**< BACKLIGHT, ORIENTATION and FLUSH writes taken */
+  uint16_t brightness_duty;               /**< The last BACKLIGHT write; what its read answers */
+  sys_display_orientation_e orientation;  /**< The last ORIENTATION write; what its read answers */
+  display_flush_args_t flush;             /**< The last FLUSH's args */
+  bool fail;                              /**< Every op fails with ERR_T_LOW{a = id} */
 } tdisp_seen_t;
 
 extern tdisp_seen_t tdisp_seen[SYS_DEVICE_COUNT];

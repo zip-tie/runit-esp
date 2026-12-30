@@ -38,9 +38,9 @@ SYS_DEVICE_TYPE_DECLARE(ESP_UART, 0x004D)
 /** @brief CREATE config: 16 B, packed. */
 typedef struct __attribute__((packed)) {
   uint8_t uart_num;              /**< Controller 0..SOC_UART_NUM-1, not one another driver has (the console's) */
-  uint8_t mode;                  /**< sys_uart_mode_e */
+  sys_uart_mode_e mode;
   uint32_t baud;                 /**< SYS_UART_BAUD_MIN..MAX */
-  uint8_t parity;                /**< sys_uart_parity_e */
+  sys_uart_parity_e parity;
   uint8_t stop_bits;             /**< 1 or 2 */
   sys_io_pin_t pins[PIN_COUNT];  /**< tx, rx, rts, cts; SYS_IO_PIN_NONE for none (tx or rx at least) */
 } esp_uart_cfg_t;
@@ -63,8 +63,8 @@ typedef struct {
 typedef struct {
   uint8_t id;
   uart_port_t uart;
-  uint8_t mode;
-  uint8_t parity;
+  sys_uart_mode_e mode;
+  sys_uart_parity_e parity;
   uint8_t stop_bits;
   uint32_t baud;
   uint32_t init_baud;
@@ -298,7 +298,7 @@ static void tx_task(void* arg) {
  * @param flags The frame's queue flags (CMD_SEND_*, see link_txq_push).
  * @return NULL, ERR_BAD_ARG for a bad frame or wait, or ERR_UART_BUSY when the queue has no room.
  */
-static err_h send(port_t* c, cmd_in_t frame, cmd_in_t body, uint16_t wait_ms, uint8_t flags) {
+static err_h send(port_t* c, cmd_in_t frame, cmd_in_t body, uint16_t wait_ms, cmd_send_flag_e flags) {
   const uint32_t len = frame.len + body.len;
   ERR_CHECK(len > 0 && len <= CMD_FRAME_MAX && wait_ms <= SYS_UART_WAIT_MAX_MS, ERR_BAD_ARG);
   ERR_CHECK(link_txq_push(c->txq, (const cmd_in_t[]){frame, body}, 2, flags, wait_ms), ERR_UART_BUSY, .port = c->id);

@@ -36,8 +36,8 @@ MUST_USE err_h sys_device_remote_create(uint8_t id, cmd_in_t in);
  * @param[out] out   The answer
  * @return ERR_DEV_REMOTE_DOWN{id, board} without a hook (no sys_device_remote on this board), else the hook's
  */
-MUST_USE err_h sys_device_remote_send(uint8_t id, const sys_device_remote_t* where, uint8_t dir, uint16_t op,
-                                      uint8_t op_flags, cmd_in_t in, cmd_out_t* out);
+MUST_USE err_h sys_device_remote_send(uint8_t id, const sys_device_remote_t* where, cmd_dir_e dir, uint16_t op,
+                                      sys_device_op_flag_e op_flags, cmd_in_t in, cmd_out_t* out);
 
 #ifdef __cplusplus
 }

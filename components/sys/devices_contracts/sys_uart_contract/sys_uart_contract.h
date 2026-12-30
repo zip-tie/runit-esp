@@ -39,7 +39,7 @@ extern "C" {
 
 /** @brief What the port carries. */
 //#ref-enum @alias UART mode
-typedef enum {
+typedef enum sys_uart_mode_e : uint8_t {
   SYS_UART_MODE_FRAMED = 0,    //@alias runIT frames @description COBS and CRC16 frames: a session can attach it (a way to another board)
   SYS_UART_MODE_RAW = 1,       //@alias After a pause @description The bytes as they are; a message is what arrives before a pause in the line
   SYS_UART_MODE_RAW_LINE = 2,  //@alias At a line feed @description The bytes as they are; a message ends at a line feed (a GPS's sentences)
@@ -47,7 +47,7 @@ typedef enum {
 
 /** @brief The parity bit. */
 //#ref-enum @alias UART parity
-typedef enum {
+typedef enum sys_uart_parity_e : uint8_t {
   SYS_UART_PARITY_NONE = 0,  //@alias None @description No parity bit
   SYS_UART_PARITY_EVEN = 1,  //@alias Even @description Even parity
   SYS_UART_PARITY_ODD = 2,   //@alias Odd @description Odd parity
@@ -68,16 +68,16 @@ typedef enum {
 
 /** @brief INFO answer */
 typedef struct __attribute__((packed)) {
-  uint8_t mode;       /**< sys_uart_mode_e */
+  sys_uart_mode_e mode;
   uint32_t baud;      /**< The rate now */
-  uint8_t parity;     /**< sys_uart_parity_e */
+  sys_uart_parity_e parity;
   uint8_t stop_bits;  /**< 1 or 2; 8 data bits */
 } sys_uart_info_t;
 
 /** @brief SEND args: the bytes follow (TAIL), at least 1 */
 typedef struct __attribute__((packed)) {
-  uint16_t wait_ms;  /**< For room in the port's queue, at most SYS_UART_WAIT_MAX_MS; 0: none (NOWAIT) */
-  uint8_t flags;     /**< Bitmask of CMD_SEND_* (URGENT, SPARE, NOWAIT); 0: normal TX queue */
+  uint16_t wait_ms;       /**< For room in the port's queue, at most SYS_UART_WAIT_MAX_MS; 0: none (NOWAIT) */
+  cmd_send_flag_e flags;  /**< 0: the normal queue */
 } sys_uart_send_t;
 
 /** @brief RECEIVE key */
@@ -102,10 +102,10 @@ typedef struct __attribute__((packed)) {
 
 /** @brief SEND_FRAME args (LOCAL): one frame, copied once into the port's queue */
 typedef struct {
-  cmd_in_t frame;    /**< The frame, or its first part */
-  cmd_in_t body;     /**< The rest of a frame in two parts, else empty; 1..CMD_FRAME_MAX bytes in all */
-  uint16_t wait_ms;  /**< For room in the port's queue, at most SYS_UART_WAIT_MAX_MS; 0: none (NOWAIT) */
-  uint8_t flags;     /**< CMD_SEND_* (URGENT, SPARE, NOWAIT); 0: the normal queue */
+  cmd_in_t frame;         /**< The frame, or its first part */
+  cmd_in_t body;          /**< The rest of a frame in two parts, else empty; 1..CMD_FRAME_MAX bytes in all */
+  uint16_t wait_ms;       /**< For room in the port's queue, at most SYS_UART_WAIT_MAX_MS; 0: none (NOWAIT) */
+  cmd_send_flag_e flags;  /**< 0: the normal queue */
 } sys_uart_send_frame_t;
 
 /**

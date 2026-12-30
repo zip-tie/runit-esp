@@ -108,11 +108,11 @@ static const tps55289_protection_t k_default_protection = {
     .ocp_delay = 0, .hiccup = 1, .fault_mask = TPS55289_FAULT_ALL, .discharge = 0};
 
 /** @brief Output voltage soft-rise state machine. */
-typedef enum {
+typedef enum tps55289_rise_e : uint8_t {
   RISE_IDLE = 0,  /**< Idle: wanted current limit is programmed */
   RISE_RAMP,      /**< Stepping output voltage up under soft-rise current limit */
   RISE_SETTLE,    /**< Target voltage reached: waiting out inrush settle window */
-} rise_e;
+} tps55289_rise_e;
 
 /** @brief Driver context of one TPS55289 regulator. */
 typedef struct {
@@ -127,10 +127,10 @@ typedef struct {
   uint16_t last_current_limit_mA; /**< Target current limit (mA) */
   bool last_enable_state;         /**< Desired OE state */
 
-  uint16_t out_mV;                /**< Last voltage written to chip (ramp position) */
-  uint8_t rise;                   /**< rise_e; OCP ignored while != RISE_IDLE */
-  uint64_t rise_start_ms;         /**< Uptime timestamp at start of rise/settle window */
-  tps55289_protection_t prot;     /**< Active protection settings */
+  uint16_t out_mV;             /**< Last voltage written to chip (ramp position) */
+  tps55289_rise_e rise;        /**< OCP ignored while != RISE_IDLE */
+  uint64_t rise_start_ms;      /**< Uptime timestamp at start of rise/settle window */
+  tps55289_protection_t prot;  /**< Active protection settings */
 } tps_t;
 
 /** @brief Device context type for OP_DECLARE_* handlers. */

@@ -47,7 +47,7 @@ typedef struct __attribute__((packed)) {
 SYS_DEVICE_CONTRACT_DECLARE(CONTRACT_SENSOR, MODULE_ID_SENSOR)
 
 /** @brief How a channel's reading is. */
-typedef enum {
+typedef enum sys_sensor_state_e : uint8_t {
   SYS_SENSOR_NOT_YET,       /**< Nothing was measured yet: a zeroed reading */
   SYS_SENSOR_OK,            /**< `value` is the last measurement */
   SYS_SENSOR_NO_ANSWER,     /**< The sensor is not there, or stopped answering */
@@ -58,7 +58,7 @@ typedef enum {
 /** @brief The last reading of a channel, as a driver keeps it. */
 typedef struct {
   int32_t value;  /**< In thousandths of the channel's unit, when `state` is SYS_SENSOR_OK */
-  uint8_t state;  /**< sys_sensor_state_e */
+  sys_sensor_state_e state;
 } sys_sensor_reading_t;
 
 /**

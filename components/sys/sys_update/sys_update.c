@@ -15,7 +15,7 @@ ERR_MODULE_DEFINE(MODULE_ID_UPDATE, ERR_UPDATE_MAP)
 
 static struct {
   atomic_bool busy;
-  _Atomic uint8_t state;
+  _Atomic sys_update_state_e state;
   _Atomic uint32_t taken;
   uint32_t packed;
   uint32_t size;
@@ -31,7 +31,7 @@ static struct {
   } while (0)
 
 err_h sys_update_info(sys_update_info_t* info) {
-  const uint8_t state = s_update.state;
+  const sys_update_state_e state = s_update.state;
   *info = (sys_update_info_t){.state = state == SYS_UPDATE_IDLE && update_port_taken_back() ? SYS_UPDATE_TAKEN_BACK : state, .confirmed = update_port_confirmed(), .room = update_port_room(),
                               .taken = s_update.taken, .build = board_build_id()};
   return NULL;

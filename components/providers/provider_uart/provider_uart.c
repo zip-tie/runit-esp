@@ -17,15 +17,15 @@ _Static_assert(CONFIG_PROVIDER_UART_SEND_WAIT_MS <= SYS_UART_WAIT_MAX_MS, "PROVI
 
 /** @brief CREATE cfg: the UART device and how what it hears goes on. */
 typedef struct __attribute__((packed)) {
-  uint8_t device;  /**< A CONTRACT_UART device ID */
-  uint8_t flags;   /**< CMD_SEND_* of each message out of the port (CMD_SEND_NOWAIT: the UART's RX never waits) */
+  uint8_t device;         /**< A CONTRACT_UART device ID */
+  cmd_send_flag_e flags;  /**< The flags of each message out of the port (CMD_SEND_NOWAIT: the UART's RX never waits) */
 } provider_uart_cfg_t;
 
 /** @brief The provider: its base, the device it reads and writes, and the flags of what it hears. */
 typedef struct {
   sys_data_provider_t base;
-  uint8_t device;  /**< SYS_DEVICE_ID_NONE once the UART is removed */
-  uint8_t flags;   /**< CMD_SEND_* of each message out of the port */
+  uint8_t device;         /**< SYS_DEVICE_ID_NONE once the UART is removed */
+  cmd_send_flag_e flags;  /**< The flags of each message out of the port */
 } provider_uart_t;
 
 /**
@@ -55,7 +55,7 @@ static void on_rx(void* ctx, const uint8_t* data, uint32_t len) {
  * @param head  The packet, or its first part
  * @param body  The rest of a packet in two parts
  */
-static void uart_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void uart_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                     cmd_in_t body) {
   (void)from;
   const provider_uart_t* me = SYS_DATA_PROVIDER_OF(self, provider_uart_t);

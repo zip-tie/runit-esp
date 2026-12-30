@@ -37,7 +37,7 @@
 
 /** @brief TPA's create struct: the state bits its create() sets, and whether it fails. */
 typedef struct __attribute__((packed)) {
-  uint8_t state;
+  sys_data_provider_state_e state;
   uint8_t fail;
 } tpa_cfg_t;
 
@@ -67,7 +67,7 @@ typedef struct {
   uint8_t created_state;       /**< base.state as create() found it */
   uint32_t ins;                /**< Packets its `in` got */
   data_matrix_port_id_t from;  /**< Of the last packet */
-  uint8_t flags;               /**< Of the last packet */
+  cmd_send_flag_e flags;       /**< Of the last packet */
   uint32_t len;                /**< Of the last packet */
   uint8_t data[16];            /**< The last packet, its first bytes */
   uint32_t hold_ms;            /**< Its `in` waits this long (a slow line), 0: none */
@@ -78,10 +78,10 @@ extern tprov_seen_t tprov_seen[256];
 
 /** @brief One packet a provider's `in` got (what goes onto its line), its first bytes. */
 typedef struct {
-  uint8_t id;         /**< The provider */
-  uint8_t flags;      /**< Its send flags */
-  uint16_t len;       /**< Its bytes */
-  uint8_t data[160];  /**< Its first bytes: a whole error answer fits */
+  uint8_t id;             /**< The provider */
+  cmd_send_flag_e flags;  /**< Its send flags */
+  uint16_t len;           /**< Its bytes */
+  uint8_t data[160];      /**< Its first bytes: a whole error answer fits */
 } tprov_pkt_t;
 
 #define TPROV_LOG_MAX 64
@@ -103,7 +103,7 @@ static inline void tprov_reset(void) {
 /* ---- creating providers ------------------------------------------------------------------------------------------ */
 
 /** @brief Creates TPA `id` (not SYSTEM) whose create() sets `state`. */
-static inline err_h mk_a(uint8_t id, uint8_t state) {
+static inline err_h mk_a(uint8_t id, sys_data_provider_state_e state) {
   const tpa_cfg_t cfg = {.state = state};
   return sys_data_provider_create(id, TPA, false, &cfg, sizeof cfg);
 }
@@ -132,7 +132,7 @@ static inline bool listed(uint8_t id) {
 
 /* ---- a probe port that sends ------------------------------------------------------------------------------------- */
 
-static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void probe_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                      cmd_in_t body) {
   (void)self, (void)from, (void)flags, (void)head, (void)body;
 }
@@ -147,7 +147,7 @@ static inline data_matrix_port_id_t port_of(uint8_t id) {
 }
 
 /** @brief Sends `len` bytes of `data` from the probe to provider `id`'s port; whether it took them. */
-static inline bool send(uint8_t id, uint8_t flags, const uint8_t* data, uint32_t len) {
+static inline bool send(uint8_t id, cmd_send_flag_e flags, const uint8_t* data, uint32_t len) {
   return data_matrix_send_to(&s_probe, port_of(id), flags, (cmd_in_t){data, len}, (cmd_in_t){0});
 }
 

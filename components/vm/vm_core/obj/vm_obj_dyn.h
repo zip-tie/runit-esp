@@ -26,9 +26,11 @@
  */
 
 /** @brief Reason codes reported in ERR_VM_OBJ_OWNERSHIP. */
-#define VM_OWNERSHIP_CYCLE 0u  /**< The target cell lies inside the tree being linked */
-#define VM_OWNERSHIP_DEPTH 1u  /**< Tree nesting exceeds CONFIG_VM_DYN_MAX_DEPTH */
-#define VM_OWNERSHIP_OWNED 2u  /**< The child object already hangs in another cell */
+typedef enum vm_ownership_e : uint8_t {
+  VM_OWNERSHIP_CYCLE = 0u,  /**< The target cell lies inside the tree being linked */
+  VM_OWNERSHIP_DEPTH = 1u,  /**< Tree nesting exceeds CONFIG_VM_DYN_MAX_DEPTH */
+  VM_OWNERSHIP_OWNED = 2u,  /**< The child object already hangs in another cell */
+} vm_ownership_e;
 
 /**
  * @brief Live dynamic object table indexed by slot (`VM_OBJ_ID_DYN_BIT | slot`), NULL for free slots.

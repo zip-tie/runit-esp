@@ -18,7 +18,7 @@
  */
 
 /** @brief How the iterator advances on each turn. */
-typedef enum {
+typedef enum vm_for_op_e : uint8_t {
   VM_FOR_OP_ADD = 0,
   VM_FOR_OP_SUB,
   VM_FOR_OP_MUL,
@@ -27,7 +27,7 @@ typedef enum {
 } vm_for_op_e;
 
 /** @brief The comparison that keeps the loop running: the iterator against End. */
-typedef enum {
+typedef enum vm_for_cmp_e : uint8_t {
   VM_FOR_CMP_LT = 0,
   VM_FOR_CMP_LE,
   VM_FOR_CMP_GT,
@@ -37,15 +37,15 @@ typedef enum {
 
 /** @brief The state of a FOR block: its span, the constants of its inputs, its turn budget and its operations. */
 typedef struct vm_for_code_t {
-  vm_span_t span;  /**< The span of blocks the loop runs; its end is at most the enclosing loop's end */
-  float k_start;  /**< The start value, used while the START input is unwired */
-  float k_end;  /**< The end value, used while the END input is unwired */
-  float k_step;  /**< The step, used while the STEP input is unwired */
+  vm_span_t span;      /**< The span of blocks the loop runs; its end is at most the enclosing loop's end */
+  float k_start;       /**< The start value, used while the START input is unwired */
+  float k_end;         /**< The end value, used while the END input is unwired */
+  float k_step;        /**< The step, used while the STEP input is unwired */
   uint16_t max_turns;  /**< Turn budget per pass */
-  uint8_t op;  /**< How the iterator advances on each turn (vm_for_op_e) */
-  uint8_t cmp;  /**< The loop runs while the iterator compares this way with End (vm_for_cmp_e) */
-  uint8_t rt;  /**< Runtime flags: VM_FOR_RT_* */
-  uint8_t _pad[3];  /**< Padding */
+  vm_for_op_e op;      /**< How the iterator advances on each turn */
+  vm_for_cmp_e cmp;    /**< The loop runs while the iterator compares this way with End */
+  uint8_t rt;          /**< Runtime flags: VM_FOR_RT_* */
+  uint8_t _pad[3];     /**< Padding */
 } vm_for_code_t;
 
 /** @brief The inputs of the FOR block. */
@@ -95,7 +95,7 @@ static void vm_for_bad_loop(vm_block_h b, vm_for_code_t* c, uint32_t turns, uint
  * @param[in] end The end value
  * @return true to run another turn
  */
-static bool vm_for_keep_going(uint8_t cmp, float i, float end) {
+static bool vm_for_keep_going(vm_for_cmp_e cmp, float i, float end) {
   switch (cmp) {
     case VM_FOR_CMP_LT: return i < end;
     case VM_FOR_CMP_LE: return i <= end;

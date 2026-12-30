@@ -33,29 +33,31 @@
 
 /** @brief Enable evaluation mode across en_cnt sources. */
 //#ref-enum @alias Enable Mode
-typedef enum vm_blk_en_mode_e {
+typedef enum vm_blk_en_mode_e : uint8_t {
   VM_BLK_EN_ANY = 0,  //@alias Any @description The block runs while at least one of its enable sources is on
   VM_BLK_EN_ALL = 1,  //@alias All @description The block runs only while every enable source is on
 } vm_blk_en_mode_e;
 
 /** @brief Error policy on body failure. */
 //#ref-enum @alias On Error
-typedef enum vm_blk_on_error_e {
+typedef enum vm_blk_on_error_e : uint8_t {
   VM_BLK_ERR_STOP     = 0,  //@alias Stop @description A failing call drops ENO, so the blocks that depend on it skip
   VM_BLK_ERR_CONTINUE = 1,  //@alias Continue @description A failing call is reported and ENO is left as the block set it
 } vm_blk_on_error_e;
 
-/* Runtime status flags: per call, or sticky across the load. */
-/** @brief Per call: the block claimed an execution range (vm_block_claim_span). */
-#define VM_BLK_RT_SPAN      (1u << 1u)
-/** @brief Per call: this call failed (vm_block_report_error or vm_block_mark_failed); read by the on_error policy. */
-#define VM_BLK_RT_FAULT     (1u << 2u)
-/** @brief Sticky: an error was reported (cfg.err_key) and no call has passed since. */
-#define VM_BLK_RT_REPORTED  (1u << 3u)
-/** @brief Sticky: the block ran since the program was started; cleared by the next start from the beginning. */
-#define VM_BLK_RT_RAN       (1u << 4u)
-/** @brief Sticky: a malformed span was reported, once per load. */
-#define VM_BLK_RT_SPAN_BAD  (1u << 7u)
+/** @brief The status of a block at run time, a bit each: per call, or sticky across the load. */
+typedef enum vm_blk_rt_flag_e : uint8_t {
+  /** @brief Per call: the block claimed an execution range (vm_block_claim_span). */
+  VM_BLK_RT_SPAN     = 1u << 1,
+  /** @brief Per call: this call failed (vm_block_report_error or vm_block_mark_failed); read by the on_error policy. */
+  VM_BLK_RT_FAULT    = 1u << 2,
+  /** @brief Sticky: an error was reported (cfg.err_key) and no call has passed since. */
+  VM_BLK_RT_REPORTED = 1u << 3,
+  /** @brief Sticky: the block ran since the program was started; cleared by the next start from the beginning. */
+  VM_BLK_RT_RAN      = 1u << 4,
+  /** @brief Sticky: a malformed span was reported, once per load. */
+  VM_BLK_RT_SPAN_BAD = 1u << 7,
+} vm_blk_rt_flag_e;
 
 /** @brief The bits cleared before every call of a block (the per-call ones). */
 #define VM_BLK_RT_PER_CALL (VM_BLK_RT_SPAN | VM_BLK_RT_FAULT)
@@ -79,19 +81,19 @@ _Static_assert(_Alignof(vm_span_t) == 2, "vm_span_t must be 2-aligned");
  */
 typedef struct vm_block_data_t {
   struct {
-    uint16_t block_idx;   /**< [0..1]   Visual block identifier */
-    uint8_t  block_type;  /**< [2]      Palette type index */
-    uint8_t  in_cnt;      /**< [3]      Input count */
-    uint8_t  q_cnt;       /**< [4]      Output count */
-    uint8_t  en_cnt;      /**< [5]      Enable count (0 = root, always enabled) */
-    uint8_t  en_mode;     /**< [6]      VM_BLK_EN_ANY / _ALL */
-    uint8_t  on_error;    /**< [7]      VM_BLK_ERR_STOP / _CONTINUE */
-    uint16_t custom_len;  /**< [8..9]   Private custom_data byte length */
-    uint8_t  rt;          /**< [10]     Runtime status bits (VM_BLK_RT_*) */
-    uint8_t  err_key;     /**< [11]     Runtime: the root tag of the error last reported, folded to a byte */
-    vm_obj_h eno;         /**< [12..15] Output ENO object (NULL if none); [16..23] on a 64-bit PC */
-  } cfg;                  /**< Block descriptor header */
-  uint8_t data[];         /**< Trailing arrays: input accessors, output objects, enable accessors, custom data */
+    uint16_t block_idx;          /**< [0..1]   Visual block identifier */
+    uint8_t  block_type;         /**< [2]      Palette type index */
+    uint8_t  in_cnt;             /**< [3]      Input count */
+    uint8_t  q_cnt;              /**< [4]      Output count */
+    uint8_t  en_cnt;             /**< [5]      Enable count (0 = root, always enabled) */
+    vm_blk_en_mode_e en_mode;    /**< [6]      Any or all of the enable sources */
+    vm_blk_on_error_e on_error;  /**< [7]      What a failing call does */
+    uint16_t custom_len;         /**< [8..9]   Private custom_data byte length */
+    vm_blk_rt_flag_e rt;         /**< [10]     Runtime status bits */
+    uint8_t  err_key;            /**< [11]     Runtime: the root tag of the error last reported, folded to a byte */
+    vm_obj_h eno;                /**< [12..15] Output ENO object (NULL if none); [16..23] on a 64-bit PC */
+  } cfg;                         /**< Block descriptor header */
+  uint8_t data[];                /**< Trailing arrays: input accessors, output objects, enable accessors, custom data */
 } vm_block_data_t;
 
 _Static_assert(offsetof(struct vm_block_data_t, cfg.eno) == (VM_PTR_32 ? 12 : 16),

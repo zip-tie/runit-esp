@@ -195,7 +195,7 @@ void test_a_command_runs_an_op_that_is_not_local(void) {
 /* ---- a call inside an op ---------------------------------------------------------------------------------------- */
 
 /** @brief Makes device `by` call `target` on `dir` with `op` and the bytes given; `out` gets the answer. */
-static err_h call_via(uint8_t by, uint8_t target, uint8_t dir, uint16_t op, const void* data, uint8_t len,
+static err_h call_via(uint8_t by, uint8_t target, cmd_dir_e dir, uint16_t op, const void* data, uint8_t len,
                       cmd_out_t* out) {
   tc_call_t args = {.target = target, .dir = dir, .op = op, .len = len};
   memcpy(args.data, data, len);

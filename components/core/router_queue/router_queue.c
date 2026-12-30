@@ -37,7 +37,7 @@ typedef struct {
   void* ctx;                   /**< Given to `done` */
   uint16_t seq;                /**< The sender's seq */
   uint8_t src;                 /**< The sender's id (cmd_req_t.src) */
-  uint8_t flags;               /**< ROUTER_FLAG_* */
+  router_flag_e flags;
   data_matrix_port_id_t port;  /**< The port it came from (done NULL); 0: none */
 } item_t;
 
@@ -66,7 +66,8 @@ static __thread enum {
   TURN_PASSED,  // its command gave the turn away: it waited for another board, or only its answer is left to send
 } s_turn;
 
-static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body);
+static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
+                    cmd_in_t body);
 
 data_matrix_port_t router_port = {.id = ROUTER_PORT, .in = port_in};
 
@@ -162,7 +163,7 @@ static err_h enqueue(const item_t* item, const uint8_t* key, const uint8_t* req,
   return NULL;
 }
 
-err_h router_inject(cmd_in_t req, uint8_t flags, router_done_f done, void* ctx) {
+err_h router_inject(cmd_in_t req, router_flag_e flags, router_done_f done, void* ctx) {
   ERR_CHECK(req.data != NULL, ERR_BAD_ARG);
   const item_t item = {
       .done = done,
@@ -187,7 +188,7 @@ err_h router_inject(cmd_in_t req, uint8_t flags, router_done_f done, void* ctx) 
  * @param status      ROUTER_STATUS_OK or ROUTER_STATUS_ERROR.
  * @param flags       The request's ROUTER_FLAG_*.
  */
-static void answer_head(uint8_t* at, uint8_t key, uint16_t seq, uint8_t status, uint8_t flags) {
+static void answer_head(uint8_t* at, uint8_t key, uint16_t seq, router_status_e status, router_flag_e flags) {
   const cmd_hdr_t hdr = {
       .type = (uint8_t)(CMD_TYPE(CMD_ANSWER) | (status == ROUTER_STATUS_ERROR ? CMD_TYPE_STATUS : 0u) |
                         (flags & ROUTER_FLAG_URGENT)),
@@ -212,7 +213,7 @@ static void reject(data_matrix_port_id_t to, const cmd_hdr_t* hdr, const uint8_t
   const uint32_t n = len < sizeof(req) - 1u ? len : (uint32_t)sizeof(req) - 1u;
   req[0] = hdr->key;
   memcpy(req + 1, body, n);
-  const uint8_t flags = hdr->type & CMD_TYPE_FLAGS;
+  const router_flag_e flags = hdr->type & CMD_TYPE_FLAGS;
   const cmd_req_t cmd = {.req = req, .req_len = n + 1u, .seq = hdr->seq, .src = hdr->src, .flags = flags};
   if (!(flags & ROUTER_FLAG_NOREPLY)) {
     uint8_t frame[CMD_HEAD + ERR_RECORD_MAX];
@@ -232,7 +233,8 @@ static void reject(data_matrix_port_id_t to, const cmd_hdr_t* hdr, const uint8_t
  * @param head  The frame: [cmd_hdr_t][body].
  * @param body  Unused: what comes in is in one part.
  */
-static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
+                    cmd_in_t body) {
   (void)self;
   (void)flags;
   (void)body;
@@ -243,7 +245,7 @@ static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
   memcpy(&hdr, head.data, CMD_HEAD);
   const uint8_t* data = head.data + CMD_HEAD;
   const uint32_t len = head.len - CMD_HEAD;
-  const uint8_t kind = CMD_KIND_OF(hdr.type);
+  const cmd_kind_e kind = CMD_KIND_OF(hdr.type);
   if (kind == CMD_ANSWER) {
     router_request_answer(from, &hdr, data, len);
   } else if (kind == CMD_REQUEST) {
@@ -322,7 +324,7 @@ static cmd_req_t read_item(const uint8_t* slot, size_t size, item_t* item) {
 static void end_command(const item_t* item, const cmd_req_t* cmd, err_h err, uint8_t* buf, uint32_t len) {
   uint8_t* data = buf + CMD_HEAD;
   if ((item->done != NULL || item->port != 0) && !(item->flags & ROUTER_FLAG_NOREPLY)) {
-    const uint8_t status = err != NULL ? ROUTER_STATUS_ERROR : ROUTER_STATUS_OK;
+    const router_status_e status = err != NULL ? ROUTER_STATUS_ERROR : ROUTER_STATUS_OK;
     if (err != NULL) {
       len = err_record_cmd(cmd, err, data, ERR_RECORD_MAX);
     }

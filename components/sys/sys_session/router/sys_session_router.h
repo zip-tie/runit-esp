@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "router_table.h"
+#include "sys_session.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -24,9 +25,9 @@ typedef struct __attribute__((packed)) {
 
 /** @brief ATTACH's head: then the modules of a client's sub-ports, a u8 each (sys_session_attach). */
 typedef struct __attribute__((packed)) {
-  uint8_t provider;     /**< A framed provider, id below 0x80 */
-  uint8_t flags;        /**< SYS_SESSION_SAFETY or 0 */
-  uint16_t deadman_ms;  /**< 0: none */
+  uint8_t provider;          /**< A framed provider, id below 0x80 */
+  sys_session_flag_e flags;  /**< SYS_SESSION_SAFETY or 0 */
+  uint16_t deadman_ms;       /**< 0: none */
 } sys_session_attach_args_t;
 
 /** @brief DETACH: the provider. */

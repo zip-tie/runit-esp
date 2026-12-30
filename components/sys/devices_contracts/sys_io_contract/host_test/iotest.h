@@ -31,11 +31,11 @@ typedef struct __attribute__((packed)) {
 
 /** @brief A tgpio pin's state, as a test sets and reads it. */
 typedef struct {
-  uint8_t mode;   /**< sys_io_mode_e, TGPIO_UNSET */
+  sys_io_mode_e mode;  /**< TGPIO_UNSET */
   uint8_t level;
-  uint8_t intr;   /**< sys_io_intr_mode_e of the last INTR */
-  int32_t mV;     /**< What VOLTAGE reads, and what it wrote */
-  uint32_t duty;  /**< The last PWM_DUTY */
+  uint8_t intr;        /**< sys_io_intr_mode_e of the last INTR */
+  int32_t mV;          /**< What VOLTAGE reads, and what it wrote */
+  uint32_t duty;       /**< The last PWM_DUTY */
 } tgpio_pin_t;
 
 /** @brief The pins of every tgpio by device ID (8 a device is enough for the tests). */

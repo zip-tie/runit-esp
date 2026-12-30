@@ -140,7 +140,7 @@ static uint8_t s_mqtt_rx_buf[SYS_MQTT_LINK_RX_MAX];
 static size_t s_mqtt_rx_len;
 static uint32_t s_mqtt_rx_seq;
 
-err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, uint8_t flags, uint32_t wait_ms) {
+err_h sys_mqtt_link_send(uint8_t id, cmd_in_t head, cmd_in_t body, cmd_send_flag_e flags, uint32_t wait_ms) {
   const uint8_t* data = head.data;
   const uint32_t len = head.len;
   (void)body;
@@ -418,8 +418,8 @@ void test_if_with_a_formula_of_an_unwired_input_rejects_the_program(void) {
 }
 
 /** A SWITCH on `sel` with `n` cases: its outputs in `out`, its ENO returned. `values`: the state after the head. */
-static uint16_t switch_block(vmh_prog_t* p, uint16_t sel, uint8_t kind, const void* values, uint16_t size, uint16_t* out,
-                             uint8_t n) {
+static uint16_t switch_block(vmh_prog_t* p, uint16_t sel, vm_switch_kind_e kind, const void* values, uint16_t size,
+                             uint16_t* out, uint8_t n) {
   uint8_t state[sizeof(vm_block_switch_data_t) + 32] __attribute__((aligned(4))) = {kind};
   memcpy(state + sizeof(vm_block_switch_data_t), values, size);
   vmh_blk_t b = {.type = VM_BLK_SWITCH,
@@ -2637,7 +2637,7 @@ static void drive_block(vmh_prog_t* p, uint16_t en, uint16_t eno) {
 
 /** @brief The board's safe state stops the program; then it is started again, with no new load. */
 static void stop_and_start(void) {
-  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SYS_EV_SAFE, 0, SYS_SAFE_STOP));
+  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SYS_EV_SAFE, 0, SYS_SYSTEM_SAFE_STOP));
   host_ms(50);
   TEST_ASSERT_EQUAL_INT(VM_RUN_STOPPED, vm_exec_mode());
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_SCAN_MODE));

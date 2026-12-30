@@ -13,6 +13,8 @@
     "core/value_core",
     "../vm_screen_adapter",
     "../vm_screen_adapter/errors",
+    "../../sys/display/sys_screen",
+    "../../sys/display/sys_screen/errors",
     "../../sys/sys_mqtt",
     "../../sys/sys_mqtt/errors",
     "../../sys/wireless/sys_ble",

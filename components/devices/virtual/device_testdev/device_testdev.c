@@ -72,10 +72,10 @@ static const char* const TAG = "testdev";
 
 /** @brief CREATE's struct (wire format). */
 typedef struct __attribute__((packed)) {
-  uint8_t pins;       /**< IO pins, 1..64 */
-  uint8_t channels;   /**< Channels of the power monitor and the H-bridge, 1..4 */
-  uint8_t uart_mode;  /**< sys_uart_mode_e: what the UART port says INFO */
-  uint32_t uart_baud; /**< Its baud rate, SYS_UART_BAUD_MIN..MAX */
+  uint8_t pins;               /**< IO pins, 1..64 */
+  uint8_t channels;           /**< Channels of the power monitor and the H-bridge, 1..4 */
+  sys_uart_mode_e uart_mode;  /**< What the UART port says INFO */
+  uint32_t uart_baud;         /**< Its baud rate, SYS_UART_BAUD_MIN..MAX */
 } testdev_cfg_t;
 
 /** @brief FAKE_PIN's value, both sides: what the outside holds a pin at. The level is read by an input and says what
@@ -100,7 +100,7 @@ typedef struct __attribute__((packed)) {
 } testdev_channel_t;
 
 /** @brief What FAKE_FAULT injects: the event a real driver publishes, and the bus fault. */
-typedef enum {
+typedef enum testdev_fault_e : uint8_t {
   TESTDEV_FAULT_IO_RISING = 0,       /**< IO_EV_RISING on pin `channel` */
   TESTDEV_FAULT_IO_FALLING = 1,      /**< IO_EV_FALLING on pin `channel` */
   TESTDEV_FAULT_PMON_WARNING = 2,    /**< PMON_EV_OCP_WARNING, `value` mA */
@@ -117,7 +117,7 @@ typedef enum {
 
 /** @brief FAKE_FAULT's value. */
 typedef struct __attribute__((packed)) {
-  uint8_t kind;       /**< testdev_fault_e */
+  testdev_fault_e kind;
   uint8_t channel;    /**< The event's channel: a pin or a measured channel (0 for the others) */
   int32_t value;      /**< The event's payload */
 } testdev_fault_t;
@@ -224,9 +224,9 @@ typedef struct {
   /* PMON, HBRIDGE */
   tch_t ch[TESTDEV_CHANNELS_MAX];          /**< Per-channel PMON/H-bridge state */
   /* VREG, PD, SUPPLY */
-  testdev_vreg_t vreg;                     /**< Simulated regulator state */
-  pd_settings_args_t pd;                   /**< Simulated USB-PD requested settings */
-  uint8_t source;                          /**< Simulated power supply source */
+  testdev_vreg_t vreg;               /**< Simulated regulator state */
+  pd_settings_args_t pd;             /**< Simulated USB-PD requested settings */
+  sys_power_supply_source_e source;  /**< Simulated power supply source */
   /* UART */
   uint32_t baud;                           /**< Simulated UART baud rate */
   uint8_t loopback;                        /**< 1 = TX loops back into RX */

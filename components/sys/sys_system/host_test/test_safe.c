@@ -15,7 +15,7 @@
 static uint8_t s_ans[512];
 static uint32_t s_ans_len;
 
-static err_h route_cap(uint8_t dir, uint8_t op, const void* payload, uint32_t len, uint32_t cap) {
+static err_h route_cap(cmd_dir_e dir, uint8_t op, const void* payload, uint32_t len, uint32_t cap) {
   uint8_t req[64] = {MODULE_ID_SYS, dir, op};
   if (len > 0) {
     memcpy(req + 3, payload, len);
@@ -26,7 +26,7 @@ static err_h route_cap(uint8_t dir, uint8_t op, const void* payload, uint32_t le
   return e;
 }
 
-static err_h route(uint8_t dir, uint8_t op, const void* payload, uint32_t len) {
+static err_h route(cmd_dir_e dir, uint8_t op, const void* payload, uint32_t len) {
   return route_cap(dir, op, payload, len, sizeof s_ans);
 }
 
@@ -66,27 +66,27 @@ void test_enter_safe_state_publishes_inline_before_suspend_sweep_and_tracks_age(
   s_safe_events.then = keep_trace;
   host_events_listen(&s_safe_events, SYS_EVENT_FILTER(SYS_EV_SAFE));
 
-  TEST_ASSERT_NULL(sys_system_enter_safe_state(SYS_SAFE_FAULT, 7));
+  TEST_ASSERT_NULL(sys_system_enter_safe_state(SYS_SYSTEM_SAFE_FAULT, 7));
 
   TEST_ASSERT_EQUAL_UINT32(1, s_safe_events.count);
   TEST_ASSERT_EQUAL_UINT16(7, host_event(&s_safe_events, 0)->key.source);
-  TEST_ASSERT_EQUAL_UINT16(SYS_SAFE_FAULT, host_event(&s_safe_events, 0)->key.channel);
+  TEST_ASSERT_EQUAL_UINT16(SYS_SYSTEM_SAFE_FAULT, host_event(&s_safe_events, 0)->key.channel);
   TEST_ASSERT_EQUAL_STRING("", s_trace_at_event);  // SAFE fires before devices suspend
   TEST_ASSERT_EQUAL_STRING("S1 S2 ", tspy_trace);
   TEST_ASSERT_LOGGED("sys_system.c", "safe state");
 
   host_ms(60);
-  uint8_t reason = 0;
+  sys_system_safe_reason_e reason = 0;
   uint32_t for_ms = 0;
   sys_system_safe_state_get(&reason, &for_ms);
-  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_FAULT, reason);
+  TEST_ASSERT_EQUAL_UINT8(SYS_SYSTEM_SAFE_FAULT, reason);
   TEST_ASSERT_EQUAL_UINT32(60, for_ms);
 
   TEST_ASSERT_NULL(route(CMD_DIR_READ, SYS_OP_SAFE, NULL, 0));
   TEST_ASSERT_EQUAL_UINT32(sizeof(sys_system_safe_t), s_ans_len);
   sys_system_safe_t safe;
   memcpy(&safe, s_ans, sizeof safe);
-  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_FAULT, safe.reason);
+  TEST_ASSERT_EQUAL_UINT8(SYS_SYSTEM_SAFE_FAULT, safe.reason);
   TEST_ASSERT_EQUAL_UINT32(60, safe.for_ms);
 
   host_events_stop(&s_safe_events);
@@ -103,10 +103,10 @@ void test_stop_enters_safe_state_and_reports_suspend_error_while_stopping_others
   TEST_ASSERT_EQUAL_STRING("S1 S2 ", tspy_trace);
   TEST_ASSERT_EQUAL_UINT32(1, host_reports_count());
   host_reports_clear();
-  uint8_t reason = 0;
+  sys_system_safe_reason_e reason = 0;
   uint32_t for_ms = 0;
   sys_system_safe_state_get(&reason, &for_ms);
-  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_STOP, reason);
+  TEST_ASSERT_EQUAL_UINT8(SYS_SYSTEM_SAFE_STOP, reason);
 }
 
 void test_enter_safe_state_returns_suspend_error(void) {
@@ -114,7 +114,7 @@ void test_enter_safe_state_returns_suspend_error(void) {
   tspy_reset();
   tspy_fail[1] = FAIL_SUSPEND;
 
-  err_h e = sys_system_enter_safe_state(SYS_SAFE_POWER, 1);
+  err_h e = sys_system_enter_safe_state(SYS_SYSTEM_SAFE_POWER, 1);
   TEST_ASSERT_NOT_NULL(e);
   TEST_ASSERT_EQUAL_HEX32(ERR_T_LOW, err_root_tag(e));
   err_free(e);
@@ -123,7 +123,7 @@ void test_enter_safe_state_returns_suspend_error(void) {
 void test_leave_safe_state_keeps_note_on_resume_error_and_publishes_left_once(void) {
   mk_dev(1);
   tspy_reset();
-  TEST_ASSERT_NULL(sys_system_enter_safe_state(SYS_SAFE_STOP, SYS_DEVICE_ID_NONE));
+  TEST_ASSERT_NULL(sys_system_enter_safe_state(SYS_SYSTEM_SAFE_STOP, SYS_DEVICE_ID_NONE));
   tspy_reset();
 
   host_events_listen(&s_safe_events, SYS_EVENT_FILTER(SYS_EV_SAFE_LEFT));
@@ -133,10 +133,10 @@ void test_leave_safe_state_keeps_note_on_resume_error_and_publishes_left_once(vo
   TEST_ASSERT_NOT_NULL(e);
   err_free(e);
   TEST_ASSERT_EQUAL_UINT32(0, s_safe_events.count);
-  uint8_t reason = 0;
+  sys_system_safe_reason_e reason = 0;
   uint32_t for_ms = 99;
   sys_system_safe_state_get(&reason, &for_ms);
-  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_STOP, reason);
+  TEST_ASSERT_EQUAL_UINT8(SYS_SYSTEM_SAFE_STOP, reason);
 
   tspy_fail[1] = 0;
   tspy_reset();
@@ -144,7 +144,7 @@ void test_leave_safe_state_keeps_note_on_resume_error_and_publishes_left_once(vo
   TEST_ASSERT_EQUAL_STRING("R1 ", tspy_trace);
   TEST_ASSERT_EQUAL_UINT32(1, s_safe_events.count);
   TEST_ASSERT_EQUAL_UINT16(SYS_DEVICE_ID_NONE, host_event(&s_safe_events, 0)->key.source);
-  TEST_ASSERT_EQUAL_UINT16(SYS_SAFE_STOP, host_event(&s_safe_events, 0)->key.channel);
+  TEST_ASSERT_EQUAL_UINT16(SYS_SYSTEM_SAFE_STOP, host_event(&s_safe_events, 0)->key.channel);
 
   sys_system_safe_state_get(&reason, &for_ms);
   TEST_ASSERT_EQUAL_UINT8(0, reason);
@@ -177,7 +177,7 @@ void test_started_is_told_after_everything_queued_before_it(void) {
 /* ---- one switch for the whole board ------------------------------------------------------------------------------ */
 
 static uint8_t reason_now(void) {
-  uint8_t reason = 0;
+  sys_system_safe_reason_e reason = 0;
   uint32_t for_ms = 0;
   sys_system_safe_state_get(&reason, &for_ms);
   return reason;
@@ -200,9 +200,9 @@ void test_a_request_latches_at_once_and_the_urgent_task_suspends(void) {
   mk_dev(1);
   tspy_reset();
 
-  sys_system_request_safe_state(SYS_SAFE_FAULT, 1);
+  sys_system_request_safe_state(SYS_SYSTEM_SAFE_FAULT, 1);
   TEST_ASSERT_TRUE(sys_device_safe());
-  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_FAULT, reason_now());
+  TEST_ASSERT_EQUAL_UINT8(SYS_SYSTEM_SAFE_FAULT, reason_now());
 
   host_idle();
   TEST_ASSERT_EQUAL_STRING("S1 ", tspy_trace);
@@ -211,13 +211,13 @@ void test_a_request_latches_at_once_and_the_urgent_task_suspends(void) {
 void test_a_request_in_the_safe_state_sweeps_no_more(void) {
   mk_dev(1);
   tspy_reset();
-  sys_system_request_safe_state(SYS_SAFE_DEADMAN, SYS_DEVICE_ID_NONE);
+  sys_system_request_safe_state(SYS_SYSTEM_SAFE_DEADMAN, SYS_DEVICE_ID_NONE);
   host_idle();
-  sys_system_request_safe_state(SYS_SAFE_FAULT, 1);
+  sys_system_request_safe_state(SYS_SYSTEM_SAFE_FAULT, 1);
   host_idle();
 
   TEST_ASSERT_EQUAL_STRING("S1 ", tspy_trace);
-  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_FAULT, reason_now());
+  TEST_ASSERT_EQUAL_UINT8(SYS_SYSTEM_SAFE_FAULT, reason_now());
 }
 
 void test_a_busy_device_is_suspended_as_soon_as_it_is_free(void) {
@@ -226,7 +226,7 @@ void test_a_busy_device_is_suspended_as_soon_as_it_is_free(void) {
   job_t hold = {.id = 1, .op = TC_OP_HOLD, .ms = CONFIG_SYS_DEVICE_LOCK_TIMEOUT_MS + 200};
   start_job(&hold);
 
-  err_h e = sys_system_enter_safe_state(SYS_SAFE_STOP, SYS_DEVICE_ID_NONE);
+  err_h e = sys_system_enter_safe_state(SYS_SYSTEM_SAFE_STOP, SYS_DEVICE_ID_NONE);
   TEST_ASSERT_NOT_NULL(e);
   err_free(e);
   TEST_ASSERT_EQUAL_UINT8(0, info_of(1).suspended);
@@ -238,7 +238,7 @@ void test_a_busy_device_is_suspended_as_soon_as_it_is_free(void) {
 
 void test_the_safe_state_cannot_be_left_before_its_sweep(void) {
   mk_dev(1);
-  sys_system_request_safe_state(SYS_SAFE_DEADMAN, SYS_DEVICE_ID_NONE);
+  sys_system_request_safe_state(SYS_SYSTEM_SAFE_DEADMAN, SYS_DEVICE_ID_NONE);
 
   err_h e = sys_system_leave_safe_state();
   TEST_ASSERT_EQUAL_HEX32(ERR_DEV_SAFE_STATE, err_tag(e));
@@ -252,7 +252,7 @@ void test_the_safe_state_cannot_be_left_before_its_sweep(void) {
 void test_a_failed_leave_suspends_the_devices_that_resumed(void) {
   mk_dev(1);
   mk_dev(2);
-  TEST_ASSERT_NULL(sys_system_enter_safe_state(SYS_SAFE_STOP, SYS_DEVICE_ID_NONE));
+  TEST_ASSERT_NULL(sys_system_enter_safe_state(SYS_SYSTEM_SAFE_STOP, SYS_DEVICE_ID_NONE));
   tspy_fail[1] = FAIL_RESUME; /* 2 resumes first */
 
   err_h e = sys_system_leave_safe_state();
@@ -261,7 +261,7 @@ void test_a_failed_leave_suspends_the_devices_that_resumed(void) {
 
   TEST_ASSERT_TRUE(sys_device_safe());
   TEST_ASSERT_TRUE(sys_device_all_suspended());
-  TEST_ASSERT_EQUAL_UINT8(SYS_SAFE_STOP, reason_now());
+  TEST_ASSERT_EQUAL_UINT8(SYS_SYSTEM_SAFE_STOP, reason_now());
 }
 
 /* ---- PING, RESTART, TASKS ---------------------------------------------------------------------------------------- */

@@ -21,7 +21,7 @@ void tearDown(void) {
 static const uint8_t k_mods[] = {MODULE_ID_ROUTER, STREAM};
 
 /** @brief An attached, not open session (modules ROUTER and STREAM) on up provider `prov`; nothing logged yet. */
-static void attached(uint8_t prov, uint32_t ms, uint8_t flags) {
+static void attached(uint8_t prov, uint32_t ms, sys_session_flag_e flags) {
   mk_line(prov, FRAMED_UP);
   TEST_ASSERT_NULL(sys_session_attach(prov, ms, flags, k_mods, sizeof k_mods));
   tprov_logged = 0;
@@ -61,7 +61,7 @@ void test_a_board_s_hello_opens_the_session_and_is_answered(void) {
 static err_h send_on_reached(const sys_event_t* event, void* ctx) {
   (void)ctx;
   static const uint8_t k_call[] = {0x2B, CMD_DIR_READ, 0x05};
-  return sys_session_request((uint8_t)event->key.source, (cmd_in_t){k_call, sizeof k_call}, 0, 0, NULL, NULL);
+  return sys_session_request(event->key.source, (cmd_in_t){k_call, sizeof k_call}, 0, 0, NULL, NULL);
 }
 
 void test_what_a_listener_of_reached_sends_comes_after_the_hello(void) {

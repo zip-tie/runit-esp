@@ -68,12 +68,13 @@ ROUTER_MODULE_REGISTER(AT_KEY, at_router)
 typedef struct {
   data_matrix_port_t port;
   uint32_t calls;
-  uint8_t status;
+  router_status_e status;
   uint32_t len;
   uint8_t data[CMD_FRAME_MAX];
 } peer_t;
 
-static void peer_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+static void peer_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
+                    cmd_in_t body) {
   uint8_t data[HOST_PACKET_MAX];
   const uint32_t len = host_packet_join(data, head, body);
   (void)from, (void)flags;
@@ -89,7 +90,7 @@ static void peer_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
 static peer_t s_peer = {.port = {.id = DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, 6), .in = peer_in}};
 static bool s_port_reg;
 
-static uint8_t queue_act(uint8_t src, uint8_t dir, uint8_t op, const void* payload, uint32_t len) {
+static uint8_t queue_act(uint8_t src, cmd_dir_e dir, uint8_t op, const void* payload, uint32_t len) {
   uint8_t f[CMD_HEAD + 2u + 64u];
   const cmd_hdr_t h = {.type = CMD_TYPE(CMD_REQUEST), .src = src, .key = MODULE_ID_ACTIONS, .seq = 1};
   memcpy(f, &h, CMD_HEAD);

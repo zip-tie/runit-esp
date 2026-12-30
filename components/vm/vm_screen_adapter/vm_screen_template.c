@@ -77,7 +77,7 @@ void vm_screen_value_every_write(uint16_t obj_id) {
   }
 }
 
-const uint8_t *vm_screen_value(uint16_t obj_id, uint16_t idx, uint8_t *type, uint8_t *len) {
+const uint8_t *vm_screen_value(uint16_t obj_id, uint16_t idx, vm_obj_t_e *type, uint8_t *len) {
   vm_obj_h obj = vm_obj_lookup_by_id(obj_id);
   if (obj == NULL) {
     return NULL;

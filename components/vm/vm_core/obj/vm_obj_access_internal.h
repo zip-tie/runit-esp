@@ -198,7 +198,7 @@ static __always_inline void vm_internal_store_byte(vm_obj_h owner, void* ptr, ui
  * @brief The stores of vm_internal_store() that convert: `v` to the type of the element. Out of line, one for all blocks.
  * @return NULL on success, or not-scalar error.
  */
-MUST_USE err_h vm_internal_store_as(vm_obj_h owner, void* ptr, uint8_t type, vm_val_t v, vm_obj_t_e src_type);
+MUST_USE err_h vm_internal_store_as(vm_obj_h owner, void* ptr, vm_obj_t_e type, vm_val_t v, vm_obj_t_e src_type);
 
 /**
  * @brief Stores `v` (of type `src_type`) into the scalar of type `type` at `ptr` in `owner`, converted; unchanged
@@ -210,7 +210,8 @@ MUST_USE err_h vm_internal_store_as(vm_obj_h owner, void* ptr, uint8_t type, vm_
  * @param[in]     src_type Source vm_obj_t_e, a constant where this is inlined.
  * @return NULL on success, or not-scalar error.
  */
-static __always_inline err_h vm_internal_store(vm_obj_h owner, void* ptr, uint8_t type, vm_val_t v, vm_obj_t_e src_type) {
+static __always_inline err_h vm_internal_store(vm_obj_h owner, void* ptr, vm_obj_t_e type, vm_val_t v,
+                                               vm_obj_t_e src_type) {
   if (unlikely(type != src_type)) return vm_internal_store_as(owner, ptr, type, v, src_type);
   if (vm_type_shift(src_type) != 0u) {
     vm_internal_store_word(owner, ptr, v.u32);

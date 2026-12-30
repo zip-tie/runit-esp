@@ -222,7 +222,7 @@ static void tick(void) {
   const bool readable = read_input(&have_input);
   const sys_power_source_e source = detect_source();
   if (source != (sys_power_source_e)g_pwrm.status.source) {
-    g_pwrm.status.source = (uint8_t)source;
+    g_pwrm.status.source = source;
     PWRM_EMIT(SOURCE_CHANGED, SOURCE_CHANGED, .source = source);
   }
   update_pd(source, readable && have_input);

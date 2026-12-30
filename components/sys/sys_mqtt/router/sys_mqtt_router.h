@@ -19,7 +19,7 @@ extern "C" {
 /** @brief STATUS answer (101 B): the link's state, the broker, the client session state, and whether it is wanted. */
 typedef struct __attribute__((packed)) {
   uint8_t online;                                  /**< 1 = Wi-Fi + TCP + MQTT session active */
-  uint8_t client_state;                            /**< sys_mqtt_client_state_t */
+  sys_mqtt_client_state_e client_state;
   uint16_t broker_port;                            /**< Configured TCP broker port */
   char broker_host[SYS_MQTT_LINK_HOST_MAX];        /**< Configured broker host/IP, NUL-padded */
   char client_id[SYS_MQTT_CLIENT_ID_MAX];          /**< Configured MQTT client ID, NUL-padded */

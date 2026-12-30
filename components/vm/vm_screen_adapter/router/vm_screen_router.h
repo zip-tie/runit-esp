@@ -12,19 +12,19 @@
 
 /** @brief OP_BIND args: a value bound directly to a widget's property */
 typedef struct {
-  uint16_t obj_id;   /**< The program's object (vm_id.h) */
-  uint16_t idx;      /**< Its element, 0 for a single value; a text is whole, this ignored */
-  uint8_t board;     /**< The screen's board: CMD_SRC_SELF this one, else a board of a session */
-  uint8_t widget_id; /**< The widget: a sys_screen ID of that board */
-  uint8_t prop;      /**< sys_screen_prop_e (single-value) */
-  uint8_t mode;      /**< vm_screen_mode_e (LATEST or EVERY) */
+  uint16_t obj_id;         /**< The program's object (vm_id.h) */
+  uint16_t idx;            /**< Its element, 0 for a single value; a text is whole, this ignored */
+  uint8_t board;           /**< The screen's board: CMD_SRC_SELF this one, else a board of a session */
+  uint8_t widget_id;       /**< The widget: a sys_screen ID of that board */
+  sys_screen_prop_e prop;  /**< A property of one value */
+  vm_screen_mode_e mode;
 } __attribute__((packed)) vm_screen_wire_bind_t;
 
 /** @brief OP_BIND_TEMPLATE head; followed by `slot_n` vm_screen_slot_t entries and UTF-8 text with 0xFF markers */
 typedef struct {
   uint8_t board;     /**< The screen's board: CMD_SRC_SELF this one, else a board of a session */
   uint8_t widget_id; /**< The widget: a sys_screen label ID of that board */
-  uint8_t mode;      /**< vm_screen_mode_e (LATEST or EVERY) */
+  vm_screen_mode_e mode;
   uint8_t slot_n;    /**< Slot count (1 .. CONFIG_VM_SCREEN_TEMPLATE_SLOTS_MAX) */
 } __attribute__((packed)) vm_screen_wire_template_t;
 

@@ -121,7 +121,8 @@ MUST_USE err_h sys_device_slot_begin_create(uint8_t id);
  * @param[in] flags    SYS_DEVICE_CREATE_*
  * @param[in] remote   true: a device of another board
  */
-void sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, uint8_t flags, bool remote);
+void sys_device_slot_install(uint8_t id, const sys_device_type_t* type, void* instance, sys_device_create_flag_e flags,
+                             bool remote);
 
 /**
  * @brief The first step of REMOVE, in one critical section with the declaring of a use (sys_device_slot_use): when no

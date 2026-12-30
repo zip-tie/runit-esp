@@ -22,7 +22,7 @@ static uint8_t s_ans[256];
 static uint32_t s_ans_len;
 
 /** @brief Routes [MODULE_ID_SESSION][dir][code][payload], the answer into s_ans with room for `cap` bytes. */
-static err_h route_cap(uint8_t dir, uint8_t code, const void* payload, uint32_t len, uint32_t cap) {
+static err_h route_cap(cmd_dir_e dir, uint8_t code, const void* payload, uint32_t len, uint32_t cap) {
   uint8_t frame_[64] = {MODULE_ID_SESSION, dir, code};
   memcpy(frame_ + 3, payload, len);
   memset(s_ans, 0xA5, sizeof s_ans);
@@ -32,7 +32,7 @@ static err_h route_cap(uint8_t dir, uint8_t code, const void* payload, uint32_t 
   return e;
 }
 
-static err_h route(uint8_t dir, uint8_t code, const void* payload, uint32_t len) {
+static err_h route(cmd_dir_e dir, uint8_t code, const void* payload, uint32_t len) {
   return route_cap(dir, code, payload, len, sizeof s_ans);
 }
 

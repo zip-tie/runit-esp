@@ -34,7 +34,7 @@ extern "C" {
 
 /** @brief When a watch runs its read and when its entry goes out. */
 //#ref-enum @alias Watch Trigger
-typedef enum {
+typedef enum sys_watch_trigger_e : uint8_t {
   SYS_WATCH_PERIODIC = 0,   //@alias Periodic @description Every period: run read and send answer
   SYS_WATCH_ON_CHANGE = 1,  //@alias On change @description Every period: run read, send when CRC-32 differs from last sent or max_silence elapsed
 } sys_watch_trigger_e;
@@ -45,7 +45,7 @@ typedef enum {
  */
 typedef struct __attribute__((packed)) {
   uint8_t id;            /**< Owner's watch id (1..255); ADD with an existing id replaces it */
-  uint8_t trigger;       /**< sys_watch_trigger_e */
+  sys_watch_trigger_e trigger;
   uint16_t period;       /**< Ticks of SYS_WATCH_TICK_MS (>= 1) */
   uint16_t max_silence;  /**< Ticks (ON_CHANGE: send anyway after this many silent ticks; 0 = never) */
 } sys_watch_head_t;

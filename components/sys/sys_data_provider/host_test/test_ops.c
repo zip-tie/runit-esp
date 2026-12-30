@@ -16,7 +16,7 @@ void tearDown(void) {
 }
 
 /** @brief Own op `op` of provider `id` in direction `dir` with `len` bytes of `args`, its answer into `ans`. */
-static err_h own(uint8_t id, uint8_t dir, uint16_t op, const uint8_t* args, uint32_t len, uint8_t* ans, uint32_t cap,
+static err_h own(uint8_t id, cmd_dir_e dir, uint16_t op, const uint8_t* args, uint32_t len, uint8_t* ans, uint32_t cap,
                  uint32_t* got) {
   cmd_out_t out = {.data = ans, .cap = cap, .len = 0};
   const err_h e = sys_data_provider_own_op(id, dir, op, (cmd_in_t){.data = args, .len = len}, &out);

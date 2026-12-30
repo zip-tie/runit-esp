@@ -22,22 +22,22 @@
 /** @brief The port's CREATE config, as device_esp_uart.c has it: 16 B on the wire. */
 typedef struct __attribute__((packed)) {
   uint8_t uart_num;
-  uint8_t mode;
+  sys_uart_mode_e mode;
   uint32_t baud;
-  uint8_t parity;
+  sys_uart_parity_e parity;
   uint8_t stop_bits;
   sys_io_pin_t pins[4];
 } port_cfg_t;
 
 _Static_assert(sizeof(port_cfg_t) == 16, "the port's create struct");
 
-static err_h create_port(uint8_t mode) {
+static err_h create_port(sys_uart_mode_e mode) {
   const port_cfg_t cfg = {.uart_num = UART, .mode = mode, .baud = 115200, .stop_bits = 1,
                           .pins = {pin_of(GPIO, 3), SYS_IO_PIN_NONE, SYS_IO_PIN_NONE, SYS_IO_PIN_NONE}};
   return create_raw(PORT, ESP_UART, 0, &cfg, sizeof cfg);
 }
 
-static void make_port(uint8_t mode) {
+static void make_port(sys_uart_mode_e mode) {
   TEST_ASSERT_NULL(create_port(mode));
   host_idle();
 }
@@ -56,7 +56,7 @@ void tearDown(void) {
 }
 
 /** @brief SEND_FRAME of `len` bytes, the first of them `first`. */
-static err_h send(uint8_t first, uint32_t len, uint8_t flags, uint16_t wait_ms) {
+static err_h send(uint8_t first, uint32_t len, cmd_send_flag_e flags, uint16_t wait_ms) {
   uint8_t bytes[600] = {first};
   const sys_uart_send_frame_t args = {.frame = {.data = bytes, .len = len}, .wait_ms = wait_ms, .flags = flags};
   return sys_device_write(PORT, CONTRACT_UART_OP_SEND_FRAME, &args, sizeof args);

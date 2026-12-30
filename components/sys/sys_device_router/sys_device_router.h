@@ -19,7 +19,7 @@ extern "C" {
  * here. The same frame comes from the app and from another board (sys_device_remote, with the device's ID on this board).
  */
 typedef struct __attribute__((packed)) {
-  uint8_t dir;  /**< cmd_dir_e */
+  cmd_dir_e dir;
   uint8_t id;   /**< A device of this board */
   uint16_t op;  /**< SYS_DEVICE_OP(contract, n) */
 } sys_device_router_hdr_t;

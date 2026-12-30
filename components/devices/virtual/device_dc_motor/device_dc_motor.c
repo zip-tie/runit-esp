@@ -36,15 +36,6 @@ SYS_DEVICE_TYPE_DECLARE(DC_MOTOR, 0x004B)  // DC_MOTOR_TYPE: also the module of 
 
 SYS_DEVICE_OWN_EVENTS(DC_MOTOR)
 
-/*******************************************************************************
- * DC_MOTOR : limits & config
- ******************************************************************************/
-//#ref-enum @alias DC Motor Stop
-typedef enum {
-  DC_MOTOR_STOP_BRAKE = 0,  //@alias Brake @description Shorts the motor: stops fast and holds
-  DC_MOTOR_STOP_COAST = 1,  //@alias Coast @description Releases the motor: rolls to a stop
-} dc_motor_stop_e;
-
 /** @brief The limits of the settings, checked by check_settings (the field docs give the ranges). */
 #define DC_MOTOR_MIN_PCT_MAX      60
 #define DC_MOTOR_DEADZONE_PCT_MAX 20
@@ -71,7 +62,7 @@ typedef struct __attribute__((packed)) {
 #define X10_TO_FULL   (FULL / DC_MOTOR_SPEED_MAX)
 
 /** @brief What the bridge channel was last told by a step: a drive, a brake, a coast. NONE: the next one is sent in any case. */
-typedef enum { SENT_NONE = 0, SENT_DRIVE, SENT_BRAKE, SENT_COAST } sent_e;
+typedef enum dc_motor_sent_e : uint8_t { SENT_NONE = 0, SENT_DRIVE, SENT_BRAKE, SENT_COAST } dc_motor_sent_e;
 
 /** @brief The motor's state: its config, the ramp, the stall watch, and what the bridge was last sent. */
 typedef struct {
@@ -85,7 +76,7 @@ typedef struct {
   int32_t target;               // the speed to reach, FULL units, after the dead zone
   int32_t out;                  // where the ramp is, FULL units
   uint16_t pause_ms;            // left of the pause between the directions
-  uint8_t sent;                 // sent_e; NONE at every command: the bridge may have stopped by itself since the last one
+  dc_motor_sent_e sent;         // NONE at every command: the bridge may have stopped by itself since the last one
   int16_t drive;                // the drive last sent (SENT_DRIVE)
   uint32_t poll_ms;             // time since the last current reading
   uint16_t stall_for_ms;        // how long the current has been at or over stall_mA
@@ -104,8 +95,8 @@ typedef struct {
  * @param mode The stop mode: DC_MOTOR_STOP_BRAKE or DC_MOTOR_STOP_COAST.
  * @return NULL, or the bridge's error.
  */
-static err_h motor_halt(motor_t* c, uint8_t mode) {
-  const uint8_t kind = mode == DC_MOTOR_STOP_COAST ? SENT_COAST : SENT_BRAKE;
+static err_h motor_halt(motor_t* c, dc_motor_stop_e mode) {
+  const dc_motor_sent_e kind = mode == DC_MOTOR_STOP_COAST ? SENT_COAST : SENT_BRAKE;
   if (c->sent == kind) {
     return NULL;
   }
@@ -191,7 +182,7 @@ static void timer_stop(motor_t* c) {
  * @param mode The stop mode: brake or coast.
  * @return NULL, or the bridge's error.
  */
-static err_h stop_now(motor_t* c, uint8_t mode) {
+static err_h stop_now(motor_t* c, dc_motor_stop_e mode) {
   c->reach_pending = false;
   c->target_x10 = 0;
   c->target = c->out = 0;

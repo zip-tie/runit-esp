@@ -51,7 +51,7 @@
 
 /** @brief The wire type of an argument or of a value of an answer: its size and range. */
 //#ref-enum @alias Value on the wire
-typedef enum vm_dev_ftype_e {
+typedef enum vm_dev_ftype_e : uint8_t {
   VM_DEV_F_NONE = 0,  //@alias None @description No value
   VM_DEV_F_U8 = 1,    //@alias u8
   VM_DEV_F_I16 = 2,   //@alias i16
@@ -74,7 +74,7 @@ typedef enum vm_dev_ftype_e {
 
 /** @brief How an operation is driven: a setting, an action, or a reading. */
 //#ref-enum @alias How an operation runs
-typedef enum vm_dev_act_e {
+typedef enum vm_dev_act_e : uint8_t {
   VM_DEV_ACT_CHANGE = 0,  //@alias Setting @description Sent when a value changes
   VM_DEV_ACT_EDGE = 1,    //@alias Action @description Sent once per enable
   VM_DEV_ACT_READ = 2,    //@alias Reading @description Asked on every pass
@@ -83,17 +83,17 @@ typedef enum vm_dev_act_e {
 
 /** @brief One operation of a contract: its op ID, how it is driven and its packed argument fields. */
 typedef struct vm_dev_op_t {
-  uint16_t op;                        /**< The contract's operation ID */
-  uint8_t act;                        /**< How it is driven: vm_dev_act_e */
-  uint8_t nfield;                     /**< Argument fields; the first is the address (pin / channel) */
-  uint8_t rtype[VM_DEV_RESULTS_MAX];  /**< What a read answers, an output each: vm_dev_ftype_e, up to the first NONE */
-  uint8_t ftype[VM_DEV_FIELDS_MAX];   /**< Type of each field: vm_dev_ftype_e */
-  float scale[VM_DEV_FIELDS_MAX];     /**< 0: the field is in wire units; else the block's value is a float,
-                                           multiplied by it */
-  int32_t lim[VM_DEV_FIELDS_MAX];     /**< 0: the device range-checks; else the wire value is saturated to
-                                           -lim..lim (0..lim unsigned) */
-  float rscale[VM_DEV_RESULTS_MAX];   /**< Per result: 0: output i is the wire value; else a float, the wire
-                                           value / rscale (mV -> V: 1000) */
+  uint16_t op;                               /**< The contract's operation ID */
+  vm_dev_act_e act;                          /**< How it is driven */
+  uint8_t nfield;                            /**< Argument fields; the first is the address (pin / channel) */
+  vm_dev_ftype_e rtype[VM_DEV_RESULTS_MAX];  /**< What a read answers, an output each, up to the first NONE */
+  vm_dev_ftype_e ftype[VM_DEV_FIELDS_MAX];   /**< Type of each field */
+  float scale[VM_DEV_FIELDS_MAX];            /**< 0: the field is in wire units; else the block's value is a float,
+                                                  multiplied by it */
+  int32_t lim[VM_DEV_FIELDS_MAX];            /**< 0: the device range-checks; else the wire value is saturated to
+                                                  -lim..lim (0..lim unsigned) */
+  float rscale[VM_DEV_RESULTS_MAX];          /**< Per result: 0: output i is the wire value; else a float, the wire
+                                                  value / rscale (mV -> V: 1000) */
 } vm_dev_op_t;
 _Static_assert(sizeof(vm_dev_op_t) == 80, "vm_dev_op_t must be 80 bytes");
 
@@ -130,26 +130,31 @@ static inline bool vm_dev_idled(const vm_pass_t* idled, uint8_t device) {
   return idled != NULL && idled[device] != 0u && g_vm_pass - idled[device] <= 1u;
 }
 
-/** @brief Bit of the block's flags: the enable was true last pass. */
-#define VM_DEV_F_PREV_EN (1u << 0)
-/** @brief Bit of the block's flags: `last` holds what the device was told. */
-#define VM_DEV_F_SENT    (1u << 1)
-/** @brief Bit of the block's flags: the idle operation was sent since the enable fell. */
-#define VM_DEV_F_IDLE    (1u << 2)
-/** @brief Bit of the block's flags: a value held to its limit was reported; cleared on a pass with none held. */
-#define VM_DEV_F_HELD    (1u << 3)
-/** @brief Bit of the block's flags: `last` was sent before the program was started: a setting goes out again. */
-#define VM_DEV_F_RESEND  (1u << 4)
+/** @brief What a device block remembers between its passes, a bit each. */
+typedef enum vm_dev_flag_e : uint8_t {
+  /** @brief The enable was true last pass. */
+  VM_DEV_FLAG_PREV_EN = 1u << 0,
+  /** @brief `last` holds what the device was told. */
+  VM_DEV_FLAG_SENT    = 1u << 1,
+  /** @brief The idle operation was sent since the enable fell. */
+  VM_DEV_FLAG_IDLE    = 1u << 2,
+  /** @brief A value held to its limit was reported; cleared on a pass with none held. */
+  VM_DEV_FLAG_HELD    = 1u << 3,
+  /** @brief `last` was sent before the program was started: a setting goes out again. */
+  VM_DEV_FLAG_RESEND  = 1u << 4,
+} vm_dev_flag_e;
 
 /** @brief The state of a device block (its custom data): the device, the operation and the values last sent. */
 typedef struct __attribute__((aligned(4))) {
-  uint16_t device_id;  /**< The device the block works on (a u8 ID; SYS_DEVICE_ID_NONE and above are refused at
-                            load) */
-  uint16_t op;         /**< What the block does with the device; it decides the block's inputs and outputs */
-  uint16_t idle_op;    /**< What the block does once when its enable turns off (0: the device is left as it is) */
-  uint8_t flags;       /**< VM_DEV_F_* bits */
-  uint8_t dir;         /**< cmd_dir_e of `op`: a read fills the outputs, a write drives the device (idle_op is a
-                            write) */
+  uint16_t device_id;                 /**< The device the block works on (a u8 ID; SYS_DEVICE_ID_NONE and above are
+                                           refused at load) */
+  uint16_t op;                        /**< What the block does with the device; it decides the block's inputs and
+                                           outputs */
+  uint16_t idle_op;                   /**< What the block does once when its enable turns off (0: the device is left as
+                                           it is) */
+  vm_dev_flag_e flags;
+  cmd_dir_e dir;                      /**< The side of `op`: a read fills the outputs, a write drives the device
+                                           (idle_op is a write) */
   int32_t k[VM_DEV_FIELDS_MAX];       /**< The value of each input of the operation while that input is not wired
                                            (the bits of a float for a scaled input) */
   int32_t idle_k[VM_DEV_FIELDS_MAX];  /**< The inputs of the idle operation after its address inputs (same

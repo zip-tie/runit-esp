@@ -40,12 +40,13 @@ typedef struct {
   data_matrix_port_t port;
   uint32_t calls;
   data_matrix_port_id_t from;
-  uint8_t flags;
+  cmd_send_flag_e flags;
   uint32_t len;
   uint8_t data[CMD_FRAME_MAX];
 } sink_t;
 
-static void sink_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+static void sink_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
+                    cmd_in_t body) {
   uint8_t data[HOST_PACKET_MAX];
   const uint32_t len = host_packet_join(data, head, body);
   sink_t* s = DATA_MATRIX_OWNER(self, sink_t, port);
@@ -315,7 +316,7 @@ void test_incoming_malformed_lengths_are_dropped(void) {
 
 /* ---- router ops -------------------------------------------------------------------------------------------------- */
 
-static void send_router_req(uint8_t src, uint8_t dir, uint8_t op, const sys_event_key_t* k, uint16_t seq) {
+static void send_router_req(uint8_t src, cmd_dir_e dir, uint8_t op, const sys_event_key_t* k, uint16_t seq) {
   uint8_t f[CMD_HEAD + 2u + sizeof *k];
   const cmd_hdr_t h = {.type = CMD_TYPE(CMD_REQUEST), .src = src, .key = MODULE_ID_SYS_EVENT, .seq = seq};
   memcpy(f, &h, CMD_HEAD);

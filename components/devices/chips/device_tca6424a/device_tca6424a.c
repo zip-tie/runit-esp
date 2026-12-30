@@ -65,8 +65,8 @@ typedef struct {
   uint8_t config[3];                  /**< Cached CONFIG_PORT0..2 bytes (1 = input) */
   uint8_t polarity[3];                /**< Cached POLARITY_PORT0..2 bytes */
 
-  uint32_t cached_inputs;             /**< Input port at last read: base for edge detection */
-  uint8_t intr_mode[TCA6424A_PINS];   /**< sys_io_intr_mode_e per pin */
+  uint32_t cached_inputs;                       /**< Input port at last read: base for edge detection */
+  sys_io_intr_mode_e intr_mode[TCA6424A_PINS];  /**< Per pin */
 } tca_t;
 
 /** @brief Device context type for OP_DECLARE_* handlers. */
@@ -173,7 +173,7 @@ static err_h sync_inputs(tca_t* c) {
       continue;
     }
     const bool level = (now & (1UL << pin)) != 0;
-    const uint8_t mode = c->intr_mode[pin];
+    const sys_io_intr_mode_e mode = c->intr_mode[pin];
     if (mode == SYS_IO_INTR_MODE_BOTH_EDGES || (mode == SYS_IO_INTR_MODE_RISING_EDGE && level) ||
         (mode == SYS_IO_INTR_MODE_FALLING_EDGE && !level)) {
       ERR_KEEP_FIRST(err, level ? SYS_EVENT_PUBLISH(IO_EV_RISING, c->id, pin, .level = 1)
@@ -189,7 +189,7 @@ static err_h sync_inputs(tca_t* c) {
  * @param[in] mode sys_io_intr_mode_e.
  * @return NULL on success or when no INT pin is wired, else IO error.
  */
-static err_h int_line_arm(tca_t* c, uint8_t mode) {
+static err_h int_line_arm(tca_t* c, sys_io_intr_mode_e mode) {
   return c->intr.locked ? SYS_IO_WRITE(c->intr.pin, OP_INTR, .cfg = {.mode = mode}) : NULL;
 }
 

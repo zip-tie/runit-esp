@@ -29,7 +29,7 @@ struct link_txq {
  * @param flags The frame's CMD_SEND_*
  * @return LANE_URGENT for an urgent frame when the queue has that lane, else LANE_NORMAL
  */
-static uint32_t lane_of(link_txq_h q, uint8_t flags) {
+static uint32_t lane_of(link_txq_h q, cmd_send_flag_e flags) {
   return (flags & CMD_SEND_URGENT) && q->rb[LANE_URGENT] != NULL ? LANE_URGENT : LANE_NORMAL;
 }
 
@@ -104,11 +104,11 @@ void link_txq_free(link_txq_h q) {
   board_mem_free(q);
 }
 
-uint32_t link_txq_max_len(link_txq_h q, uint8_t flags) {
+uint32_t link_txq_max_len(link_txq_h q, cmd_send_flag_e flags) {
   return (uint32_t)xRingbufferGetMaxItemSize(q->rb[lane_of(q, flags)]);
 }
 
-bool link_txq_push(link_txq_h q, const cmd_in_t* parts, uint32_t count, uint8_t flags, uint32_t wait_ms) {
+bool link_txq_push(link_txq_h q, const cmd_in_t* parts, uint32_t count, cmd_send_flag_e flags, uint32_t wait_ms) {
   const uint32_t lane = lane_of(q, flags);
   RingbufHandle_t rb = q->rb[lane];
   uint32_t len = 0;

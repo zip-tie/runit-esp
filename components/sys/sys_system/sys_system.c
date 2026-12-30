@@ -31,8 +31,8 @@
 /** @brief How often a device the safe state's sweep left at work (its lock was not free) is tried again. */
 #define FINISH_MS 20u
 
-/** @brief Room for a device per reason: sys_safe_reason_e counts from 1. */
-#define REASONS (SYS_SAFE_FAULT + 1u)
+/** @brief Room for a device per reason: sys_system_safe_reason_e counts from 1. */
+#define REASONS (SYS_SYSTEM_SAFE_FAULT + 1u)
 
 /** @brief Serializes the sweeps into and out of the safe state; taken by router tasks only, before any device's lock. */
 U_MUTEX_DEFINE(sys_safe_mutex);
@@ -46,12 +46,14 @@ static struct {
   board_timer_t finish_timer;    /**< One-shot timer: the devices the sweep left at work are tried again */
   bool time_given;               /**< A client or this board itself set the clock, no other board: it is sent on (atomic) */
   /* The safe state, under s_lock. The latch itself is the registry's (sys_device_safe_set), changed under s_lock too. */
-  uint8_t safe_reason;           /**< sys_safe_reason_e of the last entry, or 0 */
-  TickType_t safe_since;         /**< Tick of the last entry */
-  bool sweep_due;                /**< An entry whose sweep has not started yet: the safe state can't be left before it */
-  bool finish_due;               /**< finish_timer fired: on_urgent tries the devices left at work */
-  uint32_t pending;              /**< Bit per sys_safe_reason_e requested and not taken by on_urgent yet */
-  uint8_t pending_device[REASONS]; /**< The device of each pending reason */
+  sys_system_safe_reason_e safe_reason;  /**< Of the last entry, or 0 */
+  TickType_t safe_since;                 /**< Tick of the last entry */
+  bool sweep_due;                        /**< An entry whose sweep has not started yet: the safe state can't be left
+                                              before it */
+  bool finish_due;                       /**< finish_timer fired: on_urgent tries the devices left at work */
+  uint32_t pending;                      /**< Bit per sys_system_safe_reason_e requested and not taken by on_urgent
+                                              yet */
+  uint8_t pending_device[REASONS];       /**< The device of each pending reason */
 } s_sys;
 
 /* ----------------------------------------------------------------------------
@@ -69,11 +71,11 @@ static void on_urgent(void);
  * @param[in] device  The device whose error caused it, or SYS_DEVICE_ID_NONE
  * @param[in] request true: on_urgent does the rest; false: the caller does
  */
-static void note(sys_safe_reason_e reason, uint8_t device, bool request) {
+static void note(sys_system_safe_reason_e reason, uint8_t device, bool request) {
   U_CRITICAL_GUARD(&s_lock);
   s_sys.sweep_due = s_sys.sweep_due || !request || !sys_device_safe();
   s_sys.safe_since = xTaskGetTickCount();
-  s_sys.safe_reason = (uint8_t)reason;
+  s_sys.safe_reason = reason;
   if (request) {
     s_sys.pending |= 1u << reason;
     s_sys.pending_device[reason] = device;
@@ -109,19 +111,19 @@ static err_h suspend_all(void) {
  * @param[in] device The device that caused it, or SYS_DEVICE_ID_NONE
  * @return The publish's error
  */
-static err_h publish_safe(sys_safe_reason_e reason, uint8_t device) {
+static err_h publish_safe(sys_system_safe_reason_e reason, uint8_t device) {
   ESP_LOGW(TAG, "safe state (reason %d, device %u)", (int)reason, (unsigned)device);
   return SYS_EVENT_PUBLISH(SYS_EV_SAFE, device, (uint16_t)reason);
 }
 
-err_h sys_system_enter_safe_state(sys_safe_reason_e reason, uint8_t device) {
+err_h sys_system_enter_safe_state(sys_system_safe_reason_e reason, uint8_t device) {
   note(reason, device, false);
   err_h err = publish_safe(reason, device);
   ERR_KEEP_FIRST(err, suspend_all());
   return err;
 }
 
-void sys_system_request_safe_state(sys_safe_reason_e reason, uint8_t device) {
+void sys_system_request_safe_state(sys_system_safe_reason_e reason, uint8_t device) {
   note(reason, device, true);
   err_report(router_run_urgent(on_urgent));
 }
@@ -139,9 +141,9 @@ static void on_urgent(void) {
     s_sys.finish_due = false;
   }
 
-  for (uint32_t reason = SYS_SAFE_STOP; reason < REASONS; reason++) {
+  for (uint32_t reason = SYS_SYSTEM_SAFE_STOP; reason < REASONS; reason++) {
     if (pending & (1u << reason)) {
-      err_report(publish_safe((sys_safe_reason_e)reason, device[reason]));
+      err_report(publish_safe((sys_system_safe_reason_e)reason, device[reason]));
     }
   }
   bool sweep = false;
@@ -180,7 +182,7 @@ static void on_finish(void* arg) {
  * @param[out] reason The reason the board was in it, 0: it was not
  * @return NULL when every device works; ERR_DEV_SAFE_STATE when the board enters the safe state meanwhile
  */
-static err_h resume_all(uint8_t* reason) {
+static err_h resume_all(sys_system_safe_reason_e* reason) {
   U_MUTEX_GUARD(sys_safe_mutex);
   bool entering = false;
   {
@@ -215,12 +217,12 @@ static err_h resume_all(uint8_t* reason) {
 }
 
 err_h sys_system_leave_safe_state(void) {
-  uint8_t reason = 0;
+  sys_system_safe_reason_e reason = 0;
   ERR_TRY(resume_all(&reason));
   return reason != 0 ? SYS_EVENT_PUBLISH(SYS_EV_SAFE_LEFT, SYS_DEVICE_ID_NONE, reason) : NULL;
 }
 
-void sys_system_safe_state_get(uint8_t* reason, uint32_t* for_ms) {
+void sys_system_safe_state_get(sys_system_safe_reason_e* reason, uint32_t* for_ms) {
   TickType_t since = 0;
   {
     U_CRITICAL_GUARD(&s_lock);
@@ -235,7 +237,8 @@ void sys_system_safe_state_get(uint8_t* reason, uint32_t* for_ms) {
  * ------------------------------------------------------------------------- */
 
 /** @brief The answer of the command behind the boot's records: they have run. */
-static err_h on_records_ran(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h on_records_ran(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data,
+                            uint32_t len) {
   (void)ctx, (void)cmd, (void)status, (void)data, (void)len;
   return SYS_EVENT_PUBLISH(SYS_EV_STARTED, SYS_DEVICE_ID_NONE, 0);
 }
@@ -254,7 +257,7 @@ err_h sys_system_tell_started(void) {
  * @param[in] flags  Router flags (e.g., ROUTER_FLAG_URGENT).
  * @param[in] except Peer source ID to skip, or CMD_SRC_NONE.
  */
-static void broadcast(cmd_in_t req, uint8_t flags, uint8_t except) {
+static void broadcast(cmd_in_t req, router_flag_e flags, uint8_t except) {
   err_report(sys_session_broadcast_except(req, flags, except));
 }
 
@@ -267,7 +270,7 @@ static void broadcast(cmd_in_t req, uint8_t flags, uint8_t except) {
 static err_h on_gone(const sys_event_t* event, void* ctx) {
   (void)ctx;
   if (SYS_EVENT_DATA(event, SESSION_EV_GONE)->safety != 0u) {
-    sys_system_request_safe_state(SYS_SAFE_DEADMAN, SYS_DEVICE_ID_NONE);
+    sys_system_request_safe_state(SYS_SYSTEM_SAFE_DEADMAN, SYS_DEVICE_ID_NONE);
     broadcast(CMD_REQUEST_WRITE(SYS, OP_STOP), ROUTER_FLAG_URGENT, CMD_SRC_NONE);
   }
   return NULL;
@@ -314,7 +317,8 @@ static bool gives_time(void) {
  * @param[in] len    Its bytes.
  * @return NULL; else the call's error, or the clock's.
  */
-static err_h on_time_answer(void* ctx, const cmd_req_t* cmd, uint8_t status, const uint8_t* data, uint32_t len) {
+static err_h on_time_answer(void* ctx, const cmd_req_t* cmd, router_status_e status, const uint8_t* data,
+                            uint32_t len) {
   (void)cmd;
   if (status != ROUTER_STATUS_OK) {
     err_h chain = NULL;

@@ -18,7 +18,7 @@
 
 /** @brief A widget's type. Wire format: never renumber. */
 //#ref-enum @alias Widget type
-typedef enum sys_screen_type_e {
+typedef enum sys_screen_type_e : uint8_t {
     SYS_SCREEN_TYPE_SCREEN    = 0, //@alias Screen @description A screen: a top object with no parent, shown by SHOW
     SYS_SCREEN_TYPE_CONTAINER = 1, //@alias Container @description A plain object that holds others
     SYS_SCREEN_TYPE_LABEL     = 2, //@alias Label @description A text
@@ -37,7 +37,7 @@ typedef enum sys_screen_type_e {
  * back to the engine's default (or inherited). Wire format: never renumber.
  */
 //#ref-enum @alias Widget property
-typedef enum sys_screen_prop_e {
+typedef enum sys_screen_prop_e : uint8_t {
     SYS_SCREEN_PROP_X               = 1,  //@alias X @description i16 x: in its parent, px; every widget
     SYS_SCREEN_PROP_Y               = 2,  //@alias Y @description i16 y: in its parent, px; every widget
     SYS_SCREEN_PROP_WIDTH           = 3,  //@alias Width @description i16 w (or empty to reset): px; every widget
@@ -98,14 +98,14 @@ typedef struct {
 /** @brief SCREEN_OP_ADD args: an object, its type and where it goes */
 typedef struct {
     uint8_t id;     /**< 1 .. CONFIG_SYS_SCREEN_OBJECTS_MAX, free */
-    uint8_t type;   /**< sys_screen_type_e */
+    sys_screen_type_e type;
     uint8_t parent; /**< A widget's: a screen or a widget that exists; a screen's: SYS_SCREEN_ID_NONE */
 } __attribute__((packed)) sys_screen_add_t;
 
 /** @brief SCREEN_OP_SET args: the head; the property's value follows it (sys_screen_prop_e) */
 typedef struct {
-    uint8_t id;   /**< A screen or a widget that exists */
-    uint8_t prop; /**< sys_screen_prop_e, one of the object's type */
+    uint8_t id;              /**< A screen or a widget that exists */
+    sys_screen_prop_e prop;  /**< One of the object's type */
 } __attribute__((packed)) sys_screen_set_t;
 
 /**
@@ -116,14 +116,14 @@ typedef struct {
  * @param[out] out The value's size in bytes
  * @return false when `prop` is no sys_screen_prop_e
  */
-bool sys_screen_prop_size(uint8_t prop, uint8_t *out);
+bool sys_screen_prop_size(sys_screen_prop_e prop, uint8_t *out);
 
 /**
  * @brief Whether property `prop`'s number is an f32 (4 bytes); every other number is whole.
  * @param prop sys_screen_prop_e
  * @return true for an f32; false for the others and for no sys_screen_prop_e
  */
-bool sys_screen_prop_is_float(uint8_t prop);
+bool sys_screen_prop_is_float(sys_screen_prop_e prop);
 
 /**
  * @brief Makes object `id` of `type` and puts it in the table: an empty screen (SYS_SCREEN_TYPE_SCREEN, no parent) or a
@@ -135,7 +135,7 @@ bool sys_screen_prop_is_float(uint8_t prop);
  *         ERR_SCREEN_ID_TAKEN{id}, the errors of sys_render_pool_check (ERR_RENDER_NOT_INSTALLED,
  *         ERR_RENDER_POOL_BELOW_RESERVE), ERR_SCREEN_CREATE_FAILED{id}, or NULL
  */
-MUST_USE err_h sys_screen_add(uint8_t id, uint8_t type, uint8_t parent);
+MUST_USE err_h sys_screen_add(uint8_t id, sys_screen_type_e type, uint8_t parent);
 
 /**
  * @brief Removes object `id`, a screen or a widget, and every object inside it; their IDs are free again.
@@ -157,7 +157,7 @@ MUST_USE err_h sys_screen_remove(uint8_t id);
  *         0xFFFFFF, a font past SYS_SCREEN_FONT_LAST), ERR_NULL_PTR (no data with a length), the errors of
  *         sys_render_pool_check (what the engine copies: a text's bytes and its NUL, a chart's points), or NULL
  */
-MUST_USE err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32_t len);
+MUST_USE err_h sys_screen_set(uint8_t id, sys_screen_prop_e prop, const void *data, uint32_t len);
 
 /**
  * @brief Shows screen `id` on the display.

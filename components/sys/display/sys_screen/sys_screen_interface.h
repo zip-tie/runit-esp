@@ -8,6 +8,8 @@
 
 #include <stdint.h>
 
+#include "sys_screen.h"
+
 /** @brief The engine's side of the objects: one table of what sys_screen asks of it */
 typedef struct sys_screen_driver_s {
     /**
@@ -19,7 +21,7 @@ typedef struct sys_screen_driver_s {
      * @param id The ID the object is tied to
      * @return The engine's object, NULL when it made none
      */
-    void *(*create)(uint8_t type, void *parent, uint8_t id);
+    void *(*create)(sys_screen_type_e type, void *parent, uint8_t id);
     /**
      * @brief Deletes `obj` and every object inside it, each with its sys_screen_engine_deleted
      * @param obj The engine object
@@ -35,7 +37,7 @@ typedef struct sys_screen_driver_s {
      * @param data The value, packed little-endian
      * @param len Its bytes
      */
-    void (*set)(void *obj, uint8_t type, uint8_t prop, const void *data, uint32_t len);
+    void (*set)(void *obj, sys_screen_type_e type, sys_screen_prop_e prop, const void *data, uint32_t len);
     /**
      * @brief Shows screen `obj` on the display
      * @param obj The engine object of a screen

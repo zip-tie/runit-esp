@@ -81,7 +81,7 @@ void sys_data_provider_type_register(const sys_data_provider_type_t* type) {
  * @param[in] head  Packet, or its first part.
  * @param[in] body  The rest of a packet in two parts.
  */
-static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                     cmd_in_t body) {
   prov_slot_t* s = DATA_MATRIX_OWNER(self, prov_slot_t, p.port);
   (void)__atomic_fetch_add(&s->in_flight, 1u, __ATOMIC_SEQ_CST);
@@ -107,7 +107,8 @@ static void close_line(prov_slot_t* s) {
   }
 }
 
-err_h sys_data_provider_create(uint8_t id, uint8_t type_id, bool system, const void* cfg, uint32_t cfg_len) {
+err_h sys_data_provider_create(uint8_t id, sys_data_provider_type_e type_id, bool system, const void* cfg,
+                               uint32_t cfg_len) {
   U_MUTEX_GUARD(s_ctrl);
   const sys_data_provider_type_t* type = NULL;
   for (uint32_t i = 0; type == NULL && i < s_type_count; i++) {
@@ -175,7 +176,7 @@ uint32_t sys_data_provider_list(sys_data_provider_row_t* rows) {
   return n;
 }
 
-err_h sys_data_provider_own_op(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
+err_h sys_data_provider_own_op(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out) {
   U_MUTEX_GUARD(s_ctrl);  // no CREATE / REMOVE meanwhile: the slot stays
   prov_slot_t* s = find(id);
   ERR_CHECK(s != NULL, ERR_PROV_NOT_FOUND, .provider = id);
@@ -188,8 +189,8 @@ err_h sys_data_provider_own_op(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in
   return fn(&s->p, in, out);
 }
 
-uint8_t sys_data_provider_state(uint8_t id) {
-  uint8_t state = 0;
+sys_data_provider_state_e sys_data_provider_state(uint8_t id) {
+  sys_data_provider_state_e state = 0;
   U_CRITICAL_GUARD(&s_lock);
   for (uint32_t i = 0; i < CONFIG_SYS_DATA_PROVIDER_MAX; i++) {
     if (s_slots[i].type != NULL && (uint8_t)s_slots[i].p.port.id == id) {

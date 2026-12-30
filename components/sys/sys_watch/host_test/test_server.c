@@ -377,7 +377,7 @@ void test_an_entry_of_an_owner_with_no_watch_sub_port_goes_to_the_raw_outputs_on
   TEST_ASSERT_EQUAL_UINT32(0, tprov_logged);
 }
 
-static uint8_t queue_watch(uint8_t src, uint8_t dir, uint8_t op, const void* payload, uint32_t len) {
+static uint8_t queue_watch(uint8_t src, cmd_dir_e dir, uint8_t op, const void* payload, uint32_t len) {
   uint8_t f[CMD_HEAD + 2u + 32u];
   const cmd_hdr_t h = {.type = CMD_TYPE(CMD_REQUEST), .src = src, .key = MODULE_ID_WATCH, .seq = 1};
   memcpy(f, &h, CMD_HEAD);

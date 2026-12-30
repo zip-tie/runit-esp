@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "errors.h"
+#include "sys_screen.h"
 #include "utils.h"
 #include "vm_screen_adapter_id.h"
 #include "vm_screen_errors.h"
@@ -21,7 +22,7 @@
 
 /** @brief How changes of a bound value are sent to the screen. Wire format: never renumber. */
 //#ref-enum @alias Screen binding mode
-typedef enum vm_screen_mode_e {
+typedef enum vm_screen_mode_e : uint8_t {
   VM_SCREEN_MODE_LATEST = 0, //@alias Latest @description One SET on its way at most; the changes meanwhile go as one
   VM_SCREEN_MODE_EVERY  = 1, //@alias Every @description Every VM pass that wrote the value sends a SET (e.g. a chart's points)
 } vm_screen_mode_e;
@@ -45,8 +46,8 @@ typedef enum vm_screen_mode_e {
  * @return ERR_VM_SCREEN_PROP{widget_id, prop}, ERR_VM_SCREEN_MODE{widget_id, mode},
  *         ERR_VM_SCREEN_BIND_TAKEN{widget_id, prop}, ERR_VM_SCREEN_BINDS_FULL{widget_id, max}, or NULL
  */
-MUST_USE err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t board, uint8_t widget_id, uint8_t prop,
-                                      uint8_t mode);
+MUST_USE err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t board, uint8_t widget_id,
+                                      sys_screen_prop_e prop, vm_screen_mode_e mode);
 
 /**
  * @brief Binds a text template to SYS_SCREEN_PROP_TEXT of widget `widget_id` of `board`'s screen in update mode `mode`.
@@ -61,7 +62,7 @@ MUST_USE err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t boa
  * @return ERR_VM_SCREEN_MODE, ERR_VM_SCREEN_BIND_TAKEN, ERR_VM_SCREEN_BINDS_FULL, ERR_VM_SCREEN_TEMPLATE,
  *         ERR_VM_SCREEN_TEMPLATES_FULL, or NULL
  */
-MUST_USE err_h vm_screen_adapter_bind_template(uint8_t board, uint8_t widget_id, uint8_t mode, uint8_t slot_n,
+MUST_USE err_h vm_screen_adapter_bind_template(uint8_t board, uint8_t widget_id, vm_screen_mode_e mode, uint8_t slot_n,
                                                const void *data, uint32_t data_len);
 
 /**

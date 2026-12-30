@@ -240,8 +240,8 @@ ROUTER_READ(VM, OP_STATUS) {
   const bool loaded = vm_loader_state() == VM_LOAD_OPEN;
   const bool ready = loaded && incomplete == NULL;
   if (incomplete) err_free(incomplete);
-  value->mode = (uint8_t)run.mode;
-  value->load_state = (uint8_t)vm_loader_state();
+  value->mode = run.mode;
+  value->load_state = vm_loader_state();
   value->ready = ready;
   value->fault_latched = fault.latched;
   value->fault_device = fault.device_id;
@@ -268,7 +268,7 @@ ROUTER_READ(VM, OP_STATUS) {
 static err_h on_safe(const sys_event_t* event, void* ctx) {
   (void)ctx;
   vm_exec_request_retain_save();  // before the stop: the VM task sees it once the pass let go
-  if (event->key.channel == SYS_SAFE_FAULT) {
+  if (event->key.channel == SYS_SYSTEM_SAFE_FAULT) {
     vm_exec_fault_latch(event->key.source);  // requests the stop
   } else {
     vm_exec_note_cause(VM_EVENT_CAUSE_SAFE);

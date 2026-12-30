@@ -32,7 +32,7 @@ static void reply_last_ok(uint8_t prov, uint8_t peer) {
 }
 
 /** @brief Sends a WATCH PUSH entry from `src` on provider `prov`. */
-static void push_entry(uint8_t prov, uint8_t src, uint8_t owner, uint8_t id, uint8_t status, const void* data,
+static void push_entry(uint8_t prov, uint8_t src, uint8_t owner, uint8_t id, router_status_e status, const void* data,
                        uint32_t len) {
   uint8_t body[SYS_WATCH_ENTRY_HEAD + CMD_DATA_MAX];
   body[0] = owner;
@@ -281,7 +281,7 @@ void test_staleness_write_invalidation_session_gone_and_idle_remove(void) {
 }
 
 /** @brief A cached read of k_rd that is active and holds an entry. */
-static void hold(uint8_t status, const void* data, uint32_t n) {
+static void hold(router_status_e status, const void* data, uint32_t n) {
   uint8_t buf[8];
   uint32_t len = 0;
   TEST_ASSERT_ERR_IS(ERR_WATCH_NO_VALUE, sys_watch_read(PEER, (cmd_in_t){k_rd, sizeof k_rd}, buf, sizeof buf, &len));

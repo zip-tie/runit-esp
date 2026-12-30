@@ -27,7 +27,7 @@
  * DOWN on a change of STATE_UP only.
  */
 #define SYS_DATA_PROVIDER_EVENTS(X, P)                                      \
-  X(P, CREATED, 0x01, 0,                { uint8_t type; uint8_t state; }) \
+  X(P, CREATED, 0x01, 0,                { uint8_t type; sys_data_provider_state_e state; }) \
   X(P, REMOVED, 0x02, 0,                { uint8_t type; })                \
   X(P, UP,      0x03, SYS_EVENT_NOTIFY, {})                               \
   X(P, DOWN,    0x04, SYS_EVENT_NOTIFY, {})

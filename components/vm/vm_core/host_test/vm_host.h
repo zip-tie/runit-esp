@@ -34,7 +34,7 @@
 
 /* ---- router helpers -------------------------------------------------------------------------------------------- */
 
-static inline err_h vmh_op_dir(uint8_t dir, uint8_t op, const void* payload, uint32_t len, void* reply, uint32_t cap,
+static inline err_h vmh_op_dir(cmd_dir_e dir, uint8_t op, const void* payload, uint32_t len, void* reply, uint32_t cap,
                                uint32_t* reply_len) {
   static uint8_t req[3 + VMH_FRAME + 64];
   TEST_ASSERT_TRUE_MESSAGE(len <= VMH_FRAME + 64, "frame too long for the test's buffer");
@@ -122,7 +122,7 @@ static inline void vmh_record(vmh_prog_t* p, uint8_t op, const void* rec, uint16
   f[0]++;
 }
 
-static inline uint16_t vmh_obj(vmh_prog_t* p, vm_obj_t_e type, uint16_t n, uint8_t flags, const char* name) {
+static inline uint16_t vmh_obj(vmh_prog_t* p, vm_obj_t_e type, uint16_t n, vm_obj_flag_e flags, const char* name) {
   TEST_ASSERT_TRUE_MESSAGE(p->objs < VMH_MAX_OBJ, "too many objects");
   const uint16_t id = p->objs++;
   p->type[id] = (uint8_t)type;
@@ -372,8 +372,8 @@ typedef struct {
 } vmh_tele_t;
 static vmh_tele_t vmh_tele;
 
-static inline void vmh_tele_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
-                               cmd_in_t body) {
+static inline void vmh_tele_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags,
+                               cmd_in_t head, cmd_in_t body) {
   uint8_t data[HOST_PACKET_MAX];
   const uint32_t len = host_packet_join(data, head, body);
   (void)self, (void)from, (void)flags;

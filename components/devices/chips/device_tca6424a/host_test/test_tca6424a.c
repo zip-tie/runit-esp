@@ -42,7 +42,7 @@ static err_h set_level(uint8_t pin, uint8_t level) {
   return SYS_DEVICE_SET(TCA, CONTRACT_IO, OP_LEVEL, .pin = pin, .level = level);
 }
 
-static err_h set_mode(uint8_t pin, uint8_t mode) {
+static err_h set_mode(uint8_t pin, sys_io_intr_mode_e mode) {
   return SYS_DEVICE_SET(TCA, CONTRACT_IO, OP_MODE, .pin = pin, .mode = mode);
 }
 

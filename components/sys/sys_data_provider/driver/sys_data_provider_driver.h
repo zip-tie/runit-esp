@@ -41,7 +41,7 @@ typedef struct sys_data_provider sys_data_provider_t;
 /** @brief The base of every provider: the first field (`base`) of the driver's own struct. */
 struct sys_data_provider {
   data_matrix_port_t port;  /**< Its only data interface: named, its input set and registered by the registry */
-  uint8_t state;            /**< SYS_DATA_PROVIDER_STATE_* */
+  sys_data_provider_state_e state;
 };
 
 /**
@@ -62,7 +62,7 @@ typedef struct {
 
 /** @brief A driver type: its cfg size, its create, remove and line input, its own ops. */
 typedef struct {
-  uint8_t type;      /**< sys_data_provider_type_e */
+  sys_data_provider_type_e type;
   uint16_t cfg_size; /**< sizeof its CREATE cfg (packed) */
   /** @brief Makes the instance: its line, p->state (WIRED, FRAMED, UP); an error and nothing is made. */
   err_h (*create)(sys_data_provider_t* p, const void* cfg);

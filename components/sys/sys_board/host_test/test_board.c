@@ -45,7 +45,7 @@ ROUTER_MODULE_REGISTER(BT_KEY, bt_router)
 static uint8_t s_ans[128];
 static uint32_t s_ans_len;
 
-static err_h route_board(uint8_t dir, uint8_t op, const void* args, uint32_t len) {
+static err_h route_board(cmd_dir_e dir, uint8_t op, const void* args, uint32_t len) {
   uint8_t req[64] = {MODULE_ID_BOARD, dir, op};
   if (len > 0) {
     memcpy(req + 3, args, len);

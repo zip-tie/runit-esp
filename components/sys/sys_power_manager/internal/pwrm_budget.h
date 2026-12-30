@@ -22,9 +22,9 @@ typedef struct {
 
 /** @brief A registered rail: its configuration, its state and its responses. */
 typedef struct {
-  sys_power_rail_t cfg;                     /**< As RAIL gave it */
-  pwrm_rail_state_t st;                     /**< Now */
-  uint8_t responses[SYS_POWER_KIND_COUNT];  /**< sys_power_response_e per sys_power_kind_e */
+  sys_power_rail_t cfg;                                  /**< As RAIL gave it */
+  pwrm_rail_state_t st;                                  /**< Now */
+  sys_power_response_e responses[SYS_POWER_KIND_COUNT];  /**< One per sys_power_kind_e */
 } pwrm_rail_t;
 
 /** @brief What the rails must fit in: the board's limits, the budget and how strictly it is held. */

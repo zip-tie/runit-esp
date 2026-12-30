@@ -9,6 +9,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "vm_obj.h"
+
 enum {
   /** @brief The byte of a template that stands for the next value (never a byte of UTF-8). */
   VM_TEXT_SLOT_MARK = 0xFFu,
@@ -17,7 +19,7 @@ enum {
 };
 
 /** @brief How a slot shows a number. Wire format: never renumber. */
-typedef enum {
+typedef enum vm_text_format_e : uint8_t {
   VM_TEXT_NUMBER     = 0, /**< Decimal: `decimals` places for a float */
   VM_TEXT_TIME       = 1, /**< A time of day, HH:MM:SS, from seconds (since midnight or 1970: the day is dropped) */
   VM_TEXT_DURATION   = 2, /**< A length of time, H:MM:SS, from seconds; the hours do not wrap, a minus sign below 0 */
@@ -29,11 +31,11 @@ typedef enum {
 
 /** @brief The value of a slot, and how it is shown. */
 typedef struct {
-  const uint8_t* data; /**< A number's bytes, or a text's; NULL: there is none, `--` stands for it */
-  uint32_t len;        /**< Bytes of a text, up to the zeros that fill its buffer; ignored for a number */
-  uint8_t type;        /**< vm_obj_t_e: a number (U8, U32, I32, F, B) or STR; `--` for any other */
-  uint8_t decimals;    /**< Decimal places of a float shown as a NUMBER */
-  uint8_t format;      /**< vm_text_format_e; ignored for a text */
+  const uint8_t* data;      /**< A number's bytes, or a text's; NULL: there is none, `--` stands for it */
+  uint32_t len;             /**< Bytes of a text, up to the zeros that fill its buffer; ignored for a number */
+  vm_obj_t_e type;          /**< A number (U8, U32, I32, F, B) or STR; `--` for any other */
+  uint8_t decimals;         /**< Decimal places of a float shown as a NUMBER */
+  vm_text_format_e format;  /**< Ignored for a text */
 } vm_text_value_t;
 
 /** @brief Gives the value of slot `slot` (0 is the first mark of the template). */
@@ -75,4 +77,4 @@ uint32_t vm_text_fit(const uint8_t* p, uint32_t len, uint32_t room);
  * @param[out] out Receives the number.
  * @return false for any other type (STR) or a float that is not finite.
  */
-bool vm_text_number(uint8_t type, const uint8_t* p, double* out);
+bool vm_text_number(vm_obj_t_e type, const uint8_t* p, double* out);

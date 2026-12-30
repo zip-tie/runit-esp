@@ -48,7 +48,7 @@ static const char* const k_sev_names[] = {"NONE", "LOW", "MEDIUM", "HIGH", "CRIT
  * @param sev The severity, err_sev_e.
  * @return Its name from k_sev_names, "?" past the known ones.
  */
-static const char* sev_name(uint8_t sev) {
+static const char* sev_name(err_sev_e sev) {
   return sev < sizeof(k_sev_names) / sizeof(k_sev_names[0]) ? k_sev_names[sev] : "?";
 }
 
@@ -108,7 +108,7 @@ void err_log_ctx(err_h chain, const char* context) {
     return;
   }
 
-  uint8_t sev = err_chain_sev(chain);
+  err_sev_e sev = err_chain_sev(chain);
   esp_log_level_t level = sev >= ERR_SEV_HIGH ? ESP_LOG_ERROR : sev == ERR_SEV_MEDIUM ? ESP_LOG_WARN : ESP_LOG_INFO;
   if (context != NULL) {
     ESP_LOG_LEVEL(level, TAG, "%s", context);

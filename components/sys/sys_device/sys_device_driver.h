@@ -90,7 +90,7 @@ typedef struct {
   cmd_f read;    /**< The read side's handler; NULL: the device has no read side for this op */
   cmd_f write;   /**< The write side's handler; NULL: the device has no write side for this op */
   /* SYS_DEVICE_OP_*: a row gets them from its table (OP_ENTRY*), a contract's or the device's own. */
-  uint8_t flags; /**< SYS_DEVICE_OP_* flags of the op */
+  sys_device_op_flag_e flags;  /**< The flags of the op */
 } sys_device_op_t;
 
 /**
@@ -345,7 +345,7 @@ MUST_USE err_h sys_device_res_add(uint8_t owner, sys_device_res_t* res, sys_devi
  *         uses `user` already, itself or through other devices, ERR_DEV_UNKNOWN_OP{op} unless it has that op and side
  * @usage ERR_TRY(sys_device_require_op(id, c->oe.device, CONTRACT_IO_OP_LEVEL, CMD_DIR_WRITE));
  */
-MUST_USE err_h sys_device_require_op(uint8_t user, uint8_t dep, uint16_t op, uint8_t dir);
+MUST_USE err_h sys_device_require_op(uint8_t user, uint8_t dep, uint16_t op, cmd_dir_e dir);
 
 /**
  * @brief sys_device_require_op() for a device whose ops need no check: a dependency only.

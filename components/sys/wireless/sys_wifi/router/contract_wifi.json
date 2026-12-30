@@ -24,7 +24,7 @@
               "id": "state",
               "label": "State",
               "type": "enum",
-              "enum": "sys_wifi_state_t",
+              "enum": "sys_wifi_state_e",
               "raw_type": "u8",
               "size": 1,
               "offset": 0,

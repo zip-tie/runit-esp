@@ -27,7 +27,7 @@ typedef struct {
      * @brief Sets property `prop` of the type's own (checked already); NULL: the type has none.
      * @return false when `prop` is not one of its own: the shared ones then set it
      */
-    bool (*set)(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len);
+    bool (*set)(lv_obj_t *obj, sys_screen_prop_e prop, const uint8_t *data, uint32_t len);
 } widget_t;
 
 /** @brief The display's own blank screen, remembered before the first show: deleting the active screen loads it */
@@ -84,11 +84,11 @@ static lv_color_t color_or_primary(lv_obj_t *obj, const uint8_t *data, uint32_t 
 /* ---- local styles ---------------------------------------------------------------------------------------------- */
 
 /** @brief What a style property's value is made of */
-typedef enum {
+typedef enum sys_screen_kind_e : uint8_t {
     KIND_NUM,    /**< an i16 (a coordinate, a size, an opacity) */
     KIND_COLOR,  /**< a u32 0xRRGGBB */
     KIND_FONT,   /**< a sys_screen_font_e of one byte */
-} kind_e;
+} sys_screen_kind_e;
 
 /**
  * @brief Sets local style `prop` of `obj` at `sel`, only when it differs (LVGL refreshes the object on every
@@ -96,12 +96,12 @@ typedef enum {
  * @param obj The LVGL object
  * @param prop LV_STYLE_*
  * @param sel Style selector (part)
- * @param kind kind_e of the value
+ * @param kind sys_screen_kind_e of the value
  * @param data The value, little-endian
  * @param len Its bytes, 0 to remove
  */
-static void style_set(lv_obj_t *obj, lv_style_prop_t prop, lv_style_selector_t sel, uint8_t kind, const uint8_t *data,
-                      uint32_t len)
+static void style_set(lv_obj_t *obj, lv_style_prop_t prop, lv_style_selector_t sel, sys_screen_kind_e kind,
+                      const uint8_t *data, uint32_t len)
 {
     lv_style_value_t cur;
     const bool found = lv_obj_get_local_style_prop(obj, prop, &cur, sel) == LV_STYLE_RES_FOUND;
@@ -137,7 +137,7 @@ static void style_set(lv_obj_t *obj, lv_style_prop_t prop, lv_style_selector_t s
 /** @brief A property every object shares: the local style of its main part that holds it */
 typedef struct {
     lv_style_prop_t style;
-    uint8_t kind;  // kind_e
+    sys_screen_kind_e kind;
 } shared_t;
 
 /** @brief The shared properties by sys_screen_prop_e */
@@ -162,7 +162,7 @@ static const shared_t k_shared[SYS_SCREEN_PROP_LAST + 1] = {
  * @param data The value, little-endian
  * @param len Its bytes (0 resets)
  */
-static void shared_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
+static void shared_set(lv_obj_t *obj, sys_screen_prop_e prop, const uint8_t *data, uint32_t len)
 {
     if (prop == SYS_SCREEN_PROP_VISIBLE) {
         lv_obj_set_flag(obj, LV_OBJ_FLAG_HIDDEN, data[0] == 0u);
@@ -199,7 +199,7 @@ static lv_obj_t *plain_create(lv_obj_t *parent)
  * @param len Their count
  * @return true when the property is the label's own, else false
  */
-static bool label_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
+static bool label_set(lv_obj_t *obj, sys_screen_prop_e prop, const uint8_t *data, uint32_t len)
 {
     if (prop != SYS_SCREEN_PROP_TEXT) {
         return false;
@@ -224,7 +224,7 @@ static bool label_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t
  * @param len Its bytes
  * @return true when the property is the bar's own, else false
  */
-static bool bar_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
+static bool bar_set(lv_obj_t *obj, sys_screen_prop_e prop, const uint8_t *data, uint32_t len)
 {
     switch (prop) {
     case SYS_SCREEN_PROP_VALUE:
@@ -264,7 +264,7 @@ static lv_obj_t *arc_create(lv_obj_t *parent)
  * @param len Its bytes
  * @return true when the property is the arc's own, else false
  */
-static bool arc_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
+static bool arc_set(lv_obj_t *obj, sys_screen_prop_e prop, const uint8_t *data, uint32_t len)
 {
     switch (prop) {
     case SYS_SCREEN_PROP_VALUE:
@@ -293,7 +293,7 @@ static bool arc_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t l
  * @param len Its bytes
  * @return true when the property is the LED's own, else false
  */
-static bool led_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
+static bool led_set(lv_obj_t *obj, sys_screen_prop_e prop, const uint8_t *data, uint32_t len)
 {
     switch (prop) {
     case SYS_SCREEN_PROP_VALUE: {
@@ -656,7 +656,7 @@ static lv_obj_t *chart_create(lv_obj_t *parent)
  * @param len Its bytes
  * @return true when the property is the chart's own, else false
  */
-static bool chart_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
+static bool chart_set(lv_obj_t *obj, sys_screen_prop_e prop, const uint8_t *data, uint32_t len)
 {
     chart_t *c = lv_obj_get_user_data(obj);
     switch (prop) {
@@ -742,7 +742,7 @@ static void on_blank_delete(lv_event_t *e)
  * @param id The object's ID
  * @return The object, NULL when none was made
  */
-static void *drv_create(uint8_t type, void *parent, uint8_t id)
+static void *drv_create(sys_screen_type_e type, void *parent, uint8_t id)
 {
     lv_obj_t *obj = k_widgets[type].create((lv_obj_t *)parent);
     if (obj != NULL) {
@@ -774,7 +774,7 @@ static void drv_destroy(void *obj)
  * @param data The value, little-endian
  * @param len Its bytes (0 resets size, colours or font)
  */
-static void drv_set(void *obj, uint8_t type, uint8_t prop, const void *data, uint32_t len)
+static void drv_set(void *obj, sys_screen_type_e type, sys_screen_prop_e prop, const void *data, uint32_t len)
 {
     lv_obj_t *o = (lv_obj_t *)obj;
     const widget_t *w = &k_widgets[type];

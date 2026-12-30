@@ -92,7 +92,7 @@ static err_h write_fixed_header(uint8_t *buf, size_t buf_sz, uint8_t header, siz
  * @param msg_id The packet identifier.
  * @return true when valid.
  */
-static bool is_valid_qos_and_msg_id(sys_mqtt_qos_t qos, uint16_t msg_id)
+static bool is_valid_qos_and_msg_id(sys_mqtt_qos_e qos, uint16_t msg_id)
 {
     if ((unsigned int)qos > (unsigned int)SYS_MQTT_QOS_2) {
         return false;
@@ -217,7 +217,7 @@ err_h sys_mqtt_codec_build_connect(uint8_t *buf, size_t buf_sz, const char *clie
 }
 
 err_h sys_mqtt_codec_build_publish(uint8_t *buf, size_t buf_sz, const char *topic,
-                                   const uint8_t *payload, size_t payload_len, sys_mqtt_qos_t qos,
+                                   const uint8_t *payload, size_t payload_len, sys_mqtt_qos_e qos,
                                    bool retain, uint16_t msg_id, size_t *out_len)
 {
     size_t topic_len = 0U;
@@ -251,7 +251,7 @@ err_h sys_mqtt_codec_build_publish(uint8_t *buf, size_t buf_sz, const char *topi
 }
 
 err_h sys_mqtt_codec_build_subscribe(uint8_t *buf, size_t buf_sz, const char *topic,
-                                     sys_mqtt_qos_t qos, uint16_t msg_id, size_t *out_len)
+                                     sys_mqtt_qos_e qos, uint16_t msg_id, size_t *out_len)
 {
     size_t topic_len = 0U;
     if (msg_id == 0U || (unsigned int)qos > (unsigned int)SYS_MQTT_QOS_2 || !is_valid_topic(topic, &topic_len)) {
@@ -314,7 +314,7 @@ err_h sys_mqtt_codec_build_puback(uint8_t *buf, size_t buf_sz, uint16_t msg_id, 
 }
 
 err_h sys_mqtt_codec_get_packet_type(const uint8_t *buf, size_t len,
-                                     sys_mqtt_packet_type_t *out_type)
+                                     sys_mqtt_packet_type_e *out_type)
 {
     if (len == 0U) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
@@ -344,7 +344,7 @@ err_h sys_mqtt_codec_get_packet_type(const uint8_t *buf, size_t len,
         return ERR_NEW(ERR_MQTT_PROTOCOL, .packet_type = buf[0]);
     }
 
-    *out_type = (sys_mqtt_packet_type_t)mapped;
+    *out_type = (sys_mqtt_packet_type_e)mapped;
     return NULL;
 }
 
@@ -357,14 +357,14 @@ err_h sys_mqtt_codec_get_packet_type(const uint8_t *buf, size_t len,
  * @param[out] out_rem_len Receives the Remaining Length.
  * @return NULL, or ERR_MQTT_PROTOCOL for a wrong type, a bad length, or a malformed header.
  */
-static err_h parse_fixed_header(const uint8_t *buf, size_t len, sys_mqtt_packet_type_t expected,
+static err_h parse_fixed_header(const uint8_t *buf, size_t len, sys_mqtt_packet_type_e expected,
                                 size_t *out_hdr_len, size_t *out_rem_len)
 {
     if (len < 2U) {
         return ERR_NEW(ERR_MQTT_PROTOCOL, .packet_type = (len > 0U) ? buf[0] : 0U);
     }
 
-    sys_mqtt_packet_type_t pkt_type = SYS_MQTT_PKT_CONNECT;
+    sys_mqtt_packet_type_e pkt_type = SYS_MQTT_PKT_CONNECT;
     ERR_TRY(sys_mqtt_codec_get_packet_type(buf, len, &pkt_type));
     if (pkt_type != expected) {
         return ERR_NEW(ERR_MQTT_PROTOCOL, .packet_type = buf[0]);
@@ -422,7 +422,7 @@ err_h sys_mqtt_codec_parse_connack(const uint8_t *buf, size_t len, uint8_t *out_
 
 err_h sys_mqtt_codec_parse_publish(const uint8_t *buf, size_t len, const char **out_topic,
                                    size_t *out_topic_len, const uint8_t **out_payload,
-                                   size_t *out_payload_len, sys_mqtt_qos_t *out_qos,
+                                   size_t *out_payload_len, sys_mqtt_qos_e *out_qos,
                                    uint16_t *out_msg_id)
 {
     size_t pos = 0U;
@@ -452,7 +452,7 @@ err_h sys_mqtt_codec_parse_publish(const uint8_t *buf, size_t len, const char **
     *out_topic_len = topic_len;
     *out_payload = (payload_len > 0U) ? &buf[pos] : NULL;
     *out_payload_len = payload_len;
-    *out_qos = (sys_mqtt_qos_t)qos_raw;
+    *out_qos = (sys_mqtt_qos_e)qos_raw;
     *out_msg_id = msg_id;
     return NULL;
 }

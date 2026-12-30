@@ -32,22 +32,25 @@
  */
 
 /** @brief What the block does with its object (its state's `mode`). Wire format: never renumber. */
-typedef enum vm_show_mode_e {
+typedef enum vm_show_mode_e : uint8_t {
   VM_SHOW_SCREEN   = 0, /**< Shows the screen on each rising enable */
   VM_SHOW_WHILE_ON = 1, /**< The element is shown while enabled, else hidden */
   VM_HIDE_WHILE_ON = 2, /**< The element is hidden while enabled, else shown */
 } vm_show_mode_e;
 
-/** @brief The enable of the previous pass (an element: the one last queued). */
-#define VM_SHOW_SCREEN_F_PREV_EN (1u << 0)
-/** @brief An element: PREV_EN was queued since the program started. */
-#define VM_SHOW_SCREEN_F_SENT    (1u << 1)
+/** @brief What a SHOW_SCREEN block remembers between its passes, a bit each. */
+typedef enum vm_show_screen_flag_e : uint8_t {
+  /** @brief The enable of the previous pass (an element: the one last queued). */
+  VM_SHOW_SCREEN_F_PREV_EN = 1u << 0,
+  /** @brief An element: PREV_EN was queued since the program started. */
+  VM_SHOW_SCREEN_F_SENT    = 1u << 1,
+} vm_show_screen_flag_e;
 
 /** @brief The state of a SHOW_SCREEN block: what it shows, how, and the enable last seen. */
 typedef struct __attribute__((aligned(4))) {
   uint8_t id;       /**< The screen or the element: its ID on the board, never 0 */
-  uint8_t flags;    /**< VM_SHOW_SCREEN_F_* */
-  uint8_t mode;     /**< vm_show_mode_e */
+  vm_show_screen_flag_e flags;
+  vm_show_mode_e mode;
   uint8_t _pad;     /**< Padding to 4 bytes */
 } vm_block_show_screen_data_t;
 
@@ -71,7 +74,7 @@ static bool vm_verify_show_screen(vm_block_h b) {
  * @param[in]     en    Its enable now.
  */
 static void show_element(vm_block_h b, vm_block_show_screen_data_t* state, bool en) {
-  const uint8_t now = (uint8_t)(VM_SHOW_SCREEN_F_SENT | (en ? VM_SHOW_SCREEN_F_PREV_EN : 0u));
+  const vm_show_screen_flag_e now = VM_SHOW_SCREEN_F_SENT | (en ? VM_SHOW_SCREEN_F_PREV_EN : 0u);
   bool queued = false;
   if (vm_block_first_run(b)) state->flags = 0u;
   if (state->flags != now) {

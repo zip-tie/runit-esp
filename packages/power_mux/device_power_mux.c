@@ -23,11 +23,11 @@ typedef struct __attribute__((packed)) {
 /** @brief Driver context of the mux: its enable claims, the source on now, and the source chosen. */
 typedef struct {
   uint8_t id;
-  sys_io_claim_t en[2];  // source A, source B: locked outputs
+  sys_io_claim_t en[2];              // source A, source B: locked outputs
   bool active_high;
   uint8_t switch_delay_ms;
-  uint8_t source;        // sys_power_supply_source_e: what is on now, or may be: OFF only once its pin was written off
-  uint8_t wanted;        // what was chosen: RESUME restores it
+  sys_power_supply_source_e source;  // what is on now, or may be: OFF only once its pin was written off
+  sys_power_supply_source_e wanted;  // what was chosen: RESUME restores it
 } mux_t;
 
 #define SYS_DEVICE_CTX mux_t
@@ -58,7 +58,7 @@ static err_h mux_off(mux_t* c) {
  * @param target SYS_POWER_SUPPLY_OFF, SYS_POWER_SUPPLY_A or SYS_POWER_SUPPLY_B
  * @return NULL on success, else the pin error
  */
-static err_h mux_apply(mux_t* c, uint8_t target) {
+static err_h mux_apply(mux_t* c, sys_power_supply_source_e target) {
   if (c->source == target) {
     return NULL;
   }

@@ -120,7 +120,7 @@
       "hint": "Load the program again (Run): the block refers to something the program does not have.",
       "fields": {
         "kind": {
-          "enum_ref": "vm_ref_kind"
+          "enum_ref": "vm_ref_kind_e"
         },
         "slot": {
           "id_kind_by": {
@@ -154,7 +154,7 @@
       "hint": "Let only one block write the variable.",
       "fields": {
         "kind": {
-          "enum_ref": "vm_ref_kind"
+          "enum_ref": "vm_ref_kind_e"
         },
         "slot": {
           "id_kind_by": {

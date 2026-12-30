@@ -43,7 +43,7 @@ static void make(uint32_t bytes, uint32_t urgent_bytes) {
 }
 
 /** @brief Queues `len` bytes, the first of them `first`, without a second part. */
-static bool push(uint8_t first, uint32_t len, uint8_t flags, uint32_t wait_ms) {
+static bool push(uint8_t first, uint32_t len, cmd_send_flag_e flags, uint32_t wait_ms) {
   uint8_t bytes[600] = {first};
   return link_txq_push(s_q, &(cmd_in_t){bytes, len}, 1, flags, wait_ms);
 }

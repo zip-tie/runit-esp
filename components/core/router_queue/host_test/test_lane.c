@@ -41,7 +41,7 @@ void tearDown(void) {
 }
 
 /** @brief Injects NOTE `letter` for the module `key`, answered to done(). */
-static void inject_note(uint8_t key, char letter, uint8_t flags) {
+static void inject_note(uint8_t key, char letter, router_flag_e flags) {
   const uint8_t req[] = {key, CMD_DIR_WRITE, QT_OP_NOTE, (uint8_t)letter};
   TEST_ASSERT_NULL(router_inject((cmd_in_t){req, sizeof req}, flags, done, NULL));
 }

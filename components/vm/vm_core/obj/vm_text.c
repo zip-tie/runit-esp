@@ -30,7 +30,7 @@ uint32_t vm_text_fit(const uint8_t* p, uint32_t len, uint32_t room) {
   return n;
 }
 
-bool vm_text_number(uint8_t type, const uint8_t* p, double* out) {
+bool vm_text_number(vm_obj_t_e type, const uint8_t* p, double* out) {
   switch (type) {
     case VM_OBJ_U8:
     case VM_OBJ_B:   *out = p[0]; return true;
@@ -85,7 +85,7 @@ static int format_date(char* buf, size_t cap, int32_t days) {
  * @param format vm_text_format_e, not VM_TEXT_NUMBER.
  * @return The length the text takes, as snprintf returns it (without the NUL); 0: there is no such date.
  */
-static int format_time(char* buf, size_t cap, double s, uint8_t format) {
+static int format_time(char* buf, size_t cap, double s, vm_text_format_e format) {
   if (format != VM_TEXT_DURATION) {
     const int64_t t = (int64_t)floor(s);
     const int day = (int)((t % DAY_S + DAY_S) % DAY_S);

@@ -22,7 +22,7 @@ typedef struct {
   const uint8_t* data; /**< Where its bytes are read */
   uint32_t code;       /**< The address its code runs at */
   uint32_t size;       /**< Its bytes */
-  uint8_t chip;        /**< package_chip_e */
+  package_chip_e chip;
 } package_flash_t;
 
 /**

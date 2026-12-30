@@ -147,7 +147,7 @@ err_h vm_internal_scalar_payload_check(vm_obj_payload_t p, vm_obj_h owner, uint1
   return NULL;
 }
 
-VM_HOT err_h vm_internal_store_as(vm_obj_h owner, void* ptr, uint8_t type, vm_val_t v, vm_obj_t_e src_type) {
+VM_HOT err_h vm_internal_store_as(vm_obj_h owner, void* ptr, vm_obj_t_e type, vm_val_t v, vm_obj_t_e src_type) {
   vm_val_t n;
   switch (type) {
     case VM_OBJ_F:

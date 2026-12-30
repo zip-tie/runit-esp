@@ -39,11 +39,11 @@ _Static_assert(CONFIG_SYS_RENDER_QUEUE_SIZE % 4 == 0, "SYS_RENDER_QUEUE_SIZE mus
 
 /** @brief The panel as install reads it: native size, the draw buffer and the first rotation */
 typedef struct {
-    uint16_t width;      /**< Native width of the panel (orientation 0), px */
-    uint16_t height;     /**< Native height of the panel (orientation 0), px */
-    uint32_t buf_bytes;  /**< Size of one draw buffer */
-    uint8_t format;      /**< sys_display_format_e */
-    uint8_t orientation; /**< sys_display_orientation_e the panel is in */
+    uint16_t width;                         /**< Native width of the panel (orientation 0), px */
+    uint16_t height;                        /**< Native height of the panel (orientation 0), px */
+    uint32_t buf_bytes;                     /**< Size of one draw buffer */
+    sys_display_format_e format;
+    sys_display_orientation_e orientation;  /**< The one the panel is in */
 } panel_t;
 
 /** @brief How many events of the display's life the adapter listens to */
@@ -60,7 +60,7 @@ typedef struct {
 typedef struct {
     sys_render_state_e state;        /**< EMPTY until install worked */
     sys_render_install_t install;    /**< What install was given */
-    uint8_t rotation;                /**< sys_display_orientation_e */
+    sys_display_orientation_e rotation;
     bool engine_up;                  /**< The engine's init worked: deinit is due */
     void *pool;                      /**< The engine's pool */
     void *buf[2];                    /**< The draw buffers; the second NULL when
@@ -188,7 +188,7 @@ static err_h check_install_args(const sys_render_install_t *in)
 static err_h read_panel(uint8_t id, panel_t *panel)
 {
     display_geometry_t geometry;
-    uint8_t orientation = 0;
+    sys_display_orientation_e orientation = 0;
 
     err_h e = SYS_DISPLAY_READ(id, OP_GEOMETRY, &geometry);
     if (e != NULL) {
@@ -541,7 +541,7 @@ err_h sys_render_reset(void)
     return NULL;
 }
 
-err_h sys_render_set_rotation(uint8_t rotation)
+err_h sys_render_set_rotation(sys_display_orientation_e rotation)
 {
     U_RMUTEX_GUARD(s_lock);
     ERR_CHECK(s.state != SYS_RENDER_STATE_EMPTY, ERR_RENDER_NOT_INSTALLED);

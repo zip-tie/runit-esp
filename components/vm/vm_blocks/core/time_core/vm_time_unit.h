@@ -8,7 +8,7 @@
 
 /** @brief The unit of a preset or an uptime (vm_timer_unit_e). */
 //#ref-enum @alias Time Unit
-typedef enum {
+typedef enum vm_timer_unit_e : uint8_t {
   VM_TIMER_UNIT_MS  = 0,  //@alias Milliseconds @short ms @description 1 ms
   VM_TIMER_UNIT_SEC = 1,  //@alias Seconds @short s @description 1,000 ms
   VM_TIMER_UNIT_MIN = 2,  //@alias Minutes @short min @description 60,000 ms
@@ -21,7 +21,7 @@ typedef enum {
  * @param[in] unit The unit, vm_timer_unit_e
  * @return The unit's length in ms
  */
-static inline uint64_t vm_timer_unit_scale_ms(uint8_t unit) {
+static inline uint64_t vm_timer_unit_scale_ms(vm_timer_unit_e unit) {
   switch (unit) {
     case VM_TIMER_UNIT_SEC: return 1000ULL;
     case VM_TIMER_UNIT_MIN: return 60000ULL;

@@ -28,13 +28,6 @@ SYS_DEVICE_TYPE_DECLARE(DRV8962, 0x0049)
 /** @brief Maximum programmable chopping current limit in mA. */
 #define DRV8962_CURRENT_LIMIT_MAX_MA 10000u
 
-/** @brief Half-bridge pairing topology. */
-//#ref-enum @alias DRV8962 Topology
-typedef enum drv8962_topology_e {
-  DRV8962_TOPOLOGY_2_FULL_BRIDGES = 0,  //@alias Two full bridges @description Two full bridges: ch0 (OUT1+OUT2), ch1 (OUT3+OUT4)
-  DRV8962_TOPOLOGY_4_HALF_BRIDGES = 1,  //@alias Four half bridges @description Four half bridges: ch0..ch3 (OUT1..OUT4)
-} drv8962_topology_e;
-
 /** @brief Indices into drv8962_cfg_t::pin and drv_t::pin. */
 enum {
   PIN_IN1 = 0,     /**< First PWM input pin (IN1..IN4) */
@@ -48,7 +41,7 @@ enum {
 
 /** @brief CREATE's struct (wire format). A signal not wired is SYS_IO_PIN_NONE. */
 typedef struct __attribute__((packed)) {
-  uint8_t topology;                /**< Half-bridge topology (drv8962_topology_e) */
+  drv8962_topology_e topology;     /**< Half-bridge topology */
   sys_io_pin_t pin[DRV8962_PINS];  /**< Signals mapped to external device pins */
   uint32_t pwm_freq_Hz;            /**< PWM frequency (0 selects 20 kHz default) */
   uint32_t ripropi_ohms[4];        /**< Current-sense resistor for each half bridge */
@@ -75,13 +68,13 @@ typedef struct {
   int16_t drive;   /**< Last commanded drive */
   int32_t last_mA; /**< Last sampled channel current in mA */
   bool fault;      /**< True when a fault is latched on this channel */
-  uint8_t reason;  /**< sys_hbridge_fault_reason_e */
+  sys_hbridge_fault_reason_e reason;
 } channel_t;
 
 /** @brief Driver context of one DRV8962: topology, pin claims, sense resistors and per-channel state. */
 typedef struct {
   uint8_t id;                         /**< Device ID */
-  uint8_t topology;                   /**< drv8962_topology_e */
+  drv8962_topology_e topology;
   bool turn_off_at_ocp;               /**< A faulted channel is off: braked, DRIVE refused */
   /** Every signal, each locked: EN and nSLEEP outputs, nFAULT an input, IN (PWM), IPROPI (ADC) and VREF (DAC). */
   sys_io_claim_t pin[DRV8962_PINS];
@@ -327,7 +320,7 @@ static err_h chip_drive(drv_t* c, uint8_t ch, int16_t drive) {
  * @param[in]     reason sys_hbridge_fault_reason_e.
  * @return NULL on success, or halt error.
  */
-static err_h mark_fault(drv_t* c, uint8_t ch, uint8_t reason) {
+static err_h mark_fault(drv_t* c, uint8_t ch, sys_hbridge_fault_reason_e reason) {
   if (!c->ch[ch].fault) {
     c->ch[ch].fault = true;
     c->ch[ch].reason = reason;
@@ -401,7 +394,8 @@ static err_h on_nfault(drv_t* c) {
     known |= c->ch[ch].fault ? (uint8_t)(1u << ch) : 0u;
   }
   const bool one_driving = driving != 0 && (driving & (driving - 1)) == 0;
-  const uint8_t reason = over || one_driving ? SYS_HBRIDGE_FAULT_OVERCURRENT : SYS_HBRIDGE_FAULT_THERMAL_OR_UVLO;
+  const sys_hbridge_fault_reason_e reason =
+      over || one_driving ? SYS_HBRIDGE_FAULT_OVERCURRENT : SYS_HBRIDGE_FAULT_THERMAL_OR_UVLO;
   const uint8_t faulted = over ? over : one_driving ? driving : (uint8_t)((1u << n) - 1u);
   for (uint8_t ch = 0; ch < n; ch++) {
     if (faulted & (1u << ch)) {

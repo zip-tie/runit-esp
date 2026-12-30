@@ -93,7 +93,7 @@ static void scan_now(void) {
   TEST_ASSERT_NULL(sys_ble_scan_start(1000));
 }
 
-static err_h send(uint8_t first, uint32_t len, uint8_t flags, uint32_t wait_ms) {
+static err_h send(uint8_t first, uint32_t len, cmd_send_flag_e flags, uint32_t wait_ms) {
   uint8_t bytes[600] = {first};
   return sys_ble_central_send((cmd_in_t){bytes, len}, (cmd_in_t){0}, flags, wait_ms);
 }

@@ -116,10 +116,10 @@ static const led_effect_f k_effects[] = {
     [LED_EFFECT_CHASE] = draw_chase,     [LED_EFFECT_SCANNER] = draw_scanner, [LED_EFFECT_TWINKLE] = draw_twinkle,
 };
 
-bool led_effect_known(uint8_t effect) {
+bool led_effect_known(led_effect_e effect) {
   return effect < sizeof(k_effects) / sizeof(k_effects[0]) && k_effects[effect] != NULL;
 }
 
-void led_effect_draw(uint8_t effect, const led_scene_t* s, led_strip_rgbw_t* out) {
+void led_effect_draw(led_effect_e effect, const led_scene_t* s, led_strip_rgbw_t* out) {
   k_effects[effect](s, out);
 }

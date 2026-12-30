@@ -18,7 +18,7 @@ vm_obj_h g_vm_dyn[CONFIG_VM_DYN_MAX];
  * @param[in] reason VM_OWNERSHIP_* reason code.
  * @return Error handle.
  */
-static err_h ownership_err(uint8_t reason) {
+static err_h ownership_err(vm_ownership_e reason) {
   return ERR_NEW(ERR_VM_OBJ_OWNERSHIP, .reason = reason, .limit = CONFIG_VM_DYN_MAX_DEPTH);
 }
 

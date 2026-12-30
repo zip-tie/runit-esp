@@ -70,16 +70,19 @@ enum { SYS_DEVICE__CONTRACT_ID_0xFF };  // reserved: no contract takes it
  *         OP_DECLARE_WRITE refuses to compile for it, and OP_DECLARE_WRITE_TAIL for an op without the flag.
  * DIRECT: a read that takes something or costs (a UART's RECEIVE, an I2C bus's SCAN): a WIRELESS remote device sends
  *         it and waits for the answer, never serves it from a watch's copy (which reads it every period). */
-/** @brief Op flag: the write also runs while the device is suspended (see the block above). */
-#define SYS_DEVICE_OP_ALWAYS (1u << 0)
-/** @brief Op flag: a C-only op whose args carry a pointer; refused to commands and to remote devices. */
-#define SYS_DEVICE_OP_LOCAL  (1u << 1)
-/** @brief Op flag: the handler runs without the device's slot lock, counted in flight (see the block above). */
-#define SYS_DEVICE_OP_NOLOCK (1u << 2)
-/** @brief Op flag: the write's payload is its value_t head followed by a tail of any length. */
-#define SYS_DEVICE_OP_TAIL   (1u << 3)
-/** @brief Op flag: a read that takes something or costs; a wireless remote device sends it and never serves a copy. */
-#define SYS_DEVICE_OP_DIRECT (1u << 4)
+/** @brief What is special about an op, a bit each (sys_device_op_t.flags, see the block above). */
+typedef enum sys_device_op_flag_e : uint8_t {
+  /** @brief The write also runs while the device is suspended. */
+  SYS_DEVICE_OP_ALWAYS = 1u << 0,
+  /** @brief A C-only op whose args carry a pointer; refused to commands and to remote devices. */
+  SYS_DEVICE_OP_LOCAL  = 1u << 1,
+  /** @brief The handler runs without the device's slot lock, counted in flight. */
+  SYS_DEVICE_OP_NOLOCK = 1u << 2,
+  /** @brief The write's payload is its value_t head followed by a tail of any length. */
+  SYS_DEVICE_OP_TAIL   = 1u << 3,
+  /** @brief A read that takes something or costs; a wireless remote device sends it and never serves a copy. */
+  SYS_DEVICE_OP_DIRECT = 1u << 4,
+} sys_device_op_flag_e;
 
 /**
  * @brief The answer of LIST (a read of CONTRACT_SYS_DEVICE_OP_LIST to SYS_DEVICE_ID_NONE): a sys_device_list_row_t of
@@ -160,9 +163,11 @@ typedef struct __attribute__((packed)) {
 /** @brief The size of CREATE's header before the create struct: [type u16][flags u8]. */
 #define SYS_DEVICE_CREATE_HDR 3u  // [type u16][flags u8], then the create struct
 /** @brief CREATE's flags (see the block above; SYSTEM: never removed; KEEP: left by the REMOVE sweep). */
-//#ref-defines device_create_flag @alias Device create flags @prefix SYS_DEVICE_CREATE_
-#define SYS_DEVICE_CREATE_SYSTEM 0x01u  //@alias System @description The board's own device: never removed, left by the sweep
-#define SYS_DEVICE_CREATE_KEEP   0x02u  //@alias Keep @description Left by the REMOVE sweep, removed by its own REMOVE
+//#ref-enum @alias Device create flags
+typedef enum sys_device_create_flag_e : uint8_t {
+  SYS_DEVICE_CREATE_SYSTEM = 0x01u,  //@alias System @description The board's own device: never removed, left by the sweep
+  SYS_DEVICE_CREATE_KEEP   = 0x02u,  //@alias Keep @description Left by the REMOVE sweep, removed by its own REMOVE
+} sys_device_create_flag_e;
 
 enum {
   CONTRACT_SYS_DEVICE_OP_CREATE = SYS_DEVICE_OP(MODULE_ID_SYS_DEVICE, 0x00),  // [type u16][flags u8][create struct]
@@ -173,15 +178,17 @@ SYS_DEVICE_CONTRACT_DECLARE(CONTRACT_SYS_DEVICE, MODULE_ID_SYS_DEVICE)
 
 /* A remote device's flags (sys_device_remote_t.flags): how its calls go (sys_device_remote.md "A call"). Exactly one. */
 /** @brief Remote device link flags (WIRED: waits for every answer; WIRELESS: queued writes, cached reads). */
-//#ref-defines device_remote_flag @alias Remote device flags @prefix SYS_DEVICE_REMOTE_
-#define SYS_DEVICE_REMOTE_WIRED    (1u << 0)  //@alias Wired @description A neighbour on a wired link: every call waits for its answer, no copies
-#define SYS_DEVICE_REMOTE_WIRELESS (1u << 1)  //@alias Wireless @description A board over a radio: a write returns once taken, a read gives the latest copy
+//#ref-enum @alias Remote device flags
+typedef enum sys_device_remote_flag_e : uint8_t {
+  SYS_DEVICE_REMOTE_WIRED    = 1u << 0,  //@alias Wired @description A neighbour on a wired link: every call waits for its answer, no copies
+  SYS_DEVICE_REMOTE_WIRELESS = 1u << 1,  //@alias Wireless @description A board over a radio: a write returns once taken, a read gives the latest copy
+} sys_device_remote_flag_e;
 
 /** @brief Where a remote device is: CREATE_REMOTE's struct, after the type. */
 typedef struct __attribute__((packed)) {
-  uint8_t board;      /**< The board the device is on */
-  uint8_t remote_id;  /**< Its ID there: below the number of devices a board holds */
-  uint8_t flags;      /**< SYS_DEVICE_REMOTE_*, exactly one */
+  uint8_t board;                   /**< The board the device is on */
+  uint8_t remote_id;               /**< Its ID there: below the number of devices a board holds */
+  sys_device_remote_flag_e flags;  /**< Exactly one */
 } sys_device_remote_t;
 
 _Static_assert(sizeof(sys_device_remote_t) == 3, "remote record");
@@ -206,7 +213,7 @@ _Static_assert(sizeof(sys_device_remote_t) == 3, "remote record");
  * @usage cmd_out_t out = {.data = buf, .cap = sizeof(buf)};
  *        ERR_TRY(sys_device_call(id, CMD_DIR_READ, CONTRACT_SYS_DEVICE_OP_OPS, (cmd_in_t){NULL, 0}, &out));
  */
-MUST_USE err_h sys_device_call(uint8_t id, uint8_t dir, uint16_t op, cmd_in_t in, cmd_out_t* out);
+MUST_USE err_h sys_device_call(uint8_t id, cmd_dir_e dir, uint16_t op, cmd_in_t in, cmd_out_t* out);
 
 /**
  * @brief The write side of `op`: sys_device_call with no answer. The contract wrappers' setters and actions.

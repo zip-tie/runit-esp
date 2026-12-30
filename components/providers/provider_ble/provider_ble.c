@@ -17,13 +17,14 @@
 /** @brief The provider: its base, its characteristic and service, and the hook it holds on the characteristic. */
 typedef struct provider_ble {
   sys_data_provider_t base;
-  struct provider_ble* next; /**< In s_made */
+  struct provider_ble* next;  /**< In s_made */
   uint16_t svc;
   uint16_t chr;
-  bool hooked;        /**< It holds the characteristic's hook */
-  uint8_t rx_flags;   /**< CMD_SEND_* of what the client writes, out of the port */
-  bool own_svc;       /**< A provider made the service, and this one removes it when no other is left in it */
-  bool channel;       /**< It is raw: its characteristic is a channel with the provider's ID (sys_ble_channel.h) */
+  bool hooked;                /**< It holds the characteristic's hook */
+  cmd_send_flag_e rx_flags;   /**< The flags of what the client writes, out of the port */
+  bool own_svc;               /**< A provider made the service, and this one removes it when no other is left in it */
+  bool channel;               /**< It is raw: its characteristic is a channel with the provider's ID
+                                   (sys_ble_channel.h) */
 } provider_ble_t;
 
 /** @brief The providers whose characteristic is made. The registry serializes create and remove, the only users. */
@@ -57,7 +58,7 @@ static void on_ble_rx(void* ctx, const uint8_t* data, uint32_t len) {
  * @param head  The packet, or its first part
  * @param body  The rest of a packet in two parts
  */
-static void ble_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head,
+static void ble_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
                    cmd_in_t body) {
   (void)from;
   const provider_ble_t* me = SYS_DATA_PROVIDER_OF(self, provider_ble_t);

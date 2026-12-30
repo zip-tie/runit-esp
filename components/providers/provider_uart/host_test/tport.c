@@ -7,7 +7,7 @@
 SYS_DEVICE_TYPE_DECLARE(TPORT, TPORT_TYPE_ID)
 
 typedef struct {
-  uint8_t mode;
+  sys_uart_mode_e mode;
   sys_uart_rx_hook_t hook;
   sys_device_res_t res;
 } tport_t;

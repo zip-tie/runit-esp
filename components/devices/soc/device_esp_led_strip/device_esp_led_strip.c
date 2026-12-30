@@ -22,7 +22,7 @@ SYS_DEVICE_TYPE_DECLARE(ESP_LED_STRIP, 0x0051)
 
 /** @brief The LEDs' kind: the bytes of one LED and their order on the line. */
 //#ref-enum @alias LED type
-typedef enum led_strip_type_e {
+typedef enum led_strip_type_e : uint8_t {
   LED_STRIP_WS2812 = 0,       //@alias WS2812 / SK6812 (GRB) @description Three colours, green first: most strips
   LED_STRIP_WS2811 = 1,       //@alias WS2811 (RGB) @description Three colours, red first
   LED_STRIP_SK6812_RGBW = 2,  //@alias SK6812 RGBW @description Three colours, green first, and a white LED
@@ -32,7 +32,7 @@ typedef enum led_strip_type_e {
 typedef struct __attribute__((packed)) {
   sys_io_pin_t pin;    /**< Data line: a pin of the ESP itself, its index is the GPIO */
   uint16_t count;      /**< LEDs on the strip */
-  uint8_t type;        /**< led_strip_type_e */
+  led_strip_type_e type;
   uint8_t max_pct;     /**< Highest brightness, 1..100 %: what a brightness of 100 % gives */
 } led_strip_cfg_t;
 

@@ -19,7 +19,7 @@
  * row in the table there: the app lists what is here.
  */
 //#ref-enum @alias LED effect
-typedef enum led_effect_e {
+typedef enum led_effect_e : uint8_t {
   LED_EFFECT_BLINK = 0,    //@alias Blink @description The whole strip on for half of the cycle, off for the other half
   LED_EFFECT_BREATHE = 1,  //@alias Breathe @description The whole strip brightens and fades once a cycle
   LED_EFFECT_RAINBOW = 2,  //@alias Rainbow @description All the colours along the strip, moving its whole length a cycle; the colour is not used
@@ -51,7 +51,7 @@ typedef struct __attribute__((packed)) {
 
 /** @brief EFFECT's value: an effect the strip runs until another picture replaces it. */
 typedef struct __attribute__((packed)) {
-  uint8_t effect;     /**< led_effect_e */
+  led_effect_e effect;
   int16_t speed_cpm;  /**< Cycles a minute, -LED_STRIP_SPEED_MAX..LED_STRIP_SPEED_MAX; negative runs it backwards */
   led_strip_rgbw_t color;
 } led_strip_effect_t;

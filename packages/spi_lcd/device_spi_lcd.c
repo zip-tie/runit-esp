@@ -131,19 +131,21 @@ typedef struct {
     sys_io_claim_t dc;
     sys_io_claim_t rst;
     sys_io_claim_t bl;
-    uint8_t orientation; /**< Current orientation (sys_display_orientation_e) */
-    uint16_t brightness; /**< Brightness set by the user, 0 .. SYS_DISPLAY_BRIGHTNESS_MAX */
-    uint8_t id;          /**< Device ID, used in error values */
-    uint32_t busy;       /**< A FLUSH is in progress (0/1), until its done from the ISR; 32-bit atomic access only */
-    bool caset_valid;    /**< The last X window (CASET) is the one set in the panel register */
-    bool raset_valid;    /**< The last Y window (RASET) is the one set in the panel register */
-    uint16_t last_x1;    /**< Last CASET start, panel RAM */
-    uint16_t last_x2;    /**< Last CASET end, panel RAM */
-    uint16_t last_y1;    /**< Last RASET start, panel RAM */
-    uint16_t last_y2;    /**< Last RASET end, panel RAM */
-    io_fast_drive_t dc_fast;         /**< Fast DC drive for the ISR (OP_FAST_DRIVE); zero without the batch path */
-    display_flush_done_f flush_done; /**< User done callback of the current FLUSH */
-    void *flush_ctx;                 /**< done_ctx of the current FLUSH */
+    sys_display_orientation_e orientation;  /**< Current orientation */
+    uint16_t brightness;                    /**< Brightness set by the user, 0 .. SYS_DISPLAY_BRIGHTNESS_MAX */
+    uint8_t id;                             /**< Device ID, used in error values */
+    uint32_t busy;                          /**< A FLUSH is in progress (0/1), until its done from the ISR; 32-bit
+                                                 atomic access only */
+    bool caset_valid;                       /**< The last X window (CASET) is the one set in the panel register */
+    bool raset_valid;                       /**< The last Y window (RASET) is the one set in the panel register */
+    uint16_t last_x1;                       /**< Last CASET start, panel RAM */
+    uint16_t last_x2;                       /**< Last CASET end, panel RAM */
+    uint16_t last_y1;                       /**< Last RASET start, panel RAM */
+    uint16_t last_y2;                       /**< Last RASET end, panel RAM */
+    io_fast_drive_t dc_fast;                /**< Fast DC drive for the ISR (OP_FAST_DRIVE); zero without the batch
+                                                 path */
+    display_flush_done_f flush_done;        /**< User done callback of the current FLUSH */
+    void *flush_ctx;                        /**< done_ctx of the current FLUSH */
 } lcd_t;
 #define SYS_DEVICE_CTX lcd_t
 
@@ -240,7 +242,7 @@ static uint8_t madctl(const lcd_t *c)
         MADCTL_MY | MADCTL_MX,
         MADCTL_MV | MADCTL_MX,
     };
-    const uint8_t flags = c->cfg.flags;
+    const sys_display_flag_e flags = c->cfg.flags;
     uint8_t m = c->panel->madctl ^ k_rotation[c->orientation];
     m ^= (flags & SYS_DISPLAY_FLAG_MIRROR_X) != 0 ? MADCTL_MX : 0u;
     m ^= (flags & SYS_DISPLAY_FLAG_MIRROR_Y) != 0 ? MADCTL_MY : 0u;
@@ -540,7 +542,7 @@ static err_h read_power_mode(lcd_t *c, uint8_t *mode)
  * @param mode RDDPM reply byte
  * @return SYS_DISPLAY_HEALTH_NO_ANSWER, SYS_DISPLAY_HEALTH_OK or SYS_DISPLAY_HEALTH_RESTARTED
  */
-static uint8_t health_of(uint8_t mode)
+static sys_display_health_e health_of(uint8_t mode)
 {
     const uint8_t awake = RDDPM_SLPOUT | RDDPM_DISPON;
     if (mode == 0x00u || mode == 0xFFu) {
@@ -560,7 +562,7 @@ static uint8_t health_of(uint8_t mode)
 OP_DECLARE_READ(CONTRACT_DISPLAY, OP_HEALTH)
 {
     uint8_t mode = 0;
-    uint8_t health = SYS_DISPLAY_HEALTH_UNKNOWN;
+    sys_display_health_e health = SYS_DISPLAY_HEALTH_UNKNOWN;
     if ((c->cfg.flags & SYS_DISPLAY_FLAG_READABLE) != 0) {
         ERR_TRY(flush_end(c));
         ERR_TRY(read_power_mode(c, &mode));

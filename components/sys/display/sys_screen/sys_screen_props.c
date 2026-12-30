@@ -64,7 +64,7 @@ const sys_screen_prop_def_t sys_screen_props[SYS_SCREEN_PROP_LAST + 1] = {
     [SYS_SCREEN_PROP_ONE_SCALE]       = {.size = 1u, .max = 1u},
 };
 
-bool sys_screen_prop_size(uint8_t prop, uint8_t *out)
+bool sys_screen_prop_size(sys_screen_prop_e prop, uint8_t *out)
 {
     if (prop < 1u || prop > SYS_SCREEN_PROP_LAST) {
         return false;
@@ -73,7 +73,7 @@ bool sys_screen_prop_size(uint8_t prop, uint8_t *out)
     return true;
 }
 
-bool sys_screen_prop_is_float(uint8_t prop)
+bool sys_screen_prop_is_float(sys_screen_prop_e prop)
 {
     return prop <= SYS_SCREEN_PROP_LAST && sys_screen_props[prop].real;
 }

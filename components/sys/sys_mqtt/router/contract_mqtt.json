@@ -33,7 +33,7 @@
               "id": "client_state",
               "label": "Client state",
               "type": "enum",
-              "enum": "sys_mqtt_client_state_t",
+              "enum": "sys_mqtt_client_state_e",
               "raw_type": "u8",
               "size": 1,
               "offset": 1,

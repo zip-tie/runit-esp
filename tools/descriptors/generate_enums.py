@@ -3,7 +3,7 @@
 Only what is marked is published, so a private enum never becomes wire vocabulary.
 
   //#ref-enum @alias IO mode
-  typedef enum {
+  typedef enum sys_io_mode_e : uint8_t {
     SYS_IO_MODE_ADC = 7,  //@alias ADC @description Measures the voltage on the pin
   } sys_io_mode_e;
 
@@ -11,7 +11,7 @@ Only what is marked is published, so a private enum never becomes wire vocabular
   #define ROUTER_KEY_SYS 0x01u  //@alias System @description The system router
 
 Markers:
-  //#ref-enum @alias <title>                            directly above `typedef enum [tag] { ... } name;`
+  //#ref-enum @alias <title>                            directly above `typedef enum [tag] [: type] { ... } name;`
   //#ref-defines <group> @alias <title> @prefix <P_>    directly above its `#define` lines
   //#ref-streams <group> @alias <title> @prefix <P_>    directly above a module's `#define NAME_STREAMS(X, P)` table
                                                         (X(P, NAME, id, flags, "text"): the member P_NAME, the text its alias)
@@ -40,7 +40,7 @@ OUT = BUNDLE / "common" / "enums.json"
 CONFIG_FILES = (CONFIG_DIR / "sdkconfig.esp32s3", CONFIG_DIR / "runit.config")  # ESP-IDF's options, the runIT components'
 SCHEMA_VERSION = 1
 
-ENUM_RE = re.compile(r"^//#ref-enum(?P<rest>[^\n]*)\n\s*typedef\s+enum(?:\s+\w+)?\s*\{(?P<body>.*?)\}\s*(?P<name>\w+)\s*;", re.DOTALL | re.MULTILINE)
+ENUM_RE = re.compile(r"^//#ref-enum(?P<rest>[^\n]*)\n\s*typedef\s+enum(?:\s+\w+)?(?:\s*:\s*\w+)?\s*\{(?P<body>.*?)\}\s*(?P<name>\w+)\s*;", re.DOTALL | re.MULTILINE)
 DEFINES_RE = re.compile(r"^//#ref-defines(?P<rest>[^\n]*)\n(?P<body>(?:[ \t]*#define[^\n]*\n|[ \t]*//[^\n]*\n)+)", re.MULTILINE)
 DEFINE_LINE_RE = re.compile(r"^\s*#define\s+(?P<name>\w+)\s+(?P<value>.+?)\s*(?://\s*(?P<comment>.*))?$")
 MEMBER_RE = re.compile(r"^(?P<name>[A-Za-z_]\w*)\s*(?:=\s*(?P<value>[^,/]+?))?\s*,?\s*(?://\s*(?P<comment>.*))?$")

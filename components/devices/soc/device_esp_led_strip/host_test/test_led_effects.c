@@ -14,7 +14,7 @@
 static led_strip_rgbw_t s_led[LEDS];
 
 /** @brief Draws an effect in white (red 200) at a moment. */
-static void draw(uint8_t effect, uint16_t count, uint32_t phase, uint32_t cycle) {
+static void draw(led_effect_e effect, uint16_t count, uint32_t phase, uint32_t cycle) {
   const led_scene_t s = {.count = count, .phase = (uint16_t)phase, .cycle = cycle, .color = {.red = 200, .white = 100}};
   memset(s_led, 0xEE, sizeof s_led);
   led_effect_draw(effect, &s, s_led);

@@ -93,12 +93,25 @@
  * Registration
  * ------------------------------------------------------------------------- */
 
+/**
+ * @brief Severity: each tag has one, in its module's map. How a device reacts to it is decided by its error policy
+ * (sys_device.md).
+ */
+//#ref-enum @alias Error Severity
+typedef enum err_sev_e : uint8_t {
+  ERR_SEV_NONE = 0,      //@alias None @description No severity: context only (a route, a request)
+  ERR_SEV_LOW = 1,       //@alias Low @description Noteworthy; nothing needs to stop
+  ERR_SEV_MEDIUM = 2,    //@alias Medium @description Something failed and a feature may not work
+  ERR_SEV_HIGH = 3,      //@alias High @description A significant failure; the board may need attention
+  ERR_SEV_CRITICAL = 4,  //@alias Critical @description The board must be made safe
+} err_sev_e;
+
 /** @brief One tag of a module's table (ERR_MODULE_DEFINE); looked up by err_tag_info (err_internal.h). */
 typedef struct {
   uint32_t tag;      /**< The tag: ERR_TAG(module, code) */
   const char* name;  /**< Tag name as written in the map, e.g. "ERR_I2C_NACK" */
   uint8_t size;      /**< sizeof(err_data_<TAG>_t) */
-  uint8_t sev;       /**< err_sev_e */
+  err_sev_e sev;
 } err_tag_info_t;
 
 /** @brief A module's tag table (ERR_MODULE_DEFINE). */

@@ -48,7 +48,8 @@ static uint32_t s_row_count;
 static data_matrix_port_t s_ports[CONFIG_DATA_MATRIX_PORTS];
 static uint32_t s_port_count;
 
-static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, cmd_in_t head, cmd_in_t body) {
+static void port_in(data_matrix_port_t* self, data_matrix_port_id_t from, cmd_send_flag_e flags, cmd_in_t head,
+                    cmd_in_t body) {
   (void)self, (void)from, (void)flags, (void)head, (void)body;
 }
 
@@ -63,7 +64,7 @@ static err_h add_port(data_matrix_port_id_t id) {
 #define BIT(id) (1u << (id))
 #define FAIL_IF(what) return (what) ? ERR_NEW(ERR_BAD_ARG) : NULL
 
-err_h sys_data_provider_create(uint8_t id, uint8_t type, bool system, const void* cfg, uint32_t len) {
+err_h sys_data_provider_create(uint8_t id, sys_data_provider_type_e type, bool system, const void* cfg, uint32_t len) {
   (void)len;
   ERR_CHECK(system, ERR_BAD_ARG);  // the boot makes the board's own only
   ERR_CHECK(!(s_no_create & BIT(id)), ERR_BAD_ARG);
@@ -74,7 +75,7 @@ err_h sys_data_provider_create(uint8_t id, uint8_t type, bool system, const void
   return add_port(DATA_MATRIX_PORT(DATA_MATRIX_PORT_PROVIDER, id));
 }
 
-err_h sys_session_attach(uint8_t provider, uint32_t ms, uint8_t flags, const uint8_t* modules, uint32_t n) {
+err_h sys_session_attach(uint8_t provider, uint32_t ms, sys_session_flag_e flags, const uint8_t* modules, uint32_t n) {
   (void)ms, (void)flags;
   ERR_CHECK((s_created & BIT(provider)) && !(s_no_attach & BIT(provider)), ERR_BAD_ARG);
   uint32_t ports = n;

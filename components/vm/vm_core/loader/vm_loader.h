@@ -15,7 +15,7 @@
 
 /** @brief Lifecycle of the loaded program: no storage, or storage open for the upload. */
 //#ref-enum @alias Program Load State
-typedef enum vm_load_state_e {
+typedef enum vm_load_state_e : uint8_t {
   VM_LOAD_EMPTY = 0,  //@alias Empty @description No storage; all ID lookups resolve to NULL
   VM_LOAD_OPEN  = 1,  //@alias Open @description Storage reserved; objects, accessors, and blocks may be loaded
 } vm_load_state_e;
